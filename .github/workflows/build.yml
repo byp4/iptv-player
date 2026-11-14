@@ -22,13 +22,16 @@ jobs:
           flutter create --org com.iptvplayer --project-name iptv_player --platforms=android tmp_app
           cp -r tmp_app/android ./android
           rm -rf tmp_app
-      - name: Internet izni ve http akislari
+      - name: Izinler ve TV destegi
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
+          cat $M
       - run: flutter pub get
-      - run: flutter build apk --release --no-shrink --target-platform android-arm64
+      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
           name: IPTV Player ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
