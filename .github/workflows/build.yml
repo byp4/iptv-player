@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+concurrency:
+  group: apk-build
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -32,6 +35,6 @@ jobs:
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.${{ github.run_number }}
+          tag_name: v0.3.${{ github.run_number }}
           name: IPTV Player ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
