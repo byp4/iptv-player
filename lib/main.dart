@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -124,39 +126,104 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _open(List<Channel> list, int i) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlayerPage(channels: list, index: i),
+      ),
+    );
+  }
+
+  Widget _logo(Channel c, double size) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: c.logo == null
+          ? const Icon(Icons.tv)
+          : Image.network(
+              c.logo!,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(Icons.tv),
+            ),
+    );
+  }
+
   Widget _addView() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.live_tv, size: 64),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _urlCtrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'M3U liste adresi (URL)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (_loading)
-              const CircularProgressIndicator()
-            else
-              FilledButton(
-                onPressed: () {
-                  final url = _urlCtrl.text.trim();
-                  if (url.isNotEmpty) _load(url);
-                },
-                child: const Text('Yükle'),
-              ),
-            if (_error != null) ...[
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.live_tv, size: 64),
               const SizedBox(height: 16),
-              Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              TextField(
+                controller: _urlCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'M3U liste adresi (URL)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_loading)
+                const CircularProgressIndicator()
+              else
+                FilledButton(
+                  onPressed: () {
+                    final url = _urlCtrl.text.trim();
+                    if (url.isNotEmpty) _load(url);
+                  },
+                  child: const Text('Yükle'),
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: 16),
+                Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              ],
             ],
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(List<Channel> list, int i) {
+    final c = list[i];
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        focusColor: Colors.white30,
+        onTap: () => _open(list, i),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              _logo(c, 56),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(c.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16)),
+                    if (c.group.isNotEmpty)
+                      Text(c.group,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.white54)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -185,28 +252,37 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (context, i) {
-              final c = list[i];
-              return ListTile(
-                leading: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: c.logo == null
-                      ? const Icon(Icons.tv)
-                      : Image.network(
-                          c.logo!,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.tv),
-                        ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              if (box.maxWidth < 700) {
+                return ListView.builder(
+                  itemCount: list.length,
+                  itemBuilder: (context, i) {
+                    final c = list[i];
+                    return ListTile(
+                      focusColor: Colors.white30,
+                      leading: _logo(c, 48),
+                      title: Text(c.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: c.group.isEmpty ? null : Text(c.group),
+                      onTap: () => _open(list, i),
+                    );
+                  },
+                );
+              }
+              int cols = (box.maxWidth / 280).floor();
+              if (cols < 2) cols = 2;
+              if (cols > 6) cols = 6;
+              return GridView.builder(
+                padding: const EdgeInsets.all(12),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 2.6,
                 ),
-                title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: c.group.isEmpty ? null : Text(c.group),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => PlayerPage(channel: c)),
-                ),
+                itemCount: list.length,
+                itemBuilder: (context, i) => _card(list, i),
               );
             },
           ),
@@ -239,8 +315,9 @@ class _HomePageState extends State<HomePage> {
 }
 
 class PlayerPage extends StatefulWidget {
-  final Channel channel;
-  const PlayerPage({super.key, required this.channel});
+  final List<Channel> channels;
+  final int index;
+  const PlayerPage({super.key, required this.channels, required this.index});
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
@@ -248,25 +325,111 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   late final Player player = Player();
   late final VideoController controller = VideoController(player);
+  late int _index = widget.index;
+  bool _showName = true;
+  Timer? _timer;
+
+  void _show() {
+    _showName = true;
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _showName = false);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    player.open(Media(widget.channel.url));
+    player.open(Media(widget.channels[_index].url));
+    _show();
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     player.dispose();
     super.dispose();
+  }
+
+  void _step(int d) {
+    final n = widget.channels.length;
+    setState(() {
+      _index = (_index + d + n) % n;
+      _show();
+    });
+    player.open(Media(widget.channels[_index].url));
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.channelDown) {
+      _step(-1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown ||
+        k == LogicalKeyboardKey.channelUp) {
+      _step(1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.mediaPlayPause) {
+      player.playOrPause();
+      setState(_show);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(title: Text(widget.channel.name)),
-      body: Center(child: Video(controller: controller)),
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: Stack(
+          children: [
+            Positioned.fill(child: Video(controller: controller)),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    children: [
+                      ExcludeFocus(
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_back),
+                          color: Colors.white,
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ),
+                      if (_showName)
+                        Expanded(
+                          child: Text(
+                            widget.channels[_index].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              color: Colors.white,
+                              shadows: [Shadow(blurRadius: 4)],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
