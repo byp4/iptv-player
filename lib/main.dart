@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpServer, HttpRequest, InternetAddress;
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
@@ -16,6 +18,8 @@ part 'home.dart';
 part 'channels.dart';
 part 'accounts.dart';
 part 'settings.dart';
+part 'profiles.dart';
+part 'stalker.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +38,7 @@ class IptvApp extends StatelessWidget {
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         colorScheme: const ColorScheme.dark(primary: kAccent, secondary: kAccent),
       ),
-      home: const Shell(),
+      home: const ProfileGate(),
     );
   }
 }
