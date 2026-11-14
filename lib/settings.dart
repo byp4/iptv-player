@@ -1,21 +1,132 @@
 part of 'main.dart';
 
-class _SItem {
-  final IconData icon;
-  final String title;
-  final String? value;
-  final VoidCallback onTap;
-  _SItem(this.icon, this.title, this.value, this.onTap);
+const kOnOff = {'on': 'Açık', 'off': 'Kapalı'};
+const kSubStyleOpts = {
+  'box': 'Arka plan kutulu',
+  'bold': 'Kalın',
+  'normal': 'Normal'
+};
+const kSubPosOpts = {'low': 'Alt', 'high': 'Yüksek'};
+const kLangOpts = {
+  '': 'Varsayılan',
+  'tur': 'Türkçe',
+  'eng': 'İngilizce',
+  'ger,deu': 'Almanca',
+  'fre,fra': 'Fransızca',
+  'ara': 'Arapça',
+  'rus': 'Rusça',
+};
+const kBufOpts = {'32': '32 MB (varsayılan)', '64': '64 MB', '128': '128 MB'};
+const kUaOpts = {
+  'default': 'Varsayılan',
+  'vlc': 'VLC',
+  'chrome': 'Chrome',
+  'exo': 'ExoPlayer'
+};
+const kHwOpts = {'auto': 'Otomatik', 'no': 'Kapalı (yazılım)'};
+
+const _gSel = LinearGradient(colors: [Colors.white, Colors.white]);
+const _gUnsel = LinearGradient(colors: [kCard, kCard]);
+
+class SettingsView extends StatefulWidget {
+  const SettingsView({super.key});
+  @override
+  State<SettingsView> createState() => _SettingsViewState();
 }
 
-class SettingsView extends StatelessWidget {
-  const SettingsView({super.key});
+class _SettingsViewState extends State<SettingsView> {
+  int _tab = 0;
+  static const _names = [
+    'Hesaplar',
+    'Profiller',
+    'IPTV',
+    'Oynatma',
+    'Dil',
+    'Altyazı',
+    'Arayüz',
+    'Hakkında',
+  ];
 
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
-  Future<void> _confirmClear(
-      BuildContext context, String title, Kind? k) async {
+  Widget _row(IconData icon, String title,
+      {String? sub, Widget? trailing, required VoidCallback onTap}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: FocusCard(
+        onTap: onTap,
+        radius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.white70),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 16)),
+                  if (sub != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(sub,
+                          style: const TextStyle(
+                              fontSize: 12.5, color: Colors.white54)),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 10), trailing],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String t) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 160),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2E2B4F),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kBorder),
+      ),
+      child: Text(t,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _choice(BuildContext c, IconData icon, String title, String sub,
+      String key, Map<String, String> opts, String def,
+      {bool reload = false}) {
+    return _row(
+      icon,
+      title,
+      sub: sub,
+      trailing: _pill(opts[app.s(key, def)] ?? ''),
+      onTap: () => chooseOption(c, title, key, opts, def, reload: reload),
+    );
+  }
+
+  Widget _switch(IconData icon, String title, String sub, String key) {
+    return _row(
+      icon,
+      title,
+      sub: sub,
+      trailing: ExcludeFocus(
+        child: IgnorePointer(
+          child: Switch(value: app.b(key), onChanged: (_) {}),
+        ),
+      ),
+      onTap: () => app.setB(key, !app.b(key)),
+    );
+  }
+
+  Future<void> _clear(BuildContext context, String title, Kind k) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -34,195 +145,250 @@ class SettingsView extends StatelessWidget {
     if (ok == true) await app.clearRecent(k);
   }
 
+  Future<void> _wipe(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tüm veriler silinsin mi?'),
+        content: const Text(
+            'Hesaplar, profiller, favoriler ve ayarlar kalıcı olarak silinir.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok == true) await app.wipeAll();
+  }
+
+  List<Widget> _content(BuildContext context) {
+    switch (_tab) {
+      case 0:
+        return [
+          _row(Icons.playlist_play, 'Oynatma listesi değiştir',
+              sub: app.active?.name ?? 'Hesap yok',
+              onTap: () => _push(context, const AccountsPage())),
+          _row(Icons.playlist_add, 'Liste / portal ekle',
+              sub: 'M3U, Xtream veya Stalker (MAC)',
+              onTap: () => _push(context, const AccountEditPage())),
+          _row(Icons.refresh, 'Verileri yenile',
+              sub: 'Aktif listeyi şimdi yeniden yükle',
+              onTap: () => app.load()),
+          _row(Icons.delete_outline, 'Aktif listeyi sil',
+              sub: app.active?.name ?? 'Hesap yok', onTap: () {
+            final a = app.active;
+            if (a != null) confirmDelete(context, a);
+          }),
+          _row(Icons.memory, 'Cihaz MAC adresi',
+              sub: 'Sağlayıcına kayıt ettirmek için dokun ve kopyala',
+              trailing: _pill(app.deviceMac), onTap: () {
+            Clipboard.setData(ClipboardData(text: app.deviceMac));
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('MAC adresi kopyalandı')));
+          }),
+        ];
+      case 1:
+        return [
+          _switch(Icons.account_circle, 'Profil seçimini atla',
+              'Son kullanılan profili otomatik yükle', 'skip_profile'),
+          _row(Icons.switch_account, 'Profil değiştir',
+              sub: 'Şu an: ${app.profile?.name ?? '-'}',
+              onTap: () => app.logoutProfile()),
+          _row(Icons.edit, 'Profili düzenle',
+              sub: 'Ad ve avatarı değiştir', onTap: () {
+            final p = app.profile;
+            if (p != null) _push(context, ProfileEditPage(edit: p));
+          }),
+        ];
+      case 2:
+        return [
+          _choice(context, Icons.sensors, 'Canlı yayın formatı',
+              'Xtream için TS veya HLS (M3U8)', 'live_format', kFormatOpts, 'ts',
+              reload: true),
+          _switch(Icons.visibility_off, 'Global kategorileri gizle',
+              "Adında 'global' geçen kategorileri gizle", 'hide_global'),
+          _row(Icons.visibility_off, 'Canlı kategorilerini gizle',
+              sub: '${app.hiddenLive.length} kategori gizli',
+              onTap: () => _push(
+                  context,
+                  const CategoryPickerPage(
+                      title: 'Canlı kategorilerini gizle', kind: Kind.live))),
+          _row(Icons.visibility_off, 'VOD kategorilerini gizle',
+              sub: '${app.hiddenMovie.length} kategori gizli',
+              onTap: () => _push(
+                  context,
+                  const CategoryPickerPage(
+                      title: 'VOD kategorilerini gizle', kind: Kind.movie))),
+          _row(Icons.visibility_off, 'Dizi kategorilerini gizle',
+              sub: '${app.hiddenSeries.length} kategori gizli',
+              onTap: () => _push(
+                  context,
+                  const CategoryPickerPage(
+                      title: 'Dizi kategorilerini gizle', kind: Kind.series))),
+          _choice(context, Icons.sort_by_alpha, 'Canlı kategori sıralaması',
+              'Kategorilerin sırası', 'cat_sort_live', kSortOpts, 'default'),
+          _choice(context, Icons.sort_by_alpha, 'Film kategori sıralaması',
+              'Kategorilerin sırası', 'cat_sort_movie', kSortOpts, 'default'),
+          _choice(context, Icons.sort_by_alpha, 'Dizi kategori sıralaması',
+              'Kategorilerin sırası', 'cat_sort_series', kSortOpts, 'default'),
+          _choice(context, Icons.sort_by_alpha, 'Canlı yayın sıralama',
+              'Kanalların sırası', 'chan_sort', kSortOpts, 'default'),
+          _choice(context, Icons.sort_by_alpha, 'Favori kanal sıralaması',
+              'Favorilerin sırası', 'fav_sort', kSortOpts, 'default'),
+          _row(Icons.family_restroom, 'Ebeveyn kontrolü',
+              sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
+              onTap: () => _push(context, const ParentalPage())),
+          _row(Icons.history, 'Geçmiş kanalları temizle',
+              onTap: () =>
+                  _clear(context, 'Geçmiş kanallar silinsin mi?', Kind.live)),
+          _row(Icons.history, 'Geçmiş filmleri temizle',
+              onTap: () =>
+                  _clear(context, 'Geçmiş filmler silinsin mi?', Kind.movie)),
+          _row(Icons.history, 'Geçmiş dizileri temizle',
+              onTap: () =>
+                  _clear(context, 'Geçmiş diziler silinsin mi?', Kind.series)),
+        ];
+      case 3:
+        return [
+          _choice(context, Icons.open_in_new, 'Harici oynatıcı',
+              'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
+              'internal'),
+          _choice(context, Icons.speed, 'Donanım çözücü',
+              'Görüntü bozuluyorsa kapatmayı dene', 'hwdec', kHwOpts, 'auto'),
+          _choice(context, Icons.storage, 'Tampon boyutu',
+              'Büyük değer takılmaları azaltır', 'buffer', kBufOpts, '32'),
+          _choice(context, Icons.public, 'User-Agent',
+              'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
+        ];
+      case 4:
+        return [
+          _row(Icons.language, 'Uygulama dili',
+              sub: 'Şimdilik yalnızca Türkçe',
+              trailing: _pill('Türkçe'),
+              onTap: () {}),
+          _choice(context, Icons.volume_up, 'Varsayılan ses',
+              'Tercih edilen ses parçası', 'alang', kLangOpts, ''),
+          _choice(context, Icons.subtitles, 'Varsayılan altyazı',
+              'Altyazı dilini otomatik seç', 'slang', kLangOpts, ''),
+        ];
+      case 5:
+        return [
+          _choice(context, Icons.text_fields, 'Altyazı boyutu',
+              'Altyazılar için metin boyutu', 'sub_size', kSubSizeOpts, 'medium'),
+          _choice(context, Icons.palette, 'Altyazı rengi',
+              'Altyazılar için metin rengi', 'sub_color', kSubColorOpts, 'white'),
+          _choice(context, Icons.format_bold, 'Altyazı stili',
+              'Kalın, normal veya arka plan kutulu', 'sub_style', kSubStyleOpts,
+              'box'),
+          _choice(context, Icons.vertical_align_bottom, 'Altyazı konumu',
+              'Ekrandaki dikey konum', 'sub_pos', kSubPosOpts, 'low'),
+          _choice(context, Icons.blur_on, 'Stilize kontur',
+              'Okunabilirlik için gölge ekler', 'sub_outline', kOnOff, 'on'),
+        ];
+      case 6:
+        return [
+          _choice(context, Icons.devices, 'Arayüz modu',
+              'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
+              'auto'),
+          _switch(Icons.schedule, 'Saati gizle', 'Ana sayfadaki saati gizle',
+              'hide_clock'),
+          _switch(Icons.visibility_off, 'Canlı sayfayı gizle',
+              'Menüden ve ana sayfadan kaldır', 'hide_live'),
+          _switch(Icons.visibility_off, 'Film sayfasını gizle',
+              'Menüden ve ana sayfadan kaldır', 'hide_movie'),
+          _switch(Icons.visibility_off, 'Dizi sayfasını gizle',
+              'Menüden ve ana sayfadan kaldır', 'hide_series'),
+        ];
+      default:
+        final mq = MediaQuery.of(context);
+        final res =
+            '${(mq.size.width * mq.devicePixelRatio).round()} x ${(mq.size.height * mq.devicePixelRatio).round()}';
+        return [
+          _row(Icons.info_outline, 'Sürüm',
+              trailing: _pill('0.4'), onTap: () {}),
+          _row(Icons.inventory_2_outlined, 'Paket adı',
+              sub: 'com.iptvplayer.iptv_player', onTap: () {}),
+          _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
+              trailing: _pill(res), onTap: () {}),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 12, 4, 16),
+            child: Text(
+              'IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
+              style: TextStyle(color: Colors.white60, height: 1.4),
+            ),
+          ),
+          _row(Icons.delete_forever, 'Tüm verileri sil',
+              sub: 'Hesaplar, profiller, favoriler ve ayarlar silinir',
+              onTap: () => _wipe(context)),
+        ];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        String onoff(String k) => app.b(k) ? 'Açık' : 'Kapalı';
-        String lab(Map<String, String> m, String k, String d) =>
-            m[app.s(k, d)] ?? '';
-        final items = <_SItem>[
-          _SItem(Icons.playlist_play, 'Oynatma listesi değiştir',
-              app.active?.name, () => _push(context, const AccountsPage())),
-          _SItem(Icons.playlist_add, 'Oynatma listesi ekle', null,
-              () => _push(context, const AccountEditPage())),
-          _SItem(Icons.refresh, 'Listeyi yenile', null, () => app.load()),
-          _SItem(
-              Icons.sensors,
-              'Canlı yayın formatı (Xtream)',
-              lab(kFormatOpts, 'live_format', 'ts'),
-              () => chooseOption(context, 'Canlı yayın formatı', 'live_format',
-                  kFormatOpts, 'ts',
-                  reload: true)),
-          _SItem(
-              Icons.devices,
-              'Cihaz türünü seç',
-              lab(kDeviceOpts, 'device', 'auto'),
-              () => chooseOption(
-                  context, 'Cihaz türü', 'device', kDeviceOpts, 'auto')),
-          _SItem(Icons.visibility_off, 'Canlı sayfayı gizle',
-              onoff('hide_live'),
-              () => app.setB('hide_live', !app.b('hide_live'))),
-          _SItem(Icons.visibility_off, 'Film sayfasını gizle',
-              onoff('hide_movie'),
-              () => app.setB('hide_movie', !app.b('hide_movie'))),
-          _SItem(Icons.visibility_off, 'Dizi sayfasını gizle',
-              onoff('hide_series'),
-              () => app.setB('hide_series', !app.b('hide_series'))),
-          _SItem(Icons.schedule, 'Saati gizle', onoff('hide_clock'),
-              () => app.setB('hide_clock', !app.b('hide_clock'))),
-          _SItem(
-              Icons.visibility_off,
-              'Canlı kategorilerini gizle',
-              '${app.hiddenLive.length} gizli',
-              () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'Canlı kategorilerini gizle', kind: Kind.live))),
-          _SItem(
-              Icons.visibility_off,
-              'VOD kategorilerini gizle',
-              '${app.hiddenMovie.length} gizli',
-              () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'VOD kategorilerini gizle', kind: Kind.movie))),
-          _SItem(
-              Icons.visibility_off,
-              'Dizi kategorilerini gizle',
-              '${app.hiddenSeries.length} gizli',
-              () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'Dizi kategorilerini gizle', kind: Kind.series))),
-          _SItem(
-              Icons.sort_by_alpha,
-              'Canlı kategori sıralaması',
-              lab(kSortOpts, 'cat_sort_live', 'default'),
-              () => chooseOption(context, 'Canlı kategori sıralaması',
-                  'cat_sort_live', kSortOpts, 'default')),
-          _SItem(
-              Icons.sort_by_alpha,
-              'Film kategori sıralaması',
-              lab(kSortOpts, 'cat_sort_movie', 'default'),
-              () => chooseOption(context, 'Film kategori sıralaması',
-                  'cat_sort_movie', kSortOpts, 'default')),
-          _SItem(
-              Icons.sort_by_alpha,
-              'Dizi kategori sıralaması',
-              lab(kSortOpts, 'cat_sort_series', 'default'),
-              () => chooseOption(context, 'Dizi kategori sıralaması',
-                  'cat_sort_series', kSortOpts, 'default')),
-          _SItem(
-              Icons.sort_by_alpha,
-              'Canlı yayın sıralama',
-              lab(kSortOpts, 'chan_sort', 'default'),
-              () => chooseOption(context, 'Canlı yayın sıralama', 'chan_sort',
-                  kSortOpts, 'default')),
-          _SItem(
-              Icons.sort_by_alpha,
-              'Favori kanal sıralaması',
-              lab(kSortOpts, 'fav_sort', 'default'),
-              () => chooseOption(context, 'Favori kanal sıralaması',
-                  'fav_sort', kSortOpts, 'default')),
-          _SItem(
-              Icons.family_restroom,
-              'Ebeveyn kontrolü',
-              app.pin.isEmpty ? 'Kapalı' : 'Açık',
-              () => _push(context, const ParentalPage())),
-          _SItem(
-              Icons.open_in_new,
-              'Harici oynatıcıyı seç',
-              lab(kExtOpts, 'ext_player', 'internal'),
-              () => chooseOption(context, 'Oynatıcı', 'ext_player', kExtOpts,
-                  'internal')),
-          _SItem(
-              Icons.subtitles,
-              'Altyazı boyutu',
-              lab(kSubSizeOpts, 'sub_size', 'medium'),
-              () => chooseOption(context, 'Altyazı boyutu', 'sub_size',
-                  kSubSizeOpts, 'medium')),
-          _SItem(
-              Icons.subtitles,
-              'Altyazı rengi',
-              lab(kSubColorOpts, 'sub_color', 'white'),
-              () => chooseOption(context, 'Altyazı rengi', 'sub_color',
-                  kSubColorOpts, 'white')),
-          _SItem(Icons.history, 'Geçmiş kanalları temizle', null,
-              () => _confirmClear(context, 'Geçmiş kanallar silinsin mi?', Kind.live)),
-          _SItem(Icons.history, 'Geçmiş filmleri temizle', null,
-              () => _confirmClear(context, 'Geçmiş filmler silinsin mi?', Kind.movie)),
-          _SItem(Icons.history, 'Geçmiş dizileri temizle', null,
-              () => _confirmClear(context, 'Geçmiş diziler silinsin mi?', Kind.series)),
-          _SItem(
-              Icons.info_outline,
-              'Hakkında',
-              '0.3',
-              () => showAboutDialog(
-                    context: context,
-                    applicationName: 'IPTV Player',
-                    applicationVersion: '0.3',
-                  )),
-        ];
-        return LayoutBuilder(builder: (context, box) {
-          final cols = isWide(box.maxWidth) ? 2 : 1;
-          return Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Ayarlar',
-                      style:
-                          TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-                ),
+        return Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Ayarlar',
+                    style:
+                        TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
               ),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    mainAxisExtent: 64,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 12,
-                  ),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) {
-                    final it = items[i];
-                    return FocusCard(
-                      onTap: it.onTap,
-                      radius: 14,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Center(
-                        child: Row(
-                          children: [
-                            Icon(it.icon),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(it.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 16)),
-                            ),
-                            if (it.value != null)
-                              Flexible(
-                                child: Text(it.value!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Color(0xFFB4AEFF))),
+            ),
+            SizedBox(
+              height: 62,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (int i = 0; i < _names.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FocusTile(
+                        gradient: i == _tab ? _gSel : _gUnsel,
+                        radius: 26,
+                        onTap: () => setState(() => _tab = i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                          child: Center(
+                            child: Text(
+                              _names[i],
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: i == _tab ? Colors.black : Colors.white,
                               ),
-                          ],
+                            ),
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: _content(context),
+                  ),
                 ),
               ),
-            ],
-          );
-        });
+            ),
+          ],
+        );
       },
     );
   }
