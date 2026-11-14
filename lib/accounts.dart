@@ -19,6 +19,12 @@ Future<void> confirmDelete(BuildContext context, Account a) async {
   if (ok == true) await app.remove(a);
 }
 
+String accountSub(Account a) {
+  if (a.type == 'xtream') return 'Xtream • ${a.server}';
+  if (a.type == 'stalker') return 'Stalker • ${a.portal}';
+  return 'M3U • ${a.url}';
+}
+
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
   @override
@@ -68,9 +74,7 @@ class AccountsPage extends StatelessWidget {
                                         fontSize: 17,
                                         fontWeight: FontWeight.bold)),
                                 Text(
-                                  a.type == 'xtream'
-                                      ? 'Xtream • ${a.server}'
-                                      : 'M3U • ${a.url}',
+                                  accountSub(a),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -118,6 +122,9 @@ class _AccountEditPageState extends State<AccountEditPage> {
   late final _server = TextEditingController(text: widget.edit?.server ?? '');
   late final _user = TextEditingController(text: widget.edit?.user ?? '');
   late final _pass = TextEditingController(text: widget.edit?.pass ?? '');
+  late final _portal = TextEditingController(text: widget.edit?.portal ?? '');
+  late final _mac = TextEditingController(
+      text: (widget.edit?.mac ?? '').isEmpty ? app.deviceMac : widget.edit!.mac);
   String? _err;
 
   void _save() {
@@ -132,17 +139,33 @@ class _AccountEditPageState extends State<AccountEditPage> {
       setState(() => _err = 'Sunucu, kullanıcı adı ve şifreyi gir');
       return;
     }
+    if (_type == 'stalker') {
+      if (_portal.text.trim().isEmpty) {
+        setState(() => _err = 'Portal adresini gir');
+        return;
+      }
+      final ok = RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
+          .hasMatch(_mac.text.trim());
+      if (!ok) {
+        setState(() => _err = 'MAC adresi AA:BB:CC:DD:EE:FF biçiminde olmalı');
+        return;
+      }
+    }
     final name = _name.text.trim();
     final a = Account(
       id: widget.edit?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
       name: name.isEmpty
-          ? (_type == 'xtream' ? _server.text.trim() : 'Listem')
+          ? (_type == 'xtream'
+              ? _server.text.trim()
+              : (_type == 'stalker' ? 'Portal' : 'Listem'))
           : name,
       type: _type,
       url: _url.text.trim(),
       server: _server.text.trim(),
       user: _user.text.trim(),
       pass: _pass.text.trim(),
+      portal: _portal.text.trim(),
+      mac: _mac.text.trim().toUpperCase(),
     );
     app.addOrUpdate(a);
     Navigator.pop(context);
@@ -181,6 +204,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
                   segments: const [
                     ButtonSegment(value: 'm3u', label: Text('M3U')),
                     ButtonSegment(value: 'xtream', label: Text('Xtream')),
+                    ButtonSegment(value: 'stalker', label: Text('MAC')),
                   ],
                   selected: {_type},
                   onSelectionChanged: (s) => setState(() => _type = s.first),
@@ -190,11 +214,30 @@ class _AccountEditPageState extends State<AccountEditPage> {
                 if (_type == 'm3u')
                   _field(_url, 'M3U liste adresi (URL)',
                       type: TextInputType.url)
-                else ...[
+                else if (_type == 'xtream') ...[
                   _field(_server, 'Sunucu (ör. http://ornek.com:8080)',
                       type: TextInputType.url),
                   _field(_user, 'Kullanıcı adı'),
                   _field(_pass, 'Şifre', obscure: true),
+                ] else ...[
+                  _field(_portal, 'Portal adresi (ör. http://ornek.com/c/)',
+                      type: TextInputType.url),
+                  _field(_mac, 'MAC adresi'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => _mac.text = app.deviceMac),
+                      child: const Text('Bu cihazın MAC adresini kullan'),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Sağlayıcının verdiği MAC adresini gir ya da bu cihazın MAC adresini sağlayıcına kayıt ettir.',
+                      style: TextStyle(color: Colors.white54, fontSize: 13),
+                    ),
+                  ),
                 ],
                 if (_err != null)
                   Padding(
