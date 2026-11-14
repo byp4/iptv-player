@@ -51,9 +51,8 @@ class _ChannelsViewState extends State<ChannelsView> {
       l.sort((a, b) => idx[a.url]!.compareTo(idx[b.url]!));
       return l;
     }
-    final hid = app.hiddenOf(widget.kind!);
     return app.channels
-        .where((c) => c.kind == widget.kind && !hid.contains(groupOf(c)))
+        .where((c) => c.kind == widget.kind && !app.groupHidden(c))
         .toList();
   }
 
@@ -247,19 +246,35 @@ class _SearchPageState extends State<SearchPage> {
 // ---------------------------------------------------------------------- OYNATICI
 
 SubtitleViewConfiguration subCfg() {
-  final size = {'small': 28.0, 'medium': 40.0, 'large': 56.0}[
-          app.s('sub_size', 'medium')] ??
+  final size = {
+        'small': 28.0,
+        'medium': 40.0,
+        'large': 56.0,
+        'xlarge': 72.0
+      }[app.s('sub_size', 'medium')] ??
       40.0;
-  final color =
-      app.s('sub_color', 'white') == 'yellow' ? Colors.yellow : Colors.white;
+  final colors = <String, Color>{
+    'white': Colors.white,
+    'yellow': Colors.yellow,
+    'green': Colors.lightGreenAccent,
+    'cyan': Colors.cyanAccent,
+  };
+  final color = colors[app.s('sub_color', 'white')] ?? Colors.white;
+  final style = app.s('sub_style', 'box');
+  final outline = app.s('sub_outline', 'on') == 'on';
   return SubtitleViewConfiguration(
     style: TextStyle(
       height: 1.4,
       fontSize: size,
       color: color,
-      fontWeight: FontWeight.normal,
-      backgroundColor: const Color(0xAA000000),
+      fontWeight: style == 'bold' ? FontWeight.bold : FontWeight.normal,
+      backgroundColor: style == 'box' ? const Color(0xAA000000) : null,
+      shadows: outline
+          ? const [Shadow(blurRadius: 4, color: Colors.black, offset: Offset(1, 1))]
+          : null,
     ),
+    padding: EdgeInsets.fromLTRB(
+        16, 16, 16, app.s('sub_pos', 'low') == 'high' ? 90 : 24),
   );
 }
 
@@ -272,7 +287,11 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final Player player = Player();
+  late final Player player = Player(
+    configuration: PlayerConfiguration(
+      bufferSize: (int.tryParse(app.s('buffer', '32')) ?? 32) * 1024 * 1024,
+    ),
+  );
   late final VideoController controller = VideoController(player);
   late int _index = widget.index;
   bool _showName = true;
@@ -286,11 +305,44 @@ class _PlayerPageState extends State<PlayerPage> {
     });
   }
 
+  Map<String, String>? _hdr() {
+    switch (app.s('ua', 'default')) {
+      case 'vlc':
+        return {'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20'};
+      case 'chrome':
+        return {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+        };
+      case 'exo':
+        return {'User-Agent': 'ExoPlayerLib/2.18.7'};
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _applyProps() async {
+    try {
+      final p = player.platform as dynamic;
+      final al = app.s('alang');
+      if (al.isNotEmpty) await p.setProperty('alang', al);
+      final sl = app.s('slang');
+      if (sl.isNotEmpty) await p.setProperty('slang', sl);
+      if (app.s('hwdec', 'auto') == 'no') await p.setProperty('hwdec', 'no');
+    } catch (_) {}
+  }
+
+  Future<void> _open(Channel c) async {
+    await _applyProps();
+    if (!mounted) return;
+    player.open(Media(c.url, httpHeaders: _hdr()));
+  }
+
   @override
   void initState() {
     super.initState();
     final c = widget.channels[_index];
-    player.open(Media(c.url));
+    _open(c);
     app.addRecent(c.url);
     _show();
   }
@@ -309,7 +361,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _show();
     });
     final c = widget.channels[_index];
-    player.open(Media(c.url));
+    _open(c);
     app.addRecent(c.url);
   }
 
