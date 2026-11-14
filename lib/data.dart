@@ -41,8 +41,18 @@ const kExtOpts = {
   'mx': 'MX Player',
   'chooser': 'Sistem seçici',
 };
-const kSubSizeOpts = {'small': 'Küçük', 'medium': 'Orta', 'large': 'Büyük'};
-const kSubColorOpts = {'white': 'Beyaz', 'yellow': 'Sarı'};
+const kSubSizeOpts = {
+  'small': 'Küçük',
+  'medium': 'Orta',
+  'large': 'Büyük',
+  'xlarge': 'Çok büyük'
+};
+const kSubColorOpts = {
+  'white': 'Beyaz',
+  'yellow': 'Sarı',
+  'green': 'Yeşil',
+  'cyan': 'Camgöbeği'
+};
 
 // ---------------------------------------------------------------- MODELLER
 
@@ -120,14 +130,22 @@ List<Channel> sortChannels(List<Channel> l, String mode) {
   return mode == 'za' ? r.reversed.toList() : r;
 }
 
+String genMac() {
+  final r = math.Random.secure();
+  String h(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
+  return [0x02, for (int i = 0; i < 5; i++) r.nextInt(256)].map(h).join(':');
+}
+
 class Account {
   final String id;
   String name;
-  String type; // 'm3u' veya 'xtream'
+  String type; // 'm3u', 'xtream' veya 'stalker'
   String url;
   String server;
   String user;
   String pass;
+  String portal;
+  String mac;
   Account({
     required this.id,
     required this.name,
@@ -136,6 +154,8 @@ class Account {
     this.server = '',
     this.user = '',
     this.pass = '',
+    this.portal = '',
+    this.mac = '',
   });
 
   String get baseUrl {
@@ -164,6 +184,8 @@ class Account {
         'server': server,
         'user': user,
         'pass': pass,
+        'portal': portal,
+        'mac': mac,
       };
 
   factory Account.fromJson(Map<String, dynamic> j) => Account(
@@ -174,14 +196,29 @@ class Account {
         server: (j['server'] ?? '') as String,
         user: (j['user'] ?? '') as String,
         pass: (j['pass'] ?? '') as String,
+        portal: (j['portal'] ?? '') as String,
+        mac: (j['mac'] ?? '') as String,
       );
 }
 
 // ------------------------------------------------------------- UYGULAMA DURUMU
 
+const _scopedKeys = [
+  'fav_',
+  'hid_live_',
+  'hid_movie_',
+  'hid_series_',
+  'lock_',
+  'rec_'
+];
+
 class AppState extends ChangeNotifier {
   List<Account> accounts = [];
   String? activeId;
+  List<Profile> profiles = [];
+  String? profileId;
+  String? lastProfileId;
+  String deviceMac = '';
   List<Channel> channels = [];
   Set<String> favorites = {};
   Set<String> hiddenLive = {};
@@ -213,12 +250,27 @@ class AppState extends ChangeNotifier {
       ? hiddenLive
       : (k == Kind.movie ? hiddenMovie : hiddenSeries);
 
+  bool groupHidden(Channel c) {
+    final g = groupOf(c);
+    if (hiddenOf(c.kind).contains(g)) return true;
+    return b('hide_global') && g.toLowerCase().contains('global');
+  }
+
   Account? get active {
     for (final a in accounts) {
       if (a.id == activeId) return a;
     }
     return null;
   }
+
+  Profile? get profile {
+    for (final p in profiles) {
+      if (p.id == profileId) return p;
+    }
+    return null;
+  }
+
+  String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -232,11 +284,23 @@ class AppState extends ChangeNotifier {
           .map((e) => Account.fromJson(e as Map<String, dynamic>))
           .toList();
     }
+    final pr = p.getString('profiles');
+    if (pr != null) {
+      profiles = (jsonDecode(pr) as List)
+          .map((e) => Profile.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    lastProfileId = p.getString('last_profile');
     activeId = p.getString('active');
     if (active == null && accounts.isNotEmpty) activeId = accounts.first.id;
+    var mac = p.getString('device_mac');
+    if (mac == null || mac.isEmpty) {
+      mac = genMac();
+      await p.setString('device_mac', mac);
+    }
+    deviceMac = mac;
     ready = true;
     notifyListeners();
-    if (active != null) await load();
   }
 
   Future<void> _save() async {
@@ -250,10 +314,106 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> _saveProfiles() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(
+        'profiles', jsonEncode(profiles.map((e) => e.toJson()).toList()));
+  }
+
   Future<void> _saveList(String key, Iterable<String> v) async {
     final p = await SharedPreferences.getInstance();
     await p.setStringList(key, v.toList());
   }
+
+  // ---- profiller
+
+  Future<Profile> addProfile(String name, int avatar) async {
+    final pr = Profile(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: name,
+      avatar: avatar,
+    );
+    profiles.add(pr);
+    await _saveProfiles();
+    notifyListeners();
+    return pr;
+  }
+
+  Future<void> updateProfile(Profile pr, String name, int avatar) async {
+    pr.name = name;
+    pr.avatar = avatar;
+    await _saveProfiles();
+    notifyListeners();
+  }
+
+  Future<void> deleteProfile(Profile pr) async {
+    final p = await SharedPreferences.getInstance();
+    for (final a in accounts) {
+      for (final k in _scopedKeys) {
+        await p.remove('$k${pr.id}_${a.id}');
+      }
+    }
+    profiles.removeWhere((x) => x.id == pr.id);
+    if (profileId == pr.id) {
+      profileId = null;
+      channels = [];
+    }
+    if (lastProfileId == pr.id) {
+      lastProfileId = null;
+      await p.remove('last_profile');
+    }
+    await _saveProfiles();
+    notifyListeners();
+  }
+
+  Future<void> selectProfile(Profile pr) async {
+    profileId = pr.id;
+    lastProfileId = pr.id;
+    channels = [];
+    favorites = {};
+    hiddenLive = {};
+    hiddenMovie = {};
+    hiddenSeries = {};
+    locked = {};
+    recent = [];
+    unlocked.clear();
+    final p = await SharedPreferences.getInstance();
+    await p.setString('last_profile', pr.id);
+    notifyListeners();
+    await load();
+  }
+
+  void logoutProfile() {
+    profileId = null;
+    channels = [];
+    notifyListeners();
+  }
+
+  Future<void> wipeAll() async {
+    final p = await SharedPreferences.getInstance();
+    await p.clear();
+    await p.setString('device_mac', deviceMac);
+    accounts = [];
+    activeId = null;
+    profiles = [];
+    profileId = null;
+    lastProfileId = null;
+    channels = [];
+    favorites = {};
+    hiddenLive = {};
+    hiddenMovie = {};
+    hiddenSeries = {};
+    locked = {};
+    recent = [];
+    unlocked.clear();
+    _s = {};
+    expiry = null;
+    error = null;
+    loading = false;
+    notifyListeners();
+  }
+
+  // ---- liste yükleme
 
   Future<void> load() async {
     final a = active;
@@ -264,20 +424,26 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
-      favorites = (p.getStringList('fav_${a.id}') ?? []).toSet();
-      hiddenLive = (p.getStringList('hid_live_${a.id}') ?? []).toSet();
-      hiddenMovie = (p.getStringList('hid_movie_${a.id}') ?? []).toSet();
-      hiddenSeries = (p.getStringList('hid_series_${a.id}') ?? []).toSet();
-      locked = (p.getStringList('lock_${a.id}') ?? []).toSet();
-      recent = p.getStringList('rec_${a.id}') ?? [];
-      final res = await http.get(Uri.parse(a.playlistUrl),
-          headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-        const Duration(seconds: 180),
-      );
-      if (res.statusCode != 200) {
-        throw Exception('Sunucu hatası: ${res.statusCode}');
+      final sc = _sc(a);
+      favorites = (p.getStringList('fav_$sc') ?? []).toSet();
+      hiddenLive = (p.getStringList('hid_live_$sc') ?? []).toSet();
+      hiddenMovie = (p.getStringList('hid_movie_$sc') ?? []).toSet();
+      hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
+      locked = (p.getStringList('lock_$sc') ?? []).toSet();
+      recent = p.getStringList('rec_$sc') ?? [];
+      List<Channel> list;
+      if (a.type == 'stalker') {
+        list = await StalkerClient(a.portal, a.mac).loadChannels();
+      } else {
+        final res = await http.get(Uri.parse(a.playlistUrl),
+            headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
+          const Duration(seconds: 180),
+        );
+        if (res.statusCode != 200) {
+          throw Exception('Sunucu hatası: ${res.statusCode}');
+        }
+        list = await compute(parseBytes, res.bodyBytes);
       }
-      final list = await compute(parseBytes, res.bodyBytes);
       if (activeId != a.id) return;
       if (list.isEmpty) throw Exception('Listede kanal bulunamadı');
       channels = list;
@@ -317,6 +483,8 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  // ---- hesaplar
+
   Future<void> addOrUpdate(Account a) async {
     final i = accounts.indexWhere((x) => x.id == a.id);
     if (i >= 0) {
@@ -341,15 +509,10 @@ class AppState extends ChangeNotifier {
   Future<void> remove(Account a) async {
     accounts.removeWhere((x) => x.id == a.id);
     final p = await SharedPreferences.getInstance();
-    for (final k in [
-      'fav_',
-      'hid_live_',
-      'hid_movie_',
-      'hid_series_',
-      'lock_',
-      'rec_'
-    ]) {
-      await p.remove('$k${a.id}');
+    for (final pr in profiles) {
+      for (final k in _scopedKeys) {
+        await p.remove('$k${pr.id}_${a.id}');
+      }
     }
     if (activeId == a.id) {
       activeId = accounts.isEmpty ? null : accounts.first.id;
@@ -361,6 +524,8 @@ class AppState extends ChangeNotifier {
     if (active != null && channels.isEmpty) await load();
   }
 
+  // ---- favoriler, gizleme, geçmiş
+
   bool isFav(String url) => favorites.contains(url);
 
   Future<void> toggleFav(String url) async {
@@ -368,7 +533,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final a = active;
     if (a == null) return;
-    await _saveList('fav_${a.id}', favorites);
+    await _saveList('fav_${_sc(a)}', favorites);
   }
 
   Future<void> setHidden(Kind k, Set<String> v) async {
@@ -378,7 +543,7 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll(v);
     notifyListeners();
-    await _saveList('hid_${k.name}_${a.id}', v);
+    await _saveList('hid_${k.name}_${_sc(a)}', v);
   }
 
   Future<void> setLocked(Set<String> v) async {
@@ -388,7 +553,7 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll(v);
     notifyListeners();
-    await _saveList('lock_${a.id}', v);
+    await _saveList('lock_${_sc(a)}', v);
   }
 
   void addRecent(String url) {
@@ -396,7 +561,7 @@ class AppState extends ChangeNotifier {
     recent.insert(0, url);
     if (recent.length > 60) recent = recent.sublist(0, 60);
     final a = active;
-    if (a != null) _saveList('rec_${a.id}', recent);
+    if (a != null) _saveList('rec_${_sc(a)}', recent);
     scheduleMicrotask(notifyListeners);
   }
 
@@ -412,13 +577,11 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     final a = active;
-    if (a != null) await _saveList('rec_${a.id}', recent);
+    if (a != null) await _saveList('rec_${_sc(a)}', recent);
   }
 
-  int count(Kind k) {
-    final hid = hiddenOf(k);
-    return channels.where((c) => c.kind == k && !hid.contains(groupOf(c))).length;
-  }
+  int count(Kind k) =>
+      channels.where((c) => c.kind == k && !groupHidden(c)).length;
 }
 
 final app = AppState();
