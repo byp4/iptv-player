@@ -48,6 +48,75 @@ jobs:
               os.makedirs(d, exist_ok=True)
               img.resize((v, v), Image.LANCZOS).save(d + '/ic_launcher.png')
           PY
+      - name: Avatar resimleri (Microsoft Fluent Emoji 3D, MIT)
+        run: |
+          mkdir -p assets/avatars
+          while IFS='|' read -r idx folder file; do
+            [ -z "$idx" ] && continue
+            url="https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/${folder// /%20}/3D/${file}_3d.png"
+            curl -fsSL --retry 2 -o "assets/avatars/${idx}.png" "$url" || rm -f "assets/avatars/${idx}.png"
+          done <<'LIST'
+          0|Cat face|cat_face
+          1|Dog face|dog_face
+          2|Fox|fox
+          3|Owl|owl
+          4|Penguin|penguin
+          5|Panda|panda
+          6|Robot|robot
+          7|Alien|alien
+          8|Rocket|rocket
+          9|Clapper board|clapper_board
+          10|Bear|bear
+          11|Koala|koala
+          12|Mouse face|mouse_face
+          13|Dolphin|dolphin
+          14|Octopus|octopus
+          15|Butterfly|butterfly
+          16|Turtle|turtle
+          17|Raccoon|raccoon
+          18|Hedgehog|hedgehog
+          19|Ghost|ghost
+          20|Disguised face|disguised_face
+          21|Skull|skull
+          22|Alien monster|alien_monster
+          23|Smiling face with sunglasses|smiling_face_with_sunglasses
+          24|Star-struck|star-struck
+          25|Smiling face with halo|smiling_face_with_halo
+          26|Shushing face|shushing_face
+          27|Jack-o-lantern|jack-o-lantern
+          28|Ogre|ogre
+          29|Goblin|goblin
+          30|Cold face|cold_face
+          31|Exploding head|exploding_head
+          32|Popcorn|popcorn
+          33|Video game|video_game
+          34|Star|star
+          35|Fire|fire
+          36|Movie camera|movie_camera
+          37|Camera|camera
+          38|Performing arts|performing_arts
+          39|Artist palette|artist_palette
+          40|Gem stone|gem_stone
+          41|Puzzle piece|puzzle_piece
+          42|Bowling|bowling
+          43|Direct hit|direct_hit
+          44|Headphone|headphone
+          45|Cherry blossom|cherry_blossom
+          46|Sunflower|sunflower
+          47|Rainbow|rainbow
+          48|Crescent moon|crescent_moon
+          49|Sun|sun
+          50|High voltage|high_voltage
+          51|Four leaf clover|four_leaf_clover
+          52|Cactus|cactus
+          53|Water wave|water_wave
+          54|Snowflake|snowflake
+          55|Mushroom|mushroom
+          56|Palm tree|palm_tree
+          57|Ringed planet|ringed_planet
+          58|Volcano|volcano
+          LIST
+          ls assets/avatars | wc -l
       - name: Izinler, TV destegi ve uygulama adi
         run: |
           M=android/app/src/main/AndroidManifest.xml
@@ -59,6 +128,6 @@ jobs:
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.${{ github.run_number }}
+          tag_name: v0.7.${{ github.run_number }}
           name: Akincilar IPTV Player ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
