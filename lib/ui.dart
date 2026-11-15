@@ -1,0 +1,241 @@
+part of 'main.dart';
+
+// Projedeki tüm TextField bunu kullanır: kumandada aşağı/yukarı alan değiştirir.
+class TextField extends StatelessWidget {
+  final TextEditingController? controller;
+  final bool autofocus;
+  final bool obscureText;
+  final TextInputType? keyboardType;
+  final int? maxLength;
+  final int? maxLines;
+  final InputDecoration? decoration;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction? textInputAction;
+  const TextField({
+    super.key,
+    this.controller,
+    this.autofocus = false,
+    this.obscureText = false,
+    this.keyboardType,
+    this.maxLength,
+    this.maxLines = 1,
+    this.decoration,
+    this.onChanged,
+    this.onSubmitted,
+    this.textInputAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, e) {
+        if (e is! KeyDownEvent) return KeyEventResult.ignored;
+        if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+          FocusScope.of(context).focusInDirection(TraversalDirection.down);
+          return KeyEventResult.handled;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+          FocusScope.of(context).focusInDirection(TraversalDirection.up);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: fm.TextField(
+        controller: controller,
+        autofocus: autofocus,
+        obscureText: obscureText,
+        keyboardType: keyboardType,
+        maxLength: maxLength,
+        maxLines: maxLines,
+        decoration: decoration,
+        onChanged: onChanged,
+        textInputAction: textInputAction ?? TextInputAction.next,
+        onSubmitted: (v) {
+          onSubmitted?.call(v);
+          FocusScope.of(context).nextFocus();
+        },
+      ),
+    );
+  }
+}
+
+String kfmt(int n) {
+  if (n < 1000) return '$n';
+  final s = (n / 1000).toStringAsFixed(1);
+  final t = s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+  return '${t.replaceAll('.', ',')}K';
+}
+
+String foldTr(String s) {
+  const m = {
+    'ı': 'i', 'İ': 'i', 'ş': 's', 'Ş': 's', 'ğ': 'g', 'Ğ': 'g',
+    'ü': 'u', 'Ü': 'u', 'ö': 'o', 'Ö': 'o', 'ç': 'c', 'Ç': 'c',
+  };
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    final ch = String.fromCharCode(r);
+    b.write(m[ch] ?? ch.toLowerCase());
+  }
+  return b.toString();
+}
+
+final Expando<String> _foldName = Expando<String>();
+final Expando<String> _foldGroup = Expando<String>();
+String foldedName(Channel c) => _foldName[c] ??= foldTr(c.name);
+String foldedGroup(Channel c) => _foldGroup[c] ??= foldTr(groupOf(c));
+
+Widget appLogo(double size) {
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(size * 0.24),
+    child: Image.asset(
+      'assets/gen/logo.png',
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        width: size,
+        height: size,
+        color: const Color(0xFF1B1B25),
+        child: const Icon(Icons.live_tv, color: Color(0xFFFFC107)),
+      ),
+    ),
+  );
+}
+
+class ProBadge extends StatelessWidget {
+  const ProBadge({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFD4A82E),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Text('PRO',
+          style: TextStyle(
+              color: Colors.black,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              letterSpacing: 1.5)),
+    );
+  }
+}
+
+Widget posterImg(String? url) {
+  final ph = Container(
+    color: const Color(0xFF1B1B25),
+    child: const Center(
+        child: Icon(Icons.movie_outlined, color: Colors.white24, size: 36)),
+  );
+  if (url == null) return ph;
+  return Image.network(
+    url,
+    fit: BoxFit.cover,
+    cacheWidth: 320,
+    errorBuilder: (_, __, ___) => ph,
+    loadingBuilder: (c, w, p) => p == null ? w : ph,
+  );
+}
+
+class PosterCard extends StatefulWidget {
+  final Channel item;
+  final VoidCallback onTap;
+  final int? rank;
+  final bool showTitle;
+  const PosterCard({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.rank,
+    this.showTitle = true,
+  });
+  @override
+  State<PosterCard> createState() => _PosterCardState();
+}
+
+class _PosterCardState extends State<PosterCard> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.item;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onFocusChange: (v) => setState(() => _f = v),
+        onTap: widget.onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                      color: _f ? Colors.white : Colors.transparent, width: 3),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      posterImg(c.logo),
+                      if (widget.rank != null)
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1B7BFF),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text('${widget.rank}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18)),
+                          ),
+                        ),
+                      if (c.rating > 0)
+                        Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC000000),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text('★ ${c.rating.toStringAsFixed(1)}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Color(0xFFFFD54F))),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (widget.showTitle)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+                child: Text(c.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w500)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
