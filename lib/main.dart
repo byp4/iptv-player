@@ -1,6 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show HttpServer, HttpRequest, InternetAddress, gzip;
+import 'dart:io'
+    show
+        HttpServer,
+        HttpRequest,
+        InternetAddress,
+        InternetAddressType,
+        NetworkInterface,
+        ContentType,
+        File,
+        gzip;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -12,6 +21,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 part 'data.dart';
@@ -30,6 +41,7 @@ part 'profiles.dart';
 part 'stalker.dart';
 part 'player.dart';
 part 'epg.dart';
+part 'qr.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +58,7 @@ class IptvApp extends StatelessWidget {
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: Colors.black,
         colorScheme: const ColorScheme.dark(primary: kAccent, secondary: kAccent),
       ),
       home: const Root(),
