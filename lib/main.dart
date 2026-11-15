@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io' show HttpServer, HttpRequest, InternetAddress, gzip;
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide TextField;
+import 'package:flutter/material.dart' as fm show TextField;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
@@ -13,9 +15,15 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 part 'data.dart';
+part 'xtream.dart';
+part 'ui.dart';
 part 'widgets.dart';
 part 'home.dart';
+part 'browse.dart';
 part 'channels.dart';
+part 'detail.dart';
+part 'ai.dart';
+part 'refresh.dart';
 part 'accounts.dart';
 part 'settings.dart';
 part 'profiles.dart';
@@ -75,26 +83,12 @@ class _Splash extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/gen/logo.png',
-              width: 190,
-              height: 190,
-              errorBuilder: (_, __, ___) => const Icon(Icons.live_tv,
-                  size: 96, color: Color(0xFFFFC107)),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Akıncılar IPTV Player',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFFFFD54F),
-              ),
-            ),
-          ],
+        child: Image.asset(
+          'assets/gen/logo.png',
+          width: 220,
+          height: 220,
+          errorBuilder: (_, __, ___) =>
+              const Icon(Icons.live_tv, size: 96, color: Color(0xFFFFC107)),
         ),
       ),
     );
