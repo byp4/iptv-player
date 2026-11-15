@@ -71,46 +71,37 @@ String _fmtDur(Duration d) {
   return h > 0 ? '$h:$m:$s' : '$m:$s';
 }
 
-class _CtlBtn extends StatefulWidget {
+class _Act {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final FocusNode? node;
   final Color? color;
-  const _CtlBtn({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.node,
-    this.color,
-  });
-  @override
-  State<_CtlBtn> createState() => _CtlBtnState();
+  _Act(this.icon, this.label, this.onTap, {this.color});
 }
 
-class _CtlBtnState extends State<_CtlBtn> {
-  bool _f = false;
+class _CtlBtn extends StatelessWidget {
+  final _Act a;
+  final bool sel;
+  const _CtlBtn(this.a, this.sel);
   @override
   Widget build(BuildContext context) {
-    final fg = _f ? Colors.black : (widget.color ?? Colors.white);
-    return Material(
-      color: _f ? Colors.white : const Color(0x66000000),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        focusNode: widget.node,
-        borderRadius: BorderRadius.circular(14),
-        onFocusChange: (v) => setState(() => _f = v),
-        onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(widget.icon, color: fg, size: 26),
-              const SizedBox(height: 2),
-              Text(widget.label, style: TextStyle(color: fg, fontSize: 11)),
-            ],
-          ),
+    final fg = sel ? Colors.black : (a.color ?? Colors.white);
+    return GestureDetector(
+      onTap: a.onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 100),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: sel ? Colors.white : const Color(0x66000000),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(a.icon, color: fg, size: 26),
+            const SizedBox(height: 2),
+            Text(a.label, style: TextStyle(color: fg, fontSize: 11)),
+          ],
         ),
       ),
     );
@@ -136,34 +127,44 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   late final Player player = Player(
     configuration: PlayerConfiguration(
-      bufferSize: (int.tryParse(app.s('buffer', '32')) ?? 32) * 1024 * 1024,
+      bufferSize: (int.tryParse(app.s('buffer', '64')) ?? 64) * 1024 * 1024,
     ),
   );
   late final VideoController controller = VideoController(player);
   late int _index = widget.index;
   final FocusNode _root = FocusNode();
-  final FocusNode _playNode = FocusNode();
   bool _ui = false;
   bool _busy = false;
   bool _showName = true;
+  int _sel = 1;
+  int _row = 1; // 0 = ilerleme çubuğu, 1 = düğmeler
+  int _retries = 0;
   String? _epgNow;
   String? _err;
   Timer? _nameTimer;
   Timer? _hideTimer;
-  StreamSubscription<String>? _errSub;
+  Timer? _retryTimer;
+  final List<StreamSubscription<dynamic>> _subs = [];
 
   Channel get _cur => widget.channels[_index];
   bool get _live => _cur.kind == Kind.live;
-
-  // ---------------------------------------------------------- yaşam döngüsü
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _errSub = player.stream.error.listen((e) {
-      if (mounted) setState(() => _err = e);
-    });
+    _subs.add(player.stream.error.listen((e) {
+      if (!mounted) return;
+      setState(() => _err = e);
+      _scheduleRetry();
+    }));
+    _subs.add(player.stream.playing.listen((p) {
+      if (p) _retries = 0;
+      if (p && _err != null && mounted) setState(() => _err = null);
+    }));
+    _subs.add(player.stream.completed.listen((c) {
+      if (c && _live) _scheduleRetry();
+    }));
     _open(_cur);
     _flashName();
   }
@@ -172,13 +173,17 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _nameTimer?.cancel();
     _hideTimer?.cancel();
-    _errSub?.cancel();
+    _retryTimer?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
     _root.dispose();
-    _playNode.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     player.dispose();
     super.dispose();
   }
+
+  // ------------------------------------------------------------ yardımcılar
 
   void _flashName() {
     _showName = true;
@@ -190,7 +195,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _poke() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(seconds: 6), () {
+    _hideTimer = Timer(const Duration(seconds: 7), () {
       if (mounted && !_busy && _ui) {
         setState(() => _ui = false);
         _root.requestFocus();
@@ -199,17 +204,17 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _showUi() {
-    setState(() => _ui = true);
-    _poke();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _playNode.requestFocus();
+    setState(() {
+      _ui = true;
+      _row = 1;
+      _sel = 1;
     });
+    _poke();
   }
 
   void _toggleUi() {
     if (_ui) {
       setState(() => _ui = false);
-      _root.requestFocus();
     } else {
       _showUi();
     }
@@ -221,11 +226,21 @@ class _PlayerPageState extends State<PlayerPage> {
       await f();
     } finally {
       _busy = false;
-      if (mounted) _poke();
+      if (mounted) {
+        _root.requestFocus();
+        _poke();
+      }
     }
   }
 
-  // ---------------------------------------------------------------- oynatma
+  void _scheduleRetry() {
+    if (!_live || _retries >= 6) return;
+    _retries++;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(Duration(seconds: 2 + _retries), () {
+      if (mounted) _open(_cur);
+    });
+  }
 
   Map<String, String>? _hdr() {
     switch (app.s('ua', 'default')) {
@@ -244,18 +259,31 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _applyProps() async {
+    dynamic p;
     try {
-      final p = player.platform as dynamic;
-      final al = app.s('alang');
-      if (al.isNotEmpty) await p.setProperty('alang', al);
-      final sl = app.s('slang');
-      if (sl.isNotEmpty) await p.setProperty('slang', sl);
-      if (app.s('hwdec', 'auto') == 'no') await p.setProperty('hwdec', 'no');
-    } catch (_) {}
+      p = player.platform;
+    } catch (_) {
+      return;
+    }
+    Future<void> set(String k, String v) async {
+      try {
+        await p.setProperty(k, v);
+      } catch (_) {}
+    }
+
+    final al = app.s('alang');
+    if (al.isNotEmpty) await set('alang', al);
+    final sl = app.s('slang');
+    if (sl.isNotEmpty) await set('slang', sl);
+    final hw = app.s('hwdec', 'auto');
+    if (hw != 'auto') await set('hwdec', hw);
+    await set('network-timeout', '20');
+    await set('stream-lavf-o',
+        'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4');
+    await set('demuxer-readahead-secs', '20');
   }
 
   Future<void> _open(Channel c) async {
-    _err = null;
     _epgNow = null;
     await _applyProps();
     if (!mounted) return;
@@ -276,8 +304,10 @@ class _PlayerPageState extends State<PlayerPage> {
     final n = widget.channels.length;
     setState(() {
       _index = (_index + d + n) % n;
+      _err = null;
       _flashName();
     });
+    _retries = 0;
     _open(_cur);
     if (_ui) _poke();
   }
@@ -288,19 +318,87 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_ui) _poke();
   }
 
-  // ----------------------------------------------------------------- kumanda
+  // ---------------------------------------------------------------- kumanda
+
+  List<_Act> _acts() {
+    final ch = _cur;
+    final fav = app.isFav(ch.url);
+    final playing = player.state.playing;
+    return [
+      _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
+      _Act(playing ? Icons.pause : Icons.play_arrow, playing ? 'Durdur' : 'Oynat',
+          () {
+        player.playOrPause();
+        _poke();
+      }),
+      _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
+      if (!_live) ...[
+        _Act(Icons.replay_10, '-10 sn', () => _seekBy(-10)),
+        _Act(Icons.forward_10, '+10 sn', () => _seekBy(10)),
+      ],
+      _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
+      _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
+      _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
+      _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
+      _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
+        app.toggleFav(ch.url);
+        _poke();
+        setState(() {});
+      }, color: fav ? Colors.redAccent : null),
+      _Act(Icons.settings, 'Ayarlar', _settings),
+    ];
+  }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
-    if (_ui) {
-      _poke();
-      return KeyEventResult.ignored;
-    }
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
+    if (_ui) {
+      _poke();
+      final acts = _acts();
+      if (k == LogicalKeyboardKey.arrowLeft) {
+        if (_row == 0) {
+          _seekBy(-10);
+        } else {
+          setState(() => _sel = math.max(0, _sel - 1));
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowRight) {
+        if (_row == 0) {
+          _seekBy(10);
+        } else {
+          setState(() => _sel = math.min(acts.length - 1, _sel + 1));
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowUp) {
+        if (!_live && _row == 1) setState(() => _row = 0);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowDown) {
+        if (_row == 0) setState(() => _row = 1);
+        return KeyEventResult.handled;
+      }
+      if (down &&
+          (k == LogicalKeyboardKey.select ||
+              k == LogicalKeyboardKey.enter ||
+              k == LogicalKeyboardKey.space)) {
+        if (_row == 0) {
+          player.playOrPause();
+        } else {
+          acts[math.min(_sel, acts.length - 1)].onTap();
+        }
+        return KeyEventResult.handled;
+      }
+      if (down && k == LogicalKeyboardKey.mediaPlayPause) {
+        player.playOrPause();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     if (down &&
-        (k == LogicalKeyboardKey.arrowUp ||
-            k == LogicalKeyboardKey.channelDown)) {
+        (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelDown)) {
       if (_live) {
         _step(-1);
       } else {
@@ -309,8 +407,7 @@ class _PlayerPageState extends State<PlayerPage> {
       return KeyEventResult.handled;
     }
     if (down &&
-        (k == LogicalKeyboardKey.arrowDown ||
-            k == LogicalKeyboardKey.channelUp)) {
+        (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.channelUp)) {
       if (_live) {
         _step(1);
       } else {
@@ -318,8 +415,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.arrowLeft ||
-        k == LogicalKeyboardKey.arrowRight) {
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
       if (_live) {
         if (down) _showUi();
       } else {
@@ -341,7 +437,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return KeyEventResult.ignored;
   }
 
-  // ---------------------------------------------------------------- menüler
+  // ----------------------------------------------------------------- menüler
 
   String _label(String id, String? title, String? lang, String prefix) {
     if (id == 'auto') return 'Otomatik';
@@ -473,6 +569,41 @@ class _PlayerPageState extends State<PlayerPage> {
     if (v != null) await player.setRate(v);
   }
 
+  Future<void> _hwInner() async {
+    const o = {
+      'auto': 'Otomatik (varsayılan)',
+      'mediacodec-copy': 'Donanım (kopyalı) – bozuk görüntüde dene',
+      'no': 'Yazılım (yavaş)',
+    };
+    final cur = app.s('hwdec', 'auto');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Video çözücü'),
+        children: [
+          for (final e in o.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing: e.key == cur
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (v != null && v != cur) {
+      await app.setS('hwdec', v);
+      final pos = player.state.position;
+      await _open(_cur);
+      if (!_live) {
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (mounted) player.seek(pos);
+        });
+      }
+    }
+  }
+
   Future<void> _externalInner() async {
     final ext = app.s('ext_player', 'internal');
     await launchExternal(_cur.url, ext == 'internal' ? 'chooser' : ext);
@@ -480,13 +611,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _settings() => _modal(() async {
         final items = <_PItem>[
-          _PItem(Icons.aspect_ratio, 'Ekran modu',
-              kAspectOpts[aspectOf(_cur)], _aspectInner),
+          _PItem(Icons.aspect_ratio, 'Ekran modu', kAspectOpts[aspectOf(_cur)],
+              _aspectInner),
           _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
           _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
           if (!_live)
             _PItem(Icons.speed, 'Oynatma hızı', '${player.state.rate}x',
                 _speedInner),
+          _PItem(Icons.memory, 'Video çözücü', 'Görüntü bozuksa dene', _hwInner),
           _PItem(
               Icons.text_fields,
               'Altyazı boyutu',
@@ -499,8 +631,7 @@ class _PlayerPageState extends State<PlayerPage> {
               kSubColorOpts[app.s('sub_color', 'white')],
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
                   kSubColorOpts, 'white')),
-          _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null,
-              _externalInner),
+          _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
               () => epgSourceDialog(context)),
         ];
@@ -572,29 +703,35 @@ class _PlayerPageState extends State<PlayerPage> {
           initialData: player.state.position,
           builder: (context, ps) {
             final pos = ps.data ?? Duration.zero;
-            final mx = dur.inMilliseconds > 0
-                ? dur.inMilliseconds.toDouble()
-                : 1.0;
+            final mx =
+                dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
             final v = pos.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
-            return Row(
-              children: [
-                Text(_fmtDur(pos),
-                    style: const TextStyle(color: Colors.white)),
-                Expanded(
-                  child: Slider(
-                    value: v,
-                    max: mx,
-                    onChanged: dur.inMilliseconds > 0
-                        ? (x) {
-                            _poke();
-                            player.seek(Duration(milliseconds: x.round()));
-                          }
-                        : null,
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: _row == 0 ? Colors.white : Colors.transparent,
+                    width: 2),
+              ),
+              child: Row(
+                children: [
+                  Text(_fmtDur(pos), style: const TextStyle(color: Colors.white)),
+                  Expanded(
+                    child: Slider(
+                      value: v,
+                      max: mx,
+                      onChanged: dur.inMilliseconds > 0
+                          ? (x) {
+                              _poke();
+                              player.seek(Duration(milliseconds: x.round()));
+                            }
+                          : null,
+                    ),
                   ),
-                ),
-                Text(_fmtDur(dur),
-                    style: const TextStyle(color: Colors.white)),
-              ],
+                  Text(_fmtDur(dur), style: const TextStyle(color: Colors.white)),
+                ],
+              ),
             );
           },
         );
@@ -621,12 +758,10 @@ class _PlayerPageState extends State<PlayerPage> {
             padding: const EdgeInsets.fromLTRB(8, 8, 16, 28),
             child: Row(
               children: [
-                ExcludeFocus(
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    color: Colors.white,
-                    onPressed: () => Navigator.pop(context),
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  color: Colors.white,
+                  onPressed: () => Navigator.pop(context),
                 ),
                 Expanded(
                   child: Column(
@@ -655,63 +790,6 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
 
-    final buttons = <Widget>[
-      _CtlBtn(
-          icon: Icons.skip_previous,
-          label: 'Önceki',
-          onTap: () => _step(-1)),
-      StreamBuilder<bool>(
-        stream: player.stream.playing,
-        initialData: player.state.playing,
-        builder: (context, s) {
-          final p = s.data ?? true;
-          return _CtlBtn(
-            node: _playNode,
-            icon: p ? Icons.pause : Icons.play_arrow,
-            label: p ? 'Durdur' : 'Oynat',
-            onTap: () {
-              player.playOrPause();
-              _poke();
-            },
-          );
-        },
-      ),
-      _CtlBtn(icon: Icons.skip_next, label: 'Sonraki', onTap: () => _step(1)),
-      if (!_live) ...[
-        _CtlBtn(icon: Icons.replay_10, label: '-10 sn', onTap: () => _seekBy(-10)),
-        _CtlBtn(icon: Icons.forward_10, label: '+10 sn', onTap: () => _seekBy(10)),
-      ],
-      _CtlBtn(
-          icon: Icons.subtitles,
-          label: 'Altyazı',
-          onTap: () => _modal(_subInner)),
-      _CtlBtn(
-          icon: Icons.audiotrack,
-          label: 'Ses',
-          onTap: () => _modal(_audioInner)),
-      _CtlBtn(
-          icon: Icons.event_note,
-          label: 'EPG',
-          onTap: () => _modal(() => showEpgSheet(context, ch))),
-      _CtlBtn(
-          icon: Icons.aspect_ratio,
-          label: 'Ekran',
-          onTap: () => _modal(_aspectInner)),
-      ListenableBuilder(
-        listenable: app,
-        builder: (context, _) => _CtlBtn(
-          icon: app.isFav(ch.url) ? Icons.favorite : Icons.favorite_border,
-          label: 'Favori',
-          color: app.isFav(ch.url) ? Colors.redAccent : null,
-          onTap: () {
-            app.toggleFav(ch.url);
-            _poke();
-          },
-        ),
-      ),
-      _CtlBtn(icon: Icons.settings, label: 'Ayarlar', onTap: _settings),
-    ];
-
     final bottom = Positioned(
       left: 0,
       right: 0,
@@ -727,17 +805,29 @@ class _PlayerPageState extends State<PlayerPage> {
         padding: const EdgeInsets.fromLTRB(12, 28, 12, 10),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!_live) _seekBar(),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: buttons,
-              ),
-            ],
+          child: StreamBuilder<bool>(
+            stream: player.stream.playing,
+            initialData: player.state.playing,
+            builder: (context, _) {
+              final acts = _acts();
+              final sel = math.min(_sel, acts.length - 1);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!_live) _seekBar(),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int i = 0; i < acts.length; i++)
+                        _CtlBtn(acts[i], _row == 1 && i == sel),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -791,13 +881,11 @@ class _PlayerPageState extends State<PlayerPage> {
                 Positioned(
                   left: 24,
                   right: 24,
-                  bottom: _ui ? 170 : 40,
+                  bottom: _ui ? 180 : 40,
                   child: IgnorePointer(
                     child: Text(
-                      'Oynatma hatası: $_err',
+                      'Oynatma hatası, yeniden deneniyor…',
                       textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.redAccent),
                     ),
                   ),
