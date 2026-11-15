@@ -1,0 +1,481 @@
+part of 'main.dart';
+
+void openItem(BuildContext context, List<Channel> list, int i) {
+  final c = list[i];
+  if (c.kind == Kind.movie) {
+    Navigator.push(context,
+        MaterialPageRoute(builder: (_) => MovieDetailPage(item: c)));
+  } else if (c.kind == Kind.series && c.url.startsWith('series://')) {
+    Navigator.push(context,
+        MaterialPageRoute(builder: (_) => SeriesDetailPage(item: c)));
+  } else {
+    openChannel(context, list, i);
+  }
+}
+
+Widget itemTile(BuildContext context, List<Channel> list, int i) {
+  final c = list[i];
+  final fav = app.isFav(c.url);
+  return ListTile(
+    focusColor: kFocus,
+    leading: logoBox(c.logo, 44),
+    title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: c.group.isEmpty
+        ? null
+        : Text(c.group, maxLines: 1, overflow: TextOverflow.ellipsis),
+    trailing: IconButton(
+      icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
+          color: fav ? Colors.redAccent : null),
+      onPressed: () => app.toggleFav(c.url),
+    ),
+    onTap: () => openItem(context, list, i),
+  );
+}
+
+Future<void> showSortSheet(BuildContext context, Kind kind) {
+  final opts = kind == Kind.live ? kSortOpts : kItemSortOpts;
+  const icons = <String, IconData>{
+    'default': Icons.star_border,
+    'rating': Icons.workspace_premium_outlined,
+    'new': Icons.schedule,
+    'az': Icons.sort_by_alpha,
+    'za': Icons.sort_by_alpha,
+  };
+  final cur = app.s('sort_${kind.name}', 'default');
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: const Color(0xFF14141A),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Text('Sırala',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const Spacer(),
+                IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx)),
+              ],
+            ),
+            for (final e in opts.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: FocusCard(
+                  radius: 24,
+                  onTap: () {
+                    app.setS('sort_${kind.name}', e.key);
+                    Navigator.pop(ctx);
+                  },
+                  child: Row(
+                    children: [
+                      Icon(icons[e.key] ?? Icons.sort,
+                          color: e.key == cur ? const Color(0xFF3D8BFF) : null),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(e.value,
+                            style: TextStyle(
+                                fontSize: 19,
+                                color: e.key == cur
+                                    ? const Color(0xFF3D8BFF)
+                                    : Colors.white)),
+                      ),
+                      if (e.key == cur)
+                        const Icon(Icons.check, color: Color(0xFF3D8BFF)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+// ------------------------------------------------------------- KATEGORİLER
+
+class CategoriesView extends StatelessWidget {
+  final Kind kind;
+  const CategoriesView({super.key, required this.kind});
+
+  void _push(BuildContext c, Widget p) =>
+      Navigator.push(c, MaterialPageRoute(builder: (_) => p));
+
+  Future<void> _menu(BuildContext context, CatInfo cat) async {
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(cat.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.visibility_off),
+              title: const Text('Bu kategoriyi gizle'),
+              onTap: () => Navigator.pop(ctx, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('İptal'),
+              onTap: () => Navigator.pop(ctx, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      await app.setHidden(kind, {...app.hiddenOf(kind), cat.name});
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                '"${cat.name}" gizlendi. Ayarlar > IPTV bölümünden geri açabilirsin.')));
+      }
+    }
+  }
+
+  Widget _header(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text('Tüm Kategoriler',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+          ),
+          IconButton(
+            icon: const Icon(Icons.favorite, color: Color(0xFFFF3B5C), size: 30),
+            onPressed: () => _push(
+                context, ItemsPage(kind: kind, special: 'fav', title: 'Favoriler')),
+          ),
+          IconButton(
+            icon: const Icon(Icons.search, size: 30),
+            onPressed: () => _push(context, ItemsPage(kind: kind, searchFirst: true)),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_horiz, size: 30),
+            onSelected: (v) {
+              if (v == 'hide') {
+                _push(context,
+                    CategoryPickerPage(title: 'Kategorileri gizle', kind: kind));
+              } else if (v == 'sort') {
+                chooseOption(context, 'Kategori sıralaması',
+                    'cat_sort_${kind.name}', kSortOpts, 'default');
+              } else {
+                app.load();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'hide', child: Text('Kategorileri gizle / göster')),
+              PopupMenuItem(value: 'sort', child: Text('Kategori sıralaması')),
+              PopupMenuItem(value: 'reload', child: Text('Listeyi yenile')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, String name, int count, VoidCallback onTap,
+      {bool accent = false, CatInfo? cat}) {
+    return Container(
+      decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0x14FFFFFF)))),
+      child: ListTile(
+        focusColor: kFocus,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        onTap: onTap,
+        onLongPress: cat == null ? null : () => _menu(context, cat),
+        title: Text(name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                color: accent ? const Color(0xFF3D8BFF) : Colors.white)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: accent ? Colors.transparent : const Color(0xFF0F2347),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(kfmt(count),
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: accent ? Colors.white54 : const Color(0xFF3D8BFF))),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white38),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final cats = app.categories(kind);
+        final trend = kind == Kind.live ? <Channel>[] : app.trend(kind);
+        final off = trend.isNotEmpty ? 1 : 0;
+        final total = app.count(kind);
+        if (total == 0) {
+          return Center(
+            child: Text(app.loading ? '' : 'Bu bölümde içerik yok',
+                style: const TextStyle(color: Colors.white54)),
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          itemCount: off + 2 + cats.length,
+          itemBuilder: (context, i) {
+            if (off == 1 && i == 0) return TrendRow(kind: kind, items: trend);
+            final j = i - off;
+            if (j == 0) return _header(context);
+            if (j == 1) {
+              return _row(context, 'Tümü', total,
+                  () => _push(context, ItemsPage(kind: kind)),
+                  accent: true);
+            }
+            final c = cats[j - 2];
+            return _row(context, c.name, c.count,
+                () => _push(context, ItemsPage(kind: kind, group: c.name)),
+                cat: c);
+          },
+        );
+      },
+    );
+  }
+}
+
+class TrendRow extends StatelessWidget {
+  final Kind kind;
+  final List<Channel> items;
+  const TrendRow({super.key, required this.kind, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = kind == Kind.movie ? 'Trend Filmler' : 'Trend Diziler';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      ItemsPage(kind: kind, trend: true, title: title))),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(title,
+                      style: const TextStyle(
+                          fontSize: 28, fontWeight: FontWeight.bold)),
+                ),
+                const Icon(Icons.chevron_right, size: 32),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 250,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            itemBuilder: (context, i) => SizedBox(
+              width: 160,
+              child: PosterCard(
+                item: items[i],
+                rank: i + 1,
+                showTitle: false,
+                onTap: () => openItem(context, items, i),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+      ],
+    );
+  }
+}
+
+// ----------------------------------------------------------- İÇERİK LİSTESİ
+
+class ItemsPage extends StatefulWidget {
+  final Kind kind;
+  final String? group;
+  final String special; // '' veya 'fav'
+  final bool trend;
+  final bool searchFirst;
+  final String? title;
+  const ItemsPage({
+    super.key,
+    required this.kind,
+    this.group,
+    this.special = '',
+    this.trend = false,
+    this.searchFirst = false,
+    this.title,
+  });
+  @override
+  State<ItemsPage> createState() => _ItemsPageState();
+}
+
+class _ItemsPageState extends State<ItemsPage> {
+  String _q = '';
+  String _ck = '';
+  List<Channel> _cl = const [];
+
+  List<Channel> _base() {
+    if (widget.trend) return app.trend(widget.kind);
+    if (widget.special == 'fav') {
+      return app.channels
+          .where((c) => c.kind == widget.kind && app.isFav(c.url))
+          .toList();
+    }
+    return app.inGroup(widget.kind, widget.group);
+  }
+
+  List<Channel> _list() {
+    final sort = app.s('sort_${widget.kind.name}', 'default');
+    final key = '$_q|$sort|${app.rev}|${app.favorites.length}';
+    if (key == _ck) return _cl;
+    var l = _base();
+    final q = foldTr(_q.trim());
+    if (q.isNotEmpty) l = l.where((c) => foldedName(c).contains(q)).toList();
+    if (sort == 'rating') {
+      l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));
+    } else if (sort == 'new') {
+      l = [...l]..sort((a, b) => b.added.compareTo(a.added));
+    } else if (sort == 'az' || sort == 'za') {
+      l = sortChannels(l, sort);
+    }
+    _ck = key;
+    _cl = l;
+    return l;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title ?? widget.group ?? kindName(widget.kind);
+    final poster = widget.kind != Kind.live;
+    return Bg(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Expanded(
+                      child: Text(title,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 22, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        autofocus: widget.searchFirst,
+                        onChanged: (v) => setState(() => _q = v),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: poster ? 'Ara...' : 'Kanal ara...',
+                          filled: true,
+                          fillColor: const Color(0xFF1B1B22),
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 16),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(28),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton(
+                      icon: const Icon(Icons.tune),
+                      style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFF1B1B22),
+                          minimumSize: const Size(56, 56)),
+                      onPressed: () => showSortSheet(context, widget.kind),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: app,
+                  builder: (context, _) {
+                    final l = _list();
+                    if (l.isEmpty) {
+                      return const Center(
+                          child: Text('İçerik bulunamadı',
+                              style: TextStyle(color: Colors.white54)));
+                    }
+                    if (!poster) {
+                      return ListView.builder(
+                        itemCount: l.length,
+                        itemBuilder: (context, i) => itemTile(context, l, i),
+                      );
+                    }
+                    return LayoutBuilder(builder: (context, box) {
+                      final cols = isWide(box.maxWidth)
+                          ? (box.maxWidth ~/ 170).clamp(4, 8)
+                          : 3;
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
+                          childAspectRatio: 0.5,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 14,
+                        ),
+                        itemCount: l.length,
+                        itemBuilder: (context, i) => PosterCard(
+                          item: l[i],
+                          onTap: () => openItem(context, l, i),
+                        ),
+                      );
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
