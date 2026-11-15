@@ -16,14 +16,18 @@ const kLangOpts = {
   'ara': 'Arapça',
   'rus': 'Rusça',
 };
-const kBufOpts = {'32': '32 MB (varsayılan)', '64': '64 MB', '128': '128 MB'};
+const kBufOpts = {'32': '32 MB', '64': '64 MB (varsayılan)', '128': '128 MB'};
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
   'chrome': 'Chrome',
   'exo': 'ExoPlayer'
 };
-const kHwOpts = {'auto': 'Otomatik', 'no': 'Kapalı (yazılım)'};
+const kHwOpts = {
+  'auto': 'Otomatik',
+  'mediacodec-copy': 'Donanım (kopyalı)',
+  'no': 'Yazılım'
+};
 
 const _gSel = LinearGradient(colors: [Colors.white, Colors.white]);
 const _gUnsel = LinearGradient(colors: [kCard, kCard]);
@@ -37,14 +41,8 @@ class SettingsView extends StatefulWidget {
 class _SettingsViewState extends State<SettingsView> {
   int _tab = 0;
   static const _names = [
-    'Hesaplar',
-    'Profiller',
-    'IPTV',
-    'Oynatma',
-    'Dil',
-    'Altyazı',
-    'Arayüz',
-    'Hakkında',
+    'Hesaplar', 'Profiller', 'IPTV', 'Oynatma', 'Dil', 'Altyazı',
+    'Arayüz', 'Yapay Zeka', 'Hakkında',
   ];
 
   void _push(BuildContext c, Widget p) =>
@@ -86,7 +84,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   Widget _pill(String t) {
     return Container(
-      constraints: const BoxConstraints(maxWidth: 160),
+      constraints: const BoxConstraints(maxWidth: 170),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: const Color(0xFF2E2B4F),
@@ -103,66 +101,60 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _choice(BuildContext c, IconData icon, String title, String sub,
       String key, Map<String, String> opts, String def,
       {bool reload = false}) {
-    return _row(
-      icon,
-      title,
-      sub: sub,
-      trailing: _pill(opts[app.s(key, def)] ?? ''),
-      onTap: () => chooseOption(c, title, key, opts, def, reload: reload),
-    );
+    return _row(icon, title,
+        sub: sub,
+        trailing: _pill(opts[app.s(key, def)] ?? ''),
+        onTap: () => chooseOption(c, title, key, opts, def, reload: reload));
   }
 
   Widget _switch(IconData icon, String title, String sub, String key) {
-    return _row(
-      icon,
-      title,
-      sub: sub,
-      trailing: ExcludeFocus(
-        child: IgnorePointer(
-          child: Switch(value: app.b(key), onChanged: (_) {}),
-        ),
-      ),
-      onTap: () => app.setB(key, !app.b(key)),
-    );
+    return _row(icon, title,
+        sub: sub,
+        trailing: ExcludeFocus(
+            child: IgnorePointer(
+                child: Switch(value: app.b(key), onChanged: (_) {}))),
+        onTap: () => app.setB(key, !app.b(key)));
   }
 
-  Future<void> _clear(BuildContext context, String title, Kind k) async {
+  Future<void> _textDialog(
+      BuildContext context, String title, String key, String def) async {
+    final ctrl = TextEditingController(text: app.s(key, def));
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: const Text('Bu işlem geri alınamaz.'),
+        content: TextField(controller: ctrl),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Vazgeç')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Temizle')),
+              child: const Text('Kaydet')),
         ],
       ),
     );
-    if (ok == true) await app.clearRecent(k);
+    if (ok == true) await app.setS(key, ctrl.text.trim());
   }
 
-  Future<void> _wipe(BuildContext context) async {
+  Future<void> _confirm(BuildContext context, String title, String msg,
+      Future<void> Function() action) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Tüm veriler silinsin mi?'),
-        content: const Text(
-            'Hesaplar, profiller, favoriler ve ayarlar kalıcı olarak silinir.'),
+        title: Text(title),
+        content: Text(msg),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Vazgeç')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Sil')),
+              child: const Text('Onayla')),
         ],
       ),
     );
-    if (ok == true) await app.wipeAll();
+    if (ok == true) await action();
   }
 
   List<Widget> _content(BuildContext context) {
@@ -176,8 +168,7 @@ class _SettingsViewState extends State<SettingsView> {
               sub: 'M3U, Xtream veya Stalker (MAC)',
               onTap: () => _push(context, const AccountEditPage())),
           _row(Icons.refresh, 'Verileri yenile',
-              sub: 'Aktif listeyi şimdi yeniden yükle',
-              onTap: () => app.load()),
+              sub: 'Aktif listeyi şimdi yeniden yükle', onTap: () => app.load()),
           _row(Icons.delete_outline, 'Aktif listeyi sil',
               sub: app.active?.name ?? 'Hesap yok', onTap: () {
             final a = app.active;
@@ -198,8 +189,8 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.switch_account, 'Profil değiştir',
               sub: 'Şu an: ${app.profile?.name ?? '-'}',
               onTap: () => app.logoutProfile()),
-          _row(Icons.edit, 'Profili düzenle',
-              sub: 'Ad ve avatarı değiştir', onTap: () {
+          _row(Icons.edit, 'Profili düzenle', sub: 'Ad ve avatarı değiştir',
+              onTap: () {
             final p = app.profile;
             if (p != null) _push(context, ProfileEditPage(edit: p));
           }),
@@ -211,46 +202,38 @@ class _SettingsViewState extends State<SettingsView> {
               reload: true),
           _switch(Icons.visibility_off, 'Global kategorileri gizle',
               "Adında 'global' geçen kategorileri gizle", 'hide_global'),
-          _row(Icons.visibility_off, 'Canlı kategorilerini gizle',
-              sub: '${app.hiddenLive.length} kategori gizli',
-              onTap: () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'Canlı kategorilerini gizle', kind: Kind.live))),
-          _row(Icons.visibility_off, 'VOD kategorilerini gizle',
-              sub: '${app.hiddenMovie.length} kategori gizli',
-              onTap: () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'VOD kategorilerini gizle', kind: Kind.movie))),
-          _row(Icons.visibility_off, 'Dizi kategorilerini gizle',
-              sub: '${app.hiddenSeries.length} kategori gizli',
-              onTap: () => _push(
-                  context,
-                  const CategoryPickerPage(
-                      title: 'Dizi kategorilerini gizle', kind: Kind.series))),
-          _choice(context, Icons.sort_by_alpha, 'Canlı kategori sıralaması',
-              'Kategorilerin sırası', 'cat_sort_live', kSortOpts, 'default'),
-          _choice(context, Icons.sort_by_alpha, 'Film kategori sıralaması',
-              'Kategorilerin sırası', 'cat_sort_movie', kSortOpts, 'default'),
-          _choice(context, Icons.sort_by_alpha, 'Dizi kategori sıralaması',
-              'Kategorilerin sırası', 'cat_sort_series', kSortOpts, 'default'),
-          _choice(context, Icons.sort_by_alpha, 'Canlı yayın sıralama',
-              'Kanalların sırası', 'chan_sort', kSortOpts, 'default'),
-          _choice(context, Icons.sort_by_alpha, 'Favori kanal sıralaması',
-              'Favorilerin sırası', 'fav_sort', kSortOpts, 'default'),
+          for (final e in [
+            [Kind.live, 'Canlı kategorilerini gizle'],
+            [Kind.movie, 'Film kategorilerini gizle'],
+            [Kind.series, 'Dizi kategorilerini gizle'],
+          ])
+            _row(Icons.visibility_off, e[1] as String,
+                sub: '${app.hiddenOf(e[0] as Kind).length} kategori gizli',
+                onTap: () => _push(
+                    context,
+                    CategoryPickerPage(
+                        title: e[1] as String, kind: e[0] as Kind))),
+          for (final e in const [
+            ['cat_sort_live', 'Canlı kategori sıralaması'],
+            ['cat_sort_movie', 'Film kategori sıralaması'],
+            ['cat_sort_series', 'Dizi kategori sıralaması'],
+            ['chan_sort', 'Canlı yayın sıralama'],
+            ['fav_sort', 'Favori kanal sıralaması'],
+          ])
+            _choice(context, Icons.sort_by_alpha, e[1], 'Sıralama düzeni', e[0],
+                kSortOpts, 'default'),
           _row(Icons.family_restroom, 'Ebeveyn kontrolü',
               sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
               onTap: () => _push(context, const ParentalPage())),
-          _row(Icons.history, 'Geçmiş kanalları temizle',
-              onTap: () =>
-                  _clear(context, 'Geçmiş kanallar silinsin mi?', Kind.live)),
-          _row(Icons.history, 'Geçmiş filmleri temizle',
-              onTap: () =>
-                  _clear(context, 'Geçmiş filmler silinsin mi?', Kind.movie)),
-          _row(Icons.history, 'Geçmiş dizileri temizle',
-              onTap: () =>
-                  _clear(context, 'Geçmiş diziler silinsin mi?', Kind.series)),
+          for (final e in [
+            [Kind.live, 'Geçmiş kanalları temizle'],
+            [Kind.movie, 'Geçmiş filmleri temizle'],
+            [Kind.series, 'Geçmiş dizileri temizle'],
+          ])
+            _row(Icons.history, e[1] as String,
+                onTap: () => _confirm(context, e[1] as String,
+                    'Bu işlem geri alınamaz.',
+                    () => app.clearRecent(e[0] as Kind))),
         ];
       case 3:
         return [
@@ -258,11 +241,14 @@ class _SettingsViewState extends State<SettingsView> {
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),
           _choice(context, Icons.speed, 'Donanım çözücü',
-              'Görüntü bozuluyorsa kapatmayı dene', 'hwdec', kHwOpts, 'auto'),
+              'Görüntü bozuksa "Donanım (kopyalı)" seç', 'hwdec', kHwOpts, 'auto'),
           _choice(context, Icons.storage, 'Tampon boyutu',
-              'Büyük değer takılmaları azaltır', 'buffer', kBufOpts, '32'),
+              'Büyük değer takılmaları azaltır', 'buffer', kBufOpts, '64'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
+          _row(Icons.link, 'EPG kaynağı (XMLTV)',
+              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
+              onTap: () => epgSourceDialog(context)),
         ];
       case 4:
         return [
@@ -294,7 +280,7 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),
-          _switch(Icons.schedule, 'Saati gizle', 'Ana sayfadaki saati gizle',
+          _switch(Icons.schedule, 'Saati gizle', 'Üstteki saati gizle',
               'hide_clock'),
           _switch(Icons.visibility_off, 'Canlı sayfayı gizle',
               'Menüden ve ana sayfadan kaldır', 'hide_live'),
@@ -303,13 +289,32 @@ class _SettingsViewState extends State<SettingsView> {
           _switch(Icons.visibility_off, 'Dizi sayfasını gizle',
               'Menüden ve ana sayfadan kaldır', 'hide_series'),
         ];
+      case 7:
+        final k = app.s('gemini_key');
+        return [
+          _row(Icons.key, 'Gemini API anahtarı',
+              sub: k.isEmpty
+                  ? 'Eklenmemiş. aistudio.google.com/apikey adresinden ücretsiz alabilirsin'
+                  : 'Kayıtlı (…${k.length > 4 ? k.substring(k.length - 4) : k})',
+              onTap: () => askGeminiKey(context)),
+          _row(Icons.smart_toy_outlined, 'Model',
+              sub: 'Varsayılan: gemini-2.5-flash',
+              trailing: _pill(app.s('gemini_model', 'gemini-2.5-flash')),
+              onTap: () =>
+                  _textDialog(context, 'Gemini modeli', 'gemini_model', 'gemini-2.5-flash')),
+          _row(Icons.bolt, 'Bugünkü kullanım',
+              trailing: _pill(
+                  '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/50'),
+              onTap: () {}),
+          _row(Icons.delete_outline, 'Anahtarı sil',
+              onTap: () => app.setS('gemini_key', '')),
+        ];
       default:
         final mq = MediaQuery.of(context);
         final res =
             '${(mq.size.width * mq.devicePixelRatio).round()} x ${(mq.size.height * mq.devicePixelRatio).round()}';
         return [
-          _row(Icons.info_outline, 'Sürüm',
-              trailing: _pill('0.4'), onTap: () {}),
+          _row(Icons.info_outline, 'Sürüm', trailing: _pill('0.6'), onTap: () {}),
           _row(Icons.inventory_2_outlined, 'Paket adı',
               sub: 'com.iptvplayer.iptv_player', onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
@@ -317,13 +322,17 @@ class _SettingsViewState extends State<SettingsView> {
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 16),
             child: Text(
-              'IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
+              'Akıncılar IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
               style: TextStyle(color: Colors.white60, height: 1.4),
             ),
           ),
           _row(Icons.delete_forever, 'Tüm verileri sil',
               sub: 'Hesaplar, profiller, favoriler ve ayarlar silinir',
-              onTap: () => _wipe(context)),
+              onTap: () => _confirm(
+                  context,
+                  'Tüm veriler silinsin mi?',
+                  'Hesaplar, profiller, favoriler ve ayarlar kalıcı olarak silinir.',
+                  () => app.wipeAll())),
         ];
     }
   }
@@ -340,8 +349,7 @@ class _SettingsViewState extends State<SettingsView> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text('Ayarlar',
-                    style:
-                        TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
               ),
             ),
             SizedBox(
@@ -361,14 +369,13 @@ class _SettingsViewState extends State<SettingsView> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 12),
                           child: Center(
-                            child: Text(
-                              _names[i],
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: i == _tab ? Colors.black : Colors.white,
-                              ),
-                            ),
+                            child: Text(_names[i],
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: i == _tab
+                                        ? Colors.black
+                                        : Colors.white)),
                           ),
                         ),
                       ),
@@ -429,9 +436,15 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
           scrolledUnderElevation: 0,
           title: Text(widget.title),
           actions: [
-            TextButton(
+            IconButton(
+              tooltip: 'Tümünü işaretle',
+              icon: const Icon(Icons.select_all),
+              onPressed: () => setState(() => _sel.addAll(_groups)),
+            ),
+            IconButton(
+              tooltip: 'Seçimi temizle',
+              icon: const Icon(Icons.deselect),
               onPressed: () => setState(() => _sel.clear()),
-              child: const Text('Temizle'),
             ),
             TextButton(
               onPressed: () async {
@@ -450,22 +463,35 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
             ? const Center(
                 child: Text('Kategori yok (liste yüklendi mi?)',
                     style: TextStyle(color: Colors.white60)))
-            : ListView.builder(
-                itemCount: _groups.length,
-                itemBuilder: (context, i) {
-                  final g = _groups[i];
-                  return CheckboxListTile(
-                    value: _sel.contains(g),
-                    title: Text(g, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onChanged: (v) => setState(() {
-                      if (v == true) {
-                        _sel.add(g);
-                      } else {
-                        _sel.remove(g);
-                      }
-                    }),
-                  );
-                },
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                        '${_sel.length} / ${_groups.length} kategori işaretli',
+                        style: const TextStyle(color: Colors.white54)),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: _groups.length,
+                      itemBuilder: (context, i) {
+                        final g = _groups[i];
+                        return CheckboxListTile(
+                          value: _sel.contains(g),
+                          title: Text(g,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          onChanged: (v) => setState(() {
+                            if (v == true) {
+                              _sel.add(g);
+                            } else {
+                              _sel.remove(g);
+                            }
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
       ),
     );
@@ -503,8 +529,8 @@ class ParentalPage extends StatelessWidget {
                       Icon(icon),
                       const SizedBox(width: 12),
                       Expanded(
-                          child:
-                              Text(title, style: const TextStyle(fontSize: 16))),
+                          child: Text(title,
+                              style: const TextStyle(fontSize: 16))),
                     ],
                   ),
                 ),
