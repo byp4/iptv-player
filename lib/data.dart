@@ -1,8 +1,8 @@
 part of 'main.dart';
 
-const kBg1 = Color(0xFF0B0B1A);
-const kBg2 = Color(0xFF1B1238);
-const kCard = Color(0xFF1E1B3A);
+const kBg1 = Color(0xFF000000);
+const kBg2 = Color(0xFF000000);
+const kCard = Color(0xFF14141A);
 const kAccent = Color(0xFF6C63FF);
 const kBorder = Color(0x22FFFFFF);
 const kFocus = Color(0x33FFFFFF);
@@ -162,6 +162,7 @@ class Account {
   String pass;
   String portal;
   String mac;
+  String profileId;
   Account({
     required this.id,
     required this.name,
@@ -172,6 +173,7 @@ class Account {
     this.pass = '',
     this.portal = '',
     this.mac = '',
+    this.profileId = '',
   });
 
   String get baseUrl {
@@ -202,6 +204,7 @@ class Account {
         'pass': pass,
         'portal': portal,
         'mac': mac,
+        'profile': profileId,
       };
 
   factory Account.fromJson(Map<String, dynamic> j) => Account(
@@ -214,6 +217,7 @@ class Account {
         pass: (j['pass'] ?? '') as String,
         portal: (j['portal'] ?? '') as String,
         mac: (j['mac'] ?? '') as String,
+        profileId: (j['profile'] ?? '') as String,
       );
 }
 
@@ -227,7 +231,7 @@ const _scopedKeys = [
 ];
 
 class AppState extends ChangeNotifier {
-  List<Account> accounts = [];
+  List<Account> allAccounts = [];
   String? activeId;
   List<Profile> profiles = [];
   String? profileId;
@@ -261,6 +265,12 @@ class AppState extends ChangeNotifier {
   int _token = 0;
   final Map<String, Object> _cache = {};
   Map<String, String> _s = {};
+
+  // Geçerli profile ait listeler
+  List<Account> get accounts {
+    final pid = profileId ?? '';
+    return allAccounts.where((a) => a.profileId == pid).toList();
+  }
 
   String s(String k, [String d = '']) => _s[k] ?? d;
   bool b(String k) => _s[k] == '1';
@@ -300,8 +310,9 @@ class AppState extends ChangeNotifier {
   }
 
   Account? get active {
-    for (final a in accounts) {
-      if (a.id == activeId) return a;
+    final pid = profileId ?? '';
+    for (final a in allAccounts) {
+      if (a.id == activeId && a.profileId == pid) return a;
     }
     return null;
   }
@@ -329,7 +340,8 @@ class AppState extends ChangeNotifier {
           final g = groupOf(c);
           m[g] = (m[g] ?? 0) + 1;
         }
-        final names = sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        final names =
+            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
         return [for (final n in names) CatInfo(n, m[n]!)];
       });
 
@@ -357,7 +369,7 @@ class AppState extends ChangeNotifier {
     };
     final raw = p.getString('accounts');
     if (raw != null) {
-      accounts = (jsonDecode(raw) as List)
+      allAccounts = (jsonDecode(raw) as List)
           .map((e) => Account.fromJson(e as Map<String, dynamic>))
           .toList();
     }
@@ -368,8 +380,6 @@ class AppState extends ChangeNotifier {
           .toList();
     }
     lastProfileId = p.getString('last_profile');
-    activeId = p.getString('active');
-    if (active == null && accounts.isNotEmpty) activeId = accounts.first.id;
     var mac = p.getString('device_mac');
     if (mac == null || mac.isEmpty) {
       mac = genMac();
@@ -380,14 +390,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save() async {
+  Future<void> _saveAccounts() async {
     final p = await SharedPreferences.getInstance();
     await p.setString(
-        'accounts', jsonEncode(accounts.map((a) => a.toJson()).toList()));
+        'accounts', jsonEncode(allAccounts.map((a) => a.toJson()).toList()));
+  }
+
+  Future<void> _save() async {
+    await _saveAccounts();
+    final pid = profileId;
+    if (pid == null) return;
+    final p = await SharedPreferences.getInstance();
     if (activeId != null) {
-      await p.setString('active', activeId!);
+      await p.setString('active_$pid', activeId!);
     } else {
-      await p.remove('active');
+      await p.remove('active_$pid');
     }
   }
 
@@ -400,6 +417,14 @@ class AppState extends ChangeNotifier {
   Future<void> _saveList(String key, Iterable<String> v) async {
     final p = await SharedPreferences.getInstance();
     await p.setStringList(key, v.toList());
+  }
+
+  Future<void> _deleteFileOf(Account a) async {
+    if (a.url.startsWith('file://')) {
+      try {
+        await File(a.url.substring(7)).delete();
+      } catch (_) {}
+    }
   }
 
   // ---- profiller
@@ -425,21 +450,27 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteProfile(Profile pr) async {
     final p = await SharedPreferences.getInstance();
-    for (final a in accounts) {
+    final mine = allAccounts.where((a) => a.profileId == pr.id).toList();
+    for (final a in mine) {
       for (final k in _scopedKeys) {
         await p.remove('$k${pr.id}_${a.id}');
       }
+      await _deleteFileOf(a);
     }
-    profiles.removeWhere((x) => x.id == pr.id);
+    allAccounts.removeWhere((a) => a.profileId == pr.id);
+    await p.remove('active_${pr.id}');
     if (profileId == pr.id) {
       profileId = null;
+      activeId = null;
       channels = [];
       _invalidate();
     }
+    profiles.removeWhere((x) => x.id == pr.id);
     if (lastProfileId == pr.id) {
       lastProfileId = null;
       await p.remove('last_profile');
     }
+    await _saveAccounts();
     await _saveProfiles();
     notifyListeners();
   }
@@ -457,23 +488,48 @@ class AppState extends ChangeNotifier {
     unlocked.clear();
     _invalidate();
     final p = await SharedPreferences.getInstance();
+    // Profil öncesi eklenen listeleri ilk giren profil sahiplenir.
+    var claimed = false;
+    for (final a in allAccounts) {
+      if (a.profileId.isEmpty) {
+        a.profileId = pr.id;
+        claimed = true;
+      }
+    }
+    if (claimed) await _saveAccounts();
+    activeId = p.getString('active_${pr.id}');
+    if (activeId == null || !accounts.any((a) => a.id == activeId)) {
+      final legacy = p.getString('active');
+      if (legacy != null && accounts.any((a) => a.id == legacy)) {
+        activeId = legacy;
+      } else {
+        activeId = accounts.isEmpty ? null : accounts.first.id;
+      }
+    }
     await p.setString('last_profile', pr.id);
+    if (activeId != null) await p.setString('active_${pr.id}', activeId!);
     notifyListeners();
     await load();
   }
 
   void logoutProfile() {
+    _token++;
     profileId = null;
+    activeId = null;
     channels = [];
+    loading = false;
     _invalidate();
     notifyListeners();
   }
 
   Future<void> wipeAll() async {
     final p = await SharedPreferences.getInstance();
+    for (final a in allAccounts) {
+      await _deleteFileOf(a);
+    }
     await p.clear();
     await p.setString('device_mac', deviceMac);
-    accounts = [];
+    allAccounts = [];
     activeId = null;
     profiles = [];
     profileId = null;
@@ -504,21 +560,27 @@ class AppState extends ChangeNotifier {
 
   Future<List<Channel>> _loadM3u(Account a, int my) async {
     stage[Kind.live] = 'run';
-    progressLabel = 'Liste indiriliyor…';
+    progressLabel = 'Liste okunuyor…';
     progress = 0.1;
     notifyListeners();
-    final res = await http.get(Uri.parse(a.playlistUrl),
-        headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-      const Duration(seconds: 180),
-    );
-    if (res.statusCode != 200) {
-      throw Exception('Sunucu hatası: ${res.statusCode}');
+    Uint8List bytes;
+    if (a.url.startsWith('file://')) {
+      bytes = await File(a.url.substring(7)).readAsBytes();
+    } else {
+      final res = await http.get(Uri.parse(a.playlistUrl),
+          headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
+        const Duration(seconds: 180),
+      );
+      if (res.statusCode != 200) {
+        throw Exception('Sunucu hatası: ${res.statusCode}');
+      }
+      bytes = res.bodyBytes;
     }
     if (my != _token) return [];
     progressLabel = 'Liste işleniyor…';
     progress = 0.6;
     notifyListeners();
-    final list = await compute(parseBytes, res.bodyBytes);
+    final list = await compute(parseBytes, bytes);
     for (final k in Kind.values) {
       stageCount[k] = list.where((c) => c.kind == k).length;
       stage[k] = 'done';
@@ -648,11 +710,14 @@ class AppState extends ChangeNotifier {
   // ---- hesaplar
 
   Future<void> addOrUpdate(Account a) async {
-    final i = accounts.indexWhere((x) => x.id == a.id);
+    final i = allAccounts.indexWhere((x) => x.id == a.id);
+    if (a.profileId.isEmpty) {
+      a.profileId = i >= 0 ? allAccounts[i].profileId : (profileId ?? '');
+    }
     if (i >= 0) {
-      accounts[i] = a;
+      allAccounts[i] = a;
     } else {
-      accounts.add(a);
+      allAccounts.add(a);
     }
     activeId = a.id;
     channels = [];
@@ -671,13 +736,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> remove(Account a) async {
-    accounts.removeWhere((x) => x.id == a.id);
+    allAccounts.removeWhere((x) => x.id == a.id);
     final p = await SharedPreferences.getInstance();
-    for (final pr in profiles) {
-      for (final k in _scopedKeys) {
-        await p.remove('$k${pr.id}_${a.id}');
-      }
+    for (final k in _scopedKeys) {
+      await p.remove('$k${a.profileId}_${a.id}');
     }
+    await _deleteFileOf(a);
     if (activeId == a.id) {
       activeId = accounts.isEmpty ? null : accounts.first.id;
       channels = [];
