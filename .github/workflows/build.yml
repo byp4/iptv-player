@@ -25,16 +25,40 @@ jobs:
           flutter create --org com.iptvplayer --project-name iptv_player --platforms=android tmp_app
           cp -r tmp_app/android ./android
           rm -rf tmp_app
-      - name: Izinler ve TV destegi
+      - name: Logo ve simge
+        run: |
+          SRC=$(find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort | head -n 1)
+          if [ -z "$SRC" ]; then echo "Depoya logo resmi yukleyin"; exit 1; fi
+          echo "Logo: $SRC"
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install pillow
+          /tmp/v/bin/python - "$SRC" <<'PY'
+          import sys, os
+          from PIL import Image
+          img = Image.open(sys.argv[1]).convert('RGB')
+          s = min(img.size)
+          x = (img.width - s) // 2
+          y = (img.height - s) // 2
+          img = img.crop((x, y, x + s, y + s))
+          os.makedirs('assets/gen', exist_ok=True)
+          img.resize((512, 512), Image.LANCZOS).save('assets/gen/logo.png')
+          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          for k, v in sizes.items():
+              d = 'android/app/src/main/res/mipmap-' + k
+              os.makedirs(d, exist_ok=True)
+              img.resize((v, v), Image.LANCZOS).save(d + '/ic_launcher.png')
+          PY
+      - name: Izinler, TV destegi ve uygulama adi
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:usesCleartextTraffic="true"|' $M
           sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
+          sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
           cat $M
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.${{ github.run_number }}
-          name: IPTV Player ${{ github.run_number }}
+          tag_name: v0.5.${{ github.run_number }}
+          name: Akincilar IPTV Player ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
