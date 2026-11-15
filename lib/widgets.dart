@@ -1,21 +1,12 @@
 part of 'main.dart';
 
+// Tüm ekranların arka planı siyah.
 class Bg extends StatelessWidget {
   final Widget child;
   const Bg({super.key, required this.child});
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [kBg1, kBg2],
-        ),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      ColoredBox(color: Colors.black, child: child);
 }
 
 class FocusCard extends StatefulWidget {
@@ -43,9 +34,9 @@ class _FocusCardState extends State<FocusCard> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       decoration: BoxDecoration(
-        color: _f ? const Color(0xFF2B2656) : kCard,
+        color: _f ? const Color(0xFF24242D) : const Color(0xFF14141A),
         borderRadius: BorderRadius.circular(widget.radius),
-        border: Border.all(color: _f ? kAccent : kBorder, width: _f ? 3 : 1),
+        border: Border.all(color: _f ? Colors.white : kBorder, width: _f ? 3 : 1),
       ),
       child: Material(
         color: Colors.transparent,
@@ -288,32 +279,6 @@ Future<void> openChannel(BuildContext context, List<Channel> list, int i) async 
   );
 }
 
-Widget channelTile(BuildContext context, List<Channel> list, int i) {
-  final c = list[i];
-  final fav = app.isFav(c.url);
-  final lock = app.pin.isNotEmpty && app.locked.contains(groupOf(c));
-  return ListTile(
-    focusColor: kFocus,
-    leading: logoBox(c.logo, 44),
-    title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: c.group.isEmpty
-        ? null
-        : Text(c.group, maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (lock) const Icon(Icons.lock, size: 16, color: Colors.white54),
-        IconButton(
-          icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
-              color: fav ? Colors.redAccent : null),
-          onPressed: () => app.toggleFav(c.url),
-        ),
-      ],
-    ),
-    onTap: () => openChannel(context, list, i),
-  );
-}
-
 void showAccountSheet(BuildContext context) {
   showModalBottomSheet(
     context: context,
@@ -332,12 +297,23 @@ void showAccountSheet(BuildContext context) {
                   color: a.id == app.activeId ? kAccent : null,
                 ),
                 title: Text(a.name),
-                subtitle: Text(a.type == 'xtream' ? 'Xtream' : 'M3U'),
+                subtitle: Text(a.type == 'xtream'
+                    ? 'Xtream'
+                    : (a.type == 'stalker' ? 'Stalker' : 'M3U')),
                 onTap: () {
                   Navigator.pop(ctx);
                   app.switchTo(a);
                 },
               ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_2),
+              title: const Text('QR ile liste yükle'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const QrUploadPage()));
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.add),
               title: const Text('Hesap ekle'),
