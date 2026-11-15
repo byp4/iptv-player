@@ -22,6 +22,7 @@ Future<void> confirmDelete(BuildContext context, Account a) async {
 String accountSub(Account a) {
   if (a.type == 'xtream') return 'Xtream • ${a.server}';
   if (a.type == 'stalker') return 'Stalker • ${a.portal}';
+  if (a.url.startsWith('file://')) return 'M3U • Yüklenen dosya';
   return 'M3U • ${a.url}';
 }
 
@@ -42,13 +43,14 @@ class AccountsPage extends StatelessWidget {
         body: ListenableBuilder(
           listenable: app,
           builder: (context, _) {
-            if (app.accounts.isEmpty) {
-              return const Center(child: Text('Henüz hesap yok'));
+            final list = app.accounts;
+            if (list.isEmpty) {
+              return const Center(child: Text('Bu profilde henüz liste yok'));
             }
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
               children: [
-                for (final a in app.accounts)
+                for (final a in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: FocusCard(
@@ -166,6 +168,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
       pass: _pass.text.trim(),
       portal: _portal.text.trim(),
       mac: _mac.text.trim().toUpperCase(),
+      profileId: widget.edit?.profileId ?? '',
     );
     app.addOrUpdate(a);
     Navigator.pop(context);
@@ -200,6 +203,38 @@ class _AccountEditPageState extends State<AccountEditPage> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                if (widget.edit == null) ...[
+                  FocusCard(
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const QrUploadPage())),
+                    radius: 18,
+                    child: const Row(
+                      children: [
+                        Icon(Icons.qr_code_2, size: 36, color: Color(0xFF3D8BFF)),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Telefondan yükle (QR)',
+                                  style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold)),
+                              SizedBox(height: 2),
+                              Text('QR kodu okut, listeyi telefondan gönder',
+                                  style: TextStyle(
+                                      fontSize: 13, color: Colors.white54)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(value: 'm3u', label: Text('M3U')),
