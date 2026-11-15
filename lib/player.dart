@@ -1,0 +1,845 @@
+part of 'main.dart';
+
+const kAspectOpts = {
+  'fit': 'Normal',
+  'fill': 'Tam ekran (uzat)',
+  'w43': '4:3',
+  'w169': '16:9',
+  'w235': '2.35:1',
+  'shrink': 'Küçült',
+  'zoom': 'Yakınlaştır',
+};
+
+int stableHash(String s) {
+  var h = 5381;
+  for (final c in s.codeUnits) {
+    h = ((h * 33) ^ c) & 0x7fffffff;
+  }
+  return h;
+}
+
+int _aspTs(String v) =>
+    v.contains('@') ? (int.tryParse(v.split('@').last) ?? 0) : 0;
+String _aspMode(String v) => v.contains('@') ? v.split('@').first : 'fit';
+
+String aspectOf(Channel c) {
+  final own = app.s('asp_${stableHash(c.url)}');
+  final all = app.s('asp_all');
+  final to = _aspTs(own);
+  final ta = _aspTs(all);
+  if (to == 0 && ta == 0) return 'fit';
+  return ta > to ? _aspMode(all) : _aspMode(own);
+}
+
+SubtitleViewConfiguration subCfg() {
+  final size = {
+        'small': 28.0,
+        'medium': 40.0,
+        'large': 56.0,
+        'xlarge': 72.0
+      }[app.s('sub_size', 'medium')] ??
+      40.0;
+  final colors = <String, Color>{
+    'white': Colors.white,
+    'yellow': Colors.yellow,
+    'green': Colors.lightGreenAccent,
+    'cyan': Colors.cyanAccent,
+  };
+  final color = colors[app.s('sub_color', 'white')] ?? Colors.white;
+  final style = app.s('sub_style', 'box');
+  final outline = app.s('sub_outline', 'on') == 'on';
+  return SubtitleViewConfiguration(
+    style: TextStyle(
+      height: 1.4,
+      fontSize: size,
+      color: color,
+      fontWeight: style == 'bold' ? FontWeight.bold : FontWeight.normal,
+      backgroundColor: style == 'box' ? const Color(0xAA000000) : null,
+      shadows: outline
+          ? const [Shadow(blurRadius: 4, color: Colors.black, offset: Offset(1, 1))]
+          : null,
+    ),
+    padding: EdgeInsets.fromLTRB(
+        16, 16, 16, app.s('sub_pos', 'low') == 'high' ? 90 : 24),
+  );
+}
+
+String _fmtDur(Duration d) {
+  final h = d.inHours;
+  final m = (d.inMinutes % 60).toString().padLeft(2, '0');
+  final s = (d.inSeconds % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:$m:$s' : '$m:$s';
+}
+
+class _CtlBtn extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final FocusNode? node;
+  final Color? color;
+  const _CtlBtn({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.node,
+    this.color,
+  });
+  @override
+  State<_CtlBtn> createState() => _CtlBtnState();
+}
+
+class _CtlBtnState extends State<_CtlBtn> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final fg = _f ? Colors.black : (widget.color ?? Colors.white);
+    return Material(
+      color: _f ? Colors.white : const Color(0x66000000),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        focusNode: widget.node,
+        borderRadius: BorderRadius.circular(14),
+        onFocusChange: (v) => setState(() => _f = v),
+        onTap: widget.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(widget.icon, color: fg, size: 26),
+              const SizedBox(height: 2),
+              Text(widget.label, style: TextStyle(color: fg, fontSize: 11)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PItem {
+  final IconData icon;
+  final String title;
+  final String? sub;
+  final Future<void> Function() action;
+  _PItem(this.icon, this.title, this.sub, this.action);
+}
+
+class PlayerPage extends StatefulWidget {
+  final List<Channel> channels;
+  final int index;
+  const PlayerPage({super.key, required this.channels, required this.index});
+  @override
+  State<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends State<PlayerPage> {
+  late final Player player = Player(
+    configuration: PlayerConfiguration(
+      bufferSize: (int.tryParse(app.s('buffer', '32')) ?? 32) * 1024 * 1024,
+    ),
+  );
+  late final VideoController controller = VideoController(player);
+  late int _index = widget.index;
+  final FocusNode _root = FocusNode();
+  final FocusNode _playNode = FocusNode();
+  bool _ui = false;
+  bool _busy = false;
+  bool _showName = true;
+  String? _epgNow;
+  String? _err;
+  Timer? _nameTimer;
+  Timer? _hideTimer;
+  StreamSubscription<String>? _errSub;
+
+  Channel get _cur => widget.channels[_index];
+  bool get _live => _cur.kind == Kind.live;
+
+  // ---------------------------------------------------------- yaşam döngüsü
+
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _errSub = player.stream.error.listen((e) {
+      if (mounted) setState(() => _err = e);
+    });
+    _open(_cur);
+    _flashName();
+  }
+
+  @override
+  void dispose() {
+    _nameTimer?.cancel();
+    _hideTimer?.cancel();
+    _errSub?.cancel();
+    _root.dispose();
+    _playNode.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    player.dispose();
+    super.dispose();
+  }
+
+  void _flashName() {
+    _showName = true;
+    _nameTimer?.cancel();
+    _nameTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _showName = false);
+    });
+  }
+
+  void _poke() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && !_busy && _ui) {
+        setState(() => _ui = false);
+        _root.requestFocus();
+      }
+    });
+  }
+
+  void _showUi() {
+    setState(() => _ui = true);
+    _poke();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _playNode.requestFocus();
+    });
+  }
+
+  void _toggleUi() {
+    if (_ui) {
+      setState(() => _ui = false);
+      _root.requestFocus();
+    } else {
+      _showUi();
+    }
+  }
+
+  Future<void> _modal(Future<void> Function() f) async {
+    _busy = true;
+    try {
+      await f();
+    } finally {
+      _busy = false;
+      if (mounted) _poke();
+    }
+  }
+
+  // ---------------------------------------------------------------- oynatma
+
+  Map<String, String>? _hdr() {
+    switch (app.s('ua', 'default')) {
+      case 'vlc':
+        return {'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20'};
+      case 'chrome':
+        return {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+        };
+      case 'exo':
+        return {'User-Agent': 'ExoPlayerLib/2.18.7'};
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _applyProps() async {
+    try {
+      final p = player.platform as dynamic;
+      final al = app.s('alang');
+      if (al.isNotEmpty) await p.setProperty('alang', al);
+      final sl = app.s('slang');
+      if (sl.isNotEmpty) await p.setProperty('slang', sl);
+      if (app.s('hwdec', 'auto') == 'no') await p.setProperty('hwdec', 'no');
+    } catch (_) {}
+  }
+
+  Future<void> _open(Channel c) async {
+    _err = null;
+    _epgNow = null;
+    await _applyProps();
+    if (!mounted) return;
+    player.open(Media(c.url, httpHeaders: _hdr()));
+    app.addRecent(c.url);
+    EpgService.forChannel(c).then((l) {
+      if (!mounted || _cur != c) return;
+      final now = DateTime.now();
+      String? t;
+      for (final p in l) {
+        if (!p.start.isAfter(now) && p.stop.isAfter(now)) t = p.title;
+      }
+      if (t != null) setState(() => _epgNow = t);
+    }).catchError((_) {});
+  }
+
+  void _step(int d) {
+    final n = widget.channels.length;
+    setState(() {
+      _index = (_index + d + n) % n;
+      _flashName();
+    });
+    _open(_cur);
+    if (_ui) _poke();
+  }
+
+  void _seekBy(int sec) {
+    final p = player.state.position + Duration(seconds: sec);
+    player.seek(p < Duration.zero ? Duration.zero : p);
+    if (_ui) _poke();
+  }
+
+  // ----------------------------------------------------------------- kumanda
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (_ui) {
+      _poke();
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    final down = e is KeyDownEvent;
+    if (down &&
+        (k == LogicalKeyboardKey.arrowUp ||
+            k == LogicalKeyboardKey.channelDown)) {
+      if (_live) {
+        _step(-1);
+      } else {
+        _showUi();
+      }
+      return KeyEventResult.handled;
+    }
+    if (down &&
+        (k == LogicalKeyboardKey.arrowDown ||
+            k == LogicalKeyboardKey.channelUp)) {
+      if (_live) {
+        _step(1);
+      } else {
+        _showUi();
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) {
+      if (_live) {
+        if (down) _showUi();
+      } else {
+        _seekBy(k == LogicalKeyboardKey.arrowLeft ? -10 : 10);
+      }
+      return KeyEventResult.handled;
+    }
+    if (down && k == LogicalKeyboardKey.mediaPlayPause) {
+      player.playOrPause();
+      return KeyEventResult.handled;
+    }
+    if (down &&
+        (k == LogicalKeyboardKey.select ||
+            k == LogicalKeyboardKey.enter ||
+            k == LogicalKeyboardKey.space)) {
+      _showUi();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---------------------------------------------------------------- menüler
+
+  String _label(String id, String? title, String? lang, String prefix) {
+    if (id == 'auto') return 'Otomatik';
+    if (id == 'no') return 'Kapalı';
+    final parts = <String>[];
+    if (title != null && title.isNotEmpty) parts.add(title);
+    if (lang != null && lang.isNotEmpty) parts.add(lang);
+    return parts.isEmpty ? '$prefix $id' : parts.join(' • ');
+  }
+
+  Future<void> _subInner() async {
+    final tracks = player.state.tracks.subtitle;
+    final cur = player.state.track.subtitle;
+    final t = await showDialog<SubtitleTrack>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Altyazı'),
+        children: [
+          for (final x in tracks)
+            ListTile(
+              title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
+              trailing: x.id == cur.id
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, x),
+            ),
+          if (tracks.length <= 2)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
+              child: Text('Bu yayında altyazı parçası bulunamadı.',
+                  style: TextStyle(color: Colors.white54)),
+            ),
+        ],
+      ),
+    );
+    if (t != null) await player.setSubtitleTrack(t);
+  }
+
+  Future<void> _audioInner() async {
+    final tracks = player.state.tracks.audio;
+    final cur = player.state.track.audio;
+    final t = await showDialog<AudioTrack>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Ses / dublaj'),
+        children: [
+          for (final x in tracks)
+            ListTile(
+              title: Text(_label(x.id, x.title, x.language, 'Ses')),
+              trailing: x.id == cur.id
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, x),
+            ),
+          if (tracks.length <= 2)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
+              child: Text('Bu yayında farklı bir ses parçası bulunamadı.',
+                  style: TextStyle(color: Colors.white54)),
+            ),
+        ],
+      ),
+    );
+    if (t != null) await player.setAudioTrack(t);
+  }
+
+  Future<void> _setAspect(String mode, bool all) async {
+    final v = '$mode@${DateTime.now().millisecondsSinceEpoch}';
+    if (all) {
+      await app.setS('asp_all', v);
+    } else {
+      await app.setS('asp_${stableHash(_cur.url)}', v);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _aspectInner() async {
+    bool all = app.b('asp_apply_all');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => SimpleDialog(
+          title: const Text('Ekran modu'),
+          children: [
+            SwitchListTile(
+              title: const Text('Tüm kanallara uygula'),
+              value: all,
+              onChanged: (v) {
+                setSt(() => all = v);
+                app.setB('asp_apply_all', v);
+              },
+            ),
+            for (final e in kAspectOpts.entries)
+              ListTile(
+                title: Text(e.value),
+                trailing: aspectOf(_cur) == e.key
+                    ? const Icon(Icons.check, color: kAccent)
+                    : null,
+                onTap: () async {
+                  await _setAspect(e.key, all);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _speedInner() async {
+    const rates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    final cur = player.state.rate;
+    final v = await showDialog<double>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Oynatma hızı'),
+        children: [
+          for (final r in rates)
+            ListTile(
+              title: Text('${r}x'),
+              trailing: (r - cur).abs() < 0.01
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, r),
+            ),
+        ],
+      ),
+    );
+    if (v != null) await player.setRate(v);
+  }
+
+  Future<void> _externalInner() async {
+    final ext = app.s('ext_player', 'internal');
+    await launchExternal(_cur.url, ext == 'internal' ? 'chooser' : ext);
+  }
+
+  Future<void> _settings() => _modal(() async {
+        final items = <_PItem>[
+          _PItem(Icons.aspect_ratio, 'Ekran modu',
+              kAspectOpts[aspectOf(_cur)], _aspectInner),
+          _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
+          _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
+          if (!_live)
+            _PItem(Icons.speed, 'Oynatma hızı', '${player.state.rate}x',
+                _speedInner),
+          _PItem(
+              Icons.text_fields,
+              'Altyazı boyutu',
+              kSubSizeOpts[app.s('sub_size', 'medium')],
+              () => chooseOption(context, 'Altyazı boyutu', 'sub_size',
+                  kSubSizeOpts, 'medium')),
+          _PItem(
+              Icons.palette,
+              'Altyazı rengi',
+              kSubColorOpts[app.s('sub_color', 'white')],
+              () => chooseOption(context, 'Altyazı rengi', 'sub_color',
+                  kSubColorOpts, 'white')),
+          _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null,
+              _externalInner),
+          _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
+              () => epgSourceDialog(context)),
+        ];
+        final a = await showDialog<Future<void> Function()>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Oynatıcı ayarları'),
+            children: [
+              for (final it in items)
+                ListTile(
+                  leading: Icon(it.icon),
+                  title: Text(it.title),
+                  subtitle: it.sub == null ? null : Text(it.sub!),
+                  onTap: () => Navigator.pop(ctx, it.action),
+                ),
+            ],
+          ),
+        );
+        if (a != null) await a();
+      });
+
+  // ------------------------------------------------------------------ arayüz
+
+  Widget _video(Channel ch) {
+    BoxFit fit = BoxFit.contain;
+    double? ratio;
+    double scale = 1;
+    switch (aspectOf(ch)) {
+      case 'fill':
+        fit = BoxFit.fill;
+        break;
+      case 'w43':
+        ratio = 4 / 3;
+        break;
+      case 'w169':
+        ratio = 16 / 9;
+        break;
+      case 'w235':
+        ratio = 2.35;
+        break;
+      case 'shrink':
+        scale = 0.82;
+        break;
+      case 'zoom':
+        fit = BoxFit.cover;
+        break;
+    }
+    Widget v = Video(
+      controller: controller,
+      controls: NoVideoControls,
+      fit: fit,
+      aspectRatio: ratio,
+      subtitleViewConfiguration: subCfg(),
+    );
+    if (scale != 1) {
+      v = FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
+    }
+    return v;
+  }
+
+  Widget _seekBar() {
+    return StreamBuilder<Duration>(
+      stream: player.stream.duration,
+      initialData: player.state.duration,
+      builder: (context, ds) {
+        final dur = ds.data ?? Duration.zero;
+        return StreamBuilder<Duration>(
+          stream: player.stream.position,
+          initialData: player.state.position,
+          builder: (context, ps) {
+            final pos = ps.data ?? Duration.zero;
+            final mx = dur.inMilliseconds > 0
+                ? dur.inMilliseconds.toDouble()
+                : 1.0;
+            final v = pos.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
+            return Row(
+              children: [
+                Text(_fmtDur(pos),
+                    style: const TextStyle(color: Colors.white)),
+                Expanded(
+                  child: Slider(
+                    value: v,
+                    max: mx,
+                    onChanged: dur.inMilliseconds > 0
+                        ? (x) {
+                            _poke();
+                            player.seek(Duration(milliseconds: x.round()));
+                          }
+                        : null,
+                  ),
+                ),
+                Text(_fmtDur(dur),
+                    style: const TextStyle(color: Colors.white)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  List<Widget> _overlay(Channel ch) {
+    final top = Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xCC000000), Color(0x00000000)],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 28),
+            child: Row(
+              children: [
+                ExcludeFocus(
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    color: Colors.white,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(ch.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                      if (_epgNow != null)
+                        Text('Şimdi: $_epgNow',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.white70)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final buttons = <Widget>[
+      _CtlBtn(
+          icon: Icons.skip_previous,
+          label: 'Önceki',
+          onTap: () => _step(-1)),
+      StreamBuilder<bool>(
+        stream: player.stream.playing,
+        initialData: player.state.playing,
+        builder: (context, s) {
+          final p = s.data ?? true;
+          return _CtlBtn(
+            node: _playNode,
+            icon: p ? Icons.pause : Icons.play_arrow,
+            label: p ? 'Durdur' : 'Oynat',
+            onTap: () {
+              player.playOrPause();
+              _poke();
+            },
+          );
+        },
+      ),
+      _CtlBtn(icon: Icons.skip_next, label: 'Sonraki', onTap: () => _step(1)),
+      if (!_live) ...[
+        _CtlBtn(icon: Icons.replay_10, label: '-10 sn', onTap: () => _seekBy(-10)),
+        _CtlBtn(icon: Icons.forward_10, label: '+10 sn', onTap: () => _seekBy(10)),
+      ],
+      _CtlBtn(
+          icon: Icons.subtitles,
+          label: 'Altyazı',
+          onTap: () => _modal(_subInner)),
+      _CtlBtn(
+          icon: Icons.audiotrack,
+          label: 'Ses',
+          onTap: () => _modal(_audioInner)),
+      _CtlBtn(
+          icon: Icons.event_note,
+          label: 'EPG',
+          onTap: () => _modal(() => showEpgSheet(context, ch))),
+      _CtlBtn(
+          icon: Icons.aspect_ratio,
+          label: 'Ekran',
+          onTap: () => _modal(_aspectInner)),
+      ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => _CtlBtn(
+          icon: app.isFav(ch.url) ? Icons.favorite : Icons.favorite_border,
+          label: 'Favori',
+          color: app.isFav(ch.url) ? Colors.redAccent : null,
+          onTap: () {
+            app.toggleFav(ch.url);
+            _poke();
+          },
+        ),
+      ),
+      _CtlBtn(icon: Icons.settings, label: 'Ayarlar', onTap: _settings),
+    ];
+
+    final bottom = Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color(0xDD000000), Color(0x00000000)],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 28, 12, 10),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!_live) _seekBar(),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: buttons,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return [top, bottom];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ch = _cur;
+    return PopScope(
+      canPop: !_ui,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          setState(() => _ui = false);
+          _root.requestFocus();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Focus(
+          focusNode: _root,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleUi,
+                  child: ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) => _video(ch),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: StreamBuilder<bool>(
+                      stream: player.stream.buffering,
+                      initialData: player.state.buffering,
+                      builder: (context, s) => (s.data ?? false)
+                          ? const CircularProgressIndicator()
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+              if (_err != null)
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: _ui ? 170 : 40,
+                  child: IgnorePointer(
+                    child: Text(
+                      'Oynatma hatası: $_err',
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                ),
+              if (!_ui && _showName)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(ch.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 20,
+                                    color: Colors.white,
+                                    shadows: [Shadow(blurRadius: 4)])),
+                            if (_epgNow != null)
+                              Text(_epgNow!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.white70,
+                                      shadows: [Shadow(blurRadius: 4)])),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_ui) ..._overlay(ch),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
