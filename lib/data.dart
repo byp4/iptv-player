@@ -10,25 +10,30 @@ const kFocus = Color(0x33FFFFFF);
 const gLive = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF14C8A8), Color(0xFF0A8FD6)],
+  colors: [Color(0xFF00D0A8), Color(0xFF0A8FD6)],
 );
 const gMovie = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFFFF5F6D), Color(0xFFFF9966)],
+  colors: [Color(0xFFFF6B6B), Color(0xFFFF9966)],
 );
 const gSeries = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF5B6CFF), Color(0xFFA77BFF)],
+  colors: [Color(0xFF6B7CFF), Color(0xFFA77BFF)],
 );
 const gBanner = LinearGradient(
   begin: Alignment.centerLeft,
   end: Alignment.centerRight,
-  colors: [Color(0xFF1E5BFF), Color(0xFF00B7FF)],
+  colors: [Color(0xFF1E5BFF), Color(0xFF00A8E8)],
 );
 
 const kSortOpts = {'default': 'Varsayılan', 'az': 'A → Z', 'za': 'Z → A'};
+const kItemSortOpts = {
+  'default': 'Varsayılan',
+  'rating': 'En iyi puan',
+  'new': 'Yeni eklenen'
+};
 const kDeviceOpts = {
   'auto': 'Otomatik',
   'phone': 'Telefon',
@@ -54,9 +59,10 @@ const kSubColorOpts = {
   'cyan': 'Camgöbeği'
 };
 
-// ---------------------------------------------------------------- MODELLER
-
 enum Kind { live, movie, series }
+
+String kindName(Kind k) =>
+    k == Kind.live ? 'Canlı TV' : (k == Kind.movie ? 'Filmler' : 'Diziler');
 
 class Channel {
   final String name;
@@ -64,7 +70,17 @@ class Channel {
   final String? logo;
   final String group;
   final Kind kind;
-  Channel(this.name, this.url, this.logo, this.group, this.kind);
+  final String id;
+  final double rating;
+  final int added;
+  Channel(this.name, this.url, this.logo, this.group, this.kind,
+      {this.id = '', this.rating = 0, this.added = 0});
+}
+
+class CatInfo {
+  final String name;
+  final int count;
+  const CatInfo(this.name, this.count);
 }
 
 String groupOf(Channel c) => c.group.isEmpty ? 'Diğer' : c.group;
@@ -201,8 +217,6 @@ class Account {
       );
 }
 
-// ------------------------------------------------------------- UYGULAMA DURUMU
-
 const _scopedKeys = [
   'fav_',
   'hid_live_',
@@ -231,14 +245,43 @@ class AppState extends ChangeNotifier {
   bool loading = false;
   String? error;
   bool ready = false;
+  double progress = 0;
+  String progressLabel = '';
+  int rev = 0;
+  final Map<Kind, String> stage = {
+    Kind.live: 'wait',
+    Kind.movie: 'wait',
+    Kind.series: 'wait'
+  };
+  final Map<Kind, int> stageCount = {
+    Kind.live: 0,
+    Kind.movie: 0,
+    Kind.series: 0
+  };
+  int _token = 0;
+  final Map<String, Object> _cache = {};
   Map<String, String> _s = {};
 
   String s(String k, [String d = '']) => _s[k] ?? d;
   bool b(String k) => _s[k] == '1';
   String get pin => s('pin');
 
+  void _invalidate() {
+    _cache.clear();
+    rev++;
+  }
+
+  T _memo<T extends Object>(String key, T Function() f) {
+    final c = _cache[key];
+    if (c != null) return c as T;
+    final v = f();
+    _cache[key] = v;
+    return v;
+  }
+
   Future<void> setS(String k, String v) async {
     _s[k] = v;
+    if (k.startsWith('cat_sort') || k == 'hide_global') _invalidate();
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString('s_$k', v);
@@ -271,6 +314,40 @@ class AppState extends ChangeNotifier {
   }
 
   String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
+
+  // ---- önbellekli görünümler
+
+  List<Channel> itemsOf(Kind k) => _memo(
+      'items_${k.name}',
+      () => channels.where((c) => c.kind == k && !groupHidden(c)).toList());
+
+  int count(Kind k) => itemsOf(k).length;
+
+  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
+        final m = <String, int>{};
+        for (final c in itemsOf(k)) {
+          final g = groupOf(c);
+          m[g] = (m[g] ?? 0) + 1;
+        }
+        final names = sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        return [for (final n in names) CatInfo(n, m[n]!)];
+      });
+
+  List<Channel> inGroup(Kind k, String? g) => g == null
+      ? itemsOf(k)
+      : _memo('grp_${k.name}_$g',
+          () => itemsOf(k).where((c) => groupOf(c) == g).toList());
+
+  List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
+        final l = [...itemsOf(k)];
+        if (l.isEmpty) return <Channel>[];
+        l.sort((a, b) => b.added.compareTo(a.added));
+        final recentItems = l.take(400).toList();
+        recentItems.sort((a, b) => b.rating.compareTo(a.rating));
+        return recentItems.take(15).where((c) => c.logo != null).toList();
+      });
+
+  // ---- başlatma
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -357,6 +434,7 @@ class AppState extends ChangeNotifier {
     if (profileId == pr.id) {
       profileId = null;
       channels = [];
+      _invalidate();
     }
     if (lastProfileId == pr.id) {
       lastProfileId = null;
@@ -377,6 +455,7 @@ class AppState extends ChangeNotifier {
     locked = {};
     recent = [];
     unlocked.clear();
+    _invalidate();
     final p = await SharedPreferences.getInstance();
     await p.setString('last_profile', pr.id);
     notifyListeners();
@@ -386,6 +465,7 @@ class AppState extends ChangeNotifier {
   void logoutProfile() {
     profileId = null;
     channels = [];
+    _invalidate();
     notifyListeners();
   }
 
@@ -410,17 +490,88 @@ class AppState extends ChangeNotifier {
     expiry = null;
     error = null;
     loading = false;
+    _invalidate();
     notifyListeners();
   }
 
   // ---- liste yükleme
 
+  void cancelLoad() {
+    _token++;
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<List<Channel>> _loadM3u(Account a, int my) async {
+    stage[Kind.live] = 'run';
+    progressLabel = 'Liste indiriliyor…';
+    progress = 0.1;
+    notifyListeners();
+    final res = await http.get(Uri.parse(a.playlistUrl),
+        headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
+      const Duration(seconds: 180),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Sunucu hatası: ${res.statusCode}');
+    }
+    if (my != _token) return [];
+    progressLabel = 'Liste işleniyor…';
+    progress = 0.6;
+    notifyListeners();
+    final list = await compute(parseBytes, res.bodyBytes);
+    for (final k in Kind.values) {
+      stageCount[k] = list.where((c) => c.kind == k).length;
+      stage[k] = 'done';
+    }
+    progress = 1;
+    return list;
+  }
+
+  Future<List<Channel>> _loadXtream(Account a, int my) async {
+    final api = XtreamApi(a);
+    final out = <Channel>[];
+    var okAny = false;
+    Object? firstErr;
+    const steps = [Kind.live, Kind.movie, Kind.series];
+    for (int i = 0; i < 3; i++) {
+      final k = steps[i];
+      stage[k] = 'run';
+      progressLabel = '${kindName(k)} yükleniyor…';
+      progress = i / 3;
+      notifyListeners();
+      try {
+        final list = await api.fetch(k, s('live_format', 'ts'), (f) {
+          progress = (i + f) / 3;
+          notifyListeners();
+        });
+        if (my != _token) return [];
+        out.addAll(list);
+        stageCount[k] = list.length;
+        okAny = okAny || list.isNotEmpty;
+      } catch (e) {
+        firstErr ??= e;
+      }
+      stage[k] = 'done';
+      progress = (i + 1) / 3;
+      notifyListeners();
+    }
+    if (!okAny) throw firstErr ?? Exception('Listede içerik bulunamadı');
+    return out;
+  }
+
   Future<void> load() async {
     final a = active;
     if (a == null) return;
+    final my = ++_token;
     loading = true;
     error = null;
     expiry = null;
+    progress = 0.02;
+    progressLabel = 'Hazırlanıyor…';
+    for (final k in Kind.values) {
+      stage[k] = 'wait';
+      stageCount[k] = 0;
+    }
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
@@ -433,28 +584,39 @@ class AppState extends ChangeNotifier {
       recent = p.getStringList('rec_$sc') ?? [];
       List<Channel> list;
       if (a.type == 'stalker') {
+        stage[Kind.live] = 'run';
+        progressLabel = 'Portala bağlanılıyor…';
+        progress = 0.3;
+        notifyListeners();
         list = await StalkerClient(a.portal, a.mac).loadChannels();
-      } else {
-        final res = await http.get(Uri.parse(a.playlistUrl),
-            headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-          const Duration(seconds: 180),
-        );
-        if (res.statusCode != 200) {
-          throw Exception('Sunucu hatası: ${res.statusCode}');
+        for (final k in Kind.values) {
+          stageCount[k] = list.where((c) => c.kind == k).length;
+          stage[k] = 'done';
         }
-        list = await compute(parseBytes, res.bodyBytes);
+      } else if (a.type == 'xtream') {
+        try {
+          list = await _loadXtream(a, my);
+        } catch (_) {
+          if (my != _token) return;
+          list = await _loadM3u(a, my);
+        }
+      } else {
+        list = await _loadM3u(a, my);
       }
-      if (activeId != a.id) return;
-      if (list.isEmpty) throw Exception('Listede kanal bulunamadı');
+      if (my != _token) return;
+      if (list.isEmpty) throw Exception('Listede içerik bulunamadı');
       channels = list;
+      _invalidate();
+      progress = 1;
       _loadInfo(a);
     } catch (e) {
-      if (activeId != a.id) return;
-      channels = [];
+      if (my != _token) return;
       error = e.toString();
     }
-    loading = false;
-    notifyListeners();
+    if (my == _token) {
+      loading = false;
+      notifyListeners();
+    }
   }
 
   String _fmt(DateTime d) =>
@@ -494,6 +656,7 @@ class AppState extends ChangeNotifier {
     }
     activeId = a.id;
     channels = [];
+    _invalidate();
     await _save();
     await load();
   }
@@ -502,6 +665,7 @@ class AppState extends ChangeNotifier {
     activeId = a.id;
     channels = [];
     unlocked.clear();
+    _invalidate();
     await _save();
     await load();
   }
@@ -518,6 +682,7 @@ class AppState extends ChangeNotifier {
       activeId = accounts.isEmpty ? null : accounts.first.id;
       channels = [];
       favorites = {};
+      _invalidate();
     }
     await _save();
     notifyListeners();
@@ -542,6 +707,7 @@ class AppState extends ChangeNotifier {
     hiddenOf(k)
       ..clear()
       ..addAll(v);
+    _invalidate();
     notifyListeners();
     await _saveList('hid_${k.name}_${_sc(a)}', v);
   }
@@ -579,9 +745,6 @@ class AppState extends ChangeNotifier {
     final a = active;
     if (a != null) await _saveList('rec_${_sc(a)}', recent);
   }
-
-  int count(Kind k) =>
-      channels.where((c) => c.kind == k && !groupHidden(c)).length;
 }
 
 final app = AppState();
