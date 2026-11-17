@@ -133,6 +133,35 @@ List<Channel> parseBytes(Uint8List bytes) {
   return parseM3u(utf8.decode(bytes, allowMalformed: true));
 }
 
+// Liste önbelleği (ayrı isolate'ta çalışır)
+Uint8List encodeChannelsBytes(List<Channel> l) {
+  final s = jsonEncode([
+    for (final c in l)
+      [c.name, c.url, c.logo ?? '', c.group, c.kind.index, c.id, c.rating, c.added]
+  ]);
+  return Uint8List.fromList(utf8.encode(s));
+}
+
+List<Channel> decodeChannelsBytes(Uint8List b) {
+  final j = jsonDecode(utf8.decode(b)) as List;
+  final out = <Channel>[];
+  for (final e in j) {
+    final l = e as List;
+    final logo = '${l[2]}';
+    out.add(Channel(
+      '${l[0]}',
+      '${l[1]}',
+      logo.isEmpty ? null : logo,
+      '${l[3]}',
+      Kind.values[(l[4] as num).toInt()],
+      id: '${l[5]}',
+      rating: (l[6] as num).toDouble(),
+      added: (l[7] as num).toInt(),
+    ));
+  }
+  return out;
+}
+
 List<String> sortStrings(List<String> l, String mode) {
   if (mode == 'default') return l;
   final r = [...l]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -246,7 +275,9 @@ class AppState extends ChangeNotifier {
   final Set<String> unlocked = {};
   List<String> recent = [];
   String? expiry;
+  final Map<String, String> expiries = {};
   bool loading = false;
+  bool softLoading = false;
   String? error;
   bool ready = false;
   double progress = 0;
@@ -271,6 +302,8 @@ class AppState extends ChangeNotifier {
     final pid = profileId ?? '';
     return allAccounts.where((a) => a.profileId == pid).toList();
   }
+
+  String expiryOf(Account a) => expiries[a.id] ?? '';
 
   String s(String k, [String d = '']) => _s[k] ?? d;
   bool b(String k) => _s[k] == '1';
@@ -373,6 +406,10 @@ class AppState extends ChangeNotifier {
           .map((e) => Account.fromJson(e as Map<String, dynamic>))
           .toList();
     }
+    for (final a in allAccounts) {
+      final e = p.getString('exp_${a.id}');
+      if (e != null) expiries[a.id] = e;
+    }
     final pr = p.getString('profiles');
     if (pr != null) {
       profiles = (jsonDecode(pr) as List)
@@ -419,12 +456,40 @@ class AppState extends ChangeNotifier {
     await p.setStringList(key, v.toList());
   }
 
+  // ---- dosya ve önbellek
+
   Future<void> _deleteFileOf(Account a) async {
     if (a.url.startsWith('file://')) {
       try {
         await File(a.url.substring(7)).delete();
       } catch (_) {}
     }
+  }
+
+  Future<File> _cacheFile(Account a) async {
+    final d = await getApplicationSupportDirectory();
+    return File('${d.path}/ch_${a.id}.json');
+  }
+
+  Future<void> _writeCache(Account a, List<Channel> list) async {
+    try {
+      final bytes = await compute(encodeChannelsBytes, list);
+      final f = await _cacheFile(a);
+      await f.writeAsBytes(bytes);
+      final p = await SharedPreferences.getInstance();
+      await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {}
+  }
+
+  Future<void> _deleteCache(Account a) async {
+    try {
+      final f = await _cacheFile(a);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    final p = await SharedPreferences.getInstance();
+    await p.remove('ct_${a.id}');
+    await p.remove('exp_${a.id}');
+    expiries.remove(a.id);
   }
 
   // ---- profiller
@@ -456,6 +521,7 @@ class AppState extends ChangeNotifier {
         await p.remove('$k${pr.id}_${a.id}');
       }
       await _deleteFileOf(a);
+      await _deleteCache(a);
     }
     allAccounts.removeWhere((a) => a.profileId == pr.id);
     await p.remove('active_${pr.id}');
@@ -509,7 +575,7 @@ class AppState extends ChangeNotifier {
     await p.setString('last_profile', pr.id);
     if (activeId != null) await p.setString('active_${pr.id}', activeId!);
     notifyListeners();
-    await load();
+    await loadAuto();
   }
 
   void logoutProfile() {
@@ -518,6 +584,7 @@ class AppState extends ChangeNotifier {
     activeId = null;
     channels = [];
     loading = false;
+    softLoading = false;
     _invalidate();
     notifyListeners();
   }
@@ -526,6 +593,7 @@ class AppState extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     for (final a in allAccounts) {
       await _deleteFileOf(a);
+      await _deleteCache(a);
     }
     await p.clear();
     await p.setString('device_mac', deviceMac);
@@ -542,10 +610,12 @@ class AppState extends ChangeNotifier {
     locked = {};
     recent = [];
     unlocked.clear();
+    expiries.clear();
     _s = {};
     expiry = null;
     error = null;
     loading = false;
+    softLoading = false;
     _invalidate();
     notifyListeners();
   }
@@ -621,11 +691,78 @@ class AppState extends ChangeNotifier {
     return out;
   }
 
+  Future<void> _loadScoped(Account a) async {
+    final p = await SharedPreferences.getInstance();
+    final sc = _sc(a);
+    favorites = (p.getStringList('fav_$sc') ?? []).toSet();
+    hiddenLive = (p.getStringList('hid_live_$sc') ?? []).toSet();
+    hiddenMovie = (p.getStringList('hid_movie_$sc') ?? []).toSet();
+    hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
+    locked = (p.getStringList('lock_$sc') ?? []).toSet();
+    recent = p.getStringList('rec_$sc') ?? [];
+  }
+
+  int? _ttlMs() {
+    switch (s('refresh', 'daily')) {
+      case 'open':
+        return 0;
+      case 'weekly':
+        return 7 * 24 * 3600 * 1000;
+      case 'manual':
+        return null;
+      default:
+        return 24 * 3600 * 1000;
+    }
+  }
+
+  // Açılışta: önbellek geçerliyse oradan yükler, değilse sunucudan.
+  Future<void> loadAuto() async {
+    final a = active;
+    if (a == null) return;
+    if (a.type == 'stalker') {
+      await load();
+      return;
+    }
+    final p = await SharedPreferences.getInstance();
+    final f = await _cacheFile(a);
+    final has = await f.exists();
+    final ct = p.getInt('ct_${a.id}') ?? 0;
+    final ttl = _ttlMs();
+    final age = DateTime.now().millisecondsSinceEpoch - ct;
+    final fresh = ttl == null || (ttl > 0 && age < ttl);
+    if (!has || !fresh) {
+      await load();
+      return;
+    }
+    final my = ++_token;
+    softLoading = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _loadScoped(a);
+      final bytes = await f.readAsBytes();
+      final list = await compute(decodeChannelsBytes, bytes);
+      if (my != _token) return;
+      if (list.isEmpty) throw Exception('boş');
+      channels = list;
+      _invalidate();
+    } catch (_) {
+      softLoading = false;
+      if (my == _token) await load();
+      return;
+    }
+    softLoading = false;
+    notifyListeners();
+    _loadInfo(a);
+  }
+
+  // Elle / zorla yenileme
   Future<void> load() async {
     final a = active;
     if (a == null) return;
     final my = ++_token;
     loading = true;
+    softLoading = false;
     error = null;
     expiry = null;
     progress = 0.02;
@@ -636,14 +773,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      final p = await SharedPreferences.getInstance();
-      final sc = _sc(a);
-      favorites = (p.getStringList('fav_$sc') ?? []).toSet();
-      hiddenLive = (p.getStringList('hid_live_$sc') ?? []).toSet();
-      hiddenMovie = (p.getStringList('hid_movie_$sc') ?? []).toSet();
-      hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
-      locked = (p.getStringList('lock_$sc') ?? []).toSet();
-      recent = p.getStringList('rec_$sc') ?? [];
+      await _loadScoped(a);
       List<Channel> list;
       if (a.type == 'stalker') {
         stage[Kind.live] = 'run';
@@ -671,6 +801,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       progress = 1;
       _loadInfo(a);
+      if (a.type != 'stalker') _writeCache(a, list);
     } catch (e) {
       if (my != _token) return;
       error = e.toString();
@@ -694,15 +825,18 @@ class AppState extends ChangeNotifier {
       final j = jsonDecode(utf8.decode(res.bodyBytes));
       if (j is Map && j['user_info'] is Map) {
         final e = (j['user_info'] as Map)['exp_date'];
-        if (e == null) {
-          expiry = 'Sınırsız';
-        } else {
+        String v = 'Sınırsız';
+        if (e != null) {
           final sec = int.tryParse(e.toString());
           if (sec != null) {
-            expiry = _fmt(DateTime.fromMillisecondsSinceEpoch(sec * 1000));
+            v = _fmt(DateTime.fromMillisecondsSinceEpoch(sec * 1000));
           }
         }
-        if (activeId == a.id) notifyListeners();
+        expiries[a.id] = v;
+        if (activeId == a.id) expiry = v;
+        final p = await SharedPreferences.getInstance();
+        await p.setString('exp_${a.id}', v);
+        notifyListeners();
       }
     } catch (_) {}
   }
@@ -732,7 +866,7 @@ class AppState extends ChangeNotifier {
     unlocked.clear();
     _invalidate();
     await _save();
-    await load();
+    await loadAuto();
   }
 
   Future<void> remove(Account a) async {
@@ -742,6 +876,7 @@ class AppState extends ChangeNotifier {
       await p.remove('$k${a.profileId}_${a.id}');
     }
     await _deleteFileOf(a);
+    await _deleteCache(a);
     if (activeId == a.id) {
       activeId = accounts.isEmpty ? null : accounts.first.id;
       channels = [];
@@ -750,7 +885,7 @@ class AppState extends ChangeNotifier {
     }
     await _save();
     notifyListeners();
-    if (active != null && channels.isEmpty) await load();
+    if (active != null && channels.isEmpty) await loadAuto();
   }
 
   // ---- favoriler, gizleme, geçmiş
