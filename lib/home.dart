@@ -215,6 +215,74 @@ class _ClockState extends State<_Clock> {
   }
 }
 
+String _accTypeName(Account a) =>
+    a.type == 'xtream' ? 'Xtream' : (a.type == 'stalker' ? 'Stalker' : 'M3U');
+
+// Liste menüsü: her listenin sağında son kullanma tarihi görünür.
+void showAccountsMenu(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: const Color(0xFF111114),
+    builder: (ctx) => SafeArea(
+      child: ListenableBuilder(
+        listenable: app,
+        builder: (_, __) => ListView(
+          shrinkWrap: true,
+          children: [
+            for (final a in app.accounts)
+              ListTile(
+                leading: Icon(
+                  a.id == app.activeId
+                      ? Icons.check_circle
+                      : Icons.circle_outlined,
+                  color: a.id == app.activeId ? kAccent : null,
+                ),
+                title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(_accTypeName(a)),
+                trailing: app.expiryOf(a).isEmpty
+                    ? null
+                    : Text(app.expiryOf(a),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  app.switchTo(a);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_2),
+              title: const Text('QR ile liste yükle'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const QrUploadPage()));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Hesap ekle'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const AccountEditPage()));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.manage_accounts),
+              title: const Text('Hesapları yönet'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const AccountsPage()));
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class AppHeader extends StatelessWidget {
   const AppHeader({super.key});
   @override
@@ -223,7 +291,7 @@ class AppHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
       child: Row(
         children: [
-          appLogo(46),
+          appLogo(50),
           const SizedBox(width: 12),
           const Flexible(
             child: Text('Akıncılar IPTV',
@@ -240,7 +308,7 @@ class AppHeader extends StatelessWidget {
               child: _Clock(),
             ),
           FocusCard(
-            onTap: () => showAccountSheet(context),
+            onTap: () => showAccountsMenu(context),
             radius: 20,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
@@ -270,30 +338,39 @@ class HomeView extends StatelessWidget {
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
-  Widget _tileContent(IconData icon, String title, String sub, {bool big = false}) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: big ? 84 : 58,
-            height: big ? 84 : 58,
-            decoration: BoxDecoration(
-              color: const Color(0x33FFFFFF),
-              borderRadius: BorderRadius.circular(big ? 26 : 18),
-            ),
-            child: Icon(icon, color: Colors.white, size: big ? 44 : 30),
+  // İçerik, kutuya sığmazsa küçülür (TV'de taşmayı önler).
+  Widget _tileContent(IconData icon, String title, String sub,
+      {bool big = false}) {
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: big ? 84 : 58,
+                height: big ? 84 : 58,
+                decoration: BoxDecoration(
+                  color: const Color(0x33FFFFFF),
+                  borderRadius: BorderRadius.circular(big ? 26 : 18),
+                ),
+                child: Icon(icon, color: Colors.white, size: big ? 44 : 30),
+              ),
+              SizedBox(height: big ? 16 : 10),
+              Text(title,
+                  style: TextStyle(
+                      fontSize: big ? 28 : 21,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white)),
+              const SizedBox(height: 2),
+              Text(sub,
+                  style: const TextStyle(
+                      fontSize: 15, color: Color(0xCCFFFFFF))),
+            ],
           ),
-          SizedBox(height: big ? 16 : 10),
-          Text(title,
-              style: TextStyle(
-                  fontSize: big ? 28 : 21,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white)),
-          const SizedBox(height: 2),
-          Text(sub,
-              style: const TextStyle(fontSize: 15, color: Color(0xCCFFFFFF))),
-        ],
+        ),
       ),
     );
   }
@@ -315,7 +392,8 @@ class HomeView extends StatelessWidget {
       g = gSeries;
       k = Kind.series;
     }
-    final n = app.loading ? '…' : '${kfmt(app.count(k))} öğe';
+    final busy = app.loading || app.softLoading;
+    final n = busy ? '…' : '${kfmt(app.count(k))} öğe';
     return FocusTile(
       gradient: g,
       autofocus: af,
@@ -395,25 +473,6 @@ class HomeView extends StatelessWidget {
     );
   }
 
-  Widget _info(String k, String v, {Color? color}) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Text('$k : ',
-              style: const TextStyle(color: Colors.white54, fontSize: 19)),
-          Flexible(
-            child: Text(v,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: 19, color: color)),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (!app.ready) return const Center(child: CircularProgressIndicator());
@@ -438,27 +497,13 @@ class HomeView extends StatelessWidget {
     }
     return LayoutBuilder(builder: (context, box) {
       final wide = isWide(box.maxWidth);
-      final h = wide ? 240.0 : 330.0;
+      final h = wide ? 270.0 : 340.0;
       return Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
             children: [
-              FocusCard(
-                onTap: () => _push(context, const SearchPage()),
-                radius: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-                child: const Row(
-                  children: [
-                    Icon(Icons.search, color: Colors.white60),
-                    SizedBox(width: 12),
-                    Text('Ara...',
-                        style: TextStyle(color: Colors.white60, fontSize: 18)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
               _tiles(h),
               const SizedBox(height: 14),
               FocusTile(
@@ -510,11 +555,12 @@ class HomeView extends StatelessWidget {
                           const ChannelsPage(title: 'Favoriler', special: 'fav'))),
                 ],
               ),
-              const SizedBox(height: 22),
-              if (app.expiry != null) _info('Son Kullanma', app.expiry!),
-              _info('Oynatma Listesi', app.active?.name ?? '-'),
               if (app.error != null)
-                _info('Hata', app.error!, color: Colors.redAccent),
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text('Hata: ${app.error}',
+                      style: const TextStyle(color: Colors.redAccent)),
+                ),
             ],
           ),
         ),
