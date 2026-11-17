@@ -25,9 +25,13 @@ jobs:
           flutter create --org com.iptvplayer --project-name iptv_player --platforms=android tmp_app
           cp -r tmp_app/android ./android
           rm -rf tmp_app
-      - name: Logo ve simge
+      - name: Logo, simge ve TV banner
         run: |
-          SRC=$(find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort | head -n 1)
+          if [ -f logo_temiz.png ]; then
+            SRC=logo_temiz.png
+          else
+            SRC=$(find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort | head -n 1)
+          fi
           if [ -z "$SRC" ]; then echo "Depoya logo resmi yukleyin"; exit 1; fi
           echo "Logo: $SRC"
           python3 -m venv /tmp/v
@@ -47,6 +51,13 @@ jobs:
               d = 'android/app/src/main/res/mipmap-' + k
               os.makedirs(d, exist_ok=True)
               img.resize((v, v), Image.LANCZOS).save(d + '/ic_launcher.png')
+          # Android TV banner (320x180 dp -> xhdpi 640x360): siyah zemin, büyük logo
+          bd = 'android/app/src/main/res/drawable-xhdpi'
+          os.makedirs(bd, exist_ok=True)
+          banner = Image.new('RGB', (640, 360), (0, 0, 0))
+          logo = img.resize((340, 340), Image.LANCZOS)
+          banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
+          banner.save(bd + '/tv_banner.png')
           PY
       - name: Avatar resimleri (Microsoft Fluent Emoji 3D, MIT)
         run: |
@@ -117,10 +128,10 @@ jobs:
           58|Volcano|volcano
           LIST
           ls assets/avatars | wc -l
-      - name: Izinler, TV destegi ve uygulama adi
+      - name: Izinler, TV destegi, banner ve uygulama adi
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:banner="@drawable/tv_banner" android:usesCleartextTraffic="true"|' $M
           sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
           sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
           cat $M
@@ -128,6 +139,6 @@ jobs:
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.7.${{ github.run_number }}
+          tag_name: v0.8.${{ github.run_number }}
           name: Akincilar IPTV Player ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
