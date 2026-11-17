@@ -16,7 +16,20 @@ const kLangOpts = {
   'ara': 'Arapça',
   'rus': 'Rusça',
 };
-const kBufOpts = {'32': '32 MB', '64': '64 MB (varsayılan)', '128': '128 MB'};
+const kAppLangOpts = {'tr': 'Türkçe', 'en': 'English'};
+const kRefreshOpts = {
+  'open': 'Her açılışta',
+  'daily': 'Günlük',
+  'weekly': 'Haftalık',
+  'manual': 'Yalnızca elle',
+};
+const kBufOpts = {
+  'auto': 'Otomatik',
+  '32': '32 MB',
+  '64': '64 MB',
+  '128': '128 MB',
+  '256': '256 MB',
+};
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
@@ -25,8 +38,9 @@ const kUaOpts = {
 };
 const kHwOpts = {
   'auto': 'Otomatik',
+  'mediacodec': 'Donanım (hızlı)',
   'mediacodec-copy': 'Donanım (kopyalı)',
-  'no': 'Yazılım'
+  'no': 'Yazılım',
 };
 
 const _gSel = LinearGradient(colors: [Colors.white, Colors.white]);
@@ -107,13 +121,19 @@ class _SettingsViewState extends State<SettingsView> {
         onTap: () => chooseOption(c, title, key, opts, def, reload: reload));
   }
 
-  Widget _switch(IconData icon, String title, String sub, String key) {
+  Widget _switchRow(
+      IconData icon, String title, String sub, bool value, VoidCallback onTap) {
     return _row(icon, title,
         sub: sub,
         trailing: ExcludeFocus(
             child: IgnorePointer(
-                child: Switch(value: app.b(key), onChanged: (_) {}))),
-        onTap: () => app.setB(key, !app.b(key)));
+                child: Switch(value: value, onChanged: (_) {}))),
+        onTap: onTap);
+  }
+
+  Widget _switch(IconData icon, String title, String sub, String key) {
+    return _switchRow(
+        icon, title, sub, app.b(key), () => app.setB(key, !app.b(key)));
   }
 
   Future<void> _textDialog(
@@ -167,6 +187,9 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.playlist_add, 'Liste / portal ekle',
               sub: 'M3U, Xtream veya Stalker (MAC)',
               onTap: () => _push(context, const AccountEditPage())),
+          _row(Icons.qr_code_2, 'Telefondan liste yükle (QR)',
+              sub: 'QR kodu okut, listeyi telefondan gönder',
+              onTap: () => _push(context, const QrUploadPage())),
           _row(Icons.refresh, 'Verileri yenile',
               sub: 'Aktif listeyi şimdi yeniden yükle', onTap: () => app.load()),
           _row(Icons.delete_outline, 'Aktif listeyi sil',
@@ -197,6 +220,9 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 2:
         return [
+          _choice(context, Icons.update, 'Liste yenileme sıklığı',
+              'Liste açılışta ne zaman güncellensin', 'refresh', kRefreshOpts,
+              'daily'),
           _choice(context, Icons.sensors, 'Canlı yayın formatı',
               'Xtream için TS veya HLS (M3U8)', 'live_format', kFormatOpts, 'ts',
               reload: true),
@@ -240,10 +266,18 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.open_in_new, 'Harici oynatıcı',
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),
-          _choice(context, Icons.speed, 'Donanım çözücü',
-              'Görüntü bozuksa "Donanım (kopyalı)" seç', 'hwdec', kHwOpts, 'auto'),
+          _switchRow(
+              Icons.bolt,
+              'Performans modu',
+              '4K ve 1080p takılmalarını azaltır',
+              !app.b('perf_off'),
+              () => app.setB('perf_off', !app.b('perf_off'))),
+          _choice(context, Icons.speed, 'Video çözücü',
+              'Görüntü bozuksa "Donanım (kopyalı)" dene', 'hwdec', kHwOpts,
+              'auto'),
           _choice(context, Icons.storage, 'Tampon boyutu',
-              'Büyük değer takılmaları azaltır', 'buffer', kBufOpts, '64'),
+              'Otomatik: canlıda 64 MB, filmde 128 MB', 'buffer', kBufOpts,
+              'auto'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
           _row(Icons.link, 'EPG kaynağı (XMLTV)',
@@ -252,10 +286,8 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 4:
         return [
-          _row(Icons.language, 'Uygulama dili',
-              sub: 'Şimdilik yalnızca Türkçe',
-              trailing: _pill('Türkçe'),
-              onTap: () {}),
+          _choice(context, Icons.language, 'Uygulama dili',
+              'Menü ve etiketlerin dili', 'lang', kAppLangOpts, 'tr'),
           _choice(context, Icons.volume_up, 'Varsayılan ses',
               'Tercih edilen ses parçası', 'alang', kLangOpts, ''),
           _choice(context, Icons.subtitles, 'Varsayılan altyazı',
@@ -300,8 +332,8 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.smart_toy_outlined, 'Model',
               sub: 'Varsayılan: gemini-2.5-flash',
               trailing: _pill(app.s('gemini_model', 'gemini-2.5-flash')),
-              onTap: () =>
-                  _textDialog(context, 'Gemini modeli', 'gemini_model', 'gemini-2.5-flash')),
+              onTap: () => _textDialog(
+                  context, 'Gemini modeli', 'gemini_model', 'gemini-2.5-flash')),
           _row(Icons.bolt, 'Bugünkü kullanım',
               trailing: _pill(
                   '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/50'),
@@ -314,7 +346,7 @@ class _SettingsViewState extends State<SettingsView> {
         final res =
             '${(mq.size.width * mq.devicePixelRatio).round()} x ${(mq.size.height * mq.devicePixelRatio).round()}';
         return [
-          _row(Icons.info_outline, 'Sürüm', trailing: _pill('0.6'), onTap: () {}),
+          _row(Icons.info_outline, 'Sürüm', trailing: _pill('0.8'), onTap: () {}),
           _row(Icons.inventory_2_outlined, 'Paket adı',
               sub: 'com.iptvplayer.iptv_player', onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
