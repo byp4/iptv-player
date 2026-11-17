@@ -115,11 +115,11 @@ class QrUploadServer {
     s.listen(_handle, onError: (_) {});
   }
 
-  Future<void> stop() async {
+  Future<void> stop({bool force = false}) async {
     final s = _server;
     _server = null;
     try {
-      await s?.close(force: true);
+      await s?.close(force: force);
     } catch (_) {}
   }
 
@@ -187,7 +187,7 @@ class QrUploadServer {
         res.headers.contentType = ContentType.text;
         res.write('Gecersiz kod');
         await res.close();
-        if (_bad > 30) await stop();
+        if (_bad > 30) await stop(force: true);
         return;
       }
       if (req.method == 'GET' && req.uri.path == '/') {
@@ -213,10 +213,11 @@ class QrUploadServer {
         } else {
           acc = await _fromFile(req.uri.queryParameters['name'] ?? '', body);
         }
-        onAccount(acc);
+        // Önce cevabı tamamen gönder, sonra listeyi uygulamaya ilet.
         res.headers.contentType = ContentType.json;
         res.write(jsonEncode({'ok': true}));
         await res.close();
+        onAccount(acc);
         return;
       }
       res.statusCode = 404;
@@ -254,18 +255,18 @@ class _QrUploadPageState extends State<QrUploadPage> {
 
   @override
   void dispose() {
-    _srv?.stop();
+    _srv?.stop(force: true);
     super.dispose();
   }
 
   Future<void> _start() async {
-    await _srv?.stop();
+    await _srv?.stop(force: true);
     final s = QrUploadServer(_got);
     try {
       await s.start();
       final ips = await lanIps();
       if (!mounted) {
-        await s.stop();
+        await s.stop(force: true);
         return;
       }
       setState(() {
@@ -284,7 +285,8 @@ class _QrUploadPageState extends State<QrUploadPage> {
     if (_done) return;
     _done = true;
     () async {
-      await _srv?.stop();
+      await Future.delayed(const Duration(milliseconds: 400));
+      await _srv?.stop(force: true);
       if (mounted) {
         setState(() => _status = 'Alındı: ${acc.name}');
         Navigator.of(context).popUntil((r) => r.isFirst);
