@@ -52,6 +52,51 @@ class _FocusCardState extends State<FocusCard> {
   }
 }
 
+/// Kumandayla odaklanabilen yuvarlak simge düğmesi (kartın yanında ayrı durur).
+class FocusIconBtn extends StatefulWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool danger;
+  const FocusIconBtn({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.danger = false,
+  });
+  @override
+  State<FocusIconBtn> createState() => _FocusIconBtnState();
+}
+
+class _FocusIconBtnState extends State<FocusIconBtn> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: _f ? const Color(0xFF24242D) : const Color(0xFF14141A),
+        shape: BoxShape.circle,
+        border: Border.all(color: _f ? Colors.white : kBorder, width: _f ? 3 : 1),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Icon(widget.icon,
+                color: widget.danger && _f ? Colors.redAccent : Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class FocusTile extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -316,7 +361,7 @@ void showAccountSheet(BuildContext context) {
             ),
             ListTile(
               leading: const Icon(Icons.add),
-              title: const Text('Hesap ekle'),
+              title: const Text('Oynatma listesi ekle'),
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.push(context,
@@ -325,7 +370,7 @@ void showAccountSheet(BuildContext context) {
             ),
             ListTile(
               leading: const Icon(Icons.manage_accounts),
-              title: const Text('Hesapları yönet'),
+              title: const Text('Oynatma listesini yönet'),
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.push(context,

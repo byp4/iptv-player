@@ -68,6 +68,7 @@ String _trDyn(String s) {
   if ((r = _suf(s, ' öğe')) != null) return '$r items';
   if ((r = _pre(s, 'Sezon ')) != null) return 'Season $r';
   if ((r = _pre(s, 'Şimdi: ')) != null) return 'Now: $r';
+  if ((r = _pre(s, 'Bitiş: ')) != null) return 'Expires: $r';
   if ((r = _pre(s, 'Yayın akışı • ')) != null) return 'Schedule • $r';
   if ((r = _pre(s, 'Alındı: ')) != null) return 'Received: $r';
   if ((r = _pre(s, 'Diğer adresler: ')) != null) return 'Other addresses: $r';
@@ -114,6 +115,13 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  "Oynatma listesi ekle": "Add playlist",
+  "Oynatma listesini yönet": "Manage playlists",
+  "Oynatma listesini düzenle": "Edit playlist",
+  "Oynatma listesini sil": "Delete playlist",
+  "Oynatma Listeleri": "Playlists",
+  "Liste": "Playlist",
+  "Kullanıcı oluştur": "Create user",
   "Hesabı sil": "Delete account",
   "Vazgeç": "Cancel",
   "Sil": "Delete",

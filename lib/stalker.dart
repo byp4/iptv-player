@@ -76,6 +76,39 @@ class StalkerClient {
         'Portala bağlanılamadı${last != null ? ' ($last)' : ''}');
   }
 
+  /// Portaldan abonelik bitiş bilgisini ham metin olarak getirir (yoksa null).
+  Future<String?> expiryText() async {
+    if (_api == null) await handshake();
+    final qs = <Map<String, String>>[
+      {'type': 'account_info', 'action': 'get_main_info'},
+      {
+        'type': 'stb',
+        'action': 'get_profile',
+        'hd': '1',
+        'stb_type': 'MAG250',
+        'client_type': 'STB',
+      },
+    ];
+    for (final q in qs) {
+      try {
+        final js = await _call(_api!, q);
+        if (js is! Map) continue;
+        for (final k in const [
+          'end_date',
+          'expire_billing_date',
+          'tariff_expired_date',
+          'expiry_date',
+        ]) {
+          final v = '${js[k] ?? ''}'.trim();
+          if (v.isNotEmpty && v != 'null' && v != '0' && v != '0000-00-00') {
+            return v;
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   Future<List<Channel>> loadChannels() async {
     await handshake();
     final api = _api!;

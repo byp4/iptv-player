@@ -901,7 +901,59 @@ class AppState extends ChangeNotifier {
   String _fmt(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
+  // Farklı biçimlerdeki bitiş tarihini gg.aa.yyyy yapar.
+  String _formatExpiry(String raw) {
+    final t = raw.trim();
+    if (t.toLowerCase().contains('unlimited') || t.contains('Sınırsız')) {
+      return 'Sınırsız';
+    }
+    final n = int.tryParse(t);
+    if (n != null && n > 100000) {
+      final ms = n > 100000000000 ? n : n * 1000;
+      return _fmt(DateTime.fromMillisecondsSinceEpoch(ms));
+    }
+    final d = DateTime.tryParse(t);
+    if (d != null) return _fmt(d);
+    const months = {
+      'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+      'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+    };
+    final m = RegExp(r'([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})')
+        .firstMatch(t);
+    if (m != null) {
+      final mo = months[m.group(1)!.toLowerCase()];
+      if (mo != null) {
+        return _fmt(DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(2)!)));
+      }
+    }
+    final m2 = RegExp(r'(\d{1,2})[./-](\d{1,2})[./-](\d{4})').firstMatch(t);
+    if (m2 != null) {
+      return _fmt(DateTime(int.parse(m2.group(3)!), int.parse(m2.group(2)!),
+          int.parse(m2.group(1)!)));
+    }
+    return t.length > 22 ? t.substring(0, 22) : t;
+  }
+
+  Future<void> _setExpiry(Account a, String v) async {
+    expiries[a.id] = v;
+    if (activeId == a.id) expiry = v;
+    final p = await SharedPreferences.getInstance();
+    await p.setString('exp_${a.id}', v);
+    notifyListeners();
+  }
+
   Future<void> _loadInfo(Account a) async {
+    if (a.type == 'stalker') {
+      try {
+        final cur = StalkerProxy.client;
+        final c = (cur != null && cur.portal == a.portal && cur.mac == a.mac)
+            ? cur
+            : StalkerClient(a.portal, a.mac);
+        final raw = await c.expiryText();
+        if (raw != null) await _setExpiry(a, _formatExpiry(raw));
+      } catch (_) {}
+      return;
+    }
     if (a.type != 'xtream') return;
     try {
       final res = await http
@@ -918,13 +970,18 @@ class AppState extends ChangeNotifier {
             v = _fmt(DateTime.fromMillisecondsSinceEpoch(sec * 1000));
           }
         }
-        expiries[a.id] = v;
-        if (activeId == a.id) expiry = v;
-        final p = await SharedPreferences.getInstance();
-        await p.setString('exp_${a.id}', v);
-        notifyListeners();
+        await _setExpiry(a, v);
       }
     } catch (_) {}
+  }
+
+  /// Menü açılınca tarihi henüz bilinmeyen listelerin bilgisini tazeler.
+  /// (Stalker'da yeni oturum açmamak için yalnızca aktif olanı.)
+  void refreshExpiries() {
+    for (final a in accounts) {
+      if (expiryOf(a).isNotEmpty) continue;
+      if (a.type == 'xtream' || a.id == activeId) _loadInfo(a);
+    }
   }
 
   // ---- hesaplar

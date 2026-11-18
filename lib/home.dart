@@ -220,6 +220,7 @@ String _accTypeName(Account a) =>
 
 // Liste menüsü: her listenin sağında son kullanma tarihi görünür.
 void showAccountsMenu(BuildContext context) {
+  app.refreshExpiries();
   showModalBottomSheet(
     context: context,
     backgroundColor: const Color(0xFF111114),
@@ -260,7 +261,7 @@ void showAccountsMenu(BuildContext context) {
             ),
             ListTile(
               leading: const Icon(Icons.add),
-              title: const Text('Hesap ekle'),
+              title: const Text('Oynatma listesi ekle'),
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.push(context,
@@ -269,7 +270,7 @@ void showAccountsMenu(BuildContext context) {
             ),
             ListTile(
               leading: const Icon(Icons.manage_accounts),
-              title: const Text('Hesapları yönet'),
+              title: const Text('Oynatma listesini yönet'),
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.push(context,
@@ -283,10 +284,57 @@ void showAccountsMenu(BuildContext context) {
   );
 }
 
+// Kullanıcı menüsü: diğer kullanıcılara geç ya da yeni kullanıcı oluştur.
+void showProfileMenu(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: const Color(0xFF111114),
+    builder: (ctx) => SafeArea(
+      child: ListenableBuilder(
+        listenable: app,
+        builder: (_, __) => ListView(
+          shrinkWrap: true,
+          children: [
+            for (final p in app.profiles)
+              ListTile(
+                leading: avatarView(p.avatar, 40, name: p.name),
+                title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: p.id == app.profileId
+                    ? const Icon(Icons.check_circle, color: kAccent)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (p.id != app.profileId) app.selectProfile(p);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.person_add),
+              title: const Text('Kullanıcı oluştur'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const ProfileEditPage()));
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class AppHeader extends StatelessWidget {
   const AppHeader({super.key});
   @override
   Widget build(BuildContext context) {
+    // const olarak oluşturulduğu için kendi başına dinler: isim/avatar güncel kalır.
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
       child: Row(
@@ -318,12 +366,20 @@ class AppHeader extends StatelessWidget {
                 const SizedBox(width: 6),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 90),
-                  child: Text(app.active?.name ?? 'Hesap',
+                  child: Text(app.active?.name ?? 'Liste',
                       maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
                 const Icon(Icons.keyboard_arrow_down, size: 18),
               ],
             ),
+          ),
+          const SizedBox(width: 8),
+          FocusCard(
+            onTap: () => showProfileMenu(context),
+            radius: 20,
+            padding: const EdgeInsets.all(5),
+            child: avatarView(app.profile?.avatar ?? -1, 30,
+                name: app.profile?.name ?? ''),
           ),
         ],
       ),
@@ -489,7 +545,7 @@ class HomeView extends StatelessWidget {
               autofocus: true,
               onPressed: () => _push(context, const AccountEditPage()),
               icon: const Icon(Icons.add),
-              label: const Text('Hesap ekle'),
+              label: const Text('Oynatma listesi ekle'),
             ),
           ],
         ),

@@ -4,7 +4,7 @@ Future<void> confirmDelete(BuildContext context, Account a) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Hesabı sil'),
+      title: const Text('Oynatma listesini sil'),
       content: Text('"${a.name}" silinsin mi?'),
       actions: [
         TextButton(
@@ -33,12 +33,12 @@ class AccountsPage extends StatelessWidget {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: transparentBar('Hesaplar'),
+        appBar: transparentBar('Oynatma Listeleri'),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => const AccountEditPage())),
           icon: const Icon(Icons.add),
-          label: const Text('Hesap ekle'),
+          label: const Text('Oynatma listesi ekle'),
         ),
         body: ListenableBuilder(
           listenable: app,
@@ -53,52 +53,72 @@ class AccountsPage extends StatelessWidget {
                 for (final a in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: FocusCard(
-                      onTap: () {
-                        app.switchTo(a);
-                        Navigator.pop(context);
-                      },
-                      child: Row(
-                        children: [
-                          Icon(
-                            a.id == app.activeId
-                                ? Icons.check_circle
-                                : Icons.circle_outlined,
-                            color: a.id == app.activeId ? kAccent : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FocusCard(
+                            onTap: () {
+                              app.switchTo(a);
+                              Navigator.pop(context);
+                            },
+                            child: Row(
                               children: [
-                                Text(a.name,
-                                    style: const TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.bold)),
-                                Text(
-                                  accountSub(a),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 12, color: Colors.white54),
+                                Icon(
+                                  a.id == app.activeId
+                                      ? Icons.check_circle
+                                      : Icons.circle_outlined,
+                                  color:
+                                      a.id == app.activeId ? kAccent : null,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(a.name,
+                                          style: const TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.bold)),
+                                      Text(
+                                        accountSub(a),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.white54),
+                                      ),
+                                      if (app.expiryOf(a).isNotEmpty)
+                                        Text(
+                                          'Bitiş: ${app.expiryOf(a)}',
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white54),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.edit),
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => AccountEditPage(edit: a)),
-                            ),
+                        ),
+                        // Düzenle / sil ayrı odak noktaları: kumandada sağ-sol ile geçilir.
+                        const SizedBox(width: 8),
+                        FocusIconBtn(
+                          icon: Icons.edit,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => AccountEditPage(edit: a)),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.delete),
-                            onPressed: () => confirmDelete(context, a),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 8),
+                        FocusIconBtn(
+                          icon: Icons.delete,
+                          danger: true,
+                          onTap: () => confirmDelete(context, a),
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -196,7 +216,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar(
-            widget.edit == null ? 'Hesap ekle' : 'Hesabı düzenle'),
+            widget.edit == null ? 'Oynatma listesi ekle' : 'Oynatma listesini düzenle'),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
