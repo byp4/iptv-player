@@ -76,9 +76,17 @@ class StalkerClient {
         'Portala bağlanılamadı${last != null ? ' ($last)' : ''}');
   }
 
-  /// Portaldan abonelik bitiş bilgisini ham metin olarak getirir (yoksa null).
-  Future<String?> expiryText() async {
+  /// Portaldan bitiş tarihi olabilecek tüm alanları (öncelik sırasıyla) getirir.
+  /// Geçerli olanı seçmek çağıranın işi: bazı portallar boş alanlara
+  /// "0000-00-00" gibi sahte değerler yazıyor.
+  Future<List<String>> expiryCandidates() async {
     if (_api == null) await handshake();
+    const pri = [
+      'end_date',
+      'expire_billing_date',
+      'tariff_expired_date',
+      'expiry_date',
+    ];
     final qs = <Map<String, String>>[
       {'type': 'account_info', 'action': 'get_main_info'},
       {
@@ -89,24 +97,26 @@ class StalkerClient {
         'client_type': 'STB',
       },
     ];
+    final out = <String>[];
     for (final q in qs) {
       try {
         final js = await _call(_api!, q);
         if (js is! Map) continue;
-        for (final k in const [
-          'end_date',
-          'expire_billing_date',
-          'tariff_expired_date',
-          'expiry_date',
-        ]) {
+        for (final k in pri) {
           final v = '${js[k] ?? ''}'.trim();
-          if (v.isNotEmpty && v != 'null' && v != '0' && v != '0000-00-00') {
-            return v;
+          if (v.isNotEmpty && v != 'null') out.add(v);
+        }
+        for (final e in js.entries) {
+          final k = '${e.key}'.toLowerCase();
+          if (pri.contains('${e.key}')) continue;
+          if (k.contains('end') || k.contains('expir')) {
+            final v = '${e.value ?? ''}'.trim();
+            if (v.isNotEmpty && v != 'null') out.add(v);
           }
         }
       } catch (_) {}
     }
-    return null;
+    return out;
   }
 
   Future<List<Channel>> loadChannels() async {

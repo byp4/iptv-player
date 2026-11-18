@@ -490,7 +490,10 @@ class AppState extends ChangeNotifier {
     }
     for (final a in allAccounts) {
       final e = p.getString('exp_${a.id}');
-      if (e != null) expiries[a.id] = e;
+      if (e != null &&
+          (e == 'Sınırsız' || RegExp(r'^\d{2}\.\d{2}\.\d{4}$').hasMatch(e))) {
+        expiries[a.id] = e;
+      }
     }
     final pr = p.getString('profiles');
     if (pr != null) {
@@ -902,18 +905,21 @@ class AppState extends ChangeNotifier {
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
   // Farklı biçimlerdeki bitiş tarihini gg.aa.yyyy yapar.
-  String _formatExpiry(String raw) {
+  // Geçersiz / sahte değerlerde (0000-00-00, yıl < 2000) null döner.
+  String? _formatExpiry(String raw) {
     final t = raw.trim();
+    if (t.isEmpty) return null;
     if (t.toLowerCase().contains('unlimited') || t.contains('Sınırsız')) {
       return 'Sınırsız';
     }
+    String? ok(DateTime d) => d.year >= 2000 && d.year < 2200 ? _fmt(d) : null;
     final n = int.tryParse(t);
-    if (n != null && n > 100000) {
+    if (n != null) {
+      if (n < 100000) return null;
       final ms = n > 100000000000 ? n : n * 1000;
-      return _fmt(DateTime.fromMillisecondsSinceEpoch(ms));
+      return ok(DateTime.fromMillisecondsSinceEpoch(ms));
     }
-    final d = DateTime.tryParse(t);
-    if (d != null) return _fmt(d);
+    // "April 25, 2027, 6:12 pm"
     const months = {
       'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
       'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
@@ -923,15 +929,27 @@ class AppState extends ChangeNotifier {
     if (m != null) {
       final mo = months[m.group(1)!.toLowerCase()];
       if (mo != null) {
-        return _fmt(DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(2)!)));
+        return ok(DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(2)!)));
       }
     }
-    final m2 = RegExp(r'(\d{1,2})[./-](\d{1,2})[./-](\d{4})').firstMatch(t);
-    if (m2 != null) {
-      return _fmt(DateTime(int.parse(m2.group(3)!), int.parse(m2.group(2)!),
-          int.parse(m2.group(1)!)));
+    // "2027-04-25 18:12:00"
+    final m3 = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t);
+    if (m3 != null) {
+      final y = int.parse(m3.group(1)!);
+      final mo = int.parse(m3.group(2)!);
+      final d = int.parse(m3.group(3)!);
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+      return ok(DateTime(y, mo, d));
     }
-    return t.length > 22 ? t.substring(0, 22) : t;
+    // "25.04.2027" / "25/04/2027"
+    final m2 = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{4})').firstMatch(t);
+    if (m2 != null) {
+      final mo = int.parse(m2.group(2)!);
+      final d = int.parse(m2.group(1)!);
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+      return ok(DateTime(int.parse(m2.group(3)!), mo, d));
+    }
+    return null;
   }
 
   Future<void> _setExpiry(Account a, String v) async {
@@ -949,8 +967,21 @@ class AppState extends ChangeNotifier {
         final c = (cur != null && cur.portal == a.portal && cur.mac == a.mac)
             ? cur
             : StalkerClient(a.portal, a.mac);
-        final raw = await c.expiryText();
-        if (raw != null) await _setExpiry(a, _formatExpiry(raw));
+        String? found;
+        for (final raw in await c.expiryCandidates()) {
+          found = _formatExpiry(raw);
+          if (found != null) break;
+        }
+        if (found != null) {
+          await _setExpiry(a, found);
+        } else if (expiries.containsKey(a.id)) {
+          // Daha önce kaydedilmiş hatalı değer kalmasın.
+          expiries.remove(a.id);
+          if (activeId == a.id) expiry = null;
+          final p = await SharedPreferences.getInstance();
+          await p.remove('exp_${a.id}');
+          notifyListeners();
+        }
       } catch (_) {}
       return;
     }
