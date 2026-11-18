@@ -136,7 +136,7 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
           cat $M
       - run: flutter pub get
-      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64
+      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.8.${{ github.run_number }}
