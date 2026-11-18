@@ -269,6 +269,7 @@ const Map<String, String> _kEn = {
   "Harici oynatıcıda aç": "Open in external player",
   "Oynatıcı ayarları": "Player settings",
   "Oynatma hatası, yeniden deneniyor…": "Playback error, retrying…",
+  "Oynatma hatası": "Playback error",
   "Hayvanlar": "Animals",
   "Karakterler": "Characters",
   "Medya": "Media",

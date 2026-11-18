@@ -149,6 +149,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _hideTimer;
   Timer? _retryTimer;
   Timer? _scrubTimer;
+  Timer? _errCheck;
   Timer? _holdTimer;
   Duration? _scrubTo; // ilerleme çubuğunda gösterilen hedef konum
   int _scrubStreak = 0;
@@ -163,10 +164,26 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // mpv bazen oynatma sürerken de uyarı verir (ör. bozuk bir altyazı/ses
+    // karesi). Konum 3 sn içinde ilerliyorsa bunu hata saymayız.
     _subs.add(player.stream.error.listen((e) {
       if (!mounted) return;
-      setState(() => _err = e);
-      _scheduleRetry();
+      _errCheck?.cancel();
+      final before = player.state.position;
+      _errCheck = Timer(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        if (player.state.position != before) return;
+        setState(() => _err = e);
+        _scheduleRetry();
+      });
+    }));
+    _subs.add(player.stream.position.listen((_) {
+      if (_err != null &&
+          mounted &&
+          player.state.playing &&
+          !player.state.buffering) {
+        setState(() => _err = null);
+      }
     }));
     _subs.add(player.stream.playing.listen((p) {
       if (p) _retries = 0;
@@ -186,6 +203,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _retryTimer?.cancel();
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
+    _errCheck?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -219,7 +237,7 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() {
       _ui = true;
       _row = 1;
-      _sel = 1;
+      _sel = _live ? 1 : 0; // canlıda 'Oynat/Durdur', filmde de ilk düğme o
     });
     _poke();
   }
@@ -246,11 +264,18 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _scheduleRetry() {
-    if (!_live || _retries >= 6) return;
+    if (_retries >= (_live ? 6 : 3)) return;
     _retries++;
+    final pos = player.state.position;
     _retryTimer?.cancel();
-    _retryTimer = Timer(Duration(seconds: 2 + _retries), () {
-      if (mounted) _open(_cur);
+    _retryTimer = Timer(Duration(seconds: 2 + _retries), () async {
+      if (!mounted) return;
+      await _open(_cur);
+      if (!_live && pos > const Duration(seconds: 5)) {
+        Future.delayed(const Duration(milliseconds: 1500), () {
+          if (mounted) player.seek(pos);
+        });
+      }
     });
   }
 
@@ -299,16 +324,7 @@ class _PlayerPageState extends State<PlayerPage> {
       await set('cache', 'yes');
       await set('cache-pause-wait', _live ? '2' : '6');
       await set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
-      await set('video-sync', 'audio');
-      await set('interpolation', 'no');
-      await set('framedrop', 'vo');
-      await set('scale', 'bilinear');
-      await set('cscale', 'bilinear');
-      await set('dscale', 'bilinear');
       await set('correct-downscaling', 'no');
-      await set('sigmoid-upscaling', 'no');
-      await set('deband', 'no');
-      await set('dither-depth', 'no');
       await set('hdr-compute-peak', 'no');
       // Donanım çözücü devre dışı kalırsa yazılımda yükü azalt.
       await set('vd-lavc-threads', '4');
@@ -411,13 +427,13 @@ class _PlayerPageState extends State<PlayerPage> {
     final fav = app.isFav(ch.url);
     final playing = player.state.playing;
     return [
-      _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
+      if (_live) _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
       _Act(playing ? Icons.pause : Icons.play_arrow, playing ? 'Durdur' : 'Oynat',
           () {
         player.playOrPause();
         _poke();
       }),
-      _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
+      if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
       _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
@@ -992,10 +1008,25 @@ class _PlayerPageState extends State<PlayerPage> {
                   right: 24,
                   bottom: _ui ? 180 : 40,
                   child: IgnorePointer(
-                    child: Text(
-                      'Oynatma hatası, yeniden deneniyor…',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _retries >= (_live ? 6 : 3)
+                              ? 'Oynatma hatası'
+                              : 'Oynatma hatası, yeniden deneniyor…',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.redAccent),
+                        ),
+                        Text(
+                          _err ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 11),
+                        ),
+                      ],
                     ),
                   ),
                 ),
