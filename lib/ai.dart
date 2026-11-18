@@ -95,9 +95,10 @@ class _AiSheetState extends State<AiSheet> {
   Future<Map<String, dynamic>> _ask(String q) async {
     final key = app.s('gemini_key').trim();
     final model = app.s('gemini_model', 'gemini-2.5-flash').trim();
-    const sys =
+    final replyLang = isEn ? 'İngilizce' : 'Türkçe';
+    final sys =
         'Sen Akıncılar IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor. '
-        'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa Türkçe cümle","kind":"live|movie|series|any","keywords":["..."]}. '
+        'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa $replyLang cümle","kind":"live|movie|series|any","keywords":["..."]}. '
         'keywords: kanal, film veya dizi adlarında ya da kategori adlarında geçebilecek 4-10 kısa arama terimi '
         '(Türkçe ve İngilizce, küçük harf). Spor için kanal adları (bein sports, s sport, tivibu spor, trt spor, a spor, lig tv), '
         'film veya dizi önerilerinde bilinen gerçek film ve dizi adlarını kullan.';

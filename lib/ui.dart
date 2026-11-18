@@ -28,6 +28,7 @@ class TextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    _watchLang(context);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -50,7 +51,13 @@ class TextField extends StatelessWidget {
         keyboardType: keyboardType,
         maxLength: maxLength,
         maxLines: maxLines,
-        decoration: decoration,
+        decoration: decoration?.copyWith(
+          hintText: decoration?.hintText == null ? null : tr(decoration!.hintText!),
+          labelText:
+              decoration?.labelText == null ? null : tr(decoration!.labelText!),
+          helperText:
+              decoration?.helperText == null ? null : tr(decoration!.helperText!),
+        ),
         onChanged: onChanged,
         textInputAction: textInputAction ?? TextInputAction.next,
         onSubmitted: (v) {

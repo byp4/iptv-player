@@ -313,12 +313,12 @@ class _EpgSheetState extends State<_EpgSheet> {
               ),
               IconButton(
                 icon: const Icon(Icons.refresh),
-                tooltip: 'Yenile',
+                tooltip: tr('Yenile'),
                 onPressed: _reload,
               ),
               IconButton(
                 icon: const Icon(Icons.link),
-                tooltip: 'EPG kaynağı',
+                tooltip: tr('EPG kaynağı'),
                 onPressed: () async {
                   await epgSourceDialog(context);
                   _reload();

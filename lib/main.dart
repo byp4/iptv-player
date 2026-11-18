@@ -15,8 +15,8 @@ import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' hide TextField;
-import 'package:flutter/material.dart' as fm show TextField;
+import 'package:flutter/material.dart' hide TextField, Text;
+import 'package:flutter/material.dart' as fm show TextField, Text;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
@@ -42,6 +42,7 @@ part 'stalker.dart';
 part 'player.dart';
 part 'epg.dart';
 part 'qr.dart';
+part 'l10n.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,6 +58,8 @@ class IptvApp extends StatelessWidget {
     return MaterialApp(
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) =>
+          LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: Colors.black,
         colorScheme: const ColorScheme.dark(primary: kAccent, secondary: kAccent),

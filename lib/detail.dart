@@ -363,7 +363,40 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     _fetch();
   }
 
+  // M3U / düz listeden gruplanmış diziler: bölümler bellekte hazır.
+  void _loadLocal() {
+    final src = app.mSeriesEps[widget.item.url] ?? const <Channel>[];
+    final map = <String, List<Channel>>{};
+    for (final c in src) {
+      final e = parseEpisodeName(c.name);
+      final season = '${e?.season ?? 1}';
+      final num = e?.episode ?? ((map[season]?.length ?? 0) + 1);
+      final title = (e?.title ?? '').isEmpty ? '' : ' • ${e!.title}';
+      (map[season] ??= <Channel>[]).add(Channel(
+        'S$season B$num$title',
+        c.url,
+        c.logo ?? widget.item.logo,
+        widget.item.name,
+        Kind.series,
+        id: c.id,
+      ));
+    }
+    final keys = map.keys.toList()
+      ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+    setState(() {
+      _eps
+        ..clear()
+        ..addAll(map);
+      _season = keys.isEmpty ? null : keys.first;
+      if (keys.isEmpty) _err = 'Bölüm bulunamadı';
+    });
+  }
+
   Future<void> _fetch() async {
+    if (widget.item.url.startsWith('mseries://')) {
+      _loadLocal();
+      return;
+    }
     final a = app.active;
     if (a == null || a.type != 'xtream') return;
     setState(() => _busy = true);

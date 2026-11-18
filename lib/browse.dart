@@ -5,7 +5,8 @@ void openItem(BuildContext context, List<Channel> list, int i) {
   if (c.kind == Kind.movie) {
     Navigator.push(context,
         MaterialPageRoute(builder: (_) => MovieDetailPage(item: c)));
-  } else if (c.kind == Kind.series && c.url.startsWith('series://')) {
+  } else if (c.kind == Kind.series &&
+      (c.url.startsWith('series://') || c.url.startsWith('mseries://'))) {
     Navigator.push(context,
         MaterialPageRoute(builder: (_) => SeriesDetailPage(item: c)));
   } else {

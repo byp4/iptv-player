@@ -129,6 +129,79 @@ List<Channel> parseM3u(String text) {
   return result;
 }
 
+// ---- M3U / düz listede bölüm bölüm gelen dizileri tek dizide topla ----
+// "Dizi Adı S01 E01" biçimindeki isimleri yakalar (E yerine B de olur).
+final _epRe =
+    RegExp(r'^(.*?)[\s._\-]*[Ss](\d{1,3})[\s._\-]*[EeBb](\d{1,4})(?![0-9])');
+
+class EpInfo {
+  final int season;
+  final int episode;
+  final String title;
+  const EpInfo(this.season, this.episode, this.title);
+}
+
+EpInfo? parseEpisodeName(String name) {
+  final m = _epRe.firstMatch(name);
+  if (m == null) return null;
+  final rest = name.substring(m.end).replaceFirst(RegExp(r'^[\s._\-:|•]+'), '');
+  return EpInfo(int.parse(m.group(2)!), int.parse(m.group(3)!), rest.trim());
+}
+
+class GroupedList {
+  final List<Channel> list;
+  final Map<String, List<Channel>> eps;
+  GroupedList(this.list, this.eps);
+}
+
+GroupedList groupSeriesEpisodes(List<Channel> src) {
+  final out = <Channel>[];
+  final eps = <String, List<Channel>>{};
+  final slot = <String, int>{};
+  final logo = <String, String?>{};
+  final added = <String, int>{};
+  final names = <String, String>{};
+  final groups = <String, String>{};
+  for (final c in src) {
+    if (c.kind != Kind.series ||
+        c.url.startsWith('series://') ||
+        c.url.startsWith('mseries://')) {
+      out.add(c);
+      continue;
+    }
+    final m = _epRe.firstMatch(c.name);
+    final show = m?.group(1)?.trim() ?? '';
+    if (m == null || show.isEmpty) {
+      out.add(c);
+      continue;
+    }
+    final key = 'mseries://${c.group}|${show.toLowerCase()}';
+    if (!slot.containsKey(key)) {
+      slot[key] = out.length;
+      out.add(c); // yer tutucu, aşağıda dizi kartıyla değişir
+      names[key] = show;
+      groups[key] = c.group;
+      logo[key] = c.logo;
+      added[key] = c.added;
+      eps[key] = <Channel>[];
+    }
+    eps[key]!.add(c);
+    logo[key] ??= c.logo;
+    if (c.added > added[key]!) added[key] = c.added;
+  }
+  for (final e in slot.entries) {
+    final k = e.key;
+    eps[k]!.sort((a, b) {
+      final x = parseEpisodeName(a.name), y = parseEpisodeName(b.name);
+      final s = (x?.season ?? 0).compareTo(y?.season ?? 0);
+      return s != 0 ? s : (x?.episode ?? 0).compareTo(y?.episode ?? 0);
+    });
+    out[e.value] = Channel(names[k]!, k, logo[k], groups[k]!, Kind.series,
+        id: k, added: added[k]!);
+  }
+  return GroupedList(out, eps);
+}
+
 List<Channel> parseBytes(Uint8List bytes) {
   return parseM3u(utf8.decode(bytes, allowMalformed: true));
 }
@@ -267,6 +340,13 @@ class AppState extends ChangeNotifier {
   String? lastProfileId;
   String deviceMac = '';
   List<Channel> channels = [];
+  Map<String, List<Channel>> mSeriesEps = {};
+
+  Future<List<Channel>> _grouped(List<Channel> raw) async {
+    final g = await compute(groupSeriesEpisodes, raw);
+    mSeriesEps = g.eps;
+    return g.list;
+  }
   Set<String> favorites = {};
   Set<String> hiddenLive = {};
   Set<String> hiddenMovie = {};
@@ -324,6 +404,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setS(String k, String v) async {
     _s[k] = v;
+    if (k == 'lang') langTick.value++;
     if (k.startsWith('cat_sort') || k == 'hide_global') _invalidate();
     notifyListeners();
     final p = await SharedPreferences.getInstance();
@@ -400,6 +481,7 @@ class AppState extends ChangeNotifier {
       for (final k in p.getKeys())
         if (k.startsWith('s_')) k.substring(2): p.getString(k) ?? ''
     };
+    langTick.value++;
     final raw = p.getString('accounts');
     if (raw != null) {
       allAccounts = (jsonDecode(raw) as List)
@@ -744,7 +826,9 @@ class AppState extends ChangeNotifier {
       final list = await compute(decodeChannelsBytes, bytes);
       if (my != _token) return;
       if (list.isEmpty) throw Exception('boş');
-      channels = list;
+      final grouped = await _grouped(list);
+      if (my != _token) return;
+      channels = grouped;
       _invalidate();
     } catch (_) {
       softLoading = false;
@@ -797,7 +881,9 @@ class AppState extends ChangeNotifier {
       }
       if (my != _token) return;
       if (list.isEmpty) throw Exception('Listede içerik bulunamadı');
-      channels = list;
+      final grouped = await _grouped(list);
+      if (my != _token) return;
+      channels = grouped;
       _invalidate();
       progress = 1;
       _loadInfo(a);

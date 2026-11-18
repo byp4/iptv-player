@@ -469,12 +469,12 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
           title: Text(widget.title),
           actions: [
             IconButton(
-              tooltip: 'Tümünü işaretle',
+              tooltip: tr('Tümünü işaretle'),
               icon: const Icon(Icons.select_all),
               onPressed: () => setState(() => _sel.addAll(_groups)),
             ),
             IconButton(
-              tooltip: 'Seçimi temizle',
+              tooltip: tr('Seçimi temizle'),
               icon: const Icon(Icons.deselect),
               onPressed: () => setState(() => _sel.clear()),
             ),

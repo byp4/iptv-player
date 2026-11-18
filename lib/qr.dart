@@ -109,7 +109,7 @@ class QrUploadServer {
         break;
       } catch (_) {}
     }
-    if (s == null) throw Exception('Sunucu başlatılamadı');
+    if (s == null) throw Exception(tr('Sunucu başlatılamadı'));
     _server = s;
     port = s.port;
     s.listen(_handle, onError: (_) {});
@@ -124,14 +124,14 @@ class QrUploadServer {
   }
 
   Account _fromJson(dynamic j) {
-    if (j is! Map) throw Exception('Geçersiz veri');
+    if (j is! Map) throw Exception(tr('Geçersiz veri'));
     final type = '${j['type']}';
     final name = '${j['name'] ?? ''}'.trim();
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     String f(String k) => '${j[k] ?? ''}'.trim();
     if (type == 'xtream') {
       if (f('server').isEmpty || f('user').isEmpty || f('pass').isEmpty) {
-        throw Exception('Sunucu, kullanıcı adı ve şifre gerekli');
+        throw Exception(tr('Sunucu, kullanıcı adı ve şifre gerekli'));
       }
       return Account(
           id: id,
@@ -143,7 +143,7 @@ class QrUploadServer {
     }
     if (type == 'stalker') {
       final mac = f('mac').toUpperCase();
-      if (f('portal').isEmpty) throw Exception('Portal adresi gerekli');
+      if (f('portal').isEmpty) throw Exception(tr('Portal adresi gerekli'));
       if (!RegExp(r'^([0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(mac)) {
         throw Exception('MAC adresi AA:BB:CC:DD:EE:FF biçiminde olmalı');
       }
@@ -154,7 +154,7 @@ class QrUploadServer {
           portal: f('portal'),
           mac: mac);
     }
-    if (f('url').isEmpty) throw Exception('Liste adresi gerekli');
+    if (f('url').isEmpty) throw Exception(tr('Liste adresi gerekli'));
     return Account(
         id: id,
         name: name.isEmpty ? 'Listem' : name,
@@ -164,14 +164,14 @@ class QrUploadServer {
 
   Future<Account> _fromFile(String name, String content) async {
     if (!content.contains('#EXTINF')) {
-      throw Exception('Geçerli bir M3U dosyası değil');
+      throw Exception(tr('Geçerli bir M3U dosyası değil'));
     }
     final dir = await getApplicationSupportDirectory();
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final f = File('${dir.path}/pl_$id.m3u');
     await f.writeAsString(content);
     final nm = name.trim().isEmpty
-        ? 'Yüklenen liste'
+        ? tr('Yüklenen liste')
         : name
             .trim()
             .replaceAll(RegExp(r'\.(m3u8?|txt)$', caseSensitive: false), '');
@@ -185,7 +185,7 @@ class QrUploadServer {
         _bad++;
         res.statusCode = 403;
         res.headers.contentType = ContentType.text;
-        res.write('Gecersiz kod');
+        res.write(tr('Gecersiz kod'));
         await res.close();
         if (_bad > 30) await stop(force: true);
         return;
@@ -193,7 +193,7 @@ class QrUploadServer {
       if (req.method == 'GET' && req.uri.path == '/') {
         res.headers.contentType = ContentType.html;
         res.headers.set('Cache-Control', 'no-store');
-        res.write(_uploadPage
+        res.write(trPage(_uploadPage)
             .replaceAll('__T__', token)
             .replaceAll('__N__', _esc(app.profile?.name ?? '')));
         await res.close();

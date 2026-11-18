@@ -126,10 +126,14 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   late final Player player = Player(
-    configuration: PlayerConfiguration(
-      bufferSize: (int.tryParse(app.s('buffer', '64')) ?? 64) * 1024 * 1024,
-    ),
+    configuration: PlayerConfiguration(bufferSize: _bufBytes()),
   );
+
+  // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
+  int _bufBytes() {
+    final n = int.tryParse(app.s('buffer', 'auto'));
+    return (n ?? (_live ? 64 : 128)) * 1024 * 1024;
+  }
   late final VideoController controller = VideoController(player);
   late int _index = widget.index;
   final FocusNode _root = FocusNode();
@@ -144,6 +148,12 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _nameTimer;
   Timer? _hideTimer;
   Timer? _retryTimer;
+  Timer? _scrubTimer;
+  Timer? _holdTimer;
+  Duration? _scrubTo; // ilerleme çubuğunda gösterilen hedef konum
+  int _scrubStreak = 0;
+  DateTime _lastPress = DateTime(2000);
+  DateTime _lastApplied = DateTime(2000);
   final List<StreamSubscription<dynamic>> _subs = [];
 
   Channel get _cur => widget.channels[_index];
@@ -174,6 +184,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _nameTimer?.cancel();
     _hideTimer?.cancel();
     _retryTimer?.cancel();
+    _scrubTimer?.cancel();
+    _holdTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -277,13 +289,37 @@ class _PlayerPageState extends State<PlayerPage> {
     if (sl.isNotEmpty) await set('slang', sl);
     final hw = app.s('hwdec', 'auto');
     if (hw != 'auto') await set('hwdec', hw);
+    final perf = !app.b('perf_off');
     await set('network-timeout', '20');
     await set('stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4');
-    await set('demuxer-readahead-secs', '20');
+    await set('demuxer-readahead-secs', (!_live && perf) ? '60' : '20');
+    if (perf) {
+      // 4K / 1080p akıcılığı: daha az duraksama, daha hafif GPU işi.
+      await set('cache', 'yes');
+      await set('cache-pause-wait', _live ? '2' : '6');
+      await set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
+      await set('video-sync', 'audio');
+      await set('interpolation', 'no');
+      await set('framedrop', 'vo');
+      await set('scale', 'bilinear');
+      await set('cscale', 'bilinear');
+      await set('dscale', 'bilinear');
+      await set('correct-downscaling', 'no');
+      await set('sigmoid-upscaling', 'no');
+      await set('deband', 'no');
+      await set('dither-depth', 'no');
+      await set('hdr-compute-peak', 'no');
+      // Donanım çözücü devre dışı kalırsa yazılımda yükü azalt.
+      await set('vd-lavc-threads', '4');
+      await set('vd-lavc-skiploopfilter', 'nonref');
+    }
   }
 
   Future<void> _open(Channel c) async {
+    _scrubTimer?.cancel();
+    _holdTimer?.cancel();
+    _scrubTo = null;
     _epgNow = null;
     await _applyProps();
     if (!mounted) return;
@@ -312,10 +348,60 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_ui) _poke();
   }
 
-  void _seekBy(int sec) {
-    final p = player.state.position + Duration(seconds: sec);
-    player.seek(p < Duration.zero ? Duration.zero : p);
-    if (_ui) _poke();
+  // YouTube tarzı hızlanan ileri/geri sarma: ilk basış 10 sn, art arda
+  // basışlarda adım büyür. Çubuk anında hareket eder, gerçek sarma tuşlara
+  // ara verilince (~0,6 sn) tek seferde yapılır; böylece akış kasmaz.
+  int _scrubStep(int n) {
+    final t = n <= 1
+        ? 10
+        : n == 2
+            ? 30
+            : n == 3
+                ? 60
+                : n == 4
+                    ? 120
+                    : n == 5
+                        ? 180
+                        : n <= 8
+                            ? 300
+                            : 600;
+    final d = player.state.duration.inSeconds;
+    final cap = d > 0 ? math.max(10, d ~/ 12) : 600;
+    return math.min(t, cap);
+  }
+
+  void _scrub(int dir, bool repeat) {
+    final now = DateTime.now();
+    if (repeat && now.difference(_lastApplied) < const Duration(milliseconds: 180)) {
+      return;
+    }
+    _scrubStreak = now.difference(_lastPress) < const Duration(milliseconds: 900)
+        ? _scrubStreak + 1
+        : 1;
+    _lastPress = now;
+    _lastApplied = now;
+    final dur = player.state.duration;
+    final base = _scrubTo ?? player.state.position;
+    var t = base + Duration(seconds: dir * _scrubStep(_scrubStreak));
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    _holdTimer?.cancel();
+    setState(() => _scrubTo = t);
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(milliseconds: 600), _commitScrub);
+    _poke();
+  }
+
+  void _commitScrub() {
+    _scrubTimer?.cancel();
+    final t = _scrubTo;
+    if (t == null) return;
+    player.seek(t);
+    // Sarma tamamlanana kadar çubuk hedefte kalsın, geri sıçramasın.
+    _holdTimer?.cancel();
+    _holdTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _scrubTo = null);
+    });
   }
 
   // ---------------------------------------------------------------- kumanda
@@ -332,10 +418,6 @@ class _PlayerPageState extends State<PlayerPage> {
         _poke();
       }),
       _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
-      if (!_live) ...[
-        _Act(Icons.replay_10, '-10 sn', () => _seekBy(-10)),
-        _Act(Icons.forward_10, '+10 sn', () => _seekBy(10)),
-      ],
       _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
@@ -353,12 +435,24 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
+    if (!_live &&
+        (k == LogicalKeyboardKey.mediaFastForward ||
+            k == LogicalKeyboardKey.mediaRewind)) {
+      if (!_ui) {
+        setState(() {
+          _ui = true;
+          _row = 0;
+        });
+      }
+      _scrub(k == LogicalKeyboardKey.mediaRewind ? -1 : 1, e is KeyRepeatEvent);
+      return KeyEventResult.handled;
+    }
     if (_ui) {
       _poke();
       final acts = _acts();
       if (k == LogicalKeyboardKey.arrowLeft) {
         if (_row == 0) {
-          _seekBy(-10);
+          if (!_live) _scrub(-1, e is KeyRepeatEvent);
         } else {
           setState(() => _sel = math.max(0, _sel - 1));
         }
@@ -366,7 +460,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       if (k == LogicalKeyboardKey.arrowRight) {
         if (_row == 0) {
-          _seekBy(10);
+          if (!_live) _scrub(1, e is KeyRepeatEvent);
         } else {
           setState(() => _sel = math.min(acts.length - 1, _sel + 1));
         }
@@ -419,7 +513,13 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_live) {
         if (down) _showUi();
       } else {
-        _seekBy(k == LogicalKeyboardKey.arrowLeft ? -10 : 10);
+        if (!_ui) {
+          setState(() {
+            _ui = true;
+            _row = 0;
+          });
+        }
+        _scrub(k == LogicalKeyboardKey.arrowLeft ? -1 : 1, e is KeyRepeatEvent);
       }
       return KeyEventResult.handled;
     }
@@ -572,6 +672,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _hwInner() async {
     const o = {
       'auto': 'Otomatik (varsayılan)',
+      'mediacodec': 'Donanım (hızlı)',
       'mediacodec-copy': 'Donanım (kopyalı) – bozuk görüntüde dene',
       'no': 'Yazılım (yavaş)',
     };
@@ -705,7 +806,8 @@ class _PlayerPageState extends State<PlayerPage> {
             final pos = ps.data ?? Duration.zero;
             final mx =
                 dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
-            final v = pos.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
+            final shown = _scrubTo ?? pos;
+            final v = shown.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
@@ -716,17 +818,24 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               child: Row(
                 children: [
-                  Text(_fmtDur(pos), style: const TextStyle(color: Colors.white)),
+                  Text(_fmtDur(shown), style: const TextStyle(color: Colors.white)),
                   Expanded(
-                    child: Slider(
-                      value: v,
-                      max: mx,
-                      onChanged: dur.inMilliseconds > 0
-                          ? (x) {
-                              _poke();
-                              player.seek(Duration(milliseconds: x.round()));
-                            }
-                          : null,
+                    child: ExcludeFocus(
+                      child: Slider(
+                        value: v,
+                        max: mx,
+                        onChanged: dur.inMilliseconds > 0
+                            ? (x) {
+                                _poke();
+                                _holdTimer?.cancel();
+                                setState(() =>
+                                    _scrubTo = Duration(milliseconds: x.round()));
+                              }
+                            : null,
+                        onChangeEnd: dur.inMilliseconds > 0
+                            ? (_) => _commitScrub()
+                            : null,
+                      ),
                     ),
                   ),
                   Text(_fmtDur(dur), style: const TextStyle(color: Colors.white)),
