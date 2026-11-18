@@ -186,6 +186,66 @@ Widget _plot(String plot) {
   );
 }
 
+// Oyuncu/yönetmen fotoğrafı: Wikipedia özet servisinden (anahtar gerekmez).
+// Aynı isim için sonuç önbelleğe alınır. Yalnızca açıklaması bir sinema/müzik
+// mesleği içeren sayfalar kabul edilir (yanlış kişi çıkmasın diye).
+final Map<String, Future<String?>> _castCache = {};
+
+Future<String?> castPhoto(String name) =>
+    _castCache.putIfAbsent(name, () => _castPhotoFetch(name));
+
+Future<String?> _castPhotoFetch(String name) async {
+  const roles = [
+    'actor', 'actress', 'director', 'filmmaker', 'producer', 'screenwriter',
+    'singer', 'comedian', 'musician', 'presenter', 'model', 'voice',
+    'oyuncu', 'yönetmen', 'senarist', 'yapımcı', 'şarkıcı', 'sunucu',
+    'komedyen', 'müzisyen', 'manken', 'dublaj',
+  ];
+  final t = name.trim().replaceAll(' ', '_');
+  if (t.isEmpty) return null;
+  for (final lang in const ['en', 'tr']) {
+    try {
+      final res = await http.get(
+        Uri.parse(
+            'https://$lang.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(t)}'),
+        headers: {'User-Agent': 'AkincilarIPTV/1.0 (iptv player)'},
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) continue;
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      if (j is! Map || j['type'] == 'disambiguation') continue;
+      final desc = '${j['description'] ?? ''}'.toLowerCase();
+      if (!roles.any(desc.contains)) continue;
+      final th = j['thumbnail'];
+      if (th is Map && '${th['source']}'.startsWith('http')) {
+        return '${th['source']}';
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+class _CastAvatar extends StatelessWidget {
+  final String name;
+  const _CastAvatar(this.name);
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: castPhoto(name),
+      builder: (context, snap) {
+        final u = snap.data;
+        return CircleAvatar(
+          radius: 46,
+          backgroundColor: const Color(0xFF26262E),
+          backgroundImage: u == null ? null : NetworkImage(u),
+          child: u == null
+              ? const Icon(Icons.person_outline, size: 40, color: Colors.white54)
+              : null,
+        );
+      },
+    );
+  }
+}
+
 Widget _cast(String cast, String director) {
   final names = <List<String>>[
     if (director.isNotEmpty) [director, 'Yönetmen'],
@@ -207,12 +267,7 @@ Widget _cast(String cast, String director) {
                 width: 116,
                 child: Column(
                   children: [
-                    const CircleAvatar(
-                      radius: 46,
-                      backgroundColor: Color(0xFF26262E),
-                      child: Icon(Icons.person_outline,
-                          size: 40, color: Colors.white54),
-                    ),
+                    _CastAvatar(n[0]),
                     const SizedBox(height: 8),
                     Text(n[0],
                         maxLines: 2,

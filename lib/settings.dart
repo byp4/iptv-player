@@ -322,7 +322,7 @@ class _SettingsViewState extends State<SettingsView> {
               'Menüden ve ana sayfadan kaldır', 'hide_series'),
         ];
       case 7:
-        final k = app.s('gemini_key');
+        final k = geminiKey();
         return [
           _row(Icons.key, 'Gemini API anahtarı',
               sub: k.isEmpty
@@ -330,10 +330,10 @@ class _SettingsViewState extends State<SettingsView> {
                   : 'Kayıtlı (…${k.length > 4 ? k.substring(k.length - 4) : k})',
               onTap: () => askGeminiKey(context)),
           _row(Icons.smart_toy_outlined, 'Model',
-              sub: 'Varsayılan: gemini-2.5-flash',
-              trailing: _pill(app.s('gemini_model', 'gemini-2.5-flash')),
+              sub: 'Varsayılan: gemini-3.8-flash',
+              trailing: _pill(app.s('gemini_model', kGeminiModel)),
               onTap: () => _textDialog(
-                  context, 'Gemini modeli', 'gemini_model', 'gemini-2.5-flash')),
+                  context, 'Gemini modeli', 'gemini_model', kGeminiModel)),
           _row(Icons.bolt, 'Bugünkü kullanım',
               trailing: _pill(
                   '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/50'),

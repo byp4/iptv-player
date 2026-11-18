@@ -1,5 +1,18 @@
 part of 'main.dart';
 
+// Varsayılan model (eski gemini-2.5-flash yeni hesaplara kapatıldı).
+const String kGeminiModel = 'gemini-3.8-flash';
+
+// APK'ya derleme sırasında gömülür: --dart-define=GEMINI_API_KEY=...
+// (GitHub Actions'ta 'GEMINI_API_KEY' secret'ından gelir; depoda görünmez.)
+const String kBuiltInGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
+
+/// Kullanıcının girdiği anahtar varsa o, yoksa APK'ya gömülü olan.
+String geminiKey() {
+  final u = app.s('gemini_key').trim();
+  return u.isNotEmpty ? u : kBuiltInGeminiKey;
+}
+
 class _Msg {
   final bool user;
   final String text;
@@ -93,8 +106,8 @@ class _AiSheetState extends State<AiSheet> {
   }
 
   Future<Map<String, dynamic>> _ask(String q) async {
-    final key = app.s('gemini_key').trim();
-    final model = app.s('gemini_model', 'gemini-2.5-flash').trim();
+    final key = geminiKey();
+    final model = app.s('gemini_model', kGeminiModel).trim();
     final replyLang = isEn ? 'İngilizce' : 'Türkçe';
     final sys =
         'Sen Akıncılar IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor. '
@@ -182,7 +195,7 @@ class _AiSheetState extends State<AiSheet> {
   Future<void> _send(String text) async {
     final q = text.trim();
     if (q.isEmpty || _busy) return;
-    if (app.s('gemini_key').trim().isEmpty) {
+    if (geminiKey().isEmpty) {
       setState(() {
         _msgs.add(_Msg(true, q));
         _msgs.add(_Msg(false,

@@ -394,7 +394,7 @@ const Map<String, String> _kEn = {
   "Film sayfasını gizle": "Hide movies page",
   "Dizi sayfasını gizle": "Hide series page",
   "Eklenmemiş. aistudio.google.com/apikey adresinden ücretsiz alabilirsin": "Not added. You can get one for free at aistudio.google.com/apikey",
-  "Varsayılan: gemini-2.5-flash": "Default: gemini-2.5-flash",
+  "Varsayılan: gemini-3.8-flash": "Default: gemini-3.8-flash",
   "Gemini modeli": "Gemini model",
   "Bugünkü kullanım": "Usage today",
   "Anahtarı sil": "Delete key",
