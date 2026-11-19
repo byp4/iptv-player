@@ -17,7 +17,7 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide TextField, Text;
 import 'package:flutter/material.dart' as fm show TextField, Text;
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -44,9 +44,17 @@ part 'epg.dart';
 part 'qr.dart';
 part 'l10n.dart';
 
-void main() {
+// YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  
+  // YENİ: Sadece yatay moda zorla
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+
   app.init();
   runApp(const IptvApp());
 }

@@ -434,8 +434,8 @@ class _PlayerPageState extends State<PlayerPage> {
         _poke();
       }),
       if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
-      _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
-      _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
+      if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
+      if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
       _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
@@ -864,6 +864,153 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  // YENİ: Görseldeki gibi alt bilgi çubuğu (OSD)
+  Widget _osdInfo(Channel ch) {
+    // Kanal adından HD/FHD/4K kalitesini tahmin et
+    String quality = 'SD';
+    final nameUpper = ch.name.toUpperCase();
+    if (nameUpper.contains('4K') || nameUpper.contains('UHD')) {
+      quality = '4K';
+    } else if (nameUpper.contains('FHD') || nameUpper.contains('1080')) {
+      quality = 'FHD';
+    } else if (nameUpper.contains('HD') || nameUpper.contains('720')) {
+      quality = 'HD';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xCC000000),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          // Kanal Logosu
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: logoBox(ch.logo, 50),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // Kanal Adı ve Alt Bilgiler
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        _live ? 'CANLI' : 'VOD',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ch.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                // Kalite, FPS ve Ses Etiketleri
+                Row(
+                  children: [
+                    _badge(quality),
+                    const SizedBox(width: 8),
+                    _badge('25 FPS'), // FPS bilgisi statik, akıştan çekilebilir
+                    const SizedBox(width: 8),
+                    _badge('🔊 2.0'), // Ses bilgisi statik
+                    const SizedBox(width: 12),
+                    if (ch.group.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          ch.group,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: Colors.white54),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // EPG Bilgisi (Şimdi)
+          if (_epgNow != null) ...[
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Text('Şimdi', style: TextStyle(fontSize: 12, color: Colors.white54)),
+                  Text(
+                    _epgNow!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                  if (_live) ...[
+                    const SizedBox(height: 4),
+                    // Canlı yayında görseldeki gibi kırmızı/turuncu bir ilerleme çubuğu
+                    Container(
+                      height: 3,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 0.4, // Görseldeki gibi %40 dolu görünüm
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.orangeAccent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _badge(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.white54),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(text, style: const TextStyle(fontSize: 11, color: Colors.white)),
+    );
+  }
+
   List<Widget> _overlay(Channel ch) {
     final top = Positioned(
       top: 0,
@@ -950,6 +1097,8 @@ class _PlayerPageState extends State<PlayerPage> {
                         _CtlBtn(acts[i], _row == 1 && i == sel),
                     ],
                   ),
+                  // YENİ: OSD Bilgi Çubuğu (görseldeki gibi)
+                  _osdInfo(ch),
                 ],
               );
             },

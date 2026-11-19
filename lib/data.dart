@@ -107,9 +107,21 @@ List<Channel> parseM3u(String text) {
   String? name;
   String? logo;
   String group = '';
+  String? extractedEpgUrl; // YENİ: M3U'dan EPG linki çekmek için
+
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
     if (line.isEmpty) continue;
+
+    // YENİ: url-tvg etiketini yakala ve EPG adresi olarak kaydet
+    if (line.startsWith('#EXTM3U')) {
+      final match = RegExp(r'url-tvg="([^"]+)"').firstMatch(line);
+      if (match != null) {
+        extractedEpgUrl = match.group(1);
+      }
+      continue;
+    }
+
     if (line.startsWith('#EXTINF')) {
       final q = line.lastIndexOf('"');
       final comma = line.indexOf(',', q < 0 ? 0 : q);
@@ -126,11 +138,16 @@ List<Channel> parseM3u(String text) {
       }
     }
   }
+
+  // YENİ: EPG linkini otomatik ayarlara kaydet
+  if (extractedEpgUrl != null && extractedEpgUrl.isNotEmpty) {
+    app.setS('epg_url', extractedEpgUrl);
+  }
+
   return result;
 }
 
 // ---- M3U / düz listede bölüm bölüm gelen dizileri tek dizide topla ----
-// "Dizi Adı S01 E01" biçimindeki isimleri yakalar (E yerine B de olur).
 final _epRe =
     RegExp(r'^(.*?)[\s._\-]*[Ss](\d{1,3})[\s._\-]*[EeBb](\d{1,4})(?![0-9])');
 
@@ -178,7 +195,7 @@ GroupedList groupSeriesEpisodes(List<Channel> src) {
     final key = 'mseries://${c.group}|${show.toLowerCase()}';
     if (!slot.containsKey(key)) {
       slot[key] = out.length;
-      out.add(c); // yer tutucu, aşağıda dizi kartıyla değişir
+      out.add(c);
       names[key] = show;
       groups[key] = c.group;
       logo[key] = c.logo;
@@ -206,7 +223,6 @@ List<Channel> parseBytes(Uint8List bytes) {
   return parseM3u(utf8.decode(bytes, allowMalformed: true));
 }
 
-// Liste önbelleği (ayrı isolate'ta çalışır)
 Uint8List encodeChannelsBytes(List<Channel> l) {
   final s = jsonEncode([
     for (final c in l)
@@ -296,6 +312,22 @@ class Account {
     return url.trim();
   }
 
+  // YENİ: M3U linkinden son kullanma tarihini okuma
+  String get expiryDate {
+    if (type != 'm3u') return '';
+    final uri = Uri.tryParse(url);
+    if (uri != null) {
+      final exp = uri.queryParameters['exp'] ?? uri.queryParameters['expire'];
+      if (exp != null && exp.isNotEmpty) {
+        if (exp.length == 8 && RegExp(r'^\d{8}$').hasMatch(exp)) {
+          return '${exp.substring(6, 8)}.${exp.substring(4, 6)}.${exp.substring(0, 4)}';
+        }
+        return exp;
+      }
+    }
+    return '';
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -356,7 +388,7 @@ class AppState extends ChangeNotifier {
   List<String> recent = [];
   String? expiry;
   final Map<String, String> expiries = {};
-  final Map<String, String> expiryDebug = {}; // Stalker tanı bilgisi
+  final Map<String, String> expiryDebug = {};
   bool loading = false;
   bool softLoading = false;
   String? error;
@@ -378,13 +410,16 @@ class AppState extends ChangeNotifier {
   final Map<String, Object> _cache = {};
   Map<String, String> _s = {};
 
-  // Geçerli profile ait listeler
   List<Account> get accounts {
     final pid = profileId ?? '';
     return allAccounts.where((a) => a.profileId == pid).toList();
   }
 
-  String expiryOf(Account a) => expiries[a.id] ?? '';
+  String expiryOf(Account a) {
+    // Eğer M3U ise linkten çekmeyi dene, yoksa kayıtlı olanı dön
+    if (a.type == 'm3u' && a.expiryDate.isNotEmpty) return a.expiryDate;
+    return expiries[a.id] ?? '';
+  }
 
   String s(String k, [String d = '']) => _s[k] ?? d;
   bool b(String k) => _s[k] == '1';
@@ -441,8 +476,6 @@ class AppState extends ChangeNotifier {
 
   String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
 
-  // ---- önbellekli görünümler
-
   List<Channel> itemsOf(Kind k) => _memo(
       'items_${k.name}',
       () => channels.where((c) => c.kind == k && !groupHidden(c)).toList());
@@ -473,8 +506,6 @@ class AppState extends ChangeNotifier {
         recentItems.sort((a, b) => b.rating.compareTo(a.rating));
         return recentItems.take(15).where((c) => c.logo != null).toList();
       });
-
-  // ---- başlatma
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -542,8 +573,6 @@ class AppState extends ChangeNotifier {
     await p.setStringList(key, v.toList());
   }
 
-  // ---- dosya ve önbellek
-
   Future<void> _deleteFileOf(Account a) async {
     if (a.url.startsWith('file://')) {
       try {
@@ -577,8 +606,6 @@ class AppState extends ChangeNotifier {
     await p.remove('exp_${a.id}');
     expiries.remove(a.id);
   }
-
-  // ---- profiller
 
   Future<Profile> addProfile(String name, int avatar) async {
     final pr = Profile(
@@ -640,7 +667,6 @@ class AppState extends ChangeNotifier {
     unlocked.clear();
     _invalidate();
     final p = await SharedPreferences.getInstance();
-    // Profil öncesi eklenen listeleri ilk giren profil sahiplenir.
     var claimed = false;
     for (final a in allAccounts) {
       if (a.profileId.isEmpty) {
@@ -705,8 +731,6 @@ class AppState extends ChangeNotifier {
     _invalidate();
     notifyListeners();
   }
-
-  // ---- liste yükleme
 
   void cancelLoad() {
     _token++;
@@ -801,7 +825,6 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // Açılışta: önbellek geçerliyse oradan yükler, değilse sunucudan.
   Future<void> loadAuto() async {
     final a = active;
     if (a == null) return;
@@ -844,7 +867,6 @@ class AppState extends ChangeNotifier {
     _loadInfo(a);
   }
 
-  // Elle / zorla yenileme
   Future<void> load() async {
     final a = active;
     if (a == null) return;
@@ -905,8 +927,6 @@ class AppState extends ChangeNotifier {
   String _fmt(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-  // Farklı biçimlerdeki bitiş tarihini gg.aa.yyyy yapar.
-  // Geçersiz / sahte değerlerde (0000-00-00, yıl < 2000) null döner.
   String? _formatExpiry(String raw) {
     final t = raw.trim();
     if (t.isEmpty) return null;
@@ -920,7 +940,6 @@ class AppState extends ChangeNotifier {
       final ms = n > 100000000000 ? n : n * 1000;
       return ok(DateTime.fromMillisecondsSinceEpoch(ms));
     }
-    // "April 25, 2027, 6:12 pm"
     const months = {
       'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
       'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
@@ -933,7 +952,6 @@ class AppState extends ChangeNotifier {
         return ok(DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(2)!)));
       }
     }
-    // "2027-04-25 18:12:00"
     final m3 = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t);
     if (m3 != null) {
       final y = int.parse(m3.group(1)!);
@@ -942,7 +960,6 @@ class AppState extends ChangeNotifier {
       if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
       return ok(DateTime(y, mo, d));
     }
-    // "25.04.2027" / "25/04/2027"
     final m2 = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{4})').firstMatch(t);
     if (m2 != null) {
       final mo = int.parse(m2.group(2)!);
@@ -962,6 +979,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadInfo(Account a) async {
+    // YENİ: M3U için önce linkten tarih okumayı dene
+    if (a.type == 'm3u') {
+      if (a.expiryDate.isNotEmpty) {
+        await _setExpiry(a, a.expiryDate);
+      }
+      return;
+    }
+
     if (a.type == 'stalker') {
       try {
         final cur = StalkerProxy.client;
@@ -982,7 +1007,6 @@ class AppState extends ChangeNotifier {
         if (found != null) {
           await _setExpiry(a, found);
         } else if (expiries.containsKey(a.id)) {
-          // Daha önce kaydedilmiş hatalı değer kalmasın.
           expiries.remove(a.id);
           if (activeId == a.id) expiry = null;
           final p = await SharedPreferences.getInstance();
@@ -1013,16 +1037,12 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Menü açılınca tarihi henüz bilinmeyen listelerin bilgisini tazeler.
-  /// (Stalker'da yeni oturum açmamak için yalnızca aktif olanı.)
   void refreshExpiries() {
     for (final a in accounts) {
       if (expiryOf(a).isNotEmpty) continue;
-      if (a.type == 'xtream' || a.id == activeId) _loadInfo(a);
+      if (a.type == 'xtream' || a.type == 'm3u' || a.id == activeId) _loadInfo(a);
     }
   }
-
-  // ---- hesaplar
 
   Future<void> addOrUpdate(Account a) async {
     final i = allAccounts.indexWhere((x) => x.id == a.id);
@@ -1068,8 +1088,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (active != null && channels.isEmpty) await loadAuto();
   }
-
-  // ---- favoriler, gizleme, geçmiş
 
   bool isFav(String url) => favorites.contains(url);
 
