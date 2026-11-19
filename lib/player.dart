@@ -427,13 +427,11 @@ class _PlayerPageState extends State<PlayerPage> {
     final fav = app.isFav(ch.url);
     final playing = player.state.playing;
     return [
-      if (_live) _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
       _Act(playing ? Icons.pause : Icons.play_arrow, playing ? 'Durdur' : 'Oynat',
           () {
         player.playOrPause();
         _poke();
       }),
-      if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
@@ -1088,17 +1086,50 @@ class _PlayerPageState extends State<PlayerPage> {
                 children: [
                   if (!_live) _seekBar(),
                   const SizedBox(height: 6),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (int i = 0; i < acts.length; i++)
-                        _CtlBtn(acts[i], _row == 1 && i == sel),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xCC000000),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (int i = 0; i < acts.length; i++)
+                              _CtlBtn(acts[i], _row == 1 && i == sel),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: logoBox(ch.logo, 40),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(ch.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  Text(_epgNow ?? ch.group, style: const TextStyle(fontSize: 12, color: Colors.white54), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  // YENİ: OSD Bilgi Çubuğu (görseldeki gibi)
-                  _osdInfo(ch),
                 ],
               );
             },

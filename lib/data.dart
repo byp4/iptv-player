@@ -107,13 +107,12 @@ List<Channel> parseM3u(String text) {
   String? name;
   String? logo;
   String group = '';
-  String? extractedEpgUrl; // YENİ: M3U'dan EPG linki çekmek için
+  String? extractedEpgUrl; 
 
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
     if (line.isEmpty) continue;
 
-    // YENİ: url-tvg etiketini yakala ve EPG adresi olarak kaydet
     if (line.startsWith('#EXTM3U')) {
       final match = RegExp(r'url-tvg="([^"]+)"').firstMatch(line);
       if (match != null) {
@@ -139,7 +138,6 @@ List<Channel> parseM3u(String text) {
     }
   }
 
-  // YENİ: EPG linkini otomatik ayarlara kaydet
   if (extractedEpgUrl != null && extractedEpgUrl.isNotEmpty) {
     app.setS('epg_url', extractedEpgUrl);
   }
@@ -147,7 +145,6 @@ List<Channel> parseM3u(String text) {
   return result;
 }
 
-// ---- M3U / düz listede bölüm bölüm gelen dizileri tek dizide topla ----
 final _epRe =
     RegExp(r'^(.*?)[\s._\-]*[Ss](\d{1,3})[\s._\-]*[EeBb](\d{1,4})(?![0-9])');
 
@@ -273,7 +270,7 @@ String genMac() {
 class Account {
   final String id;
   String name;
-  String type; // 'm3u', 'xtream' veya 'stalker'
+  String type; 
   String url;
   String server;
   String user;
@@ -312,7 +309,26 @@ class Account {
     return url.trim();
   }
 
-  // YENİ: M3U linkinden son kullanma tarihini okuma
+  // M3U linki içinden Xtream API adresini oluşturur
+  String? get xtreamApiUrl {
+    if (type == 'xtream') {
+      return '$baseUrl/player_api.php?username=${Uri.encodeComponent(user.trim())}&password=${Uri.encodeComponent(pass.trim())}';
+    }
+    if (type == 'm3u') {
+      try {
+        final uri = Uri.parse(url);
+        final u = uri.queryParameters['username'];
+        final p = uri.queryParameters['password'];
+        if (u != null && p != null) {
+          final base = '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+          return '$base/player_api.php?username=${Uri.encodeComponent(u)}&password=${Uri.encodeComponent(p)}';
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // M3U linki içinden &exp=... parametresini okur
   String get expiryDate {
     if (type != 'm3u') return '';
     final uri = Uri.tryParse(url);
@@ -416,7 +432,6 @@ class AppState extends ChangeNotifier {
   }
 
   String expiryOf(Account a) {
-    // Eğer M3U ise linkten çekmeyi dene, yoksa kayıtlı olanı dön
     if (a.type == 'm3u' && a.expiryDate.isNotEmpty) return a.expiryDate;
     return expiries[a.id] ?? '';
   }
@@ -979,14 +994,6 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadInfo(Account a) async {
-    // YENİ: M3U için önce linkten tarih okumayı dene
-    if (a.type == 'm3u') {
-      if (a.expiryDate.isNotEmpty) {
-        await _setExpiry(a, a.expiryDate);
-      }
-      return;
-    }
-
     if (a.type == 'stalker') {
       try {
         final cur = StalkerProxy.client;
@@ -1016,17 +1023,18 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
       return;
     }
-    if (a.type != 'xtream') return;
+    
+    // M3U veya Xtream fark etmeksizin API üzerinden tarih çekme
+    final apiUrl = a.xtreamApiUrl;
+    if (apiUrl == null) return;
+
     try {
-      final res = await http
-          .get(Uri.parse(
-              '${a.baseUrl}/player_api.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}'))
-          .timeout(const Duration(seconds: 15));
+      final res = await http.get(Uri.parse(apiUrl)).timeout(const Duration(seconds: 15));
       final j = jsonDecode(utf8.decode(res.bodyBytes));
       if (j is Map && j['user_info'] is Map) {
         final e = (j['user_info'] as Map)['exp_date'];
         String v = 'Sınırsız';
-        if (e != null) {
+        if (e != null && e.toString().isNotEmpty && e.toString() != 'null') {
           final sec = int.tryParse(e.toString());
           if (sec != null) {
             v = _fmt(DateTime.fromMillisecondsSinceEpoch(sec * 1000));
@@ -1040,7 +1048,7 @@ class AppState extends ChangeNotifier {
   void refreshExpiries() {
     for (final a in accounts) {
       if (expiryOf(a).isNotEmpty) continue;
-      if (a.type == 'xtream' || a.type == 'm3u' || a.id == activeId) _loadInfo(a);
+      _loadInfo(a);
     }
   }
 
