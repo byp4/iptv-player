@@ -736,7 +736,14 @@ class AppState extends ChangeNotifier {
     progressLabel = 'Liste işleniyor…';
     progress = 0.6;
     notifyListeners();
-    final list = await compute(parseBytes, bytes);
+    final rawText = utf8.decode(bytes, allowMalformed: true);
+    if (s('epg_url').trim().isEmpty) {
+      final autoXml = resolveAutoXmltvUrl(a, m3uContent: rawText);
+      if (autoXml != null && autoXml.isNotEmpty) {
+        await setS('epg_url', autoXml);
+      }
+    }
+    final list = await compute(parseM3u, rawText);
     for (final k in Kind.values) {
       stageCount[k] = list.where((c) => c.kind == k).length;
       stage[k] = 'done';

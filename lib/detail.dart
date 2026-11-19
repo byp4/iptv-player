@@ -317,6 +317,37 @@ Widget _infoBlock(List<List<String>> rows) {
 
 // ------------------------------------------------------------------- FİLM
 
+
+Account? _effectiveXtreamAccount(Channel item) {
+  final a = app.active;
+  if (a != null && a.type == 'xtream') return a;
+  if (a != null && a.type == 'm3u' && a.url.isNotEmpty && !a.url.startsWith('file://')) {
+    try {
+      final uri = Uri.parse(a.url.trim());
+      final u = uri.queryParameters['username']?.trim() ?? '';
+      final p = uri.queryParameters['password']?.trim() ?? '';
+      if (u.isNotEmpty && p.isNotEmpty) {
+        final portPart = uri.hasPort ? ':${uri.port}' : '';
+        return Account(
+          id: a.id,
+          name: a.name,
+          type: 'xtream',
+          server: '${uri.scheme}://${uri.host}$portPart',
+          user: u,
+          pass: p,
+        );
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+String _extractStreamId(Channel item) {
+  if (item.id.isNotEmpty) return item.id;
+  final m = RegExp(r'/(?:movie|series|live)/[^/]+/[^/]+/(\d+)(?:\.\w+)?').firstMatch(item.url);
+  return m?.group(1) ?? '';
+}
+
 class MovieDetailPage extends StatefulWidget {
   final Channel item;
   const MovieDetailPage({super.key, required this.item});
@@ -335,11 +366,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   }
 
   Future<void> _fetch() async {
-    final a = app.active;
-    if (a == null || a.type != 'xtream' || widget.item.id.isEmpty) return;
+    final a = _effectiveXtreamAccount(widget.item);
+    final vid = _extractStreamId(widget.item);
+    if (a == null || vid.isEmpty) return;
     setState(() => _busy = true);
     try {
-      final i = await XtreamApi(a).vodInfo(widget.item.id);
+      final i = await XtreamApi(a).vodInfo(vid);
       if (mounted) setState(() => _info = i);
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
@@ -452,11 +484,12 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
       _loadLocal();
       return;
     }
-    final a = app.active;
-    if (a == null || a.type != 'xtream') return;
+    final a = _effectiveXtreamAccount(widget.item);
+    final sid = _extractStreamId(widget.item);
+    if (a == null || sid.isEmpty) return;
     setState(() => _busy = true);
     try {
-      final j = await XtreamApi(a).seriesInfo(widget.item.id);
+      final j = await XtreamApi(a).seriesInfo(sid);
       final info = j['info'];
       final eps = j['episodes'];
       final map = <String, List<Channel>>{};

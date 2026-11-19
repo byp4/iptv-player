@@ -1,5 +1,32 @@
 part of 'main.dart';
 
+
+String? resolveAutoXmltvUrl(Account? a, {String? m3uContent}) {
+  if (a == null) return null;
+  if (a.type == 'xtream') {
+    return '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
+  }
+  if (a.type == 'm3u' && a.url.isNotEmpty && !a.url.startsWith('file://')) {
+    try {
+      final uri = Uri.parse(a.url.trim());
+      final u = uri.queryParameters['username'];
+      final p = uri.queryParameters['password'];
+      if (u != null && u.isNotEmpty && p != null && p.isNotEmpty) {
+        final portPart = uri.hasPort ? ':${uri.port}' : '';
+        return '${uri.scheme}://${uri.host}$portPart/xmltv.php?username=${Uri.encodeComponent(u)}&password=${Uri.encodeComponent(p)}';
+      }
+    } catch (_) {}
+  }
+  if (m3uContent != null && m3uContent.isNotEmpty) {
+    final m = RegExp(r'(?:url-tvg|x-tvg-url)="([^"]+)"', caseSensitive: false)
+        .firstMatch(m3uContent);
+    if (m != null && m.group(1)!.trim().isNotEmpty) {
+      return m.group(1)!.trim();
+    }
+  }
+  return null;
+}
+
 class Programme {
   final String title;
   final DateTime start;
@@ -139,6 +166,10 @@ class EpgService {
     }
     final x = app.s('epg_url').trim();
     if (x.isNotEmpty) return _fromXmltv(c, x);
+    final autoXml = resolveAutoXmltvUrl(a);
+    if (autoXml != null && autoXml.isNotEmpty) {
+      return _fromXmltv(c, autoXml);
+    }
     return [];
   }
 
