@@ -44,18 +44,9 @@ part 'epg.dart';
 part 'qr.dart';
 part 'l10n.dart';
 
-Future<void> _enforceLandscapeOrientation() async {
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-}
-
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await _enforceLandscapeOrientation();
   app.init();
   runApp(const IptvApp());
 }

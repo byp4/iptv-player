@@ -161,10 +161,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
       text: (widget.edit?.mac ?? '').isEmpty ? app.deviceMac : widget.edit!.mac);
   String? _err;
 
-  bool _checking = false;
-
-  Future<void> _save() async {
-    if (_checking) return;
+  void _save() {
     if (_type == 'm3u' && _url.text.trim().isEmpty) {
       setState(() => _err = 'Liste adresini gir');
       return;
@@ -205,41 +202,8 @@ class _AccountEditPageState extends State<AccountEditPage> {
       mac: _mac.text.trim().toUpperCase(),
       profileId: widget.edit?.profileId ?? '',
     );
-    setState(() {
-      _checking = true;
-      _err = null;
-    });
-    final check = await verifyAccountConnectivity(a);
-    if (!mounted) return;
-    setState(() => _checking = false);
-    if (!check.ok) {
-      final forceSave = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Bağlantı / Hesap Uyarısı'),
-          content: Text(check.message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Düzenle'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Yine de kaydet'),
-            ),
-          ],
-        ),
-      );
-      if (forceSave != true || !mounted) {
-        setState(() => _err = check.message);
-        return;
-      }
-    }
-    if (check.expiry != null && check.expiry!.isNotEmpty) {
-      await app._setExpiry(a, check.expiry!);
-    }
-    await app.addOrUpdate(a);
-    if (mounted) Navigator.pop(context);
+    app.addOrUpdate(a);
+    Navigator.pop(context);
   }
 
   Widget _field(TextEditingController c, String label,
@@ -348,7 +312,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
                     child: Text(_err!,
                         style: const TextStyle(color: Colors.redAccent)),
                   ),
-                FilledButton(onPressed: _checking ? null : _save, child: const Text('Kaydet')),
+                FilledButton(onPressed: _save, child: const Text('Kaydet')),
               ],
             ),
           ),

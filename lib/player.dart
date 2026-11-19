@@ -1,15 +1,5 @@
 part of 'main.dart';
 
-
-const kResolutionOpts = {
-  'auto': 'Otomatik (Kaynak)',
-  '2160': '4K (2160p)',
-  '1080': 'Full HD (1080p)',
-  '720': 'HD (720p)',
-  '480': 'SD (480p)',
-  '360': 'Düşük (360p)',
-};
-
 const kAspectOpts = {
   'fit': 'Normal',
   'fill': 'Tam ekran (uzat)',
@@ -447,7 +437,6 @@ class _PlayerPageState extends State<PlayerPage> {
       _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
-      _Act(Icons.hd_outlined, 'Çözünürlük', () => _modal(_resolutionInner)),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
       _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
         app.toggleFav(ch.url);
@@ -641,89 +630,6 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted) setState(() {});
   }
 
-
-  Future<void> _applyResolution(String key) async {
-    await app.setS('stream_res', key);
-    final mpv = player.platform;
-    if (mpv is NativePlayer) {
-      if (key == 'auto') {
-        await mpv.setProperty('hls-bitrate', 'max');
-        await mpv.setProperty('vid', 'auto');
-      } else {
-        final h = int.tryParse(key) ?? 1080;
-        final maxBitrate = h >= 2160
-            ? '25000000'
-            : (h >= 1080 ? '8000000' : (h >= 720 ? '4000000' : (h >= 480 ? '1800000' : '900000')));
-        await mpv.setProperty('hls-bitrate', maxBitrate);
-      }
-    }
-    final tracks = player.state.tracks.video;
-    if (key != 'auto' && tracks.length > 2) {
-      final targetH = int.tryParse(key) ?? 1080;
-      VideoTrack? best;
-      int bestDiff = 1 << 30;
-      for (final t in tracks) {
-        if (t.id == 'auto' || t.id == 'no') continue;
-        final h = t.h ?? 0;
-        if (h > 0) {
-          final diff = (h - targetH).abs();
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            best = t;
-          }
-        }
-      }
-      if (best != null) {
-        await player.setVideoTrack(best);
-      }
-    } else if (key == 'auto') {
-      await player.setVideoTrack(VideoTrack.auto());
-    }
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _resolutionInner() async {
-    final cur = app.s('stream_res', 'auto');
-    final tracks = player.state.tracks.video;
-    final v = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Çözünürlük'),
-        children: [
-          for (final e in kResolutionOpts.entries)
-            ListTile(
-              title: Text(e.value),
-              trailing: e.key == cur
-                  ? const Icon(Icons.check, color: kAccent)
-                  : null,
-              onTap: () => Navigator.pop(ctx, e.key),
-            ),
-          if (tracks.length > 2) ...[
-            const Divider(),
-            for (final t in tracks.where((x) => x.id != 'auto' && x.id != 'no'))
-              ListTile(
-                title: Text(
-                  t.h != null && t.w != null
-                      ? '${t.w}x${t.h} (${t.h}p)'
-                      : _label(t.id, t.title, t.language, 'Video'),
-                ),
-                trailing: player.state.track.video.id == t.id
-                    ? const Icon(Icons.check, color: kAccent)
-                    : null,
-                onTap: () async {
-                  await player.setVideoTrack(t);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ],
-      ),
-    );
-    if (v != null) {
-      await _applyResolution(v);
-    }
-  }
-
   Future<void> _aspectInner() async {
     bool all = app.b('asp_apply_all');
     await showDialog<void>(
@@ -822,8 +728,6 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _settings() => _modal(() async {
         final items = <_PItem>[
-          _PItem(Icons.hd_outlined, 'Çözünürlük',
-              kResolutionOpts[app.s('stream_res', 'auto')], _resolutionInner),
           _PItem(Icons.aspect_ratio, 'Ekran modu', kAspectOpts[aspectOf(_cur)],
               _aspectInner),
           _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
