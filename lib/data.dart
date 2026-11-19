@@ -332,6 +332,238 @@ const _scopedKeys = [
   'rec_'
 ];
 
+
+String? extractM3uExpiry(String textOrUrl) {
+  final patterns = [
+    RegExp(r'(?:exp(?:iry)?|valid[_-]?until|end[_-]?date|bitti|son[_-]?tarih)[\s:="]+(\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4}|\d{10,13})', caseSensitive: false),
+    RegExp(r'#EXT-X-EXPIRY:([^
+]+)', caseSensitive: false),
+  ];
+  for (final re in patterns) {
+    final m = re.firstMatch(textOrUrl);
+    if (m != null && m.group(1) != null) {
+      final raw = m.group(1)!.trim();
+      final dt = int.tryParse(raw);
+      if (dt != null) {
+        final ms = dt > 100000000000 ? dt : dt * 1000;
+        final d = DateTime.fromMillisecondsSinceEpoch(ms);
+        if (d.year >= 2000 && d.year < 2200) {
+          return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+        }
+      }
+      final mIso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+      if (mIso != null) {
+        return '${mIso.group(3)}.${mIso.group(2)}.${mIso.group(1)}';
+      }
+      final mEur = RegExp(r'^(\d{2})[./-](\d{2})[./-](\d{4})').firstMatch(raw);
+      if (mEur != null) {
+        return '${mEur.group(1)}.${mEur.group(2)}.${mEur.group(3)}';
+      }
+    }
+  }
+  return null;
+}
+
+class AccountCheckResult {
+  final bool ok;
+  final String message;
+  final String? expiry;
+  const AccountCheckResult({required this.ok, required this.message, this.expiry});
+}
+
+Future<AccountCheckResult> verifyAccountConnectivity(Account a) async {
+  try {
+    if (a.type == 'm3u') {
+      if (a.url.startsWith('file://')) {
+        final f = File(a.url.substring(7));
+        if (!await f.exists()) {
+          return const AccountCheckResult(
+            ok: false,
+            message: 'Yerel oynatma listesi dosyası bulunamadı. Lütfen dosyayı kontrol edin.',
+          );
+        }
+        final txt = await f.readAsString();
+        if (!txt.contains('#EXTINF') && !txt.contains('http')) {
+          return const AccountCheckResult(
+            ok: false,
+            message: 'Seçilen dosya geçerli bir M3U oynatma listesi içermiyor.',
+          );
+        }
+        return AccountCheckResult(
+          ok: true,
+          message: 'Yerel M3U listesi doğrulandı.',
+          expiry: extractM3uExpiry(txt),
+        );
+      }
+      final uri = Uri.tryParse(a.playlistUrl);
+      if (uri == null || uri.host.isEmpty) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Geçersiz M3U bağlantısı. Lütfen adres (URL) alanını kontrol edin.',
+        );
+      }
+      try {
+        final addrs = await InternetAddress.lookup(uri.host).timeout(const Duration(seconds: 10));
+        if (addrs.isEmpty) {
+          return const AccountCheckResult(
+            ok: false,
+            message: 'Sunucu adresi (DNS) çözümlenemedi. Bağlantıyı veya DNS ayarını kontrol edin.',
+          );
+        }
+      } on SocketException {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'DNS veya ağ bağlantısı kurulamadı. Sunucu adresini ve internet bağlantınızı kontrol edin.',
+        );
+      }
+      final res = await http.get(uri, headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 20));
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucuya erişildi ancak kullanıcı adı, şifre veya erişim izni reddedildi.',
+        );
+      }
+      if (res.statusCode == 404) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucu yanıt verdi fakat oynatma listesi bulunamadı (404). Bağlantıyı kontrol edin.',
+        );
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return AccountCheckResult(
+          ok: false,
+          message: 'Sunucu hata döndürdü (Kod: ${res.statusCode}). Lütfen bilgileri kontrol edin.',
+        );
+      }
+      final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+      final lower = body.toLowerCase();
+      if (lower.contains('invalid credentials') ||
+          lower.contains('auth failed') ||
+          lower.contains('invalid username') ||
+          lower.contains('wrong password') ||
+          lower.contains('kullanıcı') && lower.contains('hatalı')) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucu aktif ancak kullanıcı adı veya şifre hatalı görünüyor.',
+        );
+      }
+      if (!body.contains('#EXTINF') && !body.contains('http') && !lower.contains('extm3u')) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucudan geçerli bir M3U yayın listesi alınamadı.',
+        );
+      }
+      return AccountCheckResult(
+        ok: true,
+        message: 'M3U listesi aktif ve erişilebilir.',
+        expiry: extractM3uExpiry(body) ?? extractM3uExpiry(a.playlistUrl),
+      );
+    }
+
+    if (a.type == 'xtream') {
+      final uri = Uri.tryParse(a.baseUrl);
+      if (uri == null || uri.host.isEmpty) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Geçersiz Xtream sunucu adresi.',
+        );
+      }
+      try {
+        final addrs = await InternetAddress.lookup(uri.host).timeout(const Duration(seconds: 10));
+        if (addrs.isEmpty) {
+          return const AccountCheckResult(
+            ok: false,
+            message: 'Xtream sunucu adresi (DNS) çözümlenemedi.',
+          );
+        }
+      } on SocketException {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'DNS veya ağ hatası nedeniyle Xtream sunucusuna bağlanılamadı.',
+        );
+      }
+      final apiUrl =
+          '${a.baseUrl}/player_api.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
+      final res = await http.get(Uri.parse(apiUrl)).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        return AccountCheckResult(
+          ok: false,
+          message: 'Xtream sunucusu yanıt vermedi (Kod: ${res.statusCode}).',
+        );
+      }
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      if (decoded is! Map) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucudan beklenen hesap bilgisi alınamadı.',
+        );
+      }
+      final authVal = '${decoded['user_info']?['auth'] ?? ''}';
+      final statusVal = '${decoded['user_info']?['status'] ?? ''}';
+      if (authVal == '0' || statusVal.toLowerCase() == 'disabled' || statusVal.toLowerCase() == 'invalid') {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Sunucu aktif ancak kullanıcı adı veya şifre hatalı ya da hesap pasif.',
+        );
+      }
+      final expRaw = '${decoded['user_info']?['exp_date'] ?? ''}';
+      String? expFmt;
+      final sec = int.tryParse(expRaw);
+      if (sec != null && sec > 0) {
+        final d = DateTime.fromMillisecondsSinceEpoch(sec * 1000);
+        expFmt = '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+      } else if (expRaw.isNotEmpty && expRaw != 'null') {
+        expFmt = 'Sınırsız';
+      }
+      return AccountCheckResult(
+        ok: true,
+        message: 'Xtream hesabı doğrulandı ve aktif.',
+        expiry: expFmt,
+      );
+    }
+
+    if (a.type == 'stalker') {
+      final client = StalkerClient(a.portal, a.mac);
+      final list = await client.loadChannels();
+      if (list.isEmpty) {
+        return const AccountCheckResult(
+          ok: false,
+          message: 'Stalker portalına erişildi ancak bu MAC adresi için aktif kanal bulunamadı.',
+        );
+      }
+      String? expFmt;
+      for (final raw in await client.expiryCandidates()) {
+        if (raw.trim().isNotEmpty) {
+          expFmt = raw.trim();
+          break;
+        }
+      }
+      return AccountCheckResult(
+        ok: true,
+        message: 'Stalker MAC hesabı aktif ve doğrulandı.',
+        expiry: expFmt,
+      );
+    }
+
+    return const AccountCheckResult(ok: false, message: 'Desteklenmeyen hesap türü.');
+  } on SocketException {
+    return const AccountCheckResult(
+      ok: false,
+      message: 'DNS veya ağ bağlantısı sağlanamadı. Lütfen adres ve internet bağlantınızı kontrol edin.',
+    );
+  } on TimeoutException {
+    return const AccountCheckResult(
+      ok: false,
+      message: 'Sunucu yanıt süresi doldu. Bağlantıyı kontrol edip tekrar deneyin.',
+    );
+  } catch (e) {
+    return AccountCheckResult(
+      ok: false,
+      message: 'Bağlantı kontrolü başarısız: ${e.toString()}',
+    );
+  }
+}
+
 class AppState extends ChangeNotifier {
   List<Account> allAccounts = [];
   String? activeId;
@@ -552,9 +784,23 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<File> _cacheFile(Account a) async {
+  Future<Directory> _hiddenPlaylistDir() async {
     final d = await getApplicationSupportDirectory();
-    return File('${d.path}/ch_${a.id}.json');
+    final dir = Directory('${d.path}/.hidden_playlists');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<File> _cacheFile(Account a) async {
+    final dir = await _hiddenPlaylistDir();
+    return File('${dir.path}/playlist_${a.id}.bin');
+  }
+
+  Future<File> _rawPlaylistFile(Account a) async {
+    final dir = await _hiddenPlaylistDir();
+    return File('${dir.path}/raw_${a.id}.m3u');
   }
 
   Future<void> _writeCache(Account a, List<Channel> list) async {
@@ -720,23 +966,41 @@ class AppState extends ChangeNotifier {
     progress = 0.1;
     notifyListeners();
     Uint8List bytes;
+    final rawFile = await _rawPlaylistFile(a);
     if (a.url.startsWith('file://')) {
       bytes = await File(a.url.substring(7)).readAsBytes();
+      await rawFile.writeAsBytes(bytes, flush: true);
+    } else if (await rawFile.exists() && s('refresh', 'daily') == 'manual') {
+      bytes = await rawFile.readAsBytes();
     } else {
-      final res = await http.get(Uri.parse(a.playlistUrl),
-          headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-        const Duration(seconds: 180),
-      );
-      if (res.statusCode != 200) {
-        throw Exception('Sunucu hatası: ${res.statusCode}');
+      try {
+        final res = await http.get(Uri.parse(a.playlistUrl),
+            headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
+          const Duration(seconds: 180),
+        );
+        if (res.statusCode != 200) {
+          throw Exception('Sunucu hatası (Kod: ${res.statusCode}). Bağlantı veya kullanıcı bilgilerini kontrol edin.');
+        }
+        bytes = res.bodyBytes;
+        await rawFile.writeAsBytes(bytes, flush: true);
+      } on SocketException {
+        if (await rawFile.exists()) {
+          bytes = await rawFile.readAsBytes();
+          error = 'DNS veya ağ bağlantısı kurulamadı; gizli dizindeki kayıtlı liste açıldı.';
+        } else {
+          throw Exception('DNS veya ağ bağlantısı sağlanamadı. Lütfen adres ve internet bağlantınızı kontrol edin.');
+        }
       }
-      bytes = res.bodyBytes;
     }
     if (my != _token) return [];
     progressLabel = 'Liste işleniyor…';
     progress = 0.6;
     notifyListeners();
     final rawText = utf8.decode(bytes, allowMalformed: true);
+    final exp = extractM3uExpiry(rawText) ?? extractM3uExpiry(a.playlistUrl);
+    if (exp != null && exp.isNotEmpty) {
+      await _setExpiry(a, exp);
+    }
     if (s('epg_url').trim().isEmpty) {
       final autoXml = resolveAutoXmltvUrl(a, m3uContent: rawText);
       if (autoXml != null && autoXml.isNotEmpty) {
@@ -816,14 +1080,11 @@ class AppState extends ChangeNotifier {
       await load();
       return;
     }
-    final p = await SharedPreferences.getInstance();
     final f = await _cacheFile(a);
-    final has = await f.exists();
-    final ct = p.getInt('ct_${a.id}') ?? 0;
-    final ttl = _ttlMs();
-    final age = DateTime.now().millisecondsSinceEpoch - ct;
-    final fresh = ttl == null || (ttl > 0 && age < ttl);
-    if (!has || !fresh) {
+    final rawFile = await _rawPlaylistFile(a);
+    final hasCache = await f.exists();
+    final hasRaw = await rawFile.exists();
+    if (!hasCache && !hasRaw) {
       await load();
       return;
     }
@@ -833,8 +1094,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       await _loadScoped(a);
-      final bytes = await f.readAsBytes();
-      final list = await compute(decodeChannelsBytes, bytes);
+      List<Channel> list;
+      if (await f.exists()) {
+        final bytes = await f.readAsBytes();
+        list = await compute(decodeChannelsBytes, bytes);
+      } else {
+        final rawBytes = await rawFile.readAsBytes();
+        final rawText = utf8.decode(rawBytes, allowMalformed: true);
+        list = await compute(parseM3u, rawText);
+        if (list.isNotEmpty) {
+          await _writeCache(a, list);
+        }
+      }
       if (my != _token) return;
       if (list.isEmpty) throw Exception('boş');
       final grouped = await _grouped(list);
@@ -1049,11 +1320,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> switchTo(Account a) async {
+    _token++;
     activeId = a.id;
     channels = [];
+    error = null;
     unlocked.clear();
     _invalidate();
     await _save();
+    notifyListeners();
     await loadAuto();
   }
 

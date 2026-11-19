@@ -230,26 +230,34 @@ void showAccountsMenu(BuildContext context) {
         builder: (_, __) => ListView(
           shrinkWrap: true,
           children: [
-            for (final a in app.accounts)
-              ListTile(
-                leading: Icon(
-                  a.id == app.activeId
-                      ? Icons.check_circle
-                      : Icons.circle_outlined,
-                  color: a.id == app.activeId ? kAccent : null,
-                ),
-                title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(_accTypeName(a)),
-                trailing: app.expiryOf(a).isEmpty
-                    ? null
-                    : Text(app.expiryOf(a),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.bold)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  app.switchTo(a);
+            for (final a in app.accounts) ...[
+              Builder(
+                builder: (_) {
+                  final exp = app.expiryOf(a).isNotEmpty
+                      ? app.expiryOf(a)
+                      : (extractM3uExpiry(a.url) ?? '');
+                  return ListTile(
+                    leading: Icon(
+                      a.id == app.activeId
+                          ? Icons.check_circle
+                          : Icons.circle_outlined,
+                      color: a.id == app.activeId ? kAccent : null,
+                    ),
+                    title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(_accTypeName(a)),
+                    trailing: exp.isEmpty
+                        ? null
+                        : Text(exp,
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold)),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      Future.microtask(() => app.switchTo(a));
+                    },
+                  );
                 },
               ),
+            ],
             ListTile(
               leading: const Icon(Icons.qr_code_2),
               title: const Text('QR ile liste yükle'),
