@@ -4,6 +4,7 @@ class StalkerClient {
   final String portal;
   final String mac;
   String? _api;
+  String debugInfo = ''; // bitiş bilgisi alınamazsa portalın yanıtı (tanı için)
   String? _token;
   StalkerClient(this.portal, this.mac);
 
@@ -76,9 +77,10 @@ class StalkerClient {
         'Portala bağlanılamadı${last != null ? ' ($last)' : ''}');
   }
 
-  /// Portaldan bitiş tarihi olabilecek tüm alanları (öncelik sırasıyla) getirir.
+  /// Portaldan bitiş tarihi olabilecek alanları (öncelik sırasıyla) getirir.
   /// Geçerli olanı seçmek çağıranın işi: bazı portallar boş alanlara
-  /// "0000-00-00" gibi sahte değerler yazıyor.
+  /// "0000-00-00" gibi sahte değerler yazıyor. Birçok panelde bitiş tarihi
+  /// "phone" alanına metin olarak yazılır (ör. "April 25, 2027, 6:12 pm").
   Future<List<String>> expiryCandidates() async {
     if (_api == null) await handshake();
     const pri = [
@@ -98,24 +100,43 @@ class StalkerClient {
       },
     ];
     final out = <String>[];
+    final dbg = StringBuffer();
+    String add(dynamic v) {
+      final t = '${v ?? ''}'.trim();
+      if (t.isNotEmpty && t != 'null') out.add(t);
+      return t;
+    }
+
     for (final q in qs) {
       try {
         final js = await _call(_api!, q);
-        if (js is! Map) continue;
-        for (final k in pri) {
-          final v = '${js[k] ?? ''}'.trim();
-          if (v.isNotEmpty && v != 'null') out.add(v);
+        if (js is! Map) {
+          dbg.write('${q['action']}: ${js.runtimeType}; ');
+          continue;
         }
+        for (final k in pri) {
+          add(js[k]);
+        }
+        add(js['phone']);
         for (final e in js.entries) {
           final k = '${e.key}'.toLowerCase();
-          if (pri.contains('${e.key}')) continue;
-          if (k.contains('end') || k.contains('expir')) {
-            final v = '${e.value ?? ''}'.trim();
-            if (v.isNotEmpty && v != 'null') out.add(v);
-          }
+          if (pri.contains('${e.key}') || k == 'phone') continue;
+          if (k.contains('end') || k.contains('expir')) add(e.value);
         }
-      } catch (_) {}
+        dbg.write('${q['action']}: ');
+        for (final e in js.entries) {
+          final v = '${e.value}';
+          if (v.isEmpty || v.length > 40 || e.value is Map || e.value is List) {
+            continue;
+          }
+          if ('${e.key}'.toLowerCase().contains('mac')) continue;
+          dbg.write('${e.key}=$v, ');
+        }
+      } catch (e) {
+        dbg.write('${q['action']} hata: $e; ');
+      }
     }
+    debugInfo = dbg.toString();
     return out;
   }
 

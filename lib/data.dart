@@ -356,6 +356,7 @@ class AppState extends ChangeNotifier {
   List<String> recent = [];
   String? expiry;
   final Map<String, String> expiries = {};
+  final Map<String, String> expiryDebug = {}; // Stalker tanı bilgisi
   bool loading = false;
   bool softLoading = false;
   String? error;
@@ -971,6 +972,12 @@ class AppState extends ChangeNotifier {
         for (final raw in await c.expiryCandidates()) {
           found = _formatExpiry(raw);
           if (found != null) break;
+        }
+        if (found == null) {
+          expiryDebug[a.id] = c.debugInfo;
+          notifyListeners();
+        } else {
+          expiryDebug.remove(a.id);
         }
         if (found != null) {
           await _setExpiry(a, found);
