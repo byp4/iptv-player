@@ -120,6 +120,7 @@ class CategoriesView extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
             ListTile(
+              autofocus: true,
               leading: const Icon(Icons.visibility_off),
               title: const Text('Bu kategoriyi gizle'),
               onTap: () => Navigator.pop(ctx, true),
@@ -190,7 +191,10 @@ class CategoriesView extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: Color(0x14FFFFFF)))),
-      child: ListTile(
+      child: LongSelect(
+        onTap: onTap,
+        onLong: cat == null ? null : () => _menu(context, cat),
+        child: ListTile(
         focusColor: kFocus,
         contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         onTap: onTap,
@@ -220,6 +224,7 @@ class CategoriesView extends StatelessWidget {
             const Icon(Icons.chevron_right, color: Colors.white38),
           ],
         ),
+      ),
       ),
     );
   }
@@ -343,6 +348,76 @@ class _ItemsPageState extends State<ItemsPage> {
   String _ck = '';
   List<Channel> _cl = const [];
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.searchFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && isWide(MediaQuery.of(context).size.width)) _askSearch();
+      });
+    }
+  }
+
+  // TV'de arama kutusu yerine simge: basınca arama penceresi açılır.
+  Future<void> _askSearch() async {
+    final poster = widget.kind != Kind.live;
+    final c = TextEditingController(text: _q);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+          decoration:
+              InputDecoration(hintText: poster ? 'Ara...' : 'Kanal ara...'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: const Text('Temizle')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, c.text),
+              child: const Text('Ara')),
+        ],
+      ),
+    );
+    if (r != null && mounted) setState(() => _q = r);
+  }
+
+  Widget _tvBar() {
+    return Row(
+      children: [
+        if (_q.isNotEmpty)
+          Flexible(
+            child: FocusCard(
+              radius: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              onTap: () => setState(() => _q = ''),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.search, size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(
+                      child: Text(_q, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.close, size: 18),
+                ],
+              ),
+            ),
+          ),
+        const Spacer(),
+        FocusIconBtn(icon: Icons.search, onTap: _askSearch),
+        const SizedBox(width: 10),
+        FocusIconBtn(
+            icon: Icons.tune,
+            onTap: () => showSortSheet(context, widget.kind)),
+      ],
+    );
+  }
+
   List<Channel> _base() {
     if (widget.trend) return app.trend(widget.kind);
     if (widget.special == 'fav') {
@@ -376,6 +451,7 @@ class _ItemsPageState extends State<ItemsPage> {
   Widget build(BuildContext context) {
     final title = widget.title ?? widget.group ?? kindName(widget.kind);
     final poster = widget.kind != Kind.live;
+    final wide = isWide(MediaQuery.of(context).size.width);
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -404,7 +480,9 @@ class _ItemsPageState extends State<ItemsPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(
+                child: wide
+                    ? _tvBar()
+                    : Row(
                   children: [
                     Expanded(
                       child: TextField(

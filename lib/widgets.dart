@@ -52,6 +52,63 @@ class _FocusCardState extends State<FocusCard> {
   }
 }
 
+/// Kumandada Tamam/Select tuşunu hem kısa basma hem basılı tutma olarak ayırır.
+/// Normalde Select tuşu basıldığı anda tıklama sayılır; basılı tutmayı
+/// yakalamak için tuşu burada karşılıyor, bırakınca [onTap]'ı çağırıyoruz.
+/// [onLong] null ise tuşlara karışmaz (dokunmatikte hiçbir etkisi yoktur).
+class LongSelect extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final VoidCallback? onLong;
+  const LongSelect({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.onLong,
+  });
+  @override
+  State<LongSelect> createState() => _LongSelectState();
+}
+
+class _LongSelectState extends State<LongSelect> {
+  bool _down = false;
+  bool _fired = false;
+
+  static bool _isSelect(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select ||
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.gameButtonA;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, e) {
+        if (widget.onLong == null || !_isSelect(e.logicalKey)) {
+          return KeyEventResult.ignored;
+        }
+        if (e is KeyDownEvent) {
+          _down = true;
+          _fired = false;
+        } else if (e is KeyRepeatEvent) {
+          if (_down && !_fired) {
+            _fired = true;
+            widget.onLong!();
+          }
+        } else if (e is KeyUpEvent) {
+          final tap = _down && !_fired;
+          _down = false;
+          if (tap) widget.onTap();
+        }
+        return KeyEventResult.handled;
+      },
+      child: widget.child,
+    );
+  }
+}
+
 /// Kumandayla odaklanabilen yuvarlak simge düğmesi (kartın yanında ayrı durur).
 class FocusIconBtn extends StatefulWidget {
   final IconData icon;

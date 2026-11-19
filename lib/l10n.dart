@@ -115,6 +115,8 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  "Ara": "Search",
+  "Temizle": "Clear",
   "Oynatma listesi ekle": "Add playlist",
   "Oynatma listesini yönet": "Manage playlists",
   "Oynatma listesini düzenle": "Edit playlist",
