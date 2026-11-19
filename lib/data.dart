@@ -1,3 +1,4 @@
+import 'dart:io';
 part of 'main.dart';
 
 const kBg1 = Color(0xFF000000);
@@ -336,8 +337,7 @@ const _scopedKeys = [
 String? extractM3uExpiry(String textOrUrl) {
   final patterns = [
     RegExp(r'(?:exp(?:iry)?|valid[_-]?until|end[_-]?date|bitti|son[_-]?tarih)[\s:="]+(\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4}|\d{10,13})', caseSensitive: false),
-    RegExp(r'#EXT-X-EXPIRY:([^
-]+)', caseSensitive: false),
+    RegExp(r'#EXT-X-EXPIRY:([^\r\n]+)', caseSensitive: false),
   ];
   for (final re in patterns) {
     final m = re.firstMatch(textOrUrl);
