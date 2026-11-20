@@ -107,19 +107,11 @@ List<Channel> parseM3u(String text) {
   String? name;
   String? logo;
   String group = '';
-  String? extractedEpgUrl; 
-
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
     if (line.isEmpty) continue;
 
-    if (line.startsWith('#EXTM3U')) {
-      final match = RegExp(r'url-tvg="([^"]+)"').firstMatch(line);
-      if (match != null) {
-        extractedEpgUrl = match.group(1);
-      }
-      continue;
-    }
+    if (line.startsWith('#EXTM3U')) continue;
 
     if (line.startsWith('#EXTINF')) {
       final q = line.lastIndexOf('"');
@@ -136,10 +128,6 @@ List<Channel> parseM3u(String text) {
         group = '';
       }
     }
-  }
-
-  if (extractedEpgUrl != null && extractedEpgUrl.isNotEmpty) {
-    app.setS('epg_url', extractedEpgUrl);
   }
 
   return result;
@@ -775,6 +763,21 @@ class AppState extends ChangeNotifier {
     progressLabel = 'Liste işleniyor…';
     progress = 0.6;
     notifyListeners();
+    // Başlıktaki EPG adresi (url-tvg / x-tvg-url). parseM3u ayrı isolate'ta
+    // çalıştığı için burada, ana isolate'ta okunur; listeye özel saklanır.
+    try {
+      final head = utf8.decode(bytes.sublist(0, math.min(bytes.length, 4096)),
+          allowMalformed: true);
+      final first = head.split('\n').first;
+      final m = RegExp(r'(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*"([^"]+)"',
+              caseSensitive: false)
+          .firstMatch(first);
+      final u = m?.group(1)?.split(',').first.trim() ?? '';
+      if (app.s('epgh_${a.id}') != u) {
+        await setS('epgh_${a.id}', u);
+        EpgService.reset();
+      }
+    } catch (_) {}
     final list = await compute(parseBytes, bytes);
     for (final k in Kind.values) {
       stageCount[k] = list.where((c) => c.kind == k).length;
@@ -1048,6 +1051,8 @@ class AppState extends ChangeNotifier {
   void refreshExpiries() {
     for (final a in accounts) {
       if (expiryOf(a).isNotEmpty) continue;
+      // Stalker'da yeni oturum açmak çalan yayını düşürebilir: yalnızca aktif.
+      if (a.type == 'stalker' && a.id != activeId) continue;
       _loadInfo(a);
     }
   }

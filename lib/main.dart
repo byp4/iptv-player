@@ -41,6 +41,7 @@ part 'profiles.dart';
 part 'stalker.dart';
 part 'player.dart';
 part 'epg.dart';
+part 'guide.dart';
 part 'qr.dart';
 part 'l10n.dart';
 

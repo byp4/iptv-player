@@ -119,22 +119,36 @@ class _PItem {
 class PlayerPage extends StatefulWidget {
   final List<Channel> channels;
   final int index;
-  const PlayerPage({super.key, required this.channels, required this.index});
+  // Kanal rehberinden gelirken: rehberdeki küçük ekranın oynatıcısı aynen
+  // tam ekrana taşınır (ikinci bir bağlantı açılmaz).
+  final Player? sharedPlayer;
+  final VideoController? sharedController;
+  final bool alreadyPlaying;
+  const PlayerPage({
+    super.key,
+    required this.channels,
+    required this.index,
+    this.sharedPlayer,
+    this.sharedController,
+    this.alreadyPlaying = false,
+  });
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final Player player = Player(
-    configuration: PlayerConfiguration(bufferSize: _bufBytes()),
-  );
+  late final Player player = widget.sharedPlayer ??
+      Player(
+        configuration: PlayerConfiguration(bufferSize: _bufBytes()),
+      );
 
   // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
   int _bufBytes() {
     final n = int.tryParse(app.s('buffer', 'auto'));
     return (n ?? (_live ? 64 : 128)) * 1024 * 1024;
   }
-  late final VideoController controller = VideoController(player);
+  late final VideoController controller =
+      widget.sharedController ?? VideoController(player);
   late int _index = widget.index;
   final FocusNode _root = FocusNode();
   bool _ui = false;
@@ -150,6 +164,11 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _retryTimer;
   Timer? _scrubTimer;
   Timer? _errCheck;
+  Timer? _infoTimer;
+  // Yayından okunan gerçek bilgiler (boşsa rozet gösterilmez).
+  String _fps = '';
+  String _aud = '';
+  String _qual = '';
   Timer? _holdTimer;
   Duration? _scrubTo; // ilerleme çubuğunda gösterilen hedef konum
   int _scrubStreak = 0;
@@ -192,8 +211,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _subs.add(player.stream.completed.listen((c) {
       if (c && _live) _scheduleRetry();
     }));
-    _open(_cur);
+    _open(_cur, reopen: !widget.alreadyPlaying);
     _flashName();
+    _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
+    Future.delayed(const Duration(milliseconds: 800), _readInfo);
   }
 
   @override
@@ -204,12 +225,14 @@ class _PlayerPageState extends State<PlayerPage> {
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
     _errCheck?.cancel();
+    _infoTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
     _root.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    player.dispose();
+    // Paylaşılan oynatıcıyı rehber kullanmaya devam eder: kapatma.
+    if (widget.sharedPlayer == null) player.dispose();
     super.dispose();
   }
 
@@ -332,14 +355,62 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  Future<void> _open(Channel c) async {
+  // Gerçek kare hızı, ses kanalı ve çözünürlük (mpv özelliklerinden).
+  Future<void> _readInfo() async {
+    if (!mounted) return;
+    dynamic p;
+    try {
+      p = player.platform;
+    } catch (_) {
+      return;
+    }
+    Future<String> get(String k) async {
+      try {
+        return '${await p.getProperty(k)}'.trim();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    var fps = double.tryParse(await get('container-fps')) ?? 0.0;
+    if (fps <= 0) fps = double.tryParse(await get('estimated-vf-fps')) ?? 0.0;
+    final h = int.tryParse(await get('video-params/h')) ?? 0;
+    final ch = int.tryParse(await get('audio-params/channel-count')) ?? 0;
+    var f = '';
+    if (fps > 0) {
+      final r = (fps * 100).round() / 100;
+      f = (r - r.roundToDouble()).abs() < 0.01
+          ? r.round().toString()
+          : r.toStringAsFixed(2);
+    }
+    var a = '';
+    if (ch > 0) {
+      a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : '$ch.0'));
+    }
+    final q = h >= 2160
+        ? '4K'
+        : (h >= 1080 ? 'FHD' : (h >= 720 ? 'HD' : (h > 0 ? 'SD' : '')));
+    if (!mounted) return;
+    if (f != _fps || a != _aud || q != _qual) {
+      setState(() {
+        _fps = f;
+        _aud = a;
+        _qual = q;
+      });
+    }
+  }
+
+  Future<void> _open(Channel c, {bool reopen = true}) async {
+    _fps = '';
+    _aud = '';
+    _qual = '';
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
     _scrubTo = null;
     _epgNow = null;
     await _applyProps();
     if (!mounted) return;
-    player.open(Media(c.url, httpHeaders: _hdr()));
+    if (reopen) player.open(Media(c.url, httpHeaders: _hdr()));
     app.addRecent(c.url);
     EpgService.forChannel(c).then((l) {
       if (!mounted || _cur != c) return;
@@ -950,6 +1021,8 @@ class _PlayerPageState extends State<PlayerPage> {
               } else if (nameUpper.contains('HD') || nameUpper.contains('720')) {
                 quality = 'HD';
               }
+              // Yayından okunan gerçek çözünürlük varsa o kullanılır.
+              if (_qual.isNotEmpty) quality = _qual;
 
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1012,8 +1085,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                     Row(
                                       children: [
                                         _badge(quality),
-                                        _badge('25 FPS'),
-                                        _badge('🔊 2.0'),
+                                        if (_fps.isNotEmpty) _badge('$_fps FPS'),
+                                        if (_aud.isNotEmpty) _badge('🔊 $_aud'),
                                         if (ch.group.isNotEmpty) ...[
                                           const Text('TR ☀️ ', style: TextStyle(fontSize: 12, color: Colors.white54)),
                                           Expanded(

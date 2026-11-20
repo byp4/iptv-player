@@ -4,7 +4,8 @@ class Programme {
   final String title;
   final DateTime start;
   final DateTime stop;
-  Programme(this.title, this.start, this.stop);
+  final String desc;
+  Programme(this.title, this.start, this.stop, [this.desc = '']);
 }
 
 String normName(String s) {
@@ -73,6 +74,9 @@ Map<String, List<List<Object>>> parseXmltv(Uint8List bytes) {
   final to = now + 36 * 3600 * 1000;
   final out = <String, List<List<Object>>>{};
   final attrRe = RegExp(r'(\w+)="([^"]*)"');
+  final descRe = RegExp(
+      r'<desc[^>]*>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</desc>',
+      dotAll: true);
   for (final m in RegExp(
           r'<programme\s+([^>]*)>\s*<title[^>]*>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</title>')
       .allMatches(text)) {
@@ -85,7 +89,13 @@ Map<String, List<List<Object>>> parseXmltv(Uint8List bytes) {
     final chId = attrs['channel'] ?? '';
     final key = idToName[chId] ?? normName(chId);
     final title = _unesc(m.group(2) ?? m.group(3) ?? '').trim();
-    (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e]);
+    var desc = '';
+    final endIdx = text.indexOf('</programme>', m.end);
+    if (endIdx > m.end && endIdx - m.end < 4000) {
+      final dm = descRe.firstMatch(text.substring(m.end, endIdx));
+      if (dm != null) desc = _unesc(dm.group(1) ?? dm.group(2) ?? '').trim();
+    }
+    (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc]);
   }
   return out;
 }
@@ -99,6 +109,7 @@ class EpgService {
   static Future<void>? _loading;
 
   static void reset() {
+    _badHosts.clear();
     _cache.clear();
     _cacheAt.clear();
     _xmltv = null;
@@ -137,9 +148,62 @@ class EpgService {
       final l = await _stalker(c);
       if (l.isNotEmpty) return l;
     }
-    final x = app.s('epg_url').trim();
-    if (x.isNotEmpty) return _fromXmltv(c, x);
+    // Elle girilmiş XMLTV adresi varsa önce o.
+    final manual = app.s('epg_url').trim();
+    if (manual.isNotEmpty) {
+      final l = await _fromXmltv(c, manual);
+      if (l.isNotEmpty) return l;
+    }
+    // M3U'da bile adres Xtream tarzıysa (host/user/pass/id) doğrudan sor.
+    final x = await _xtreamFromUrl(c);
+    if (x != null) return x;
+    // Aksi hâlde listeden XMLTV adresini kendisi bulur (elle girmek gerekmez).
+    final xu = _autoXmltvUrl(c);
+    if (xu != null && xu != manual) return _fromXmltv(c, xu);
     return [];
+  }
+
+  static final RegExp _xtUrl = RegExp(
+      r'^(https?://[^/]+)/(?:live/|movie/|series/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(?:\?.*)?$');
+  static final Set<String> _badHosts = {};
+
+  // null = bu adres Xtream tarzı değil / sunucu Xtream API'si vermiyor.
+  static Future<List<Programme>?> _xtreamFromUrl(Channel c) async {
+    final m = _xtUrl.firstMatch(c.url);
+    if (m == null) return null;
+    final host = m.group(1)!;
+    if (_badHosts.contains(host)) return null;
+    try {
+      return await _xtreamRaw(host, Uri.decodeComponent(m.group(2)!),
+          Uri.decodeComponent(m.group(3)!), m.group(4)!,
+          strict: true);
+    } catch (_) {
+      _badHosts.add(host);
+      return null;
+    }
+  }
+
+  // XMLTV adresini sırayla dener: M3U başlığındaki url-tvg, get.php'den
+  // türetilen xmltv.php, kanal adresinden çıkarılan Xtream bilgileri.
+  static String? _autoXmltvUrl(Channel c) {
+    final a = app.active;
+    if (a != null) {
+      final h = app.s('epgh_${a.id}').trim();
+      if (h.isNotEmpty) return h;
+      final u = Uri.tryParse(a.url);
+      if (u != null && u.path.contains('get.php')) {
+        final user = u.queryParameters['username'];
+        final pass = u.queryParameters['password'];
+        if (user != null && pass != null && u.host.isNotEmpty) {
+          return '${u.scheme}://${u.host}${u.hasPort ? ':${u.port}' : ''}/xmltv.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}';
+        }
+      }
+    }
+    final m = _xtUrl.firstMatch(c.url);
+    if (m != null) {
+      return '${m.group(1)}/xmltv.php?username=${m.group(2)}&password=${m.group(3)}';
+    }
+    return null;
   }
 
   static String _b64(String s) {
@@ -150,14 +214,22 @@ class EpgService {
     }
   }
 
-  static Future<List<Programme>> _xtream(Account a, String id) async {
+  static Future<List<Programme>> _xtream(Account a, String id) =>
+      _xtreamRaw(a.baseUrl, a.user.trim(), a.pass.trim(), id);
+
+  static Future<List<Programme>> _xtreamRaw(
+      String base, String user, String pass, String id,
+      {bool strict = false}) async {
     final url =
-        '${a.baseUrl}/player_api.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}&action=get_short_epg&stream_id=$id&limit=12';
+        '$base/player_api.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}&action=get_short_epg&stream_id=$id&limit=12';
     final res =
         await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
     final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
     final list = j is Map ? j['epg_listings'] : null;
-    if (list is! List) return [];
+    if (list is! List) {
+      if (strict) throw Exception('Xtream değil');
+      return [];
+    }
     final out = <Programme>[];
     for (final e in list) {
       if (e is! Map) continue;
@@ -168,6 +240,7 @@ class EpgService {
         _b64('${e['title']}'),
         DateTime.fromMillisecondsSinceEpoch(s * 1000),
         DateTime.fromMillisecondsSinceEpoch(t * 1000),
+        _b64('${e['description'] ?? ''}'),
       ));
     }
     return out;
@@ -198,6 +271,7 @@ class EpgService {
         '${e['name'] ?? ''}',
         DateTime.fromMillisecondsSinceEpoch(s * 1000),
         DateTime.fromMillisecondsSinceEpoch(t * 1000),
+        '${e['descr'] ?? e['description'] ?? ''}',
       ));
     }
     return out;
@@ -230,6 +304,7 @@ class EpgService {
           r[0] as String,
           DateTime.fromMillisecondsSinceEpoch(r[1] as int),
           DateTime.fromMillisecondsSinceEpoch(r[2] as int),
+          r.length > 3 ? r[3] as String : '',
         )
     ];
   }

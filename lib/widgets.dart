@@ -360,14 +360,20 @@ Future<void> launchExternal(String url, String which) async {
   } catch (_) {}
 }
 
-Future<void> openChannel(BuildContext context, List<Channel> list, int i) async {
-  final c = list[i];
+/// Kilitli kategorideyse PIN sorar; devam edilebilirse true döner.
+Future<bool> checkChannelPin(BuildContext context, Channel c) async {
   final g = groupOf(c);
   if (app.pin.isNotEmpty && app.locked.contains(g) && !app.unlocked.contains(g)) {
     final ok = await askPin(context);
-    if (!ok) return;
+    if (!ok) return false;
     app.unlocked.add(g);
   }
+  return true;
+}
+
+Future<void> openChannel(BuildContext context, List<Channel> list, int i) async {
+  final c = list[i];
+  if (!await checkChannelPin(context, c)) return;
   if (!context.mounted) return;
   final ext = app.s('ext_player', 'internal');
   if (ext != 'internal') {
@@ -375,7 +381,7 @@ Future<void> openChannel(BuildContext context, List<Channel> list, int i) async 
     await launchExternal(c.url, ext);
     return;
   }
-  Navigator.push(
+  await Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => PlayerPage(channels: list, index: i)),
   );

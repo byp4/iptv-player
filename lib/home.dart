@@ -69,13 +69,21 @@ class _ShellState extends State<Shell> {
                     ExcludeFocus(
                       excluding: app.loading,
                       child: LayoutBuilder(builder: (context, box) {
+                        // Telefon yatayken de TV düzeni (kenar menüsü + rehber).
+                        final side =
+                            isWide(box.maxWidth) || box.maxWidth > box.maxHeight;
+                        final guide = id == 'live' && side;
                         final content = Column(
                           children: [
-                            if (id != 'settings') const AppHeader(),
-                            Expanded(child: body),
+                            if (id != 'settings' && !guide) const AppHeader(),
+                            Expanded(
+                              child: guide
+                                  ? const LiveGuideView(key: ValueKey('liveguide'))
+                                  : body,
+                            ),
                           ],
                         );
-                        if (isWide(box.maxWidth)) {
+                        if (side) {
                           return Row(
                             children: [
                               NavigationRail(

@@ -267,6 +267,12 @@ class _SettingsViewState extends State<SettingsView> {
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),
           _switchRow(
+              Icons.smart_display_outlined,
+              'Rehber önizlemesi',
+              'Kanala basınca küçük ekranda oynat, tekrar basınca tam ekran',
+              !app.b('guide_noprev'),
+              () => app.setB('guide_noprev', !app.b('guide_noprev'))),
+          _switchRow(
               Icons.bolt,
               'Performans modu',
               '4K ve 1080p takılmalarını azaltır',

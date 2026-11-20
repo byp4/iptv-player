@@ -68,6 +68,7 @@ String _trDyn(String s) {
   if ((r = _suf(s, ' öğe')) != null) return '$r items';
   if ((r = _pre(s, 'Sezon ')) != null) return 'Season $r';
   if ((r = _pre(s, 'Şimdi: ')) != null) return 'Now: $r';
+  if ((r = _suf(s, ' Dk Kaldı')) != null) return '$r min left';
   if ((r = _pre(s, 'Bitiş: ')) != null) return 'Expires: $r';
   if ((r = _pre(s, 'Yayın akışı • ')) != null) return 'Schedule • $r';
   if ((r = _pre(s, 'Alındı: ')) != null) return 'Received: $r';
@@ -115,6 +116,15 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  "Önizleme için Tamam, tam ekran için tekrar Tamam": "OK to preview, OK again for fullscreen",
+  "Kanal Rehberi": "Channel Guide",
+  "<< 3 Saat": "<< 3 Hours",
+  "3 Saat >>": "3 Hours >>",
+  "Şimdi": "Now",
+  "Bilgi Yok": "No Info",
+  "Program bilgisi yok": "No program info",
+  "Rehber önizlemesi": "Guide preview",
+  "Kanala basınca küçük ekranda oynat, tekrar basınca tam ekran": "Press a channel to play it in the small screen, press again for fullscreen",
   "Ara": "Search",
   "Temizle": "Clear",
   "Oynatma listesi ekle": "Add playlist",
