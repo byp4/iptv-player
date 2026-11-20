@@ -70,8 +70,14 @@ class _MyListViewState extends State<MyListView> {
     );
   }
 
+  // Liste değişince (✕ ile çıkarma dahil) ekran kendi kendine yenilenir.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => _content(context),
+      );
+
+  Widget _content(BuildContext context) {
     final movies = app.myListItems(Kind.movie);
     final series = app.myListItems(Kind.series);
     final list = _k == Kind.movie ? movies : series;
@@ -126,6 +132,7 @@ class _MyListViewState extends State<MyListView> {
                     itemBuilder: (context, i) {
                       final c = list[i];
                       return Stack(
+                        key: ValueKey(c.url),
                         children: [
                           Positioned.fill(
                             child: PosterCard(
