@@ -649,9 +649,45 @@ class _HomeTileState extends State<_HomeTile> {
   }
 }
 
-class HomeView extends StatelessWidget {
+class HomeView extends StatefulWidget {
   final void Function(String id) go;
   const HomeView({super.key, required this.go});
+  @override
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> {
+  // Kart görselleri, liste yüklemesi bitip ekran sakinleşene kadar (~0,7 sn)
+  // çizilmez/indirilmez: açılıştaki kasmayı önler. Bir kez açılınca açık kalır.
+  static bool _ever = false; // başka sekmeden dönünce yeniden bekletme
+  bool _artOn = _ever;
+  Timer? _artTimer;
+  final Map<String, Widget> _art = {};
+
+  @override
+  void dispose() {
+    _artTimer?.cancel();
+    super.dispose();
+  }
+
+  // Aynı widget örneği yeniden kullanılır: liste her bildirimde ağaç yeniden
+  // kurulsa bile görsel katmanlar baştan oluşturulmaz.
+  Widget _artFor(String id) {
+    if (!_artOn) return const ColoredBox(color: Color(0xFF0B1220));
+    final Kind k = id == 'live'
+        ? Kind.live
+        : (id == 'movie' ? Kind.movie : Kind.series);
+    final urls = homePosters(k, max: id == 'live' ? 12 : 6);
+    final key = '$id|${urls.length}|${urls.isEmpty ? '' : urls.first}';
+    final cached = _art[key];
+    if (cached != null) return cached;
+    final Widget w = id == 'live'
+        ? LiveArt(urls: urls)
+        : PosterArt(movie: id == 'movie', urls: urls);
+    _art.removeWhere((kk, _) => kk.startsWith('$id|'));
+    _art[key] = w;
+    return w;
+  }
 
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
@@ -672,11 +708,9 @@ class HomeView extends StatelessWidget {
       iconColor:
           id == 'live' ? const Color(0xFF3D8BFF) : const Color(0xFF9FB6BC),
       label: kindName(k),
-      background: id == 'live'
-          ? LiveArt(urls: homePosters(Kind.live, max: 12))
-          : PosterArt(movie: id == 'movie', urls: homePosters(k)),
+      background: _artFor(id),
       dim: id == 'live' ? 0x40 : 0x77,
-      onTap: () => go(id),
+      onTap: () => widget.go(id),
     );
   }
 
@@ -722,6 +756,15 @@ class HomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!app.ready) return const Center(child: CircularProgressIndicator());
+    if (!_artOn && _artTimer == null && !app.loading && !app.softLoading) {
+      _artTimer = Timer(const Duration(milliseconds: 700), () {
+        _ever = true;
+        if (mounted) setState(() => _artOn = true);
+      });
+    } else if (!_artOn && (app.loading || app.softLoading)) {
+      _artTimer?.cancel();
+      _artTimer = null;
+    }
     if (app.accounts.isEmpty) {
       return Center(
         child: Column(

@@ -6,25 +6,16 @@ part of 'main.dart';
 /// Canlı TV: bulanık haber stüdyosu (ekranlar, ışıklar, masa, spiker).
 class StudioArt extends StatelessWidget {
   const StudioArt({super.key});
-  static final ImageFilter _blur =
-      ImageFilter.blur(sigmaX: 3, sigmaY: 3, tileMode: TileMode.clamp);
   @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: ImageFiltered(
-        imageFilter: _blur,
-        child: CustomPaint(painter: _StudioPainter(), size: Size.infinite),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      _BakedArt(painter: _StudioPainter());
 }
 
-/// Canlı TV: stüdyo çizimi + listedeki kanal logoları (bulanık, hafif şeffaf).
+/// Canlı TV: stüdyo çizimi + listedeki kanal logoları (çok düşük çözünürlük,
+/// büyütülünce kendiliğinden bulanık görünür; çalışma anında filtre yok).
 class LiveArt extends StatelessWidget {
   final List<String> urls;
   const LiveArt({super.key, this.urls = const []});
-  static final ImageFilter _blur =
-      ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5, tileMode: TileMode.decal);
   @override
   Widget build(BuildContext context) {
     const rows = 3, cols = 4;
@@ -34,33 +25,30 @@ class LiveArt extends StatelessWidget {
         children: [
           const StudioArt(),
           if (urls.length >= 4)
-            ImageFiltered(
-              imageFilter: _blur,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    for (int r = 0; r < rows; r++)
-                      Expanded(
-                        child: Row(
-                          children: [
-                            for (int c = 0; c < cols; c++)
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: HomeImg(
-                                    url: urls[(r * cols + c) % urls.length],
-                                    cacheWidth: 128,
-                                    fit: BoxFit.contain,
-                                    translucent: true,
-                                  ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  for (int r = 0; r < rows; r++)
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (int c = 0; c < cols; c++)
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: HomeImg(
+                                  url: urls[(r * cols + c) % urls.length],
+                                  cacheWidth: 28,
+                                  fit: BoxFit.contain,
+                                  translucent: true,
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
         ],
@@ -187,32 +175,26 @@ class _StudioPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-/// Filmler / Diziler: listendeki gerçek afişler yan yana; afiş yoksa (veya
-/// yüklenene kadar) çizilmiş sinematik silüetler görünür.
+/// Filmler / Diziler: listendeki gerçek afişler yan yana (çok düşük çözünürlükte
+/// yüklenir); afiş yoksa (veya yüklenene kadar) çizilmiş silüetler görünür.
 class PosterArt extends StatelessWidget {
   final bool movie;
   final List<String> urls;
   const PosterArt({super.key, required this.movie, this.urls = const []});
-  static final ImageFilter _blur =
-      ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2, tileMode: TileMode.clamp);
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ImageFiltered(
-            imageFilter: _blur,
-            child: CustomPaint(
-                painter: _PostersPainter(movie), size: Size.infinite),
-          ),
+          _BakedArt(painter: _PostersPainter(movie)),
           if (urls.length >= 3)
             Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final u in urls.take(6))
                   Expanded(
-                    child: HomeImg(key: ValueKey(u), url: u, cacheWidth: 200),
+                    child: HomeImg(key: ValueKey(u), url: u, cacheWidth: 48),
                   ),
               ],
             ),
@@ -448,5 +430,71 @@ class _HomeImgState extends State<HomeImg> {
       colorBlendMode: widget.translucent ? BlendMode.modulate : null,
       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
     );
+  }
+}
+
+// Çizimleri bir kez küçük bir resme (boyutun ~1/4'ü) çevirir ve onu gösterir.
+// Büyütülünce yumuşak/bulanık görünür; çalışma anında bulanıklık filtresi
+// ya da yeniden çizim yoktur.
+class _BakedArt extends StatefulWidget {
+  final CustomPainter painter;
+  const _BakedArt({required this.painter});
+  @override
+  State<_BakedArt> createState() => _BakedArtState();
+}
+
+class _BakedArtState extends State<_BakedArt> {
+  ui.Image? _img;
+  String _key = '';
+  int _token = 0;
+
+  Future<void> _bake(int w, int h) async {
+    final my = ++_token;
+    try {
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      widget.painter.paint(c, Size(w.toDouble(), h.toDouble()));
+      final pic = rec.endRecording();
+      final img = await pic.toImage(w, h);
+      pic.dispose();
+      if (!mounted || my != _token) {
+        img.dispose();
+        return;
+      }
+      final old = _img;
+      setState(() => _img = img);
+      old?.dispose();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _token++;
+    _img?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth / 4).round().clamp(40, 360);
+      final h = (box.maxHeight / 4).round().clamp(40, 360);
+      final k = '$w' 'x' '$h';
+      if (k != _key) {
+        _key = k;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _bake(w, h);
+        });
+      }
+      final img = _img;
+      if (img == null) return const ColoredBox(color: Color(0xFF0B1220));
+      return SizedBox.expand(
+        child: RawImage(
+          image: img,
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.medium,
+        ),
+      );
+    });
   }
 }

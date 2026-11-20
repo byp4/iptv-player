@@ -101,6 +101,7 @@ Widget appLogo(double size) {
       'assets/gen/logo.png',
       width: size,
       height: size,
+      cacheWidth: (size * 3).round(),
       fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => Container(
         width: size,

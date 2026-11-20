@@ -132,6 +132,7 @@ Widget avatarView(int i, double size, {String name = ''}) {
     ),
     child: Image.asset(
       'assets/avatars/$i.png',
+      cacheWidth: (size * 3).round(),
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => FittedBox(
         child: Text(d.emoji, style: TextStyle(fontSize: size * 0.5)),
