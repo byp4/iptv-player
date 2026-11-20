@@ -513,26 +513,6 @@ class _SideItemState extends State<_SideItem> {
 
 // ---------------------------------------------------------------- ANA SAYFA
 
-// Film/dizi kartlarının arka planı: listedeki ilk afişler (önbellekli).
-final Map<String, List<Object>> _posterCache = {};
-
-List<String> homePosters(Kind k, {int max = 6}) {
-  final len = app.channels.length;
-  final key = '${k.name}$max';
-  final c = _posterCache[key];
-  if (c != null && c[0] == len) return c[1] as List<String>;
-  final out = <String>[];
-  for (final ch in app.channels) {
-    if (ch.kind != k) continue;
-    final l = ch.logo;
-    if (l == null || !l.startsWith('http') || out.contains(l)) continue;
-    out.add(l);
-    if (out.length >= max) break;
-  }
-  _posterCache[key] = [len, out];
-  return out;
-}
-
 class _HomeTile extends StatefulWidget {
   final double u;
   final bool big;
@@ -657,37 +637,11 @@ class HomeView extends StatefulWidget {
 }
 
 class _HomeViewState extends State<HomeView> {
-  // Kart görselleri, liste yüklemesi bitip ekran sakinleşene kadar (~0,7 sn)
-  // çizilmez/indirilmez: açılıştaki kasmayı önler. Bir kez açılınca açık kalır.
-  static bool _ever = false; // başka sekmeden dönünce yeniden bekletme
-  bool _artOn = _ever;
-  Timer? _artTimer;
-  final Map<String, Widget> _art = {};
-
-  @override
-  void dispose() {
-    _artTimer?.cancel();
-    super.dispose();
-  }
-
-  // Aynı widget örneği yeniden kullanılır: liste her bildirimde ağaç yeniden
-  // kurulsa bile görsel katmanlar baştan oluşturulmaz.
-  Widget _artFor(String id) {
-    if (!_artOn) return const ColoredBox(color: Color(0xFF0B1220));
-    final Kind k = id == 'live'
-        ? Kind.live
-        : (id == 'movie' ? Kind.movie : Kind.series);
-    final urls = homePosters(k, max: id == 'live' ? 12 : 6);
-    final key = '$id|${urls.length}|${urls.isEmpty ? '' : urls.first}';
-    final cached = _art[key];
-    if (cached != null) return cached;
-    final Widget w = id == 'live'
-        ? LiveArt(urls: urls)
-        : PosterArt(movie: id == 'movie', urls: urls);
-    _art.removeWhere((kk, _) => kk.startsWith('$id|'));
-    _art[key] = w;
-    return w;
-  }
+  Widget _artFor(String id) => StaticArt(id == 'live'
+      ? 'assets/gen/home_live.jpg'
+      : (id == 'movie'
+          ? 'assets/gen/home_movies.jpg'
+          : 'assets/gen/home_series.jpg'));
 
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
@@ -709,7 +663,7 @@ class _HomeViewState extends State<HomeView> {
           id == 'live' ? const Color(0xFF3D8BFF) : const Color(0xFF9FB6BC),
       label: kindName(k),
       background: _artFor(id),
-      dim: id == 'live' ? 0x40 : 0x77,
+      dim: id == 'live' ? 0x70 : 0x66,
       onTap: () => widget.go(id),
     );
   }
@@ -756,15 +710,6 @@ class _HomeViewState extends State<HomeView> {
   @override
   Widget build(BuildContext context) {
     if (!app.ready) return const Center(child: CircularProgressIndicator());
-    if (!_artOn && _artTimer == null && !app.loading && !app.softLoading) {
-      _artTimer = Timer(const Duration(milliseconds: 700), () {
-        _ever = true;
-        if (mounted) setState(() => _artOn = true);
-      });
-    } else if (!_artOn && (app.loading || app.softLoading)) {
-      _artTimer?.cancel();
-      _artTimer = null;
-    }
     if (app.accounts.isEmpty) {
       return Center(
         child: Column(
