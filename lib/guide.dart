@@ -5,14 +5,14 @@ part of 'main.dart';
 // program ayrıntısı. Kanala basınca küçük ekranda oynar; aynı kanala tekrar
 // basınca AYNI oynatıcı tam ekrana geçer (ikinci bir bağlantı açılmaz).
 
-const Color _gBg = Color(0xFF1C140A);
-const Color _gRow = Color(0xFF241A0D);
-const Color _gBlock = Color(0xFF30230F);
-const Color _gAmber = Color(0xFFFFA726);
-const Color _gSel = Color(0xFF7A4A0E);
-const int _kGuideMinutes = 180; // çizelgede görünen süre
+const Color _gdBg = Color(0xFF1C140A);
+const Color _gdRow = Color(0xFF241A0D);
+const Color _gdBlock = Color(0xFF30230F);
+const Color _gdAmber = Color(0xFFFFA726);
+const Color _gdSel = Color(0xFF7A4A0E);
+const int _kGdMinutes = 180; // çizelgede görünen süre
 
-const List<Color> _gEdges = [
+const List<Color> _gdEdges = [
   Color(0xFFB59B3C),
   Color(0xFF5E9EC4),
   Color(0xFF6FB07F),
@@ -21,15 +21,15 @@ const List<Color> _gEdges = [
   Color(0xFFD08A4A),
 ];
 
-String _hm(DateTime d) =>
+String _gdHm(DateTime d) =>
     '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-DateTime _roundNow() {
+DateTime _gdRoundNow() {
   final n = DateTime.now();
   return DateTime(n.year, n.month, n.day, n.hour, n.minute >= 30 ? 30 : 0);
 }
 
-String _dateLabel(DateTime d) {
+String _gdDateLabel(DateTime d) {
   const trDays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
   const trMon = [
     'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'
@@ -43,7 +43,7 @@ String _dateLabel(DateTime d) {
   return '${days[d.weekday - 1]}, ${d.day} ${mon[d.month - 1]}';
 }
 
-Map<String, String>? _previewHeaders() {
+Map<String, String>? _gdPreviewHeaders() {
   switch (app.s('ua', 'default')) {
     case 'vlc':
       return {'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20'};
@@ -60,22 +60,22 @@ Map<String, String>? _previewHeaders() {
 }
 
 // Aynı anda en fazla 4 EPG isteği; ekrandan çıkan satırların isteği atlanır.
-int _epgActive = 0;
-final List<Completer<void>> _epgWaiters = [];
+int _gdEpgActive = 0;
+final List<Completer<void>> _gdEpgWaiters = [];
 
-Future<List<Programme>> _epgLimited(Channel c, bool Function() alive) async {
-  while (_epgActive >= 4) {
+Future<List<Programme>> _gdEpgLimited(Channel c, bool Function() alive) async {
+  while (_gdEpgActive >= 4) {
     final w = Completer<void>();
-    _epgWaiters.add(w);
+    _gdEpgWaiters.add(w);
     await w.future;
   }
-  _epgActive++;
+  _gdEpgActive++;
   try {
     if (!alive()) return const <Programme>[];
     return await EpgService.forChannel(c);
   } finally {
-    _epgActive--;
-    if (_epgWaiters.isNotEmpty) _epgWaiters.removeAt(0).complete();
+    _gdEpgActive--;
+    if (_gdEpgWaiters.isNotEmpty) _gdEpgWaiters.removeAt(0).complete();
   }
 }
 
@@ -87,7 +87,7 @@ class LiveGuideView extends StatefulWidget {
 
 class _LiveGuideViewState extends State<LiveGuideView> {
   String? _group; // null = Tümü, '__fav', '__recent' veya kategori adı
-  DateTime _t0 = _roundNow();
+  DateTime _t0 = _gdRoundNow();
   Channel? _shown; // üzerinde durulan kanal (program ayrıntısı)
   Channel? _prev; // küçük ekranda oynayan kanal
   bool _full = false; // tam ekran açıkken küçük ekran çizilmez
@@ -152,7 +152,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       );
       _vc ??= VideoController(_pl!);
       if (mounted) setState(() => _prev = c);
-      await _pl!.open(Media(c.url, httpHeaders: _previewHeaders()), play: true);
+      await _pl!.open(Media(c.url, httpHeaders: _gdPreviewHeaders()), play: true);
     } catch (_) {}
   }
 
@@ -277,21 +277,21 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   // ------------------------------------------------------------- orta: çizelge
 
   Widget _timeAxis(double tlW) {
-    final ppm = tlW / _kGuideMinutes;
+    final ppm = tlW / _kGdMinutes;
     final step = ppm * 30 >= 56 ? 30 : 60;
     return SizedBox(
       height: 28,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (int m = 0; m < _kGuideMinutes; m += step)
+          for (int m = 0; m < _kGdMinutes; m += step)
             Positioned(
               left: m * ppm,
               top: 0,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_hm(_t0.add(Duration(minutes: m))),
+                  Text(_gdHm(_t0.add(Duration(minutes: m))),
                       style: const TextStyle(
                           fontSize: 12, color: Colors.white60)),
                   Container(width: 1, height: 6, color: Colors.white24),
@@ -307,7 +307,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       decoration: BoxDecoration(
-        color: _gBg,
+        color: _gdBg,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -319,7 +319,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                 const Text('Kanal Rehberi',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                Text(_dateLabel(_t0),
+                Text(_gdDateLabel(_t0),
                     style:
                         const TextStyle(fontSize: 12, color: Colors.white54)),
               ],
@@ -327,7 +327,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           ),
           _GPill('<< 3 Saat', () => _shift(-3)),
           const SizedBox(width: 6),
-          _GPill('Şimdi', () => setState(() => _t0 = _roundNow())),
+          _GPill('Şimdi', () => setState(() => _t0 = _gdRoundNow())),
           const SizedBox(width: 6),
           _GPill('3 Saat >>', () => _shift(3)),
         ],
@@ -340,7 +340,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       final tlW = box.maxWidth - colW - 4;
       final now = DateTime.now();
       final nowMin = now.difference(_t0).inSeconds / 60.0;
-      final lineX = colW + 2 + nowMin * (tlW / _kGuideMinutes);
+      final lineX = colW + 2 + nowMin * (tlW / _kGdMinutes);
       return Stack(
         clipBehavior: Clip.none,
         children: [
@@ -377,13 +377,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ),
             ],
           ),
-          if (nowMin >= 0 && nowMin <= _kGuideMinutes) ...[
+          if (nowMin >= 0 && nowMin <= _kGdMinutes) ...[
             Positioned(
               left: lineX - 1,
               top: 78,
               bottom: 0,
               width: 2,
-              child: const IgnorePointer(child: ColoredBox(color: _gAmber)),
+              child: const IgnorePointer(child: ColoredBox(color: _gdAmber)),
             ),
             Positioned(
               left: lineX - 22,
@@ -393,10 +393,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: _gAmber,
+                    color: _gdAmber,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(_hm(now),
+                  child: Text(_gdHm(now),
                       style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -535,7 +535,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   style: const TextStyle(
                       fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text('${_hm(cur.start)} – ${_hm(cur.stop)}',
+              Text('${_gdHm(cur.start)} – ${_gdHm(cur.stop)}',
                   style: const TextStyle(fontSize: 14, color: Colors.white70)),
               const SizedBox(height: 8),
               ClipRRect(
@@ -545,7 +545,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                       ? (done / total).clamp(0.0, 1.0).toDouble()
                       : 0.0,
                   minHeight: 4,
-                  color: _gAmber,
+                  color: _gdAmber,
                   backgroundColor: Colors.white12,
                 ),
               ),
@@ -581,7 +581,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
         margin: const EdgeInsets.only(left: 8),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: _gBg,
+          color: _gdBg,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -670,10 +670,10 @@ class _GCatState extends State<_GCat> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
-        color: sel ? _gSel : Colors.transparent,
+        color: sel ? _gdSel : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-            color: _f ? _gAmber : Colors.transparent, width: _f ? 2.5 : 0),
+            color: _f ? _gdAmber : Colors.transparent, width: _f ? 2.5 : 0),
       ),
       child: Material(
         color: Colors.transparent,
@@ -688,7 +688,7 @@ class _GCatState extends State<_GCat> {
                 Container(
                   width: 3,
                   height: 20,
-                  color: sel ? _gAmber : Colors.transparent,
+                  color: sel ? _gdAmber : Colors.transparent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -729,7 +729,7 @@ class _GPillState extends State<_GPill> {
         color: const Color(0xFF2A1F10),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-            color: _f ? _gAmber : Colors.transparent, width: _f ? 2.5 : 0),
+            color: _f ? _gdAmber : Colors.transparent, width: _f ? 2.5 : 0),
       ),
       child: Material(
         color: Colors.transparent,
@@ -784,7 +784,7 @@ class _GuideRowState extends State<_GuideRow> {
 
   Future<void> _load() async {
     if (_dead) return;
-    final l = await _epgLimited(widget.channel, () => !_dead);
+    final l = await _gdEpgLimited(widget.channel, () => !_dead);
     if (!_dead && mounted) setState(() => _eps = l);
   }
 
@@ -799,9 +799,9 @@ class _GuideRowState extends State<_GuideRow> {
     if (eps == null) return const SizedBox.shrink();
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final ppm = w / _kGuideMinutes;
+      final ppm = w / _kGdMinutes;
       final t0 = widget.t0;
-      final t1 = t0.add(const Duration(minutes: _kGuideMinutes));
+      final t1 = t0.add(const Duration(minutes: _kGdMinutes));
       final now = DateTime.now();
       final kids = <Widget>[];
       for (final p in eps) {
@@ -819,7 +819,7 @@ class _GuideRowState extends State<_GuideRow> {
         final double prog = cur && total > 0
             ? (now.difference(p.start).inSeconds / total).clamp(0.0, 1.0).toDouble()
             : 0.0;
-        final edge = _gEdges[stableHash(p.title) % _gEdges.length];
+        final edge = _gdEdges[stableHash(p.title) % _gdEdges.length];
         kids.add(Positioned(
           left: s,
           width: bw,
@@ -830,7 +830,7 @@ class _GuideRowState extends State<_GuideRow> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: ColoredBox(color: cur ? _gAmber : _gBlock),
+                  child: ColoredBox(color: cur ? _gdAmber : _gdBlock),
                 ),
                 Positioned(
                   left: 0,
@@ -855,7 +855,7 @@ class _GuideRowState extends State<_GuideRow> {
                                   fontWeight: FontWeight.bold,
                                   color: cur ? Colors.black : Colors.white)),
                           if (bw > 70)
-                            Text('${_hm(p.start)} - ${_hm(p.stop)}',
+                            Text('${_gdHm(p.start)} - ${_gdHm(p.stop)}',
                                 maxLines: 1,
                                 style: TextStyle(
                                     fontSize: 9.5,
@@ -900,10 +900,10 @@ class _GuideRowState extends State<_GuideRow> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
-          color: _gRow,
+          color: _gdRow,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: _f ? _gAmber : (widget.playing ? _gSel : Colors.transparent),
+            color: _f ? _gdAmber : (widget.playing ? _gdSel : Colors.transparent),
             width: _f ? 2.5 : (widget.playing ? 1.5 : 0),
           ),
         ),
@@ -953,7 +953,7 @@ class _GuideRowState extends State<_GuideRow> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: widget.playing
-                                      ? _gAmber
+                                      ? _gdAmber
                                       : Colors.white)),
                         ),
                       ],
