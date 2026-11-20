@@ -6,12 +6,15 @@ part of 'main.dart';
 /// Canlı TV: bulanık haber stüdyosu (ekranlar, ışıklar, masa, spiker).
 class StudioArt extends StatelessWidget {
   const StudioArt({super.key});
+  static final ImageFilter _blur =
+      ImageFilter.blur(sigmaX: 3, sigmaY: 3, tileMode: TileMode.clamp);
   @override
   Widget build(BuildContext context) {
-    return ImageFiltered(
-      imageFilter:
-          ImageFilter.blur(sigmaX: 3, sigmaY: 3, tileMode: TileMode.clamp),
-      child: CustomPaint(painter: _StudioPainter(), size: Size.infinite),
+    return RepaintBoundary(
+      child: ImageFiltered(
+        imageFilter: _blur,
+        child: CustomPaint(painter: _StudioPainter(), size: Size.infinite),
+      ),
     );
   }
 }
@@ -20,19 +23,19 @@ class StudioArt extends StatelessWidget {
 class LiveArt extends StatelessWidget {
   final List<String> urls;
   const LiveArt({super.key, this.urls = const []});
+  static final ImageFilter _blur =
+      ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5, tileMode: TileMode.decal);
   @override
   Widget build(BuildContext context) {
     const rows = 3, cols = 4;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const StudioArt(),
-        if (urls.length >= 4)
-          Opacity(
-            opacity: 0.6,
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                  sigmaX: 2.5, sigmaY: 2.5, tileMode: TileMode.decal),
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const StudioArt(),
+          if (urls.length >= 4)
+            ImageFiltered(
+              imageFilter: _blur,
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -45,12 +48,11 @@ class LiveArt extends StatelessWidget {
                               Expanded(
                                 child: Padding(
                                   padding: const EdgeInsets.all(6),
-                                  child: Image.network(
-                                    urls[(r * cols + c) % urls.length],
+                                  child: HomeImg(
+                                    url: urls[(r * cols + c) % urls.length],
+                                    cacheWidth: 128,
                                     fit: BoxFit.contain,
-                                    cacheWidth: 160,
-                                    errorBuilder: (_, __, ___) =>
-                                        const SizedBox.shrink(),
+                                    translucent: true,
                                   ),
                                 ),
                               ),
@@ -61,8 +63,8 @@ class LiveArt extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -191,33 +193,31 @@ class PosterArt extends StatelessWidget {
   final bool movie;
   final List<String> urls;
   const PosterArt({super.key, required this.movie, this.urls = const []});
+  static final ImageFilter _blur =
+      ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2, tileMode: TileMode.clamp);
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ImageFiltered(
-          imageFilter: ImageFilter.blur(
-              sigmaX: 1.2, sigmaY: 1.2, tileMode: TileMode.clamp),
-          child:
-              CustomPaint(painter: _PostersPainter(movie), size: Size.infinite),
-        ),
-        if (urls.length >= 3)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final u in urls.take(6))
-                Expanded(
-                  child: Image.network(
-                    u,
-                    fit: BoxFit.cover,
-                    cacheWidth: 260,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                ),
-            ],
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(
+            imageFilter: _blur,
+            child: CustomPaint(
+                painter: _PostersPainter(movie), size: Size.infinite),
           ),
-      ],
+          if (urls.length >= 3)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final u in urls.take(6))
+                  Expanded(
+                    child: HomeImg(key: ValueKey(u), url: u, cacheWidth: 200),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -322,4 +322,131 @@ class _PostersPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PostersPainter old) => old.movie != movie;
+}
+
+// ------------------------------------------------- GÖRSEL ÖNBELLEĞİ (ana ekran)
+// Ana ekrandaki afiş/logo görselleri bir kez indirilir, cihazın önbellek
+// klasörüne yazılır; sonraki açılışlarda internet gerekmez. İndirmeler aynı
+// anda en fazla 2 tane çalışır ve ilk açılış animasyonu bittikten sonra başlar.
+
+class HomeImgCache {
+  static final Map<String, Future<File?>> _pending = {};
+  static int _running = 0;
+  static final List<Completer<void>> _waiters = [];
+  static Future<void>? _gate;
+
+  static Future<void> _acquire() async {
+    while (_running >= 2) {
+      final c = Completer<void>();
+      _waiters.add(c);
+      await c.future;
+    }
+    _running++;
+  }
+
+  static void _release() {
+    _running--;
+    if (_waiters.isNotEmpty) _waiters.removeAt(0).complete();
+  }
+
+  static String _hash(String s) {
+    var h1 = 0x811c9dc5;
+    var h2 = 0x2166136;
+    for (final u in s.codeUnits) {
+      h1 = ((h1 ^ u) * 0x01000193) & 0xFFFFFFFF;
+      h2 = ((h2 + u) * 0x5bd1e995) & 0xFFFFFFFF;
+      h2 ^= h2 >> 13;
+    }
+    return '${h1.toRadixString(16)}${h2.toRadixString(16)}';
+  }
+
+  static Future<File?> get(String url) {
+    final f = _pending.putIfAbsent(url, () => _fetch(url));
+    f.then((v) {
+      if (v == null) _pending.remove(url); // başarısızsa sonra tekrar denenebilsin
+    });
+    return f;
+  }
+
+  static Future<File?> _fetch(String url) async {
+    try {
+      final d = await getTemporaryDirectory();
+      final f = File('${d.path}/home_art_${_hash(url)}.img');
+      if (await f.exists() && await f.length() > 0) return f;
+      _gate ??= Future.delayed(const Duration(milliseconds: 1500));
+      await _gate;
+      await _acquire();
+      try {
+        final res =
+            await http.get(Uri.parse(url)).timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) return null;
+        final n = res.bodyBytes.length;
+        if (n == 0 || n > 8 * 1024 * 1024) return null; // çok büyük görseli atla
+        await f.writeAsBytes(res.bodyBytes);
+        return f;
+      } finally {
+        _release();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class HomeImg extends StatefulWidget {
+  final String url;
+  final int cacheWidth;
+  final BoxFit fit;
+  final bool translucent;
+  const HomeImg({
+    super.key,
+    required this.url,
+    required this.cacheWidth,
+    this.fit = BoxFit.cover,
+    this.translucent = false,
+  });
+  @override
+  State<HomeImg> createState() => _HomeImgState();
+}
+
+class _HomeImgState extends State<HomeImg> {
+  File? _file;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(HomeImg old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) {
+      _file = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final url = widget.url;
+    final f = await HomeImgCache.get(url);
+    if (!mounted || url != widget.url || f == null) return;
+    setState(() => _file = f);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _file;
+    if (f == null) return const SizedBox.shrink();
+    return Image.file(
+      f,
+      fit: widget.fit,
+      cacheWidth: widget.cacheWidth,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.low,
+      color: widget.translucent ? const Color(0x99FFFFFF) : null,
+      colorBlendMode: widget.translucent ? BlendMode.modulate : null,
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    );
+  }
 }

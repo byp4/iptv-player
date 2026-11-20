@@ -597,15 +597,22 @@ class _HomeTileState extends State<_HomeTile> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            widget.background,
-            Container(color: Color.fromARGB(widget.dim, 0, 0, 0)),
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0xAA000000)],
-                ),
+            RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  widget.background,
+                  Container(color: Color.fromARGB(widget.dim, 0, 0, 0)),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x00000000), Color(0xAA000000)],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             if (big) ...[
