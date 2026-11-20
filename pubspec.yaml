@@ -22,7 +22,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/gen/logo.png
-    - assets/gen/home_live.jpg
-    - assets/gen/home_movies.jpg
-    - assets/gen/home_series.jpg
+    - assets/Gen/home_live.jpg
+    - assets/Gen/home_movies.jpg
+    - assets/Gen/home_series.jpg
     - assets/avatars/
