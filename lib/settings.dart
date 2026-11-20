@@ -452,6 +452,46 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
       widget.kind == null ? app.locked : app.hiddenOf(widget.kind!));
   late final List<String> _groups = _loadGroups();
 
+  // Kumanda: SOL tuş = en alta, SAĞ tuş = en üste atla (uzun liste için hızlı gezinme)
+  final ScrollController _scroll = ScrollController();
+  final Map<int, FocusNode> _nodes = {};
+  FocusNode _node(int i) => _nodes.putIfAbsent(i, () => FocusNode());
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    for (final n in _nodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void _jump({required bool toEnd}) {
+    if (_groups.isEmpty) return;
+    final i = toEnd ? _groups.length - 1 : 0;
+    if (_scroll.hasClients) {
+      _scroll.jumpTo(toEnd ? _scroll.position.maxScrollExtent : 0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final n = _nodes[i];
+      final ctx = n?.context;
+      if (n == null || ctx == null) return;
+      n.requestFocus();
+      Scrollable.ensureVisible(ctx, alignment: toEnd ? 1.0 : 0.0);
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final k = e.logicalKey;
+    if (k != LogicalKeyboardKey.arrowLeft &&
+        k != LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.ignored;
+    }
+    if (e is KeyDownEvent) _jump(toEnd: k == LogicalKeyboardKey.arrowLeft);
+    return KeyEventResult.handled;
+  }
+
   List<String> _loadGroups() {
     final seen = <String>{};
     final l = <String>[];
@@ -510,11 +550,17 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
                         style: const TextStyle(color: Colors.white54)),
                   ),
                   Expanded(
-                    child: ListView.builder(
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: _onKey,
+                      child: ListView.builder(
+                      controller: _scroll,
                       itemCount: _groups.length,
                       itemBuilder: (context, i) {
                         final g = _groups[i];
                         return CheckboxListTile(
+                          focusNode: _node(i),
                           value: _sel.contains(g),
                           title: Text(g,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -527,6 +573,7 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
                           }),
                         );
                       },
+                    ),
                     ),
                   ),
                 ],
