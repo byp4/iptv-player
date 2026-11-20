@@ -116,6 +116,14 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  'Listeme Ekle': 'Add to My List',
+  'Listemden Çıkar': 'Remove from My List',
+  'Listemden çıkarıldı': 'Removed from My List',
+  'Listem > Filmler\'e eklendi': 'Added to My List > Movies',
+  'Listem > Diziler\'e eklendi': 'Added to My List > Series',
+  'Listende henüz film yok': 'No movies in your list yet',
+  'Listende henüz dizi yok': 'No series in your list yet',
+  'Film veya dizi sayfasındaki "Listeme Ekle" düğmesini kullan.': 'Use the "Add to My List" button on a movie or series page.',
   "Önizleme için Tamam, tam ekran için tekrar Tamam": "OK to preview, OK again for fullscreen",
   "Kanal Rehberi": "Channel Guide",
   "<< 3 Saat": "<< 3 Hours",

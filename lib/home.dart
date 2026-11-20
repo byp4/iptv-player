@@ -19,9 +19,10 @@ class _ShellState extends State<Shell> {
   List<_Tab> _tabs() => [
         _Tab('home', 'Ana Sayfa', Icons.home_outlined),
         if (!app.b('hide_live')) _Tab('live', 'Canlı TV', Icons.live_tv_outlined),
-        if (!app.b('hide_movie')) _Tab('movie', 'Filmler', Icons.movie_outlined),
+        if (!app.b('hide_movie')) _Tab('movie', 'Filmler', Icons.movie_creation_outlined),
         if (!app.b('hide_series'))
           _Tab('series', 'Diziler', Icons.play_circle_outline),
+        _Tab('mylist', 'Listem', Icons.bookmarks_outlined),
         _Tab('settings', 'Ayarlar', Icons.settings_outlined),
       ];
 
@@ -33,6 +34,8 @@ class _ShellState extends State<Shell> {
         return const CategoriesView(key: ValueKey('movie'), kind: Kind.movie);
       case 'series':
         return const CategoriesView(key: ValueKey('series'), kind: Kind.series);
+      case 'mylist':
+        return const MyListView(key: ValueKey('mylist'));
       case 'settings':
         return const SettingsView(key: ValueKey('settings'));
       default:
@@ -86,23 +89,10 @@ class _ShellState extends State<Shell> {
                         if (side) {
                           return Row(
                             children: [
-                              NavigationRail(
-                                backgroundColor: Colors.transparent,
-                                selectedIndex: _tab,
-                                onDestinationSelected: (i) =>
-                                    setState(() => _tab = i),
-                                labelType: NavigationRailLabelType.selected,
-                                indicatorColor: const Color(0xFF1B7BFF),
-                                selectedIconTheme:
-                                    const IconThemeData(color: Colors.white),
-                                unselectedIconTheme:
-                                    const IconThemeData(color: Colors.white60),
-                                destinations: [
-                                  for (final t in tabs)
-                                    NavigationRailDestination(
-                                        icon: Icon(t.icon),
-                                        label: Text(t.label)),
-                                ],
+                              SideMenu(
+                                tabs: tabs,
+                                index: _tab,
+                                onTap: (i) => setState(() => _tab = i),
                               ),
                               Expanded(child: content),
                             ],
@@ -192,7 +182,8 @@ class PillNav extends StatelessWidget {
 }
 
 class _Clock extends StatefulWidget {
-  const _Clock();
+  final double size;
+  const _Clock({this.size = 16});
   @override
   State<_Clock> createState() => _ClockState();
 }
@@ -218,7 +209,10 @@ class _ClockState extends State<_Clock> {
   Widget build(BuildContext context) {
     return Text(
       '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      style: TextStyle(
+          fontSize: widget.size,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFFE6E6EA)),
     );
   }
 }
@@ -331,6 +325,11 @@ void showProfileMenu(BuildContext context) {
   );
 }
 
+// Ekran genişliğine göre ölçek (telefon ≈ 1, TV daha büyük).
+double homeScale(double w) => (w / 720).clamp(0.9, 1.7).toDouble();
+
+// ------------------------------------------------------------- ÜST BAŞLIK
+
 class AppHeader extends StatelessWidget {
   const AppHeader({super.key});
   @override
@@ -343,53 +342,301 @@ class AppHeader extends StatelessWidget {
   }
 
   Widget _build(BuildContext context) {
+    final u = homeScale(MediaQuery.of(context).size.width);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
+      padding: EdgeInsets.fromLTRB(10 * u, 8 * u, 18 * u, 10 * u),
       child: Row(
         children: [
-          appLogo(50),
-          const SizedBox(width: 12),
-          const Flexible(
+          ClipOval(
+            child: SizedBox(
+                width: 46 * u, height: 46 * u, child: appLogo(46 * u)),
+          ),
+          SizedBox(width: 12 * u),
+          Flexible(
             child: Text('Akıncılar IPTV',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+                style: TextStyle(
+                    fontSize: 24 * u,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFFEDEDF0))),
           ),
-          const SizedBox(width: 10),
-          const ProBadge(),
+          SizedBox(width: 12 * u),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 5 * u),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD4A82E),
+              borderRadius: BorderRadius.circular(9 * u),
+            ),
+            child: Text('PRO',
+                style: TextStyle(
+                    color: const Color(0xDD2A220B),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14 * u,
+                    letterSpacing: 2)),
+          ),
           const Spacer(),
           if (!app.b('hide_clock'))
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
-              child: _Clock(),
+            Padding(
+              padding: EdgeInsets.only(right: 14 * u),
+              child: _Clock(size: 20 * u),
             ),
           FocusCard(
             onTap: () => showAccountsMenu(context),
-            radius: 20,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            radius: 24 * u,
+            padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 9 * u),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.circle, size: 10, color: Colors.lightBlueAccent),
-                const SizedBox(width: 6),
+                Icon(Icons.circle, size: 11 * u, color: const Color(0xFF2B8CFF)),
+                SizedBox(width: 8 * u),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 90),
+                  constraints: BoxConstraints(maxWidth: 90 * u),
                   child: Text(app.active?.name ?? 'Liste',
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 18 * u)),
                 ),
-                const Icon(Icons.keyboard_arrow_down, size: 18),
+                Icon(Icons.keyboard_arrow_down, size: 20 * u),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 10 * u),
           FocusCard(
             onTap: () => showProfileMenu(context),
-            radius: 20,
-            padding: const EdgeInsets.all(5),
-            child: avatarView(app.profile?.avatar ?? -1, 30,
+            radius: 18 * u,
+            padding: EdgeInsets.all(4 * u),
+            child: avatarView(app.profile?.avatar ?? -1, 38 * u,
                 name: app.profile?.name ?? ''),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------ SOL KENAR MENÜSÜ
+
+class SideMenu extends StatelessWidget {
+  final List<_Tab> tabs;
+  final int index;
+  final ValueChanged<int> onTap;
+  const SideMenu(
+      {super.key, required this.tabs, required this.index, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = homeScale(MediaQuery.of(context).size.width);
+    return SizedBox(
+      width: 92 * u,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(6 * u, 12 * u, 6 * u, 12 * u),
+        child: Column(
+          children: [
+            for (int i = 0; i < tabs.length; i++)
+              _SideItem(
+                tab: tabs[i],
+                selected: i == index,
+                u: u,
+                onTap: () => onTap(i),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SideItem extends StatefulWidget {
+  final _Tab tab;
+  final bool selected;
+  final double u;
+  final VoidCallback onTap;
+  const _SideItem(
+      {required this.tab,
+      required this.selected,
+      required this.u,
+      required this.onTap});
+  @override
+  State<_SideItem> createState() => _SideItemState();
+}
+
+class _SideItemState extends State<_SideItem> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.u;
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8 * u),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16 * u),
+          border: Border.all(
+              color: _f ? Colors.white : Colors.transparent, width: 2),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16 * u),
+            onFocusChange: (v) => setState(() => _f = v),
+            onTap: widget.onTap,
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(vertical: 10 * u, horizontal: 2 * u),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.tab.icon,
+                      size: 30 * u, color: const Color(0xFFE6E6EA)),
+                  if (widget.selected) ...[
+                    SizedBox(height: 4 * u),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(widget.tab.label,
+                          maxLines: 1,
+                          style: TextStyle(
+                              fontSize: 14 * u,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- ANA SAYFA
+
+// Film/dizi kartlarının arka planı: listedeki ilk afişler (önbellekli).
+final Map<String, List<Object>> _posterCache = {};
+
+List<String> homePosters(Kind k, {int max = 6}) {
+  final len = app.channels.length;
+  final key = '${k.name}$max';
+  final c = _posterCache[key];
+  if (c != null && c[0] == len) return c[1] as List<String>;
+  final out = <String>[];
+  for (final ch in app.channels) {
+    if (ch.kind != k) continue;
+    final l = ch.logo;
+    if (l == null || !l.startsWith('http') || out.contains(l)) continue;
+    out.add(l);
+    if (out.length >= max) break;
+  }
+  _posterCache[key] = [len, out];
+  return out;
+}
+
+class _HomeTile extends StatefulWidget {
+  final double u;
+  final bool big;
+  final bool autofocus;
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final Widget background;
+  final int dim; // 0-255, arka plan karartma
+  final VoidCallback onTap;
+  const _HomeTile({
+    required this.u,
+    required this.big,
+    required this.autofocus,
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.background,
+    required this.dim,
+    required this.onTap,
+  });
+  @override
+  State<_HomeTile> createState() => _HomeTileState();
+}
+
+class _HomeTileState extends State<_HomeTile> {
+  bool _f = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.u;
+    final big = widget.big;
+    final iconBox = Container(
+      width: (big ? 76 : 68) * u,
+      height: (big ? 76 : 68) * u,
+      decoration: BoxDecoration(
+        color: const Color(0xE60E1520),
+        borderRadius: BorderRadius.circular(22 * u),
+        border: Border.all(color: const Color(0x22FFFFFF)),
+      ),
+      child: Icon(widget.icon,
+          color: widget.iconColor, size: (big ? 40 : 36) * u),
+    );
+    final label = Text(widget.label,
+        maxLines: 1,
+        style: TextStyle(
+            fontSize: (big ? 38 : 26) * u,
+            fontWeight: big ? FontWeight.w700 : FontWeight.w800,
+            color: big ? const Color(0xFFDCDCE0) : Colors.white));
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26 * u),
+        border: Border.all(
+          color: _f ? Colors.white : const Color(0x559AA7B5),
+          width: _f ? 3 : 1.5,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(23 * u),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.background,
+            Container(color: Color.fromARGB(widget.dim, 0, 0, 0)),
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0xAA000000)],
+                ),
+              ),
+            ),
+            if (big) ...[
+              Center(child: iconBox),
+              Align(alignment: const Alignment(0, 0.56), child: label),
+            ] else
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      iconBox,
+                      SizedBox(height: 12 * u),
+                      label,
+                    ],
+                  ),
+                ),
+              ),
+            Positioned.fill(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  autofocus: widget.autofocus,
+                  onFocusChange: (v) => setState(() => _f = v),
+                  onTap: widget.onTap,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -402,138 +649,66 @@ class HomeView extends StatelessWidget {
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
-  // İçerik, kutuya sığmazsa küçülür (TV'de taşmayı önler).
-  Widget _tileContent(IconData icon, String title, String sub,
-      {bool big = false}) {
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: big ? 84 : 58,
-                height: big ? 84 : 58,
-                decoration: BoxDecoration(
-                  color: const Color(0x33FFFFFF),
-                  borderRadius: BorderRadius.circular(big ? 26 : 18),
-                ),
-                child: Icon(icon, color: Colors.white, size: big ? 44 : 30),
-              ),
-              SizedBox(height: big ? 16 : 10),
-              Text(title,
-                  style: TextStyle(
-                      fontSize: big ? 28 : 21,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white)),
-              const SizedBox(height: 2),
-              Text(sub,
-                  style: const TextStyle(
-                      fontSize: 15, color: Color(0xCCFFFFFF))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  FocusTile _tile(String id, {bool big = false, bool af = false}) {
-    IconData icon;
-    Gradient g;
-    Kind k;
-    if (id == 'live') {
-      icon = Icons.live_tv_outlined;
-      g = gLive;
-      k = Kind.live;
-    } else if (id == 'movie') {
-      icon = Icons.movie_outlined;
-      g = gMovie;
-      k = Kind.movie;
-    } else {
-      icon = Icons.layers_outlined;
-      g = gSeries;
-      k = Kind.series;
-    }
-    final busy = app.loading || app.softLoading;
-    final n = busy ? '…' : '${kfmt(app.count(k))} öğe';
-    return FocusTile(
-      gradient: g,
+  Widget _tile(String id, double u, {bool big = false, bool af = false}) {
+    final Kind k = id == 'live'
+        ? Kind.live
+        : (id == 'movie' ? Kind.movie : Kind.series);
+    return _HomeTile(
+      u: u,
+      big: big,
       autofocus: af,
+      icon: id == 'live'
+          ? Icons.live_tv_outlined
+          : (id == 'movie'
+              ? Icons.movie_creation_outlined
+              : Icons.layers_outlined),
+      iconColor:
+          id == 'live' ? const Color(0xFF3D8BFF) : const Color(0xFF9FB6BC),
+      label: kindName(k),
+      background: id == 'live'
+          ? LiveArt(urls: homePosters(Kind.live, max: 12))
+          : PosterArt(movie: id == 'movie', urls: homePosters(k)),
+      dim: id == 'live' ? 0x40 : 0x77,
       onTap: () => go(id),
-      child: _tileContent(icon, kindName(k), n, big: big),
     );
   }
 
-  Widget _tiles(double h) {
+  Widget _tiles(double u) {
     final vis = <String>[
       if (!app.b('hide_live')) 'live',
       if (!app.b('hide_movie')) 'movie',
       if (!app.b('hide_series')) 'series',
     ];
     if (vis.isEmpty) return const SizedBox.shrink();
+    final gap = 18 * u;
     if (vis.length == 3) {
-      return SizedBox(
-        height: h,
-        child: Row(
-          children: [
-            Expanded(child: _tile('live', big: true, af: true)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                children: [
-                  Expanded(child: _tile('movie')),
-                  const SizedBox(height: 12),
-                  Expanded(child: _tile('series')),
-                ],
-              ),
+      return Row(
+        children: [
+          Expanded(flex: 52, child: _tile('live', u, big: true, af: true)),
+          SizedBox(width: gap),
+          Expanded(
+            flex: 48,
+            child: Column(
+              children: [
+                Expanded(child: _tile('movie', u)),
+                SizedBox(height: gap),
+                Expanded(child: _tile('series', u)),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
-    return SizedBox(
-      height: h * 0.6,
-      child: Row(
-        children: [
-          for (int i = 0; i < vis.length; i++)
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: i < vis.length - 1 ? 12 : 0),
-                child: _tile(vis[i], big: true, af: i == 0),
-              ),
+    return Row(
+      children: [
+        for (int i = 0; i < vis.length; i++)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: i < vis.length - 1 ? gap : 0),
+              child: _tile(vis[i], u, big: true, af: i == 0),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mini(IconData icon, Color color, Color bg, String label,
-      VoidCallback onTap) {
-    return Expanded(
-      child: FocusCard(
-        onTap: onTap,
-        radius: 22,
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                  color: bg, borderRadius: BorderRadius.circular(18)),
-              child: Icon(icon, color: color, size: 30),
-            ),
-            const SizedBox(height: 10),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 
@@ -560,73 +735,21 @@ class HomeView extends StatelessWidget {
       );
     }
     return LayoutBuilder(builder: (context, box) {
-      final wide = isWide(box.maxWidth);
-      final h = wide ? 270.0 : 340.0;
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-            children: [
-              _tiles(h),
-              const SizedBox(height: 14),
-              FocusTile(
-                gradient: gBanner,
-                radius: 24,
-                onTap: () => showAiSheet(context),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search, color: Colors.white, size: 30),
-                      SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Yapay Zeka Arama',
-                                style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white)),
-                            SizedBox(height: 2),
-                            Text('Yayın, Film & Dizi ara',
-                                style: TextStyle(
-                                    fontSize: 16, color: Color(0xCCFFFFFF))),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.chevron_right, color: Colors.white),
-                    ],
-                  ),
-                ),
+      final u = homeScale(box.maxWidth);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(8 * u, 4 * u, 18 * u, 16 * u),
+        child: Column(
+          children: [
+            Expanded(child: _tiles(u)),
+            if (app.error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Hata: ${app.error}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.redAccent)),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  _mini(Icons.history, const Color(0xFF3D8BFF),
-                      const Color(0x333D8BFF), 'Son İzlenenler',
-                      () => _push(context,
-                          const ChannelsPage(title: 'Son izlenenler', special: 'recent'))),
-                  const SizedBox(width: 10),
-                  _mini(Icons.sync, const Color(0xFF2ECC71),
-                      const Color(0x332ECC71), 'Listeyi Yenile',
-                      () => app.load()),
-                  const SizedBox(width: 10),
-                  _mini(Icons.favorite_border, const Color(0xFFFF4D6D),
-                      const Color(0x33FF4D6D), 'Favoriler',
-                      () => _push(context,
-                          const ChannelsPage(title: 'Favoriler', special: 'fav'))),
-                ],
-              ),
-              if (app.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text('Hata: ${app.error}',
-                      style: const TextStyle(color: Colors.redAccent)),
-                ),
-            ],
-          ),
+          ],
         ),
       );
     });

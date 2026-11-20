@@ -370,6 +370,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       () => openChannel(context, [it], 0),
                       primary: true, autofocus: true),
                   const SizedBox(height: 14),
+                  _myListBtn(it),
+                  const SizedBox(height: 14),
                   _btn('Fragman İzle', Icons.smart_display_outlined,
                       () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),
                       color: const Color(0xFFFF2D2D)),
@@ -527,6 +529,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                   _btn('Şimdi İzle', Icons.play_arrow_outlined, () {
                     if (list.isNotEmpty) openChannel(context, list, 0);
                   }, primary: true, autofocus: true),
+                  const SizedBox(height: 14),
+                  _myListBtn(it),
                   const SizedBox(height: 14),
                   _btn('Fragman İzle', Icons.smart_display_outlined,
                       () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),

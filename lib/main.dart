@@ -30,6 +30,8 @@ part 'xtream.dart';
 part 'ui.dart';
 part 'widgets.dart';
 part 'home.dart';
+part 'mylist.dart';
+part 'home_art.dart';
 part 'browse.dart';
 part 'channels.dart';
 part 'detail.dart';

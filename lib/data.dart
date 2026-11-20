@@ -365,7 +365,9 @@ const _scopedKeys = [
   'hid_movie_',
   'hid_series_',
   'lock_',
-  'rec_'
+  'rec_',
+  'my_movie_',
+  'my_series_'
 ];
 
 class AppState extends ChangeNotifier {
@@ -384,6 +386,8 @@ class AppState extends ChangeNotifier {
     return g.list;
   }
   Set<String> favorites = {};
+  List<String> myMovies = []; // Listem > Filmler (en yeni başta)
+  List<String> mySeries = []; // Listem > Diziler (en yeni başta)
   Set<String> hiddenLive = {};
   Set<String> hiddenMovie = {};
   Set<String> hiddenSeries = {};
@@ -662,6 +666,8 @@ class AppState extends ChangeNotifier {
     lastProfileId = pr.id;
     channels = [];
     favorites = {};
+    myMovies = [];
+    mySeries = [];
     hiddenLive = {};
     hiddenMovie = {};
     hiddenSeries = {};
@@ -719,6 +725,8 @@ class AppState extends ChangeNotifier {
     lastProfileId = null;
     channels = [];
     favorites = {};
+    myMovies = [];
+    mySeries = [];
     hiddenLive = {};
     hiddenMovie = {};
     hiddenSeries = {};
@@ -823,6 +831,8 @@ class AppState extends ChangeNotifier {
     final p = await SharedPreferences.getInstance();
     final sc = _sc(a);
     favorites = (p.getStringList('fav_$sc') ?? []).toSet();
+    myMovies = List<String>.of(p.getStringList('my_movie_$sc') ?? const []);
+    mySeries = List<String>.of(p.getStringList('my_series_$sc') ?? const []);
     hiddenLive = (p.getStringList('hid_live_$sc') ?? []).toSet();
     hiddenMovie = (p.getStringList('hid_movie_$sc') ?? []).toSet();
     hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
@@ -1095,6 +1105,8 @@ class AppState extends ChangeNotifier {
       activeId = accounts.isEmpty ? null : accounts.first.id;
       channels = [];
       favorites = {};
+      myMovies = [];
+      mySeries = [];
       _invalidate();
     }
     await _save();
@@ -1103,6 +1115,39 @@ class AppState extends ChangeNotifier {
   }
 
   bool isFav(String url) => favorites.contains(url);
+
+  // ---- Listem (film / dizi) ----
+  bool inMyList(Channel c) =>
+      (c.kind == Kind.series ? mySeries : myMovies).contains(c.url);
+
+  Future<void> toggleMyList(Channel c) async {
+    if (c.kind == Kind.live) return;
+    final isSeries = c.kind == Kind.series;
+    final l = isSeries ? mySeries : myMovies;
+    if (!l.remove(c.url)) l.insert(0, c.url);
+    notifyListeners();
+    final a = active;
+    if (a == null) return;
+    await _saveList('${isSeries ? 'my_series_' : 'my_movie_'}${_sc(a)}', l);
+  }
+
+  /// Listemdeki öğeler (kayıt sırasıyla); listede artık olmayanlar gizlenir.
+  List<Channel> myListItems(Kind k) {
+    final urls = k == Kind.series ? mySeries : myMovies;
+    if (urls.isEmpty) return const [];
+    final want = urls.toSet();
+    final found = <String, Channel>{};
+    for (final c in channels) {
+      if (c.kind == k && want.contains(c.url)) {
+        found[c.url] = c;
+        if (found.length == want.length) break;
+      }
+    }
+    return [
+      for (final u in urls)
+        if (found[u] != null) found[u]!
+    ];
+  }
 
   Future<void> toggleFav(String url) async {
     if (!favorites.remove(url)) favorites.add(url);
