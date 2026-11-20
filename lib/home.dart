@@ -638,10 +638,10 @@ class HomeView extends StatefulWidget {
 
 class _HomeViewState extends State<HomeView> {
   Widget _artFor(String id) => StaticArt(id == 'live'
-      ? 'assets/gen/home_live.jpg'
+      ? 'assets/Gen/home_live.jpg'
       : (id == 'movie'
-          ? 'assets/gen/home_movies.jpg'
-          : 'assets/gen/home_series.jpg'));
+          ? 'assets/Gen/home_movies.jpg'
+          : 'assets/Gen/home_series.jpg'));
 
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
