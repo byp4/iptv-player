@@ -64,7 +64,7 @@ SubtitleViewConfiguration subCfg() {
   );
 }
 
-String _fmtDur(Duration d) {
+String _fmtPlayerDur(Duration d) {
   final h = d.inHours;
   final m = (d.inMinutes % 60).toString().padLeft(2, '0');
   final s = (d.inSeconds % 60).toString().padLeft(2, '0');
@@ -905,7 +905,7 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               child: Row(
                 children: [
-                  Text(_fmtDur(shown), style: const TextStyle(color: Colors.white)),
+                  Text(_fmtPlayerDur(shown), style: const TextStyle(color: Colors.white)),
                   Expanded(
                     child: ExcludeFocus(
                       child: Slider(
@@ -925,7 +925,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
                   ),
-                  Text(_fmtDur(dur), style: const TextStyle(color: Colors.white)),
+                  Text(_fmtPlayerDur(dur), style: const TextStyle(color: Colors.white)),
                 ],
               ),
             );
