@@ -26,166 +26,6 @@ String _ms(Map<String, dynamic> m, List<String> keys) {
   return '';
 }
 
-Widget _heading(String t) => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 24, 0, 12),
-      child: Text(t, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-    );
-
-Widget _hero(BuildContext context, Channel item, Map<String, dynamic> info) {
-  final img = _ms(info, ['movie_image', 'cover_big', 'cover']);
-  final url = img.startsWith('http') ? img : item.logo;
-  return SizedBox(
-    height: 380,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        if (url != null)
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Image.network(url,
-                fit: BoxFit.cover,
-                cacheWidth: 400,
-                errorBuilder: (_, __, ___) => const SizedBox()),
-          ),
-        Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x55000000), Color(0xFF0B0B10)],
-            ),
-          ),
-        ),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 44, bottom: 10),
-            child: AspectRatio(
-              aspectRatio: 2 / 3,
-              child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: posterImg(url)),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 6,
-          top: 6,
-          child: SafeArea(
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.pop(context),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-Widget _titleRow(Channel item) {
-  return Row(
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.name,
-                style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(groupOf(item),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17, color: Colors.white70)),
-          ],
-        ),
-      ),
-      ListenableBuilder(
-        listenable: app,
-        builder: (context, _) {
-          final fav = app.isFav(item.url);
-          return IconButton(
-            iconSize: 30,
-            style: IconButton.styleFrom(
-                backgroundColor: const Color(0xFF26262E),
-                minimumSize: const Size(60, 60)),
-            icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
-                color: fav ? Colors.redAccent : Colors.white),
-            onPressed: () => app.toggleFav(item.url),
-          );
-        },
-      ),
-    ],
-  );
-}
-
-Widget _btn(String label, IconData icon, VoidCallback onTap,
-    {bool primary = false, Color color = Colors.white, bool autofocus = false}) {
-  final inner = FocusTile(
-    autofocus: autofocus,
-    radius: 28,
-    gradient: primary
-        ? const LinearGradient(
-            colors: [Color(0xFF1E88FF), Color(0xFF6B5CE7)])
-        : const LinearGradient(colors: [Colors.transparent, Colors.transparent]),
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 28),
-            const SizedBox(width: 12),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 21, fontWeight: FontWeight.w700, color: color)),
-          ],
-        ),
-      ),
-    ),
-  );
-  if (primary) return inner;
-  return Container(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(28),
-      border: Border.all(color: color, width: 2),
-    ),
-    child: inner,
-  );
-}
-
-Widget _ratingChip(String r) {
-  if (r.isEmpty || r == '0') return const SizedBox.shrink();
-  return Align(
-    alignment: Alignment.centerLeft,
-    child: Container(
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E2A33),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Text('★ $r',
-          style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF22D39B))),
-    ),
-  );
-}
-
-Widget _plot(String plot) {
-  if (plot.isEmpty) return const SizedBox.shrink();
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _heading('Hikâye'),
-      Text(plot,
-          style: const TextStyle(fontSize: 17, height: 1.5, color: Colors.white70)),
-    ],
-  );
-}
-
 // Oyuncu/yönetmen fotoğrafı: Wikipedia özet servisinden (anahtar gerekmez).
 // Aynı isim için sonuç önbelleğe alınır. Yalnızca açıklaması bir sinema/müzik
 // mesleği içeren sayfalar kabul edilir (yanlış kişi çıkmasın diye).
@@ -234,7 +74,7 @@ class _CastAvatar extends StatelessWidget {
       builder: (context, snap) {
         final u = snap.data;
         return CircleAvatar(
-          radius: 46,
+          radius: 40,
           backgroundColor: const Color(0xFF26262E),
           backgroundImage: u == null ? null : NetworkImage(u),
           child: u == null
@@ -246,6 +86,319 @@ class _CastAvatar extends StatelessWidget {
   }
 }
 
+
+// ------------------------------------------------------------ ortak parçalar
+
+String _fmtDate(String raw) {
+  final t = raw.trim();
+  final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t);
+  if (m == null) return t;
+  const tr = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final mo = int.tryParse(m.group(2)!) ?? 0;
+  if (mo < 1 || mo > 12) return t;
+  return '${int.parse(m.group(3)!)} ${(isEn ? en : tr)[mo - 1]} ${m.group(1)}';
+}
+
+String _fmtDur(String raw) {
+  final t = raw.trim();
+  if (t.isEmpty) return '';
+  int mins;
+  final hms = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$').firstMatch(t);
+  if (hms != null) {
+    mins = int.parse(hms.group(1)!) * 60 + int.parse(hms.group(2)!);
+  } else {
+    final n = int.tryParse(t);
+    if (n == null) return t;
+    mins = n;
+  }
+  if (mins <= 0) return '';
+  return mins >= 60 ? '${mins ~/ 60}h ${mins % 60}m' : '${mins}m';
+}
+
+String _fmtRate(String raw) {
+  final d = double.tryParse(raw.replaceAll(',', '.'));
+  if (d == null || d <= 0) return '';
+  final s = d.toStringAsFixed(1);
+  return isEn ? s : s.replaceAll('.', ',');
+}
+
+Widget _heading(String t) => Padding(
+      padding: const EdgeInsets.fromLTRB(0, 22, 0, 10),
+      child: Text(t, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+    );
+
+// Üstteki geniş görsel (arka plan görseli; yoksa bulanık afiş + afiş), geri tuşu, başlık.
+class _DHero extends StatelessWidget {
+  final Channel item;
+  final Map<String, dynamic> info;
+  const _DHero({required this.item, required this.info});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final land = size.width > size.height;
+    final heroH = land ? size.height * 0.5 : size.width * 0.9;
+    final top = MediaQuery.of(context).padding.top;
+    final bd = _ms(info, ['backdrop_path']);
+    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
+    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
+
+    Widget posterBg() {
+      if (poster == null) return const ColoredBox(color: Color(0xFF14141A));
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(
+            imageFilter:
+                ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
+            child: Image.network(poster,
+                fit: BoxFit.cover,
+                cacheWidth: 240,
+                errorBuilder: (_, __, ___) => const SizedBox()),
+          ),
+          Align(
+            alignment: land ? const Alignment(0.7, -0.4) : const Alignment(0, -0.5),
+            child: FractionallySizedBox(
+              heightFactor: 0.72,
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: posterImg(poster)),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return SizedBox(
+      height: heroH,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: bd.startsWith('http')
+                ? Image.network(bd,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    cacheWidth: 900,
+                    errorBuilder: (_, __, ___) => posterBg())
+                : posterBg(),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.45, 1.0],
+                colors: [Color(0x55000000), Color(0x00000000), Color(0xFF0B0B10)],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 12,
+            top: top + 8,
+            child: IconButton(
+              style: IconButton.styleFrom(
+                  backgroundColor: const Color(0x66000000),
+                  minimumSize: const Size(44, 44)),
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          Positioned(
+            left: 18,
+            right: 18,
+            bottom: 12,
+            child: Text(item.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: land ? 26 : 30,
+                    fontWeight: FontWeight.w800,
+                    shadows: const [Shadow(blurRadius: 12, color: Colors.black87)])),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
+Widget _dMeta(String type, String date, String dur, String rating) {
+  final parts = <Widget>[];
+  void add(Widget w) {
+    if (parts.isNotEmpty) {
+      parts.add(const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 9),
+        child: Text('|', style: TextStyle(color: Colors.white24, fontSize: 16)),
+      ));
+    }
+    parts.add(w);
+  }
+
+  const st = TextStyle(fontSize: 15, color: Colors.white70);
+  add(Text(type, style: st));
+  if (date.isNotEmpty) add(Text(date, style: st));
+  if (dur.isNotEmpty) add(Text(dur, style: st));
+  if (rating.isNotEmpty) {
+    add(Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5C518),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('IMDb',
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black)),
+          const SizedBox(width: 5),
+          fm.Text(rating,
+              style: const TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
+        ],
+      ),
+    ));
+  }
+  return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
+}
+
+// Açıklama: 3 satır, dokununca tamamı açılır.
+class _DPlot extends StatefulWidget {
+  final String text;
+  const _DPlot(this.text);
+  @override
+  State<_DPlot> createState() => _DPlotState();
+}
+
+class _DPlotState extends State<_DPlot> {
+  bool _more = false;
+  @override
+  Widget build(BuildContext context) {
+    if (widget.text.isEmpty) return const SizedBox.shrink();
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() => _more = !_more),
+      child: Text(widget.text,
+          maxLines: _more ? 40 : 3,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15, height: 1.4, color: Colors.white)),
+    );
+  }
+}
+
+// Aksiyon düğmesi (Oynat / Fragman / İzleme Listesi / Favori ...)
+class _DChip extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool autofocus;
+  final Color? iconColor;
+  const _DChip({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.primary = false,
+    this.autofocus = false,
+    this.iconColor,
+  });
+  @override
+  State<_DChip> createState() => _DChipState();
+}
+
+class _DChipState extends State<_DChip> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.primary;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      decoration: BoxDecoration(
+        color: p ? Colors.white : const Color(0xFF1C1C22),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _f ? (p ? const Color(0xFF2B8CFF) : Colors.white) : Colors.transparent,
+          width: 2.5,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          autofocus: widget.autofocus,
+          borderRadius: BorderRadius.circular(18),
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.icon,
+                    size: 22,
+                    color: p ? Colors.black : (widget.iconColor ?? Colors.white)),
+                const SizedBox(width: 8),
+                Text(widget.label,
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: p ? Colors.black : Colors.white)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _dChips(List<Widget> chips) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          for (int i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            chips[i],
+          ],
+        ],
+      ),
+    );
+
+Widget _favChip(Channel it) => ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final fav = app.isFav(it.url);
+        return _DChip(
+          label: 'Favori',
+          icon: fav ? Icons.favorite : Icons.favorite_border,
+          iconColor: fav ? Colors.redAccent : null,
+          onTap: () => app.toggleFav(it.url),
+        );
+      },
+    );
+
+Widget _trailerChip(Map<String, dynamic> info, Channel it) => _DChip(
+      label: 'Fragman',
+      icon: Icons.movie_creation_outlined,
+      onTap: () => openTrailer(_ms(info, ['youtube_trailer']), it.name),
+    );
+
+Widget _genreLine(String genre) => genre.isEmpty
+    ? const SizedBox.shrink()
+    : Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(genre,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, color: Colors.white54)),
+      );
+
+// Oyuncular (fotoğraflar Wikipedia'dan; yoksa kişi simgesi)
 Widget _cast(String cast, String director) {
   final names = <List<String>>[
     if (director.isNotEmpty) [director, 'Yönetmen'],
@@ -256,25 +409,25 @@ Widget _cast(String cast, String director) {
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _heading('Oyuncular & Ekip'),
+      _heading('Oyuncular'),
       SizedBox(
-        height: 160,
+        height: 140,
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
             for (final n in names)
               SizedBox(
-                width: 116,
+                width: 104,
                 child: Column(
                   children: [
                     _CastAvatar(n[0]),
                     const SizedBox(height: 8),
                     Text(n[0],
-                        maxLines: 2,
+                        maxLines: 1,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600)),
+                            fontSize: 13.5, fontWeight: FontWeight.w500)),
                     if (n[1].isNotEmpty)
                       Text(n[1],
                           style: const TextStyle(
@@ -289,28 +442,34 @@ Widget _cast(String cast, String director) {
   );
 }
 
-Widget _infoBlock(List<List<String>> rows) {
-  final r = rows.where((e) => e[1].isNotEmpty).toList();
-  if (r.isEmpty) return const SizedBox.shrink();
+// Benzer içerikler: aynı kategoriden, bu içeriğe göre sabit sıralı seçim.
+Widget _similarSection(BuildContext context, Channel it) {
+  final pool = app.inGroup(it.kind, groupOf(it));
+  if (pool.length < 2) return const SizedBox.shrink();
+  final out = <Channel>[];
+  final start = stableHash(it.name) % pool.length;
+  for (int k = 0; k < pool.length && out.length < 14; k++) {
+    final c = pool[(start + k) % pool.length];
+    if (c.url == it.url || c.logo == null) continue;
+    out.add(c);
+  }
+  if (out.isEmpty) return const SizedBox.shrink();
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _heading('Bilgi'),
-      for (final e in r)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(e[0],
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(e[1],
-                  style: const TextStyle(fontSize: 17, color: Colors.white60)),
-            ],
+      _heading('Benzer İçerikler'),
+      SizedBox(
+        height: 215,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: out.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, i) => SizedBox(
+            width: 120,
+            child: PosterCard(item: out[i], onTap: () => openItem(context, out, i)),
           ),
         ),
+      ),
     ],
   );
 }
@@ -358,36 +517,41 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         body: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _hero(context, it, _info),
+            _DHero(item: it, info: _info),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _titleRow(it),
-                  const SizedBox(height: 16),
-                  _btn('Şimdi İzle', Icons.play_arrow_outlined,
-                      () => openChannel(context, [it], 0),
-                      primary: true, autofocus: true),
-                  const SizedBox(height: 14),
-                  _myListBtn(it),
-                  const SizedBox(height: 14),
-                  _btn('Fragman İzle', Icons.smart_display_outlined,
-                      () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),
-                      color: const Color(0xFFFF2D2D)),
-                  _ratingChip(rating),
                   if (_busy)
                     const Padding(
-                        padding: EdgeInsets.only(top: 20),
-                        child: Center(child: CircularProgressIndicator())),
-                  _plot(_ms(_info, ['plot', 'description'])),
-                  _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
-                  _infoBlock([
-                    ['Derece', rating],
-                    ['Tür', _ms(_info, ['genre'])],
-                    ['Çıkış', _ms(_info, ['releasedate', 'release_date', 'year'])],
-                    ['Süre', _ms(_info, ['duration'])],
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  _dMeta(
+                    'Film',
+                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
+                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
+                    _fmtRate(rating),
+                  ),
+                  _genreLine(_ms(_info, ['genre'])),
+                  const SizedBox(height: 10),
+                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 14),
+                  _dChips([
+                    _DChip(
+                      label: 'Oynat',
+                      icon: Icons.play_arrow,
+                      primary: true,
+                      autofocus: true,
+                      onTap: () => openChannel(context, [it], 0),
+                    ),
+                    _trailerChip(_info, it),
+                    _myListBtn(it),
+                    _favChip(it),
                   ]),
+                  _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
+                  _similarSection(context, it),
                 ],
               ),
             ),
@@ -400,6 +564,211 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
 // ------------------------------------------------------------------- DİZİ
 
+class _EpMeta {
+  final String season;
+  final String num;
+  final String title;
+  final String desc;
+  final String date;
+  final String rating;
+  const _EpMeta({
+    required this.season,
+    required this.num,
+    this.title = '',
+    this.desc = '',
+    this.date = '',
+    this.rating = '',
+  });
+}
+
+class _DSeason extends StatefulWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _DSeason(
+      {required this.label, required this.selected, required this.onTap});
+  @override
+  State<_DSeason> createState() => _DSeasonState();
+}
+
+class _DSeasonState extends State<_DSeason> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      decoration: BoxDecoration(
+        color: widget.selected ? const Color(0xFF34343B) : const Color(0xFF1A1A1F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+            color: _f ? Colors.white : Colors.transparent, width: 2.5),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            child: Text(widget.label,
+                style: TextStyle(
+                    fontSize: 16,
+                    color: widget.selected ? Colors.white : Colors.white54)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _epPill(String t,
+    {Color? bg, Color? border, IconData? icon, Color color = Colors.white}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(10),
+      border: border == null ? null : Border.all(color: border),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+        ],
+        fm.Text(t, style: TextStyle(fontSize: 12, color: color)),
+      ],
+    ),
+  );
+}
+
+// Bölüm kartı: görsel + S1·E01 / tarih / puan etiketleri + başlık + özet
+class _EpCard extends StatefulWidget {
+  final Channel ch;
+  final _EpMeta meta;
+  final double width;
+  final VoidCallback onTap;
+  const _EpCard(
+      {super.key,
+      required this.ch,
+      required this.meta,
+      required this.width,
+      required this.onTap});
+  @override
+  State<_EpCard> createState() => _EpCardState();
+}
+
+class _EpCardState extends State<_EpCard> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.meta;
+    final logo = widget.ch.logo;
+    final num = m.num.padLeft(2, '0');
+    final date = _fmtDate(m.date);
+    final rate = _fmtRate(m.rating);
+    final title = m.title.isNotEmpty ? m.title : 'Bölüm ${m.num}';
+    return SizedBox(
+      width: widget.width,
+      height: widget.width * 0.56,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+              color: _f ? Colors.white : Colors.transparent, width: 3),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(17),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Color(0xFF1B1B25)),
+              if (logo != null)
+                Image.network(logo,
+                    fit: BoxFit.cover,
+                    cacheWidth: 480,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.3, 1.0],
+                    colors: [Color(0x00000000), Color(0xEE000000)],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                top: 10,
+                child: Row(
+                  children: [
+                    _epPill('S${m.season} · E$num',
+                        border: Colors.white38, color: Colors.white70),
+                    if (date.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                          child: _epPill(date,
+                              bg: const Color(0x66000000),
+                              color: Colors.white70)),
+                    ],
+                    const Spacer(),
+                    if (rate.isNotEmpty)
+                      _epPill(rate,
+                          bg: const Color(0xFF5B3FA0),
+                          icon: Icons.star,
+                          color: Colors.white),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w600)),
+                    if (m.desc.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(m.desc,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.3,
+                                color: Colors.white70)),
+                      ),
+                  ],
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onFocusChange: (v) => setState(() => _f = v),
+                    onTap: widget.onTap,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SeriesDetailPage extends StatefulWidget {
   final Channel item;
   const SeriesDetailPage({super.key, required this.item});
@@ -410,6 +779,7 @@ class SeriesDetailPage extends StatefulWidget {
 class _SeriesDetailPageState extends State<SeriesDetailPage> {
   Map<String, dynamic> _info = {};
   final Map<String, List<Channel>> _eps = {};
+  final Map<String, _EpMeta> _meta = {}; // bölüm adresi -> ayrıntılar
   String? _season;
   bool _busy = false;
   String? _err;
@@ -428,7 +798,9 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
       final e = parseEpisodeName(c.name);
       final season = '${e?.season ?? 1}';
       final num = e?.episode ?? ((map[season]?.length ?? 0) + 1);
-      final title = (e?.title ?? '').isEmpty ? '' : ' • ${e!.title}';
+      final etitle = e?.title ?? '';
+      final title = etitle.isEmpty ? '' : ' • $etitle';
+      _meta[c.url] = _EpMeta(season: season, num: '$num', title: etitle);
       (map[season] ??= <Channel>[]).add(Channel(
         'S$season B$num$title',
         c.url,
@@ -472,9 +844,20 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
             final ext = '${e['container_extension'] ?? 'mp4'}';
             final ei = e['info'] is Map ? (e['info'] as Map).cast<String, dynamic>() : <String, dynamic>{};
             final img = _ms(ei, ['movie_image']);
+            final url = '${a.baseUrl}/series/${a.user.trim()}/${a.pass.trim()}/$id.$ext';
+            final num = '${e['episode_num'] ?? l.length + 1}';
+            final etitle = '${e['title'] ?? ''}';
+            _meta[url] = _EpMeta(
+              season: '$season',
+              num: num,
+              title: etitle,
+              desc: _ms(ei, ['plot']),
+              date: _ms(ei, ['releasedate', 'release_date', 'air_date']),
+              rating: _ms(ei, ['rating']),
+            );
             l.add(Channel(
-              'S$season B${e['episode_num'] ?? l.length + 1} • ${e['title'] ?? ''}',
-              '${a.baseUrl}/series/${a.user.trim()}/${a.pass.trim()}/$id.$ext',
+              'S$season B$num • $etitle',
+              url,
               img.startsWith('http') ? img : widget.item.logo,
               widget.item.name,
               Kind.series,
@@ -512,92 +895,98 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     final seasons = _eps.keys.toList()
       ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     final list = _season == null ? <Channel>[] : (_eps[_season] ?? <Channel>[]);
+    final size = MediaQuery.of(context).size;
+    final cardW = size.width > size.height
+        ? (size.width * 0.36).clamp(260.0, 420.0).toDouble()
+        : size.width * 0.78;
+    final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _hero(context, it, _info),
+            _DHero(item: it, info: _info),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _titleRow(it),
-                  const SizedBox(height: 16),
-                  _btn('Şimdi İzle', Icons.play_arrow_outlined, () {
-                    if (list.isNotEmpty) openChannel(context, list, 0);
-                  }, primary: true, autofocus: true),
-                  const SizedBox(height: 14),
-                  _myListBtn(it),
-                  const SizedBox(height: 14),
-                  _btn('Fragman İzle', Icons.smart_display_outlined,
-                      () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),
-                      color: const Color(0xFFFF2D2D)),
-                  _ratingChip(rating),
                   if (_busy)
                     const Padding(
-                        padding: EdgeInsets.only(top: 20),
-                        child: Center(child: CircularProgressIndicator())),
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  _dMeta(
+                    'Dizi',
+                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
+                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
+                    _fmtRate(rating),
+                  ),
+                  _genreLine(_ms(_info, ['genre'])),
+                  const SizedBox(height: 10),
+                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 14),
+                  _dChips([
+                    _DChip(
+                      label: 'Başla S${_season ?? '1'}B$firstNum',
+                      icon: Icons.play_arrow,
+                      primary: true,
+                      autofocus: true,
+                      onTap: () {
+                        if (list.isNotEmpty) openChannel(context, list, 0);
+                      },
+                    ),
+                    _trailerChip(_info, it),
+                    _myListBtn(it),
+                    _favChip(it),
+                  ]),
                   if (_err != null && !_busy)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(_err!,
                           style: const TextStyle(color: Colors.redAccent)),
                     ),
-                  _plot(_ms(_info, ['plot'])),
                   if (seasons.isNotEmpty) ...[
-                    _heading('Bölümler'),
-                    SizedBox(
-                      height: 56,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
+                    _heading('Sezonlar'),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
                         children: [
                           for (final s in seasons)
                             Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: FocusTile(
-                                radius: 24,
-                                gradient: s == _season
-                                    ? const LinearGradient(colors: [Color(0xFF1E88FF), Color(0xFF6B5CE7)])
-                                    : const LinearGradient(colors: [kCard, kCard]),
+                              padding: const EdgeInsets.only(right: 10),
+                              child: _DSeason(
+                                label: 'Sezon $s',
+                                selected: s == _season,
                                 onTap: () => setState(() => _season = s),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                                  child: Text('Sezon $s',
-                                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                                ),
                               ),
                             ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    for (int i = 0; i < list.length; i++)
-                      ListTile(
-                        focusColor: kFocus,
-                        leading: SizedBox(
-                          width: 90,
-                          height: 56,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: posterImg(list[i].logo),
-                          ),
+                    _heading('Bölümler'),
+                    SizedBox(
+                      height: cardW * 0.56 + 8,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => _EpCard(
+                          key: ValueKey(list[i].url),
+                          ch: list[i],
+                          meta: _meta[list[i].url] ??
+                              _EpMeta(season: _season ?? '1', num: '${i + 1}'),
+                          width: cardW,
+                          onTap: () => openChannel(context, list, i),
                         ),
-                        title: Text(list[i].name,
-                            maxLines: 2, overflow: TextOverflow.ellipsis),
-                        trailing: const Icon(Icons.play_circle_outline),
-                        onTap: () => openChannel(context, list, i),
                       ),
+                    ),
                   ],
                   _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
-                  _infoBlock([
-                    ['Derece', rating],
-                    ['Tür', _ms(_info, ['genre'])],
-                    ['Çıkış', _ms(_info, ['releaseDate', 'releasedate'])],
-                    ['Süre', _ms(_info, ['episode_run_time'])],
-                  ]),
+                  _similarSection(context, it),
                 ],
               ),
             ),

@@ -9,22 +9,22 @@ Widget _myListBtn(Channel it) {
     listenable: app,
     builder: (context, _) {
       final added = app.inMyList(it);
-      return _btn(
-        added ? 'Listemden Çıkar' : 'Listeme Ekle',
-        added ? Icons.check_circle_outline : Icons.add_circle_outline,
-        () {
+      return _DChip(
+        label: 'İzleme Listesi',
+        icon: added ? Icons.bookmark : Icons.bookmark_border,
+        iconColor: added ? const Color(0xFF22D39B) : null,
+        onTap: () {
           app.toggleMyList(it);
           final msg = added
               ? 'Listemden çıkarıldı'
               : (it.kind == Kind.series
-                  ? 'Listem > Diziler\'e eklendi'
-                  : 'Listem > Filmler\'e eklendi');
+                  ? "Listem > Diziler'e eklendi"
+                  : "Listem > Filmler'e eklendi");
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(
                 content: Text(msg), duration: const Duration(seconds: 2)));
         },
-        color: const Color(0xFF22D39B),
       );
     },
   );

@@ -116,6 +116,12 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  'Fragman': 'Trailer',
+  'İzleme Listesi': 'Watchlist',
+  'Oyuncular': 'Cast',
+  'Benzer İçerikler': 'More Like This',
+  'Sezonlar': 'Seasons',
+  'Dizi': 'Series',
   'Listeme Ekle': 'Add to My List',
   'Listemden Çıkar': 'Remove from My List',
   'Listemden çıkarıldı': 'Removed from My List',
