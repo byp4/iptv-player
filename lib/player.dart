@@ -226,6 +226,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _holdTimer?.cancel();
     _errCheck?.cancel();
     _infoTimer?.cancel();
+    _statsTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -321,6 +322,67 @@ class _PlayerPageState extends State<PlayerPage> {
   // Son uygulanan ayarların özeti: aynıysa kanal geçişinde tekrar uygulanmaz
   // (her geçişte onlarca ayar çağrısı gecikme yaratıyordu).
   String _propsKey = '';
+
+  // ---- Oynatma bilgisi (hata ayıklama): hangi çözücü, kaç kare/sn, kaç kare atlandı.
+  bool _stats = false;
+  Timer? _statsTimer;
+  String _statsText = '';
+
+  Future<void> _toggleStats() async {
+    _stats = !_stats;
+    _statsTimer?.cancel();
+    if (_stats) {
+      _statsTimer = Timer.periodic(
+          const Duration(seconds: 1), (_) => _readStats());
+      _readStats();
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _readStats() async {
+    if (!mounted || !_stats) return;
+    dynamic p;
+    try {
+      p = player.platform;
+    } catch (_) {
+      return;
+    }
+    Future<String> get(String k) async {
+      try {
+        final v = '${await p.getProperty(k)}'.trim();
+        return v.isEmpty ? '-' : v;
+      } catch (_) {
+        return '-';
+      }
+    }
+
+    final vals = await Future.wait([
+      get('hwdec-current'),
+      get('video-codec'),
+      get('video-params/w'),
+      get('video-params/h'),
+      get('container-fps'),
+      get('estimated-vf-fps'),
+      get('frame-drop-count'),
+      get('decoder-frame-drop-count'),
+      get('vo-delayed-frame-count'),
+      get('avsync'),
+      get('demuxer-cache-duration'),
+      get('current-vo'),
+    ]);
+    String f(String v, [int d = 1]) {
+      final n = double.tryParse(v);
+      return n == null ? v : n.toStringAsFixed(d);
+    }
+
+    final t = 'Çözücü: ${vals[0]}  (${vals[11]})\n'
+        'Kodek: ${vals[1]}\n'
+        'Çözünürlük: ${vals[2]}x${vals[3]}\n'
+        'Kare/sn: ${f(vals[5])} / kaynak ${f(vals[4])}\n'
+        'Atlanan: ekran ${vals[6]}  çözücü ${vals[7]}  geciken ${vals[8]}\n'
+        'A/V farkı: ${f(vals[9], 2)} sn   Tampon: ${f(vals[10])} sn';
+    if (mounted && _stats) setState(() => _statsText = t);
+  }
 
   Future<void> _applyProps() async {
     final hw = app.s('hwdec', 'auto');
@@ -836,6 +898,8 @@ class _PlayerPageState extends State<PlayerPage> {
             _PItem(Icons.speed, 'Oynatma hızı', '${player.state.rate}x',
                 _speedInner),
           _PItem(Icons.memory, 'Video çözücü', 'Görüntü bozuksa dene', _hwInner),
+          _PItem(Icons.speed, 'Oynatma bilgisi', _stats ? 'Açık' : 'Kapalı',
+              _toggleStats),
           _PItem(
               Icons.text_fields,
               'Altyazı boyutu',
@@ -1211,6 +1275,26 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ),
               ),
+              if (_stats)
+                Positioned(
+                  left: 12,
+                  top: 12,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xAA000000),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(_statsText.isEmpty ? 'Okunuyor…' : _statsText,
+                          style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              fontFamily: 'monospace',
+                              color: Color(0xFF7CFF9B))),
+                    ),
+                  ),
+                ),
               if (_err != null)
                 Positioned(
                   left: 24,
