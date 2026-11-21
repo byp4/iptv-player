@@ -558,8 +558,15 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: LinearProgressIndicator(minHeight: 2),
                     ),
-                  // Konu en üstte; çıkış tarihi / IMDb / süre oyuncuların altında.
+                  // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
                   _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 4),
+                  _dMeta(
+                    'Film',
+                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
+                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
+                    _fmtRate(rating),
+                  ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   _dChips([
@@ -575,13 +582,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _favChip(it),
                   ]),
                   _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
-                  const SizedBox(height: 18),
-                  _dMeta(
-                    'Film',
-                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
-                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
-                    _fmtRate(rating),
-                  ),
                   _similarSection(context, it),
                 ],
               ),
@@ -1018,8 +1018,15 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: LinearProgressIndicator(minHeight: 2),
                     ),
-                  // Konu en üstte; çıkış tarihi / IMDb / süre oyuncuların altında.
+                  // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
                   _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 4),
+                  _dMeta(
+                    'Dizi',
+                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
+                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
+                    _fmtRate(rating),
+                  ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   _dChips([
@@ -1037,13 +1044,6 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _favChip(it),
                   ]),
                   _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
-                  const SizedBox(height: 18),
-                  _dMeta(
-                    'Dizi',
-                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
-                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
-                    _fmtRate(rating),
-                  ),
                   if (_err != null && !_busy)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),

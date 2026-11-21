@@ -130,6 +130,19 @@ class AccountsPage extends StatelessWidget {
                           danger: true,
                           onTap: () => confirmDelete(context, a),
                         ),
+                        const SizedBox(width: 8),
+                        FocusIconBtn(
+                          icon: Icons.refresh,
+                          onTap: () {
+                            // Listeyi sunucudan yeniden yükle; ilerleme ekranı ana sayfada görünür.
+                            Navigator.pop(context);
+                            if (a.id == app.activeId) {
+                              app.load();
+                            } else {
+                              app.switchTo(a).then((_) => app.load());
+                            }
+                          },
+                        ),
                       ],
                     ),
                   ),
