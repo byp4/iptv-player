@@ -800,6 +800,14 @@ class _EpCardState extends State<_EpCard> {
   }
 }
 
+// M3U dizileri için panelin dizi listesi (bir kez indirilir, ad eşleştirmede kullanılır).
+final Map<String, Future<List<dynamic>>> _xSeriesCache = {};
+
+String _normTitle(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp(r'\(\d{4}\)'), '')
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
 class SeriesDetailPage extends StatefulWidget {
   final Channel item;
   const SeriesDetailPage({super.key, required this.item});
@@ -852,9 +860,71 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     });
   }
 
+  // M3U'da dizinin numarası yok: link Xtream biçimindeyse (…/series/kullanıcı/şifre/…)
+  // panelin dizi listesinde ad eşleştirip konu, oyuncu, puan bilgisini alır.
+  Future<void> _loadLocalInfo() async {
+    final a = app.active;
+    if (a == null || a.type != 'm3u') return;
+    final eps = app.mSeriesEps[widget.item.url];
+    if (eps == null || eps.isEmpty) return;
+    final m = RegExp(r'^(https?://[^/]+)/series/([^/]+)/([^/]+)/\d+')
+        .firstMatch(eps.first.url.trim());
+    if (m == null) return;
+    final acc = Account(
+      id: a.id,
+      name: a.name,
+      type: 'xtream',
+      server: m.group(1)!,
+      user: Uri.decodeComponent(m.group(2)!),
+      pass: Uri.decodeComponent(m.group(3)!),
+    );
+    if (mounted) setState(() => _busy = true);
+    final key = '${acc.baseUrl}|${acc.user}';
+    try {
+      final list = await (_xSeriesCache[key] ??= XtreamApi(acc)
+          .json('get_series')
+          .then((j) => j is List ? j : <dynamic>[]));
+      final target = _normTitle(widget.item.name);
+      String? sid;
+      var best = 1 << 30;
+      if (target.isNotEmpty) {
+        for (final e in list) {
+          if (e is! Map) continue;
+          final n = _normTitle('${e['name'] ?? ''}');
+          if (n.isEmpty) continue;
+          int score;
+          if (n == target) {
+            score = 0;
+          } else if (n.length >= 5 &&
+              target.length >= 5 &&
+              (n.contains(target) || target.contains(n))) {
+            score = (n.length - target.length).abs() + 1;
+          } else {
+            continue;
+          }
+          if (score < best) {
+            best = score;
+            sid = '${e['series_id']}';
+          }
+        }
+      }
+      if (sid != null) {
+        final j = await XtreamApi(acc).seriesInfo(sid);
+        final info = j['info'];
+        if (mounted && info is Map) {
+          setState(() => _info = info.cast<String, dynamic>());
+        }
+      }
+    } catch (_) {
+      _xSeriesCache.remove(key);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _fetch() async {
     if (widget.item.url.startsWith('mseries://')) {
       _loadLocal();
+      _loadLocalInfo();
       return;
     }
     final a = app.active;
@@ -948,15 +1018,9 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: LinearProgressIndicator(minHeight: 2),
                     ),
-                  _dMeta(
-                    'Dizi',
-                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
-                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
-                    _fmtRate(rating),
-                  ),
-                  _genreLine(_ms(_info, ['genre'])),
-                  const SizedBox(height: 10),
+                  // Konu en üstte; çıkış tarihi / IMDb / süre oyuncuların altında.
                   _DPlot(_ms(_info, ['plot', 'description'])),
+                  _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   _dChips([
                     _DChip(
@@ -972,6 +1036,14 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _myListBtn(it),
                     _favChip(it),
                   ]),
+                  _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
+                  const SizedBox(height: 18),
+                  _dMeta(
+                    'Dizi',
+                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
+                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
+                    _fmtRate(rating),
+                  ),
                   if (_err != null && !_busy)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
@@ -1016,7 +1088,6 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                       ),
                     ),
                   ],
-                  _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
                   _similarSection(context, it),
                 ],
               ),
