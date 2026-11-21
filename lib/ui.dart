@@ -198,8 +198,8 @@ class _PosterCardState extends State<PosterCard> {
                           left: 8,
                           top: 8,
                           child: Container(
-                            width: 34,
-                            height: 34,
+                            width: 28,
+                            height: 28,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: const Color(0xFF1B7BFF),
@@ -208,7 +208,7 @@ class _PosterCardState extends State<PosterCard> {
                             child: Text('${widget.rank}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 18)),
+                                    fontSize: 15)),
                           ),
                         ),
                       if (c.rating > 0)

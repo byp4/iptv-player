@@ -151,19 +151,19 @@ class CategoriesView extends StatelessWidget {
         children: [
           const Expanded(
             child: Text('Tüm Kategoriler',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ),
           IconButton(
-            icon: const Icon(Icons.favorite, color: Color(0xFFFF3B5C), size: 30),
+            icon: const Icon(Icons.favorite, color: Color(0xFFFF3B5C), size: 24),
             onPressed: () => _push(
                 context, ItemsPage(kind: kind, special: 'fav', title: 'Favoriler')),
           ),
           IconButton(
-            icon: const Icon(Icons.search, size: 30),
+            icon: const Icon(Icons.search, size: 24),
             onPressed: () => _push(context, ItemsPage(kind: kind, searchFirst: true)),
           ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz, size: 30),
+            icon: const Icon(Icons.more_horiz, size: 24),
             onSelected: (v) {
               if (v == 'hide') {
                 _push(context,
@@ -196,32 +196,32 @@ class CategoriesView extends StatelessWidget {
         onLong: cat == null ? null : () => _menu(context, cat),
         child: ListTile(
         focusColor: kFocus,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         onTap: onTap,
         onLongPress: cat == null ? null : () => _menu(context, cat),
         title: Text(name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-                fontSize: 19,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: accent ? const Color(0xFF3D8BFF) : Colors.white)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: accent ? Colors.transparent : const Color(0xFF0F2347),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(kfmt(count),
                   style: TextStyle(
-                      fontSize: 17,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: accent ? Colors.white54 : const Color(0xFF3D8BFF))),
             ),
-            const Icon(Icons.chevron_right, color: Colors.white38),
+            const Icon(Icons.chevron_right, size: 20, color: Colors.white38),
           ],
         ),
       ),
@@ -285,27 +285,27 @@ class TrendRow extends StatelessWidget {
                   builder: (_) =>
                       ItemsPage(kind: kind, trend: true, title: title))),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
                 Expanded(
                   child: Text(title,
                       style: const TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.bold)),
+                          fontSize: 22, fontWeight: FontWeight.bold)),
                 ),
-                const Icon(Icons.chevron_right, size: 32),
+                const Icon(Icons.chevron_right, size: 26),
               ],
             ),
           ),
         ),
         SizedBox(
-          height: 250,
+          height: 200,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 14),
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, i) => SizedBox(
-              width: 160,
+              width: 128,
               child: PosterCard(
                 item: items[i],
                 rank: i + 1,
@@ -315,7 +315,7 @@ class TrendRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
       ],
     );
   }
