@@ -236,6 +236,10 @@ List<Channel> decodeChannelsBytes(Uint8List b) {
   return out;
 }
 
+/// Önbellekten okurken çözme + dizi gruplamayı TEK isolate turunda yapar.
+GroupedList decodeAndGroup(Uint8List b) =>
+    groupSeriesEpisodes(decodeChannelsBytes(b));
+
 List<String> sortStrings(List<String> l, String mode) {
   if (mode == 'default') return l;
   final r = [...l]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -856,21 +860,17 @@ class AppState extends ChangeNotifier {
   Future<void> loadAuto() async {
     final a = active;
     if (a == null) return;
-    if (a.type == 'stalker') {
-      await load();
-      return;
-    }
     final p = await SharedPreferences.getInstance();
     final f = await _cacheFile(a);
-    final has = await f.exists();
+    if (!await f.exists()) {
+      await load(); // ilk kez / önbellek yok: tam yükleme
+      return;
+    }
     final ct = p.getInt('ct_${a.id}') ?? 0;
     final ttl = _ttlMs();
     final age = DateTime.now().millisecondsSinceEpoch - ct;
     final fresh = ttl == null || (ttl > 0 && age < ttl);
-    if (!has || !fresh) {
-      await load();
-      return;
-    }
+    // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
     softLoading = true;
     error = null;
@@ -878,13 +878,18 @@ class AppState extends ChangeNotifier {
     try {
       await _loadScoped(a);
       final bytes = await f.readAsBytes();
-      final list = await compute(decodeChannelsBytes, bytes);
+      final g = await compute(decodeAndGroup, bytes);
       if (my != _token) return;
-      if (list.isEmpty) throw Exception('boş');
-      final grouped = await _grouped(list);
-      if (my != _token) return;
-      channels = grouped;
+      if (g.list.isEmpty) throw Exception('boş');
+      mSeriesEps = g.eps;
+      channels = g.list;
       _invalidate();
+      if (a.type == 'stalker') {
+        // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
+        try {
+          await StalkerProxy.start(StalkerClient(a.portal, a.mac));
+        } catch (_) {}
+      }
     } catch (_) {
       softLoading = false;
       if (my == _token) await load();
@@ -893,6 +898,36 @@ class AppState extends ChangeNotifier {
     softLoading = false;
     notifyListeners();
     _loadInfo(a);
+    if (!fresh) _refreshQuiet(a, my);
+  }
+
+  // Eski önbellekle açılan listeyi, ekranda yükleme göstermeden arka planda yeniler.
+  Future<void> _refreshQuiet(Account a, int my) async {
+    try {
+      List<Channel> list;
+      if (a.type == 'stalker') {
+        list = await StalkerClient(a.portal, a.mac).loadChannels();
+      } else if (a.type == 'xtream') {
+        try {
+          list = await _loadXtream(a, my);
+        } catch (_) {
+          if (my != _token) return;
+          list = await _loadM3u(a, my);
+        }
+      } else {
+        list = await _loadM3u(a, my);
+      }
+      if (my != _token || list.isEmpty) return;
+      final grouped = await _grouped(list);
+      if (my != _token) return;
+      channels = grouped;
+      _invalidate();
+      notifyListeners();
+      _loadInfo(a);
+      _writeCache(a, list);
+    } catch (_) {
+      // Arka plan yenilemesi başarısız olursa eski liste kullanılmaya devam eder.
+    }
   }
 
   Future<void> load() async {
@@ -941,7 +976,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       progress = 1;
       _loadInfo(a);
-      if (a.type != 'stalker') _writeCache(a, list);
+      _writeCache(a, list);
     } catch (e) {
       if (my != _token) return;
       error = e.toString();

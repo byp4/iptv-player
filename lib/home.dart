@@ -342,31 +342,57 @@ class AppHeader extends StatelessWidget {
   }
 
   Widget _build(BuildContext context) {
-    final u = homeScale(MediaQuery.of(context).size.width);
+    // Telefona tam sığsın diye bir boy küçük ölçek
+    final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
+    final bh = 40 * u; // liste hapı, PRO rozeti ve avatar aynı yükseklikte
     return Padding(
-      padding: EdgeInsets.fromLTRB(10 * u, 8 * u, 18 * u, 10 * u),
+      padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
       child: Row(
         children: [
           ClipOval(
             child: SizedBox(
-                width: 46 * u, height: 46 * u, child: appLogo(46 * u)),
+                width: 42 * u, height: 42 * u, child: appLogo(42 * u)),
           ),
-          SizedBox(width: 12 * u),
-          Flexible(
-            child: Text('Akıncılar IPTV',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 24 * u,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFEDEDF0))),
+          const Spacer(),
+          if (!app.b('hide_clock'))
+            Padding(
+              padding: EdgeInsets.only(right: 12 * u),
+              child: _Clock(size: 17 * u),
+            ),
+          SizedBox(
+            height: bh,
+            child: FocusCard(
+              onTap: () => showAccountsMenu(context),
+              radius: bh / 2,
+              padding: EdgeInsets.symmetric(horizontal: 12 * u),
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle,
+                        size: 10 * u, color: const Color(0xFF2B8CFF)),
+                    SizedBox(width: 7 * u),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 80 * u),
+                      child: Text(app.active?.name ?? 'Liste',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15 * u)),
+                    ),
+                    Icon(Icons.keyboard_arrow_down, size: 18 * u),
+                  ],
+                ),
+              ),
+            ),
           ),
-          SizedBox(width: 12 * u),
+          SizedBox(width: 8 * u),
           Container(
-            padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 5 * u),
+            height: bh,
+            padding: EdgeInsets.symmetric(horizontal: 14 * u),
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: const Color(0xFFD4A82E),
-              borderRadius: BorderRadius.circular(9 * u),
+              borderRadius: BorderRadius.circular(14 * u),
             ),
             child: Text('PRO',
                 style: TextStyle(
@@ -375,39 +401,19 @@ class AppHeader extends StatelessWidget {
                     fontSize: 14 * u,
                     letterSpacing: 2)),
           ),
-          const Spacer(),
-          if (!app.b('hide_clock'))
-            Padding(
-              padding: EdgeInsets.only(right: 14 * u),
-              child: _Clock(size: 20 * u),
+          SizedBox(width: 8 * u),
+          SizedBox(
+            width: bh,
+            height: bh,
+            child: FocusCard(
+              onTap: () => showProfileMenu(context),
+              radius: 14 * u,
+              padding: EdgeInsets.all(3 * u),
+              child: Center(
+                child: avatarView(app.profile?.avatar ?? -1, 28 * u,
+                    name: app.profile?.name ?? ''),
+              ),
             ),
-          FocusCard(
-            onTap: () => showAccountsMenu(context),
-            radius: 24 * u,
-            padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 9 * u),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.circle, size: 11 * u, color: const Color(0xFF2B8CFF)),
-                SizedBox(width: 8 * u),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: 90 * u),
-                  child: Text(app.active?.name ?? 'Liste',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 18 * u)),
-                ),
-                Icon(Icons.keyboard_arrow_down, size: 20 * u),
-              ],
-            ),
-          ),
-          SizedBox(width: 10 * u),
-          FocusCard(
-            onTap: () => showProfileMenu(context),
-            radius: 18 * u,
-            padding: EdgeInsets.all(4 * u),
-            child: avatarView(app.profile?.avatar ?? -1, 38 * u,
-                name: app.profile?.name ?? ''),
           ),
         ],
       ),
@@ -426,11 +432,11 @@ class SideMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final u = homeScale(MediaQuery.of(context).size.width);
+    final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
     return SizedBox(
-      width: 92 * u,
+      width: 72 * u,
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(6 * u, 12 * u, 6 * u, 12 * u),
+        padding: EdgeInsets.fromLTRB(4 * u, 8 * u, 4 * u, 8 * u),
         child: Column(
           children: [
             for (int i = 0; i < tabs.length; i++)
@@ -467,7 +473,7 @@ class _SideItemState extends State<_SideItem> {
   Widget build(BuildContext context) {
     final u = widget.u;
     return Padding(
-      padding: EdgeInsets.only(bottom: 8 * u),
+      padding: EdgeInsets.only(bottom: 4 * u),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
@@ -483,12 +489,12 @@ class _SideItemState extends State<_SideItem> {
             onTap: widget.onTap,
             child: Container(
               width: double.infinity,
-              padding: EdgeInsets.symmetric(vertical: 10 * u, horizontal: 2 * u),
+              padding: EdgeInsets.symmetric(vertical: 7 * u, horizontal: 2 * u),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(widget.tab.icon,
-                      size: 30 * u, color: const Color(0xFFE6E6EA)),
+                      size: 26 * u, color: const Color(0xFFE6E6EA)),
                   if (widget.selected) ...[
                     SizedBox(height: 4 * u),
                     FittedBox(
@@ -496,7 +502,7 @@ class _SideItemState extends State<_SideItem> {
                       child: Text(widget.tab.label,
                           maxLines: 1,
                           style: TextStyle(
-                              fontSize: 14 * u,
+                              fontSize: 12 * u,
                               fontWeight: FontWeight.w600,
                               color: Colors.white)),
                     ),
