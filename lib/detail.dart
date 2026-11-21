@@ -476,6 +476,32 @@ Widget _similarSection(BuildContext context, Channel it) {
 
 // ------------------------------------------------------------------- FİLM
 
+class _XRef {
+  final Account acc;
+  final String id;
+  const _XRef(this.acc, this.id);
+}
+
+_XRef? _xtreamRef(Account a, Channel it) {
+  if (a.type == 'xtream') return it.id.isEmpty ? null : _XRef(a, it.id);
+  if (a.type != 'm3u') return null;
+  final m = RegExp(
+          r'^(https?://[^/]+)/movie/([^/]+)/([^/]+)/(\d+)(?:\.[A-Za-z0-9]+)?(?:\?.*)?$')
+      .firstMatch(it.url.trim());
+  if (m == null) return null;
+  return _XRef(
+      Account(
+        id: a.id,
+        name: a.name,
+        type: 'xtream',
+        server: m.group(1)!,
+        user: Uri.decodeComponent(m.group(2)!),
+        pass: Uri.decodeComponent(m.group(3)!),
+      ),
+      m.group(4)!);
+}
+
+
 class MovieDetailPage extends StatefulWidget {
   final Channel item;
   const MovieDetailPage({super.key, required this.item});
@@ -495,10 +521,14 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   Future<void> _fetch() async {
     final a = app.active;
-    if (a == null || a.type != 'xtream' || widget.item.id.isEmpty) return;
+    if (a == null) return;
+    // Xtream hesabında kanalın kimliği hazır; M3U linki Xtream biçimindeyse
+    // (…/movie/kullanıcı/şifre/ID.mp4) kimlik ve giriş bilgisi linkten alınır.
+    final ref = _xtreamRef(a, widget.item);
+    if (ref == null) return;
     setState(() => _busy = true);
     try {
-      final i = await XtreamApi(a).vodInfo(widget.item.id);
+      final i = await XtreamApi(ref.acc).vodInfo(ref.id);
       if (mounted) setState(() => _info = i);
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
