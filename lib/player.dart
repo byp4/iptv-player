@@ -1002,8 +1002,18 @@ class _PlayerPageState extends State<PlayerPage> {
       left: 0,
       right: 0,
       bottom: 0,
-      child: Container(
-        color: const Color(0xFF0F0F0F), // Görseldeki koyu arka plan
+      // Şeffaf, hafif bulanık alt çubuk (film, dizi ve canlı yayında aynı).
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+          child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x22000000), Color(0x77000000), Color(0xAA000000)],
+          ),
+        ),
         child: SafeArea(
           top: false,
           child: StreamBuilder<bool>(
@@ -1122,6 +1132,8 @@ class _PlayerPageState extends State<PlayerPage> {
               );
             },
           ),
+        ),
+      ),
         ),
       ),
     );

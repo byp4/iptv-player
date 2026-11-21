@@ -528,15 +528,9 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: LinearProgressIndicator(minHeight: 2),
                     ),
-                  _dMeta(
-                    'Film',
-                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
-                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
-                    _fmtRate(rating),
-                  ),
-                  _genreLine(_ms(_info, ['genre'])),
-                  const SizedBox(height: 10),
+                  // Konu en üstte; çıkış tarihi / IMDb / süre oyuncuların altında.
                   _DPlot(_ms(_info, ['plot', 'description'])),
+                  _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   _dChips([
                     _DChip(
@@ -551,6 +545,13 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _favChip(it),
                   ]),
                   _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
+                  const SizedBox(height: 18),
+                  _dMeta(
+                    'Film',
+                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
+                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
+                    _fmtRate(rating),
+                  ),
                   _similarSection(context, it),
                 ],
               ),
