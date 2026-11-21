@@ -287,11 +287,21 @@ class _QrUploadPageState extends State<QrUploadPage> {
     () async {
       await Future.delayed(const Duration(milliseconds: 400));
       await _srv?.stop(force: true);
+      var save = true;
+      if (mounted && !acc.url.startsWith('file://')) {
+        setState(() => _status = 'Hesap kontrol ediliyor…');
+        final res = await AccountChecker.run(acc);
+        if (mounted && res.failed) {
+          final choice = await AccountChecker.showFail(context, res,
+              discardLabel: 'Vazgeç');
+          save = choice == 'save';
+        }
+      }
       if (mounted) {
         setState(() => _status = 'Alındı: ${acc.name}');
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
-      app.addOrUpdate(acc);
+      if (save) app.addOrUpdate(acc);
     }();
   }
 

@@ -9,6 +9,8 @@ import 'dart:io'
         NetworkInterface,
         ContentType,
         File,
+        HandshakeException,
+        SocketException,
         gzip;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -38,6 +40,7 @@ part 'detail.dart';
 part 'ai.dart';
 part 'refresh.dart';
 part 'accounts.dart';
+part 'account_check.dart';
 part 'settings.dart';
 part 'profiles.dart';
 part 'stalker.dart';

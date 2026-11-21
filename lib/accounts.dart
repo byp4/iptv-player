@@ -160,8 +160,10 @@ class _AccountEditPageState extends State<AccountEditPage> {
   late final _mac = TextEditingController(
       text: (widget.edit?.mac ?? '').isEmpty ? app.deviceMac : widget.edit!.mac);
   String? _err;
+  bool _busy = false;
 
-  void _save() {
+  Future<void> _save() async {
+    if (_busy) return;
     if (_type == 'm3u' && _url.text.trim().isEmpty) {
       setState(() => _err = 'Liste adresini gir');
       return;
@@ -202,8 +204,73 @@ class _AccountEditPageState extends State<AccountEditPage> {
       mac: _mac.text.trim().toUpperCase(),
       profileId: widget.edit?.profileId ?? '',
     );
+    // Kaydetmeden önce hesabın gerçekten çalıştığını sına.
+    if (!a.url.startsWith('file://')) {
+      setState(() {
+        _err = null;
+        _busy = true;
+      });
+      final r = await _checkWithDialog(a);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (r != null && r.failed) {
+        final choice = await AccountChecker.showFail(context, r);
+        if (!mounted) return;
+        if (choice == 'switch') {
+          setState(() {
+            if (r.suggestType == 'stalker') {
+              final src = _type == 'xtream' ? _server.text : _url.text;
+              if (_portal.text.trim().isEmpty) _portal.text = src.trim();
+              _type = 'stalker';
+            }
+            _err = null;
+          });
+          return;
+        }
+        if (choice != 'save') return;
+      } else if (r != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(r.message), duration: const Duration(seconds: 4)));
+      }
+    }
     app.addOrUpdate(a);
     Navigator.pop(context);
+  }
+
+  // Kontrol sürerken bekleme penceresi gösterir; "Atla" ile kontrol geçilebilir (null döner).
+  Future<AccountCheckResult?> _checkWithDialog(Account a) async {
+    var skipped = false;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: const Row(
+            children: [
+              SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 3)),
+              SizedBox(width: 16),
+              Expanded(child: Text('Hesap kontrol ediliyor…')),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () {
+                  skipped = true;
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Atla')),
+          ],
+        ),
+      ),
+    );
+    final r = await AccountChecker.run(a);
+    if (skipped) return null;
+    if (mounted) Navigator.of(context).pop();
+    return r;
   }
 
   Widget _field(TextEditingController c, String label,
@@ -312,7 +379,9 @@ class _AccountEditPageState extends State<AccountEditPage> {
                     child: Text(_err!,
                         style: const TextStyle(color: Colors.redAccent)),
                   ),
-                FilledButton(onPressed: _save, child: const Text('Kaydet')),
+                FilledButton(
+                    onPressed: _busy ? null : _save,
+                    child: const Text('Kaydet')),
               ],
             ),
           ),
