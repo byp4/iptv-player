@@ -318,41 +318,70 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  // Son uygulanan ayarların özeti: aynıysa kanal geçişinde tekrar uygulanmaz
+  // (her geçişte onlarca ayar çağrısı gecikme yaratıyordu).
+  String _propsKey = '';
+
   Future<void> _applyProps() async {
+    final hw = app.s('hwdec', 'auto');
+    final perf = !app.b('perf_off');
+    final al = app.s('alang');
+    final sl = app.s('slang');
+    final key = '$_live|$hw|$perf|$al|$sl';
+    if (key == _propsKey) return;
     dynamic p;
     try {
       p = player.platform;
     } catch (_) {
       return;
     }
-    Future<void> set(String k, String v) async {
-      try {
-        await p.setProperty(k, v);
-      } catch (_) {}
+    final jobs = <Future<void>>[];
+    void set(String k, String v) {
+      jobs.add(() async {
+        try {
+          await p.setProperty(k, v);
+        } catch (_) {}
+      }());
     }
 
-    final al = app.s('alang');
-    if (al.isNotEmpty) await set('alang', al);
-    final sl = app.s('slang');
-    if (sl.isNotEmpty) await set('slang', sl);
-    final hw = app.s('hwdec', 'auto');
-    if (hw != 'auto') await set('hwdec', hw);
-    final perf = !app.b('perf_off');
-    await set('network-timeout', '20');
-    await set('stream-lavf-o',
+    if (al.isNotEmpty) set('alang', al);
+    if (sl.isNotEmpty) set('slang', sl);
+    // Otomatik: önce kopyasız donanım çözücü (düşük güçlü TV kutularında 4K için şart),
+    // olmazsa kopyalı, o da olmazsa yazılım.
+    set('hwdec', hw == 'auto' ? 'mediacodec,mediacodec-copy' : hw);
+    set('network-timeout', '20');
+    set('stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4');
-    await set('demuxer-readahead-secs', (!_live && perf) ? '60' : '20');
+    set('demuxer-readahead-secs', (!_live && perf) ? '60' : '20');
+    if (_live) {
+      // Canlı yayında açılış hızı: akışı uzun uzun analiz etme (kanal geçişi hızlanır).
+      set('demuxer-lavf-probesize', '500000');
+      set('demuxer-lavf-analyzeduration', '0.5');
+    } else {
+      set('demuxer-lavf-probesize', '5000000');
+      set('demuxer-lavf-analyzeduration', '0');
+    }
     if (perf) {
       // 4K / 1080p akıcılığı: daha az duraksama, daha hafif GPU işi.
-      await set('cache', 'yes');
-      await set('cache-pause-wait', _live ? '2' : '6');
-      await set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
-      await set('correct-downscaling', 'no');
-      await set('hdr-compute-peak', 'no');
+      set('cache', 'yes');
+      set('cache-pause-wait', _live ? '2' : '6');
+      set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
+      set('correct-downscaling', 'no');
+      set('hdr-compute-peak', 'no');
+      // Hafif görüntü işleme: zayıf ekran kartlarında (Mali-450 vb.) kare kaçırmayı azaltır.
+      set('scale', 'bilinear');
+      set('cscale', 'bilinear');
+      set('dscale', 'bilinear');
+      set('deband', 'no');
+      set('interpolation', 'no');
+      set('dither-depth', 'no');
+      set('video-sync', 'audio');
       // Donanım çözücü devre dışı kalırsa yazılımda yükü azalt.
-      await set('vd-lavc-threads', '4');
-      await set('vd-lavc-skiploopfilter', 'nonref');
+      set('vd-lavc-threads', '4');
+      set('vd-lavc-skiploopfilter', 'nonref');
     }
+    await Future.wait(jobs);
+    _propsKey = key;
   }
 
   // Gerçek kare hızı, ses kanalı ve çözünürlük (mpv özelliklerinden).
