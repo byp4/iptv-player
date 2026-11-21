@@ -349,10 +349,6 @@ class AppHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
       child: Row(
         children: [
-          ClipOval(
-            child: SizedBox(
-                width: 42 * u, height: 42 * u, child: appLogo(42 * u)),
-          ),
           const Spacer(),
           if (!app.b('hide_clock'))
             Padding(
@@ -386,6 +382,20 @@ class AppHeader extends StatelessWidget {
             ),
           ),
           SizedBox(width: 8 * u),
+          SizedBox(
+            width: bh,
+            height: bh,
+            child: FocusCard(
+              onTap: () => showProfileMenu(context),
+              radius: 14 * u,
+              padding: EdgeInsets.all(3 * u),
+              child: Center(
+                child: avatarView(app.profile?.avatar ?? -1, 28 * u,
+                    name: app.profile?.name ?? ''),
+              ),
+            ),
+          ),
+          SizedBox(width: 8 * u),
           Container(
             height: bh,
             padding: EdgeInsets.symmetric(horizontal: 14 * u),
@@ -400,20 +410,6 @@ class AppHeader extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     fontSize: 14 * u,
                     letterSpacing: 2)),
-          ),
-          SizedBox(width: 8 * u),
-          SizedBox(
-            width: bh,
-            height: bh,
-            child: FocusCard(
-              onTap: () => showProfileMenu(context),
-              radius: 14 * u,
-              padding: EdgeInsets.all(3 * u),
-              child: Center(
-                child: avatarView(app.profile?.avatar ?? -1, 28 * u,
-                    name: app.profile?.name ?? ''),
-              ),
-            ),
           ),
         ],
       ),
