@@ -137,18 +137,30 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final Player player = widget.sharedPlayer ??
-      Player(
-        configuration: PlayerConfiguration(bufferSize: _bufBytes()),
-      );
+  // Oynatıcı motoru: varsayılan Media3 (ExoPlayer); mpv yedek/seçenek.
+  bool _forceMpv = false;
+  late PEngine eng = _newEngine();
+
+  PEngine _newEngine() {
+    final sp = widget.sharedPlayer;
+    if (sp != null) {
+      // Rehberden gelen oynatıcı mpv'dir ve aynen kullanılır.
+      return MpvEngine(sp, widget.sharedController ?? VideoController(sp),
+          owned: false);
+    }
+    if (!_forceMpv &&
+        app.s('engine', 'media3') == 'media3' &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      return Media3Engine();
+    }
+    return MpvEngine.create(_bufBytes());
+  }
 
   // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
   int _bufBytes() {
     final n = int.tryParse(app.s('buffer', 'auto'));
     return (n ?? (_live ? 64 : 128)) * 1024 * 1024;
   }
-  late final VideoController controller =
-      widget.sharedController ?? VideoController(player);
   late int _index = widget.index;
   final FocusNode _root = FocusNode();
   bool _ui = false;
@@ -183,38 +195,72 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    // mpv bazen oynatma sürerken de uyarı verir (ör. bozuk bir altyazı/ses
-    // karesi). Konum 3 sn içinde ilerliyorsa bunu hata saymayız.
-    _subs.add(player.stream.error.listen((e) {
-      if (!mounted) return;
-      _errCheck?.cancel();
-      final before = player.state.position;
-      _errCheck = Timer(const Duration(seconds: 3), () {
-        if (!mounted) return;
-        if (player.state.position != before) return;
-        setState(() => _err = e);
-        _scheduleRetry();
-      });
-    }));
-    _subs.add(player.stream.position.listen((_) {
-      if (_err != null &&
-          mounted &&
-          player.state.playing &&
-          !player.state.buffering) {
-        setState(() => _err = null);
-      }
-    }));
-    _subs.add(player.stream.playing.listen((p) {
-      if (p) _retries = 0;
-      if (p && _err != null && mounted) setState(() => _err = null);
-    }));
-    _subs.add(player.stream.completed.listen((c) {
-      if (c && _live) _scheduleRetry();
-    }));
+    _bindEngine();
     _open(_cur, reopen: !widget.alreadyPlaying);
     _flashName();
     _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
     Future.delayed(const Duration(milliseconds: 800), _readInfo);
+  }
+
+  void _bindEngine() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+    // Oynatıcı bazen oynatma sürerken de uyarı verir (ör. bozuk bir altyazı/ses
+    // karesi). Konum 3 sn içinde ilerliyorsa bunu hata saymayız.
+    _subs.add(eng.errorStream.listen((e) {
+      if (!mounted) return;
+      // Media3 biçimi/çözücüyü hiç desteklemiyorsa 3 sn bekleme: hemen mpv'ye geç.
+      if (eng.isMedia3 && eng.lastErrorCode >= 3000) {
+        _scheduleRetry();
+        return;
+      }
+      _errCheck?.cancel();
+      final before = eng.position;
+      _errCheck = Timer(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        if (eng.position != before) return;
+        setState(() => _err = e);
+        _scheduleRetry();
+      });
+    }));
+    _subs.add(eng.positionStream.listen((_) {
+      if (_err != null &&
+          mounted &&
+          eng.playing &&
+          !eng.buffering) {
+        setState(() => _err = null);
+      }
+    }));
+    _subs.add(eng.playingStream.listen((p) {
+      if (p) _retries = 0;
+      if (p && _err != null && mounted) setState(() => _err = null);
+    }));
+    _subs.add(eng.completedStream.listen((c) {
+      if (c && _live) _scheduleRetry();
+    }));
+  }
+
+  // Motoru değiştirir (mpv <-> Media3) ve geçerli yayını yeniden açar.
+  Future<void> _switchEngine({required bool mpv}) async {
+    if (widget.sharedPlayer != null) return;
+    if (mpv == !eng.isMedia3) return;
+    final pos = eng.position;
+    final old = eng;
+    _forceMpv = mpv;
+    _propsKey = '';
+    eng = _newEngine();
+    _bindEngine();
+    if (mounted) setState(() => _err = null);
+    await old.dispose();
+    if (!mounted) return;
+    await _open(_cur);
+    if (!_live && pos > const Duration(seconds: 5)) {
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) eng.seek(pos);
+      });
+    }
   }
 
   @override
@@ -233,7 +279,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _root.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     // Paylaşılan oynatıcıyı rehber kullanmaya devam eder: kapatma.
-    if (widget.sharedPlayer == null) player.dispose();
+    if (widget.sharedPlayer == null) eng.dispose();
     super.dispose();
   }
 
@@ -288,16 +334,22 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _scheduleRetry() {
+    // Media3 biçimi/çözücüyü desteklemiyorsa (hata kodu 3000+) mpv'ye geç.
+    if (eng.isMedia3 && eng.lastErrorCode >= 3000 && widget.sharedPlayer == null) {
+      _retries = 0;
+      _switchEngine(mpv: true);
+      return;
+    }
     if (_retries >= (_live ? 6 : 3)) return;
     _retries++;
-    final pos = player.state.position;
+    final pos = eng.position;
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: 2 + _retries), () async {
       if (!mounted) return;
       await _open(_cur);
       if (!_live && pos > const Duration(seconds: 5)) {
         Future.delayed(const Duration(milliseconds: 1500), () {
-          if (mounted) player.seek(pos);
+          if (mounted) eng.seek(pos);
         });
       }
     });
@@ -341,46 +393,22 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _readStats() async {
     if (!mounted || !_stats) return;
-    dynamic p;
-    try {
-      p = player.platform;
-    } catch (_) {
-      return;
-    }
-    Future<String> get(String k) async {
-      try {
-        final v = '${await p.getProperty(k)}'.trim();
-        return v.isEmpty ? '-' : v;
-      } catch (_) {
-        return '-';
-      }
-    }
-
-    final vals = await Future.wait([
-      get('hwdec-current'),
-      get('video-codec'),
-      get('video-params/w'),
-      get('video-params/h'),
-      get('container-fps'),
-      get('estimated-vf-fps'),
-      get('frame-drop-count'),
-      get('decoder-frame-drop-count'),
-      get('vo-delayed-frame-count'),
-      get('avsync'),
-      get('demuxer-cache-duration'),
-      get('current-vo'),
-    ]);
+    final m = await eng.stats();
+    if (m.isEmpty) return;
+    String g(String k) => m[k] ?? '-';
     String f(String v, [int d = 1]) {
       final n = double.tryParse(v);
       return n == null ? v : n.toStringAsFixed(d);
     }
 
-    final t = 'Çözücü: ${vals[0]}  (${vals[11]})\n'
-        'Kodek: ${vals[1]}\n'
-        'Çözünürlük: ${vals[2]}x${vals[3]}\n'
-        'Kare/sn: ${f(vals[5])} / kaynak ${f(vals[4])}\n'
-        'Atlanan: ekran ${vals[6]}  çözücü ${vals[7]}  geciken ${vals[8]}\n'
-        'A/V farkı: ${f(vals[9], 2)} sn   Tampon: ${f(vals[10])} sn';
+    final head = eng.isMedia3 ? 'Motor: Media3 (ExoPlayer)' : 'Motor: mpv';
+    final t = '$head\n'
+        'Çözücü: ${g('decoder')}  (${g('vo')})\n'
+        'Kodek: ${g('codec')}\n'
+        'Çözünürlük: ${g('w')}x${g('h')}\n'
+        'Kare/sn: ${f(g('fps'))} / kaynak ${f(g('srcfps'))}\n'
+        'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
+        'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn';
     if (mounted && _stats) setState(() => _statsText = t);
   }
 
@@ -391,9 +419,11 @@ class _PlayerPageState extends State<PlayerPage> {
     final sl = app.s('slang');
     final key = '$_live|$hw|$perf|$al|$sl';
     if (key == _propsKey) return;
+    final e = eng;
+    if (e is! MpvEngine) return; // Media3'te mpv ayarları gerekmez
     dynamic p;
     try {
-      p = player.platform;
+      p = e.player.platform;
     } catch (_) {
       return;
     }
@@ -449,24 +479,12 @@ class _PlayerPageState extends State<PlayerPage> {
   // Gerçek kare hızı, ses kanalı ve çözünürlük (mpv özelliklerinden).
   Future<void> _readInfo() async {
     if (!mounted) return;
-    dynamic p;
-    try {
-      p = player.platform;
-    } catch (_) {
-      return;
-    }
-    Future<String> get(String k) async {
-      try {
-        return '${await p.getProperty(k)}'.trim();
-      } catch (_) {
-        return '';
-      }
-    }
-
-    var fps = double.tryParse(await get('container-fps')) ?? 0.0;
-    if (fps <= 0) fps = double.tryParse(await get('estimated-vf-fps')) ?? 0.0;
-    final h = int.tryParse(await get('video-params/h')) ?? 0;
-    final ch = int.tryParse(await get('audio-params/channel-count')) ?? 0;
+    final m = await eng.stats();
+    if (m.isEmpty) return;
+    var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
+    if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
+    final h = int.tryParse(m['h'] ?? '') ?? 0;
+    final ch = int.tryParse(m['ach'] ?? '') ?? 0;
     var f = '';
     if (fps > 0) {
       final r = (fps * 100).round() / 100;
@@ -501,7 +519,18 @@ class _PlayerPageState extends State<PlayerPage> {
     _epgNow = null;
     await _applyProps();
     if (!mounted) return;
-    if (reopen) player.open(Media(c.url, httpHeaders: _hdr()));
+    if (reopen) {
+      final f = eng.open(c.url, _hdr() ?? const <String, String>{}, live: _live);
+      if (eng.isMedia3) {
+        try {
+          await f;
+        } catch (_) {
+          // Media3 başlatılamadı: mpv'ye düş.
+          if (mounted) await _switchEngine(mpv: true);
+          return;
+        }
+      }
+    }
     app.addRecent(c.url);
     EpgService.forChannel(c).then((l) {
       if (!mounted || _cur != c) return;
@@ -543,7 +572,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         : n <= 8
                             ? 300
                             : 600;
-    final d = player.state.duration.inSeconds;
+    final d = eng.duration.inSeconds;
     final cap = d > 0 ? math.max(10, d ~/ 12) : 600;
     return math.min(t, cap);
   }
@@ -558,8 +587,8 @@ class _PlayerPageState extends State<PlayerPage> {
         : 1;
     _lastPress = now;
     _lastApplied = now;
-    final dur = player.state.duration;
-    final base = _scrubTo ?? player.state.position;
+    final dur = eng.duration;
+    final base = _scrubTo ?? eng.position;
     var t = base + Duration(seconds: dir * _scrubStep(_scrubStreak));
     if (t < Duration.zero) t = Duration.zero;
     if (dur > Duration.zero && t > dur) t = dur;
@@ -574,7 +603,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _scrubTimer?.cancel();
     final t = _scrubTo;
     if (t == null) return;
-    player.seek(t);
+    eng.seek(t);
     // Sarma tamamlanana kadar çubuk hedefte kalsın, geri sıçramasın.
     _holdTimer?.cancel();
     _holdTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -587,12 +616,12 @@ class _PlayerPageState extends State<PlayerPage> {
   List<_Act> _acts() {
     final ch = _cur;
     final fav = app.isFav(ch.url);
-    final playing = player.state.playing;
+    final playing = eng.playing;
     return [
       if (_live) _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
       _Act(playing ? Icons.pause : Icons.play_arrow, playing ? 'Durdur' : 'Oynat',
           () {
-        player.playOrPause();
+        eng.playOrPause();
         _poke();
       }),
       if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
@@ -657,14 +686,14 @@ class _PlayerPageState extends State<PlayerPage> {
               k == LogicalKeyboardKey.enter ||
               k == LogicalKeyboardKey.space)) {
         if (_row == 0) {
-          player.playOrPause();
+          eng.playOrPause();
         } else {
           acts[math.min(_sel, acts.length - 1)].onTap();
         }
         return KeyEventResult.handled;
       }
       if (down && k == LogicalKeyboardKey.mediaPlayPause) {
-        player.playOrPause();
+        eng.playOrPause();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -702,7 +731,7 @@ class _PlayerPageState extends State<PlayerPage> {
       return KeyEventResult.handled;
     }
     if (down && k == LogicalKeyboardKey.mediaPlayPause) {
-      player.playOrPause();
+      eng.playOrPause();
       return KeyEventResult.handled;
     }
     if (down &&
@@ -727,9 +756,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _subInner() async {
-    final tracks = player.state.tracks.subtitle;
-    final cur = player.state.track.subtitle;
-    final t = await showDialog<SubtitleTrack>(
+    final tracks = eng.subtitleTracks;
+    final cur = eng.subSel;
+    final t = await showDialog<ETrack>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Altyazı'),
@@ -737,12 +766,12 @@ class _PlayerPageState extends State<PlayerPage> {
           for (final x in tracks)
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
-              trailing: x.id == cur.id
+              trailing: x.id == cur?.id
                   ? const Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
-          if (tracks.length <= 2)
+          if (tracks.length <= (eng.isMedia3 ? 1 : 2))
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: Text('Bu yayında altyazı parçası bulunamadı.',
@@ -751,13 +780,13 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     );
-    if (t != null) await player.setSubtitleTrack(t);
+    if (t != null) await eng.setSubtitle(t);
   }
 
   Future<void> _audioInner() async {
-    final tracks = player.state.tracks.audio;
-    final cur = player.state.track.audio;
-    final t = await showDialog<AudioTrack>(
+    final tracks = eng.audioTracks;
+    final cur = eng.audioSel;
+    final t = await showDialog<ETrack>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Ses / dublaj'),
@@ -765,12 +794,12 @@ class _PlayerPageState extends State<PlayerPage> {
           for (final x in tracks)
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Ses')),
-              trailing: x.id == cur.id
+              trailing: x.id == cur?.id
                   ? const Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
-          if (tracks.length <= 2)
+          if (tracks.length <= (eng.isMedia3 ? 1 : 2))
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: Text('Bu yayında farklı bir ses parçası bulunamadı.',
@@ -779,7 +808,7 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     );
-    if (t != null) await player.setAudioTrack(t);
+    if (t != null) await eng.setAudio(t);
   }
 
   Future<void> _setAspect(String mode, bool all) async {
@@ -827,7 +856,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _speedInner() async {
     const rates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-    final cur = player.state.rate;
+    final cur = eng.rate;
     final v = await showDialog<double>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -844,7 +873,35 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     );
-    if (v != null) await player.setRate(v);
+    if (v != null) await eng.setRate(v);
+  }
+
+  Future<void> _engineInner() async {
+    const o = {
+      'media3': 'Media3 (ExoPlayer) – önerilen, 4K için hızlı',
+      'mpv': 'mpv – yedek (Media3 bozuk görüntü verirse)',
+    };
+    final cur = eng.isMedia3 ? 'media3' : 'mpv';
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Oynatıcı motoru'),
+        children: [
+          for (final e in o.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing: e.key == cur
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (v != null && v != cur) {
+      await app.setS('engine', v);
+      await _switchEngine(mpv: v == 'mpv');
+    }
   }
 
   Future<void> _hwInner() async {
@@ -873,11 +930,11 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     if (v != null && v != cur) {
       await app.setS('hwdec', v);
-      final pos = player.state.position;
+      final pos = eng.position;
       await _open(_cur);
       if (!_live) {
         Future.delayed(const Duration(milliseconds: 900), () {
-          if (mounted) player.seek(pos);
+          if (mounted) eng.seek(pos);
         });
       }
     }
@@ -895,9 +952,12 @@ class _PlayerPageState extends State<PlayerPage> {
           _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
           _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
           if (!_live)
-            _PItem(Icons.speed, 'Oynatma hızı', '${player.state.rate}x',
+            _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
-          _PItem(Icons.memory, 'Video çözücü', 'Görüntü bozuksa dene', _hwInner),
+          _PItem(Icons.developer_board, 'Oynatıcı motoru',
+              eng.isMedia3 ? 'Media3 (ExoPlayer)' : 'mpv', _engineInner),
+          if (!eng.isMedia3)
+            _PItem(Icons.memory, 'Video çözücü', 'Görüntü bozuksa dene', _hwInner),
           _PItem(Icons.speed, 'Oynatma bilgisi', _stats ? 'Açık' : 'Kapalı',
               _toggleStats),
           _PItem(
@@ -960,13 +1020,7 @@ class _PlayerPageState extends State<PlayerPage> {
         fit = BoxFit.cover;
         break;
     }
-    Widget v = Video(
-      controller: controller,
-      controls: NoVideoControls,
-      fit: fit,
-      aspectRatio: ratio,
-      subtitleViewConfiguration: subCfg(),
-    );
+    Widget v = eng.buildVideo(fit: fit, ratio: ratio);
     if (scale != 1) {
       v = FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
     }
@@ -975,13 +1029,13 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _seekBar() {
     return StreamBuilder<Duration>(
-      stream: player.stream.duration,
-      initialData: player.state.duration,
+      stream: eng.durationStream,
+      initialData: eng.duration,
       builder: (context, ds) {
         final dur = ds.data ?? Duration.zero;
         return StreamBuilder<Duration>(
-          stream: player.stream.position,
-          initialData: player.state.position,
+          stream: eng.positionStream,
+          initialData: eng.position,
           builder: (context, ps) {
             final pos = ps.data ?? Duration.zero;
             final mx =
@@ -1110,8 +1164,8 @@ class _PlayerPageState extends State<PlayerPage> {
         child: SafeArea(
           top: false,
           child: StreamBuilder<bool>(
-            stream: player.stream.playing,
-            initialData: player.state.playing,
+            stream: eng.playingStream,
+            initialData: eng.playing,
             builder: (context, _) {
               final acts = _acts();
               final sel = math.min(_sel, acts.length - 1);
@@ -1266,8 +1320,8 @@ class _PlayerPageState extends State<PlayerPage> {
                 child: IgnorePointer(
                   child: Center(
                     child: StreamBuilder<bool>(
-                      stream: player.stream.buffering,
-                      initialData: player.state.buffering,
+                      stream: eng.bufferingStream,
+                      initialData: eng.buffering,
                       builder: (context, s) => (s.data ?? false)
                           ? const CircularProgressIndicator()
                           : const SizedBox.shrink(),

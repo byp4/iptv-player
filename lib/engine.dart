@@ -1,0 +1,414 @@
+part of 'main.dart';
+
+// Oynatıcı motoru soyutlaması: mpv (media_kit) ve Media3 (ExoPlayer) aynı arayüzle kullanılır.
+
+class ETrack {
+  final String id;
+  final String? title;
+  final String? language;
+  const ETrack(this.id, {this.title, this.language});
+}
+
+abstract class PEngine {
+  bool get isMedia3;
+  Duration get position;
+  Duration get duration;
+  bool get playing;
+  bool get buffering;
+  double get rate;
+  List<ETrack> get audioTracks;
+  List<ETrack> get subtitleTracks;
+  ETrack? get audioSel;
+  ETrack? get subSel;
+  // Son oynatma hatasının kodu (Media3: 3000 ve üstü = biçim/çözücü sorunu).
+  int get lastErrorCode;
+  Stream<Duration> get positionStream;
+  Stream<Duration> get durationStream;
+  Stream<bool> get playingStream;
+  Stream<bool> get bufferingStream;
+  Stream<bool> get completedStream;
+  Stream<String> get errorStream;
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live});
+  Future<void> seek(Duration d);
+  Future<void> playOrPause();
+  Future<void> setRate(double r);
+  Future<void> setAudio(ETrack t);
+  Future<void> setSubtitle(ETrack t);
+  // Ortak anahtarlar: decoder, vo, codec, w, h, srcfps, fps, dropped, ddropped,
+  // delayed, avsync, buffer, ach
+  Future<Map<String, String>> stats();
+  Widget buildVideo({required BoxFit fit, double? ratio});
+  Future<void> dispose();
+}
+
+// ------------------------------------------------------------------- mpv
+
+class MpvEngine implements PEngine {
+  final Player player;
+  final VideoController controller;
+  final bool owned;
+  MpvEngine(this.player, this.controller, {this.owned = true});
+
+  factory MpvEngine.create(int bufBytes) {
+    final p = Player(configuration: PlayerConfiguration(bufferSize: bufBytes));
+    return MpvEngine(p, VideoController(p));
+  }
+
+  @override
+  bool get isMedia3 => false;
+  @override
+  Duration get position => player.state.position;
+  @override
+  Duration get duration => player.state.duration;
+  @override
+  bool get playing => player.state.playing;
+  @override
+  bool get buffering => player.state.buffering;
+  @override
+  double get rate => player.state.rate;
+  @override
+  int get lastErrorCode => 0;
+
+  ETrack _t(dynamic x) =>
+      ETrack('${x.id}', title: x.title as String?, language: x.language as String?);
+
+  @override
+  List<ETrack> get audioTracks =>
+      player.state.tracks.audio.map<ETrack>(_t).toList();
+  @override
+  List<ETrack> get subtitleTracks =>
+      player.state.tracks.subtitle.map<ETrack>(_t).toList();
+  @override
+  ETrack? get audioSel => _t(player.state.track.audio);
+  @override
+  ETrack? get subSel => _t(player.state.track.subtitle);
+
+  @override
+  Stream<Duration> get positionStream => player.stream.position;
+  @override
+  Stream<Duration> get durationStream => player.stream.duration;
+  @override
+  Stream<bool> get playingStream => player.stream.playing;
+  @override
+  Stream<bool> get bufferingStream => player.stream.buffering;
+  @override
+  Stream<bool> get completedStream => player.stream.completed;
+  @override
+  Stream<String> get errorStream => player.stream.error;
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) {
+    return player.open(Media(url, httpHeaders: headers.isEmpty ? null : headers));
+  }
+
+  @override
+  Future<void> seek(Duration d) => player.seek(d);
+  @override
+  Future<void> playOrPause() => player.playOrPause();
+  @override
+  Future<void> setRate(double r) => player.setRate(r);
+
+  @override
+  Future<void> setAudio(ETrack t) async {
+    for (final x in player.state.tracks.audio) {
+      if (x.id == t.id) {
+        await player.setAudioTrack(x);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> setSubtitle(ETrack t) async {
+    for (final x in player.state.tracks.subtitle) {
+      if (x.id == t.id) {
+        await player.setSubtitleTrack(x);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<Map<String, String>> stats() async {
+    dynamic p;
+    try {
+      p = player.platform;
+    } catch (_) {
+      return const <String, String>{};
+    }
+    Future<String> get(String k) async {
+      try {
+        final v = '${await p.getProperty(k)}'.trim();
+        return v.isEmpty ? '-' : v;
+      } catch (_) {
+        return '-';
+      }
+    }
+
+    final v = await Future.wait([
+      get('hwdec-current'),
+      get('current-vo'),
+      get('video-codec'),
+      get('video-params/w'),
+      get('video-params/h'),
+      get('container-fps'),
+      get('estimated-vf-fps'),
+      get('frame-drop-count'),
+      get('decoder-frame-drop-count'),
+      get('vo-delayed-frame-count'),
+      get('avsync'),
+      get('demuxer-cache-duration'),
+      get('audio-params/channel-count'),
+    ]);
+    return <String, String>{
+      'decoder': v[0],
+      'vo': v[1],
+      'codec': v[2],
+      'w': v[3],
+      'h': v[4],
+      'srcfps': v[5],
+      'fps': v[6],
+      'dropped': v[7],
+      'ddropped': v[8],
+      'delayed': v[9],
+      'avsync': v[10],
+      'buffer': v[11],
+      'ach': v[12],
+    };
+  }
+
+  @override
+  Widget buildVideo({required BoxFit fit, double? ratio}) {
+    return Video(
+      controller: controller,
+      controls: NoVideoControls,
+      fit: fit,
+      aspectRatio: ratio,
+      subtitleViewConfiguration: subCfg(),
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (owned) await player.dispose();
+  }
+}
+
+// ---------------------------------------------------------------- Media3
+
+class Media3Engine implements PEngine {
+  Media3Engine() {
+    _sub = Media3Player.events.listen(_on);
+  }
+
+  StreamSubscription<Map<dynamic, dynamic>>? _sub;
+  bool _live = false;
+  Duration _pos = Duration.zero;
+  Duration _dur = Duration.zero;
+  bool _playing = false;
+  bool _buffering = false;
+  bool _ended = false;
+  double _rate = 1.0;
+  int _errCode = 0;
+  List<ETrack> _audio = const [];
+  List<ETrack> _subs = const [ETrack('no')];
+  ETrack? _audioSel;
+  ETrack? _subSel = const ETrack('no');
+
+  final StreamController<Duration> _posC = StreamController.broadcast();
+  final StreamController<Duration> _durC = StreamController.broadcast();
+  final StreamController<bool> _playC = StreamController.broadcast();
+  final StreamController<bool> _bufC = StreamController.broadcast();
+  final StreamController<bool> _doneC = StreamController.broadcast();
+  final StreamController<String> _errC = StreamController.broadcast();
+
+  void _on(Map<dynamic, dynamic> m) {
+    switch (m['t']) {
+      case 'pos':
+        _pos = Duration(milliseconds: (m['p'] as num).toInt());
+        final d = Duration(milliseconds: (m['d'] as num).toInt());
+        if (d != _dur) {
+          _dur = d;
+          _durC.add(d);
+        }
+        _posC.add(_pos);
+        break;
+      case 'state':
+        final pl = m['playing'] == true;
+        final bf = m['buffering'] == true;
+        final en = m['ended'] == true;
+        if (pl != _playing) {
+          _playing = pl;
+          _playC.add(pl);
+        }
+        if (bf != _buffering) {
+          _buffering = bf;
+          _bufC.add(bf);
+        }
+        if (en != _ended) {
+          _ended = en;
+          _doneC.add(en);
+        }
+        break;
+      case 'tracks':
+        final a = <ETrack>[];
+        ETrack? asel;
+        for (final x in (m['audio'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: '${x['lang'] ?? ''}');
+          a.add(t);
+          if (x['sel'] == true) asel = t;
+        }
+        final s = <ETrack>[const ETrack('no')];
+        ETrack? ssel;
+        for (final x in (m['text'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: '${x['lang'] ?? ''}');
+          s.add(t);
+          if (x['sel'] == true) ssel = t;
+        }
+        _audio = a;
+        _audioSel = asel;
+        _subs = s;
+        _subSel = ssel ?? const ETrack('no');
+        break;
+      case 'error':
+        _errCode = (m['code'] as num?)?.toInt() ?? 0;
+        _errC.add('${m['msg']}');
+        break;
+    }
+  }
+
+  @override
+  bool get isMedia3 => true;
+  @override
+  Duration get position => _pos;
+  @override
+  Duration get duration => _dur;
+  @override
+  bool get playing => _playing;
+  @override
+  bool get buffering => _buffering;
+  @override
+  double get rate => _rate;
+  @override
+  int get lastErrorCode => _errCode;
+  @override
+  List<ETrack> get audioTracks => _audio;
+  @override
+  List<ETrack> get subtitleTracks => _subs;
+  @override
+  ETrack? get audioSel => _audioSel;
+  @override
+  ETrack? get subSel => _subSel;
+
+  @override
+  Stream<Duration> get positionStream => _posC.stream;
+  @override
+  Stream<Duration> get durationStream => _durC.stream;
+  @override
+  Stream<bool> get playingStream => _playC.stream;
+  @override
+  Stream<bool> get bufferingStream => _bufC.stream;
+  @override
+  Stream<bool> get completedStream => _doneC.stream;
+  @override
+  Stream<String> get errorStream => _errC.stream;
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) {
+    _live = live;
+    _pos = Duration.zero;
+    _dur = Duration.zero;
+    _rate = 1.0;
+    _errCode = 0;
+    _audio = const [];
+    _audioSel = null;
+    _subs = const [ETrack('no')];
+    _subSel = const ETrack('no');
+    final n = int.tryParse(app.s('buffer', 'auto'));
+    final mb = n != null ? n.clamp(16, 96).toInt() : (live ? 32 : 64);
+    return Media3Player.open(
+      url: url,
+      headers: headers,
+      live: live,
+      bufferMb: mb,
+      audioLang: app.s('alang'),
+      subLang: app.s('slang'),
+    );
+  }
+
+  @override
+  Future<void> seek(Duration d) => Media3Player.seek(d.inMilliseconds);
+  @override
+  Future<void> playOrPause() => Media3Player.playPause();
+
+  @override
+  Future<void> setRate(double r) async {
+    _rate = r;
+    await Media3Player.setRate(r);
+  }
+
+  @override
+  Future<void> setAudio(ETrack t) => Media3Player.selectTrack('audio', t.id);
+  @override
+  Future<void> setSubtitle(ETrack t) => Media3Player.selectTrack('text', t.id);
+
+  @override
+  Future<Map<String, String>> stats() async {
+    Map<String, String> m;
+    try {
+      m = await Media3Player.stats();
+    } catch (_) {
+      return const <String, String>{};
+    }
+    final fps = m['fps'] ?? '0';
+    return <String, String>{
+      'decoder': m['decoder'] ?? '-',
+      'vo': 'surface',
+      'codec': m['codec'] ?? '-',
+      'w': m['w'] ?? '-',
+      'h': m['h'] ?? '-',
+      'srcfps': fps,
+      'fps': fps,
+      'dropped': m['dropped'] ?? '-',
+      'ddropped': '-',
+      'delayed': '-',
+      'avsync': '-',
+      'buffer': m['buffer'] ?? '-',
+      'ach': m['ach'] ?? '0',
+    };
+  }
+
+  @override
+  Widget buildVideo({required BoxFit fit, double? ratio}) {
+    final mode =
+        fit == BoxFit.fill ? 'fill' : (fit == BoxFit.cover ? 'zoom' : 'fit');
+    if (ratio != null) {
+      return Center(
+        child: AspectRatio(
+          aspectRatio: ratio,
+          child: const Media3View(resize: 'fill'),
+        ),
+      );
+    }
+    return Media3View(resize: mode);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _sub?.cancel();
+    try {
+      await Media3Player.release();
+    } catch (_) {}
+    await _posC.close();
+    await _durC.close();
+    await _playC.close();
+    await _bufC.close();
+    await _doneC.close();
+    await _errC.close();
+  }
+}
