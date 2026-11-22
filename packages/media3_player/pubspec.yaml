@@ -1,0 +1,19 @@
+name: media3_player
+description: AndroidX Media3 (ExoPlayer) tabanli oynatici - IPTV Player icin yerel eklenti.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.iptvplayer.media3
+        pluginClass: Media3Plugin
