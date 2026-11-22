@@ -3,6 +3,7 @@ package com.iptvplayer.media3;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +24,7 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -68,6 +70,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     private String resizeMode = "fit";
     private long dropped = 0;
     private String decoderName = "-";
+    private String currentUrl = null;
+    private boolean hlsTried = false;
+    private long lastRendered = 0;
+    private long lastRenderTime = 0;
+    private double measuredFps = 0;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -270,6 +277,18 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                     player.prepare();
                     return;
                 }
+                // Uzantisiz adres aslinda HLS (m3u8) olabilir: bir kez HLS olarak dene.
+                if (e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                        && !hlsTried && currentUrl != null && player != null) {
+                    hlsTried = true;
+                    player.setMediaItem(new MediaItem.Builder()
+                            .setUri(currentUrl)
+                            .setMimeType(MimeTypes.APPLICATION_M3U8)
+                            .build());
+                    player.prepare();
+                    player.setPlayWhenReady(true);
+                    return;
+                }
                 Map<String, Object> m = new HashMap<>();
                 m.put("t", "error");
                 m.put("code", e.errorCode);
@@ -337,6 +356,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                     .build());
         }
         dropped = 0;
+        currentUrl = url;
+        hlsTried = url.toLowerCase().contains(".m3u8");
+        lastRendered = 0;
+        lastRenderTime = 0;
+        measuredFps = 0;
         player.setPlaybackSpeed(1.0f);
         player.setMediaItem(mib.build());
         player.prepare();
@@ -456,6 +480,14 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
 
     // ------------------------------------------------------------ bilgi
 
+    private double snapFps(double f) {
+        double[] common = {23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
+        for (double c : common) {
+            if (Math.abs(f - c) / c < 0.025) return c;
+        }
+        return 0;
+    }
+
     private Map<String, Object> stats() {
         Map<String, Object> m = new HashMap<>();
         if (player == null) return m;
@@ -465,8 +497,26 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         m.put("codec", vf == null ? "-" : shortMime(vf.sampleMimeType));
         m.put("w", vf == null ? 0 : vf.width);
         m.put("h", vf == null ? 0 : vf.height);
-        m.put("fps", vf == null || vf.frameRate <= 0 ? 0.0 : (double) vf.frameRate);
-        m.put("dropped", dropped);
+        double fmtFps = vf == null || vf.frameRate <= 0 ? 0.0 : (double) vf.frameRate;
+        long dropCount = dropped;
+        DecoderCounters dc = player.getVideoDecoderCounters();
+        if (dc != null) {
+            dc.ensureUpdated();
+            long now = SystemClock.elapsedRealtime();
+            long r = dc.renderedOutputBufferCount;
+            if (lastRenderTime > 0 && now - lastRenderTime >= 900) {
+                measuredFps = (r - lastRendered) * 1000.0 / (now - lastRenderTime);
+                lastRendered = r;
+                lastRenderTime = now;
+            } else if (lastRenderTime == 0) {
+                lastRendered = r;
+                lastRenderTime = now;
+            }
+            dropCount = Math.max(dropCount, dc.droppedBufferCount);
+        }
+        m.put("fps", measuredFps > 0 ? measuredFps : fmtFps);
+        m.put("srcfps", fmtFps > 0 ? fmtFps : snapFps(measuredFps));
+        m.put("dropped", dropCount);
         m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
         m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
         m.put("live", liveMode);
