@@ -22,6 +22,7 @@ abstract class PEngine {
   ETrack? get subSel;
   // Son oynatma hatasının kodu (Media3: 3000 ve üstü = biçim/çözücü sorunu).
   int get lastErrorCode;
+  String get lastError;
   Stream<Duration> get positionStream;
   Stream<Duration> get durationStream;
   Stream<bool> get playingStream;
@@ -69,6 +70,8 @@ class MpvEngine implements PEngine {
   double get rate => player.state.rate;
   @override
   int get lastErrorCode => 0;
+  @override
+  String get lastError => '';
 
   ETrack _t(dynamic x) =>
       ETrack('${x.id}', title: x.title as String?, language: x.language as String?);
@@ -212,6 +215,7 @@ class Media3Engine implements PEngine {
   bool _ended = false;
   double _rate = 1.0;
   int _errCode = 0;
+  String _errMsg = '';
   List<ETrack> _audio = const [];
   List<ETrack> _subs = const [ETrack('no')];
   ETrack? _audioSel;
@@ -276,6 +280,7 @@ class Media3Engine implements PEngine {
         break;
       case 'error':
         _errCode = (m['code'] as num?)?.toInt() ?? 0;
+        _errMsg = '${m['msg']}';
         _errC.add('${m['msg']}');
         break;
     }
@@ -295,6 +300,8 @@ class Media3Engine implements PEngine {
   double get rate => _rate;
   @override
   int get lastErrorCode => _errCode;
+  @override
+  String get lastError => _errMsg;
   @override
   List<ETrack> get audioTracks => _audio;
   @override
@@ -366,13 +373,14 @@ class Media3Engine implements PEngine {
       return const <String, String>{};
     }
     final fps = m['fps'] ?? '0';
+    final src = m['srcfps'] ?? fps;
     return <String, String>{
       'decoder': m['decoder'] ?? '-',
       'vo': 'surface',
       'codec': m['codec'] ?? '-',
       'w': m['w'] ?? '-',
       'h': m['h'] ?? '-',
-      'srcfps': fps,
+      'srcfps': src,
       'fps': fps,
       'dropped': m['dropped'] ?? '-',
       'ddropped': '-',

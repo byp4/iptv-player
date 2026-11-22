@@ -139,6 +139,7 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   // Oynatıcı motoru: varsayılan Media3 (ExoPlayer); mpv yedek/seçenek.
   bool _forceMpv = false;
+  String _engineNote = ''; // mpv'ye neden düşüldüğü (teşhis paneli için)
   late PEngine eng = _newEngine();
 
   PEngine _newEngine() {
@@ -337,6 +338,9 @@ class _PlayerPageState extends State<PlayerPage> {
     // Media3 biçimi/çözücüyü desteklemiyorsa (hata kodu 3000+) mpv'ye geç.
     if (eng.isMedia3 && eng.lastErrorCode >= 3000 && widget.sharedPlayer == null) {
       _retries = 0;
+      final m = eng.lastError;
+      _engineNote = 'Neden: Media3 hatası ${eng.lastErrorCode} '
+          '${m.length > 70 ? m.substring(0, 70) : m}';
       _switchEngine(mpv: true);
       return;
     }
@@ -401,7 +405,16 @@ class _PlayerPageState extends State<PlayerPage> {
       return n == null ? v : n.toStringAsFixed(d);
     }
 
-    final head = eng.isMedia3 ? 'Motor: Media3 (ExoPlayer)' : 'Motor: mpv';
+    var head = eng.isMedia3 ? 'Motor: Media3 (ExoPlayer)' : 'Motor: mpv';
+    if (!eng.isMedia3) {
+      if (widget.sharedPlayer != null) {
+        head += ' (rehber oynatıcısı)';
+      } else if (_engineNote.isNotEmpty) {
+        head += '\n$_engineNote';
+      } else if (app.s('engine', 'media3') != 'media3') {
+        head += ' (ayardan seçili)';
+      }
+    }
     final t = '$head\n'
         'Çözücü: ${g('decoder')}  (${g('vo')})\n'
         'Kodek: ${g('codec')}\n'
@@ -526,6 +539,7 @@ class _PlayerPageState extends State<PlayerPage> {
           await f;
         } catch (_) {
           // Media3 başlatılamadı: mpv'ye düş.
+          _engineNote = 'Neden: Media3 başlatılamadı';
           if (mounted) await _switchEngine(mpv: true);
           return;
         }

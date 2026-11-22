@@ -272,7 +272,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   Future<void> _goFull(List<Channel> list, int i) async {
     final c = list[i];
-    if (_previewOn && _pl != null && _prev?.url == c.url) {
+    // Media3 seçiliyken önizleme oynatıcısı (mpv) devredilmez: önizleme durdurulur ve
+    // tam ekran ayrı bir Media3 oynatıcısıyla açılır (tek donanım çözücüsünü paylaşmak için).
+    final shareMpv = app.s('engine', 'media3') != 'media3';
+    if (shareMpv && _previewOn && _pl != null && _prev?.url == c.url) {
       setState(() => _full = true);
       await Navigator.push(
         context,
