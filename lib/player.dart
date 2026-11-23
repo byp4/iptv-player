@@ -120,16 +120,14 @@ class PlayerPage extends StatefulWidget {
   final List<Channel> channels;
   final int index;
   // Kanal rehberinden gelirken: rehberdeki küçük ekranın oynatıcısı aynen
-  // tam ekrana taşınır (ikinci bir bağlantı açılmaz).
-  final Player? sharedPlayer;
-  final VideoController? sharedController;
+  // tam ekrana taşınır (ikinci bir bağlantı ve siyah ekran olmaz).
+  final PEngine? sharedEngine;
   final bool alreadyPlaying;
   const PlayerPage({
     super.key,
     required this.channels,
     required this.index,
-    this.sharedPlayer,
-    this.sharedController,
+    this.sharedEngine,
     this.alreadyPlaying = false,
   });
   @override
@@ -143,12 +141,8 @@ class _PlayerPageState extends State<PlayerPage> {
   late PEngine eng = _newEngine();
 
   PEngine _newEngine() {
-    final sp = widget.sharedPlayer;
-    if (sp != null) {
-      // Rehberden gelen oynatıcı mpv'dir ve aynen kullanılır.
-      return MpvEngine(sp, widget.sharedController ?? VideoController(sp),
-          owned: false);
-    }
+    final se = widget.sharedEngine;
+    if (se != null) return se; // rehberin oynatıcısı aynen kullanılır
     if (!_forceMpv &&
         app.s('engine', 'media3') == 'media3' &&
         defaultTargetPlatform == TargetPlatform.android) {
@@ -245,7 +239,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // Motoru değiştirir (mpv <-> Media3) ve geçerli yayını yeniden açar.
   Future<void> _switchEngine({required bool mpv}) async {
-    if (widget.sharedPlayer != null) return;
+    if (widget.sharedEngine != null) return;
     if (mpv == !eng.isMedia3) return;
     final pos = eng.position;
     final old = eng;
@@ -280,7 +274,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _root.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     // Paylaşılan oynatıcıyı rehber kullanmaya devam eder: kapatma.
-    if (widget.sharedPlayer == null) eng.dispose();
+    // Rehberden gelen oynatıcıyı rehber kapatır.
+    if (widget.sharedEngine == null) eng.dispose();
     super.dispose();
   }
 
@@ -336,7 +331,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _scheduleRetry() {
     // Media3 biçimi/çözücüyü desteklemiyorsa (hata kodu 3000+) mpv'ye geç.
-    if (eng.isMedia3 && eng.lastErrorCode >= 3000 && widget.sharedPlayer == null) {
+    if (eng.isMedia3 && eng.lastErrorCode >= 3000 && widget.sharedEngine == null) {
       _retries = 0;
       final m = eng.lastError;
       _engineNote = 'Neden: Media3 hatası ${eng.lastErrorCode} '
@@ -407,7 +402,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
     var head = eng.isMedia3 ? 'Motor: Media3 (ExoPlayer)' : 'Motor: mpv';
     if (!eng.isMedia3) {
-      if (widget.sharedPlayer != null) {
+      if (widget.sharedEngine != null) {
         head += ' (rehber oynatıcısı)';
       } else if (_engineNote.isNotEmpty) {
         head += '\n$_engineNote';

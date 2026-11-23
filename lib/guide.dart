@@ -92,8 +92,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Channel? _prev; // küçük ekranda oynayan kanal
   bool _full = false; // tam ekran açıkken küçük ekran çizilmez
   Future<List<Programme>> _panelF = Future.value(const <Programme>[]);
-  Player? _pl;
-  VideoController? _vc;
+  PEngine? _eng; // küçük ekranın oynatıcısı (Media3 ya da mpv)
+  bool _forceMpvPrev = false;
+  StreamSubscription<String>? _errSub;
   Timer? _tPanel;
   Timer? _infoT;
   String _info = ''; // yayından okunan gerçek teknik bilgi
@@ -106,7 +107,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   void dispose() {
     _tPanel?.cancel();
     _infoT?.cancel();
-    _pl?.dispose();
+    _errSub?.cancel();
+    _eng?.dispose();
     super.dispose();
   }
 
@@ -148,15 +150,46 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     });
   }
 
+  PEngine _makeEngine() {
+    if (!_forceMpvPrev &&
+        app.s('engine', 'media3') == 'media3' &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      final e = Media3Engine();
+      _errSub?.cancel();
+      _errSub = e.errorStream.listen((_) {
+        if (!_full && _eng == e && e.lastErrorCode >= 3000) _fallbackPreview();
+      });
+      return e;
+    }
+    return MpvEngine.create(64 * 1024 * 1024);
+  }
+
+  // Media3 bu yayını açamazsa küçük ekran mpv ile devam eder.
+  Future<void> _fallbackPreview() async {
+    final c = _prev;
+    _forceMpvPrev = true;
+    final old = _eng;
+    _eng = null;
+    _errSub?.cancel();
+    try {
+      await old?.dispose();
+    } catch (_) {}
+    if (!mounted || c == null) return;
+    _eng = _makeEngine();
+    if (mounted) setState(() {});
+    try {
+      await _eng!.open(c.url, _gdPreviewHeaders() ?? const <String, String>{},
+          live: true);
+    } catch (_) {}
+  }
+
   Future<void> _startPreview(Channel c) async {
     try {
-      _pl ??= Player(
-        configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
-      );
-      _vc ??= VideoController(_pl!);
+      _eng ??= _makeEngine();
       if (mounted) setState(() => _prev = c);
       _info = '';
-      await _pl!.open(Media(c.url, httpHeaders: _gdPreviewHeaders()), play: true);
+      await _eng!.open(c.url, _gdPreviewHeaders() ?? const <String, String>{},
+          live: true);
       _infoT?.cancel();
       _infoT = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
       Future.delayed(const Duration(milliseconds: 1200), _readInfo);
@@ -165,35 +198,19 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // Yayından okunan GERÇEK bilgiler: çözünürlük, video kodeği, kare hızı, ses.
   Future<void> _readInfo() async {
-    final pl = _pl;
-    if (!mounted || pl == null || _prev == null || _full) return;
-    dynamic p;
-    try {
-      p = pl.platform;
-    } catch (_) {
-      return;
-    }
-    Future<String> get(String k) async {
-      try {
-        return '${await p.getProperty(k)}'.trim();
-      } catch (_) {
-        return '';
-      }
-    }
-
-    var w = int.tryParse(await get('video-params/w')) ?? 0;
-    var h = int.tryParse(await get('video-params/h')) ?? 0;
-    if (h == 0) {
-      w = pl.state.width ?? 0;
-      h = pl.state.height ?? 0;
-    }
+    final eng = _eng;
+    if (!mounted || eng == null || _prev == null || _full) return;
+    final m = await eng.stats();
+    if (m.isEmpty) return;
+    final w = int.tryParse(m['w'] ?? '') ?? 0;
+    final h = int.tryParse(m['h'] ?? '') ?? 0;
     if (h == 0) return;
-    final vc = (await get('video-format')).toLowerCase();
-    var fps = double.tryParse(await get('container-fps')) ?? 0.0;
-    if (fps <= 0) fps = double.tryParse(await get('estimated-vf-fps')) ?? 0.0;
-    final ac = (await get('audio-codec-name')).toLowerCase();
-    final ch = int.tryParse(await get('audio-params/channel-count')) ?? 0;
-    final sr = int.tryParse(await get('audio-params/samplerate')) ?? 0;
+    final vc = (m['vfmt'] ?? '').toLowerCase();
+    var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
+    if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
+    final ac = (m['acodec'] ?? '').toLowerCase();
+    final ch = int.tryParse(m['ach'] ?? '') ?? 0;
+    final sr = int.tryParse(m['asr'] ?? '') ?? 0;
 
     const vNames = {
       'h264': 'H.264',
@@ -203,6 +220,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       'vp8': 'VP8',
       'vp9': 'VP9',
       'av1': 'AV1',
+      'mpeg2': 'MPEG-2',
       'vc1': 'VC-1',
     };
     const aNames = {
@@ -244,7 +262,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Future<void> _closePreview() async {
     _infoT?.cancel();
     try {
-      await _pl?.stop();
+      await _eng?.stop();
     } catch (_) {}
     if (mounted) {
       setState(() {
@@ -272,10 +290,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   Future<void> _goFull(List<Channel> list, int i) async {
     final c = list[i];
-    // Media3 seçiliyken önizleme oynatıcısı (mpv) devredilmez: önizleme durdurulur ve
-    // tam ekran ayrı bir Media3 oynatıcısıyla açılır (tek donanım çözücüsünü paylaşmak için).
-    final shareMpv = app.s('engine', 'media3') != 'media3';
-    if (shareMpv && _previewOn && _pl != null && _prev?.url == c.url) {
+    if (_previewOn && _eng != null && _prev?.url == c.url) {
+      // Küçük ekranın oynatıcısı aynen tam ekrana taşınır: yeniden bağlanma ve siyah ekran olmaz.
       setState(() => _full = true);
       await Navigator.push(
         context,
@@ -283,8 +299,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           builder: (_) => PlayerPage(
             channels: list,
             index: i,
-            sharedPlayer: _pl,
-            sharedController: _vc,
+            sharedEngine: _eng,
             alreadyPlaying: true,
           ),
         ),
@@ -293,9 +308,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       _syncFromPlayer();
       setState(() => _full = false);
     } else {
-      // Önizleme kapalıyken ya da başka kanalken: eski yol, ayrı oynatıcı.
+      // Önizleme kapalıyken ya da başka kanalken: ayrı oynatıcı.
       try {
-        await _pl?.stop();
+        await _eng?.stop();
       } catch (_) {}
       if (mounted) setState(() => _prev = null);
       if (!mounted) return;
@@ -305,11 +320,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // Tam ekranda kanal değiştirildiyse küçük ekran da onu göstersin.
   void _syncFromPlayer() {
-    final pl = _pl;
-    if (pl == null) return;
-    final st = pl.state.playlist;
-    if (st.medias.isEmpty) return;
-    final uri = st.medias[st.index].uri;
+    final uri = _eng?.currentUrl;
+    if (uri == null) return;
     for (final c in app.channels) {
       if (c.url == uri) {
         _prev = c;
@@ -523,8 +535,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   }
 
   Widget _screen() {
-    final pl = _pl;
-    final playing = pl != null && _vc != null && _prev != null && !_full;
+    final pl = _eng;
+    final playing = pl != null && _prev != null && !_full;
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: ClipRRect(
@@ -535,13 +547,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
-                    Video(controller: _vc!, controls: NoVideoControls),
+                    pl!.buildVideo(fit: BoxFit.contain),
                     Positioned.fill(
                       child: IgnorePointer(
                         child: Center(
                           child: StreamBuilder<bool>(
-                            stream: pl!.stream.buffering,
-                            initialData: pl.state.buffering,
+                            stream: pl!.bufferingStream,
+                            initialData: pl.buffering,
                             builder: (context, s) => (s.data ?? false)
                                 ? const SizedBox(
                                     width: 26,

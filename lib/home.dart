@@ -220,7 +220,34 @@ class _ClockState extends State<_Clock> {
 String _accTypeName(Account a) =>
     a.type == 'xtream' ? 'Xtream' : (a.type == 'stalker' ? 'Stalker' : 'M3U');
 
-// Liste menüsü: her listenin sağında son kullanma tarihi görünür.
+// Görünmez yardımcı: menü/sayfa açıkken bağlantı sayılarını 10 sn'de bir yeniler.
+class _ConnPoller extends StatefulWidget {
+  const _ConnPoller();
+  @override
+  State<_ConnPoller> createState() => _ConnPollerState();
+}
+
+class _ConnPollerState extends State<_ConnPoller> {
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    app.pollConnections(all: true);
+    _t = Timer.periodic(
+        const Duration(seconds: 10), (_) => app.pollConnections(all: true));
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+// Liste menüsü: her listenin sağında bağlantı sayısı ve son kullanma tarihi görünür.
 void showAccountsMenu(BuildContext context) {
   app.refreshExpiries();
   showModalBottomSheet(
@@ -232,6 +259,7 @@ void showAccountsMenu(BuildContext context) {
         builder: (_, __) => ListView(
           shrinkWrap: true,
           children: [
+            const _ConnPoller(),
             for (final a in app.accounts)
               ListTile(
                 leading: Icon(
@@ -242,11 +270,25 @@ void showAccountsMenu(BuildContext context) {
                 ),
                 title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(_accTypeName(a)),
-                trailing: app.expiryOf(a).isEmpty
+                trailing: (app.expiryOf(a).isEmpty && app.connOf(a).isEmpty)
                     ? null
-                    : Text(app.expiryOf(a),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.bold)),
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (app.connOf(a).isNotEmpty)
+                            Text('Bağlantı: ${app.connOf(a)}',
+                                style: const TextStyle(
+                                    fontSize: 13, color: Colors.white60)),
+                          if (app.connOf(a).isNotEmpty &&
+                              app.expiryOf(a).isNotEmpty)
+                            const SizedBox(width: 10),
+                          if (app.expiryOf(a).isNotEmpty)
+                            Text(app.expiryOf(a),
+                                style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold)),
+                        ],
+                      ),
                 onTap: () {
                   Navigator.pop(ctx);
                   app.switchTo(a);

@@ -401,6 +401,54 @@ class AppState extends ChangeNotifier {
   String? expiry;
   final Map<String, String> expiries = {};
   final Map<String, String> expiryDebug = {};
+  // Hesap başına bağlantı bilgisi: "etkin/en çok" (ör. 1/2). Panelden canlı güncellenir.
+  final Map<String, String> conns = {};
+  String connOf(Account a) => conns[a.id] ?? '';
+  Timer? _connTimer;
+  bool _connBusy = false;
+
+  Future<void> pollConnections({bool all = false}) async {
+    if (_connBusy) return;
+    _connBusy = true;
+    try {
+      final Iterable<Account> list =
+          all ? accounts : accounts.where((a) => a.id == activeId);
+      var changed = false;
+      for (final a in list) {
+        final api = a.xtreamApiUrl;
+        if (api == null) continue;
+        try {
+          final res = await http
+              .get(Uri.parse(api))
+              .timeout(const Duration(seconds: 10));
+          final j = jsonDecode(utf8.decode(res.bodyBytes));
+          if (j is Map && j['user_info'] is Map) {
+            final ui = j['user_info'] as Map;
+            final mx = int.tryParse('${ui['max_connections'] ?? ''}');
+            final ac = int.tryParse('${ui['active_cons'] ?? ''}');
+            if (mx != null && mx > 0) {
+              final v = '${ac ?? 0}/$mx';
+              if (conns[a.id] != v) {
+                conns[a.id] = v;
+                changed = true;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      if (changed) notifyListeners();
+    } finally {
+      _connBusy = false;
+    }
+  }
+
+  // Etkin listenin bağlantı sayısını arka planda her 30 sn'de bir yeniler.
+  void startConnWatch() {
+    _connTimer?.cancel();
+    _connTimer =
+        Timer.periodic(const Duration(seconds: 30), (_) => pollConnections());
+    pollConnections();
+  }
   bool loading = false;
   bool softLoading = false;
   String? error;

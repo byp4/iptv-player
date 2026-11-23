@@ -64,6 +64,7 @@ void main() async {
   ]);
 
   app.init();
+  app.startConnWatch();
   runApp(const IptvApp());
 }
 

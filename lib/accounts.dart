@@ -50,6 +50,7 @@ class AccountsPage extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
               children: [
+                const _ConnPoller(),
                 for (final a in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -88,9 +89,15 @@ class AccountsPage extends StatelessWidget {
                                             fontSize: 12,
                                             color: Colors.white54),
                                       ),
-                                      if (app.expiryOf(a).isNotEmpty)
+                                      if (app.expiryOf(a).isNotEmpty ||
+                                          app.connOf(a).isNotEmpty)
                                         Text(
-                                          'Bitiş: ${app.expiryOf(a)}',
+                                          [
+                                            if (app.connOf(a).isNotEmpty)
+                                              'Bağlantı: ${app.connOf(a)}',
+                                            if (app.expiryOf(a).isNotEmpty)
+                                              'Bitiş: ${app.expiryOf(a)}',
+                                          ].join(' • '),
                                           style: const TextStyle(
                                               fontSize: 12,
                                               color: Colors.white54),
@@ -241,9 +248,14 @@ class _AccountEditPageState extends State<AccountEditPage> {
           return;
         }
         if (choice != 'save') return;
-      } else if (r != null) {
+      } else if (r != null && r.level == CheckLevel.warn) {
+        // Yalnızca uyarı varsa (ör. bağlantı limiti dolu) koyu, kısa bir bildirim göster.
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(r.message), duration: const Duration(seconds: 4)));
+          content: Text(r.message, style: const TextStyle(color: Colors.white)),
+          backgroundColor: const Color(0xE6202028),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ));
       }
     }
     app.addOrUpdate(a);

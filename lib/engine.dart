@@ -23,6 +23,7 @@ abstract class PEngine {
   // Son oynatma hatasının kodu (Media3: 3000 ve üstü = biçim/çözücü sorunu).
   int get lastErrorCode;
   String get lastError;
+  String? get currentUrl;
   Stream<Duration> get positionStream;
   Stream<Duration> get durationStream;
   Stream<bool> get playingStream;
@@ -31,6 +32,7 @@ abstract class PEngine {
   Stream<String> get errorStream;
   Future<void> open(String url, Map<String, String> headers,
       {required bool live});
+  Future<void> stop();
   Future<void> seek(Duration d);
   Future<void> playOrPause();
   Future<void> setRate(double r);
@@ -72,6 +74,9 @@ class MpvEngine implements PEngine {
   int get lastErrorCode => 0;
   @override
   String get lastError => '';
+  String? _url;
+  @override
+  String? get currentUrl => _url;
 
   ETrack _t(dynamic x) =>
       ETrack('${x.id}', title: x.title as String?, language: x.language as String?);
@@ -103,9 +108,12 @@ class MpvEngine implements PEngine {
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
+    _url = url;
     return player.open(Media(url, httpHeaders: headers.isEmpty ? null : headers));
   }
 
+  @override
+  Future<void> stop() => player.stop();
   @override
   Future<void> seek(Duration d) => player.seek(d);
   @override
@@ -164,6 +172,9 @@ class MpvEngine implements PEngine {
       get('avsync'),
       get('demuxer-cache-duration'),
       get('audio-params/channel-count'),
+      get('video-format'),
+      get('audio-codec-name'),
+      get('audio-params/samplerate'),
     ]);
     return <String, String>{
       'decoder': v[0],
@@ -179,6 +190,9 @@ class MpvEngine implements PEngine {
       'avsync': v[10],
       'buffer': v[11],
       'ach': v[12],
+      'vfmt': v[13],
+      'acodec': v[14],
+      'asr': v[15],
     };
   }
 
@@ -302,6 +316,9 @@ class Media3Engine implements PEngine {
   int get lastErrorCode => _errCode;
   @override
   String get lastError => _errMsg;
+  String? _url;
+  @override
+  String? get currentUrl => _url;
   @override
   List<ETrack> get audioTracks => _audio;
   @override
@@ -328,6 +345,7 @@ class Media3Engine implements PEngine {
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
     _live = live;
+    _url = url;
     _pos = Duration.zero;
     _dur = Duration.zero;
     _rate = 1.0;
@@ -346,6 +364,12 @@ class Media3Engine implements PEngine {
       audioLang: app.s('alang'),
       subLang: app.s('slang'),
     );
+  }
+
+  @override
+  Future<void> stop() async {
+    _playing = false;
+    await Media3Player.stop();
   }
 
   @override
@@ -388,6 +412,9 @@ class Media3Engine implements PEngine {
       'avsync': '-',
       'buffer': m['buffer'] ?? '-',
       'ach': m['ach'] ?? '0',
+      'vfmt': m['vfmt'] ?? '',
+      'acodec': m['acodec'] ?? '',
+      'asr': m['asr'] ?? '0',
     };
   }
 
