@@ -252,7 +252,7 @@ void showAccountsMenu(BuildContext context) {
   app.refreshExpiries();
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF111114),
+    backgroundColor: const Color(0xFF0B1426),
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(
         listenable: app,
@@ -332,7 +332,7 @@ void showAccountsMenu(BuildContext context) {
 void showProfileMenu(BuildContext context) {
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF111114),
+    backgroundColor: const Color(0xFF0B1426),
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(
         listenable: app,

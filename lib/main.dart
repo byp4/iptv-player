@@ -79,7 +79,20 @@ class IptvApp extends StatelessWidget {
           LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(primary: kAccent, secondary: kAccent),
+        colorScheme: const ColorScheme.dark(
+          primary: kAccent,
+          secondary: kAccent,
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Color(0xFF0B1426),
+          modalBackgroundColor: Color(0xFF0B1426),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          modalElevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+        ),
       ),
       home: const Root(),
     );

@@ -307,6 +307,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       if (!mounted) return;
       _syncFromPlayer();
       setState(() => _full = false);
+      // Tam ekran oynatıcıyı değiştirip durdurduysa (ör. ses için mpv'ye geçildi) önizlemeyi yenile.
+      final e = _eng;
+      final p = _prev;
+      if (e != null && p != null && !e.playing && !e.buffering) _startPreview(p);
     } else {
       // Önizleme kapalıyken ya da başka kanalken: ayrı oynatıcı.
       try {

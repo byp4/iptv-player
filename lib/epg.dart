@@ -344,7 +344,6 @@ Future<void> showEpgSheet(BuildContext context, Channel c) {
     context: context,
     isScrollControlled: true,
     backgroundColor: const Color(0xFF0B1426),
-    surfaceTintColor: Colors.transparent,
     elevation: 0,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
