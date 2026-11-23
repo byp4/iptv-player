@@ -177,6 +177,14 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                     result.success(stats());
                     break;
                 }
+                case "stop": {
+                    if (player != null) {
+                        player.stop();
+                        player.clearMediaItems();
+                    }
+                    result.success(null);
+                    break;
+                }
                 case "release": {
                     releasePlayer();
                     result.success(null);
@@ -519,6 +527,9 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         m.put("dropped", dropCount);
         m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
         m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
+        m.put("vfmt", vf == null ? "" : shortMime(vf.sampleMimeType));
+        m.put("acodec", af == null ? "" : shortMime(af.sampleMimeType).toLowerCase().replace("-", ""));
+        m.put("asr", af == null || af.sampleRate <= 0 ? 0 : af.sampleRate);
         m.put("live", liveMode);
         return m;
     }
