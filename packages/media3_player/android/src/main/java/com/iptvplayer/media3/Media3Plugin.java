@@ -71,6 +71,8 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     private long dropped = 0;
     private String decoderName = "-";
     private String currentUrl = null;
+    private String audioProblem = "";
+    private String audioDecoder = "-";
     private boolean hlsTried = false;
     private long lastRendered = 0;
     private long lastRenderTime = 0;
@@ -132,8 +134,10 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                     Integer bufMb = call.argument("bufferMb");
                     String alang = call.argument("audioLang");
                     String slang = call.argument("subLang");
+                    Integer liveStart = call.argument("liveStartMs");
                     open(url, headers, live != null && live, bufMb == null ? 64 : bufMb,
-                            alang == null ? "" : alang, slang == null ? "" : slang);
+                            alang == null ? "" : alang, slang == null ? "" : slang,
+                            liveStart == null ? 1500 : liveStart);
                     result.success(null);
                     break;
                 }
@@ -200,20 +204,25 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
 
     // ------------------------------------------------------------ oynatici
 
-    private void buildPlayer(boolean live, int bufMb, String alang, String slang) {
+    private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
         releasePlayer();
         liveMode = live;
         dropped = 0;
         decoderName = "-";
 
         DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
 
         int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
+        // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
+        int afterRebuffer = Math.round(liveStartMs * 1.5f);
+        int liveMin = Math.max(10000, afterRebuffer);
+        int liveMax = Math.max(30000, liveMin + 10000);
         DefaultLoadControl lc = live
                 ? new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(10000, 30000, 1000, 2500)
+                        .setBufferDurationsMs(liveMin, liveMax, liveStartMs, afterRebuffer)
                         .setTargetBufferBytes(maxBytes)
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build()
@@ -310,6 +319,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                 dropped += droppedFrames;
             }
 
+            public void onAudioDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
+                                                  long initializedTimestampMs, long initializationDurationMs) {
+                audioDecoder = name;
+            }
+
             public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
                                                   long initializedTimestampMs, long initializationDurationMs) {
                 decoderName = name;
@@ -335,11 +349,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     }
 
     private void open(String url, Map<String, String> headers, boolean live, int bufMb,
-                      String alang, String slang) {
+                      String alang, String slang, int liveStartMs) {
         if (url == null) return;
-        String key = live + "|" + bufMb + "|" + alang + "|" + slang;
+        String key = live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
         if (player == null || !key.equals(playerKey)) {
-            buildPlayer(live, bufMb, alang, slang);
+            buildPlayer(live, bufMb, alang, slang, liveStartMs);
             playerKey = key;
         }
         // Basliklar (User-Agent dahil) bir sonraki yuklemelere uygulanir.
@@ -364,6 +378,8 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                     .build());
         }
         dropped = 0;
+        audioProblem = "";
+        audioDecoder = "-";
         currentUrl = url;
         hlsTried = url.toLowerCase().contains(".m3u8");
         lastRendered = 0;
@@ -441,13 +457,21 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         List<Map<String, Object>> audio = new ArrayList<>();
         List<Map<String, Object>> text = new ArrayList<>();
         List<Tracks.Group> groups = player.getCurrentTracks().getGroups();
+        boolean audioSeen = false;
+        boolean audioSelected = false;
+        String audioMime = "";
         for (int gi = 0; gi < groups.size(); gi++) {
             Tracks.Group g = groups.get(gi);
             int type = g.getType();
             if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) continue;
             for (int ti = 0; ti < g.length; ti++) {
-                if (!g.isTrackSupported(ti)) continue;
                 Format f = g.getTrackFormat(ti);
+                if (type == C.TRACK_TYPE_AUDIO) {
+                    audioSeen = true;
+                    if (audioMime.isEmpty()) audioMime = shortMime(f.sampleMimeType);
+                    if (g.isTrackSelected(ti)) audioSelected = true;
+                }
+                if (!g.isTrackSupported(ti, true)) continue;
                 Map<String, Object> t = new HashMap<>();
                 t.put("id", gi + ":" + ti);
                 t.put("title", titleOf(f, type));
@@ -456,10 +480,13 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                 if (type == C.TRACK_TYPE_AUDIO) audio.add(t); else text.add(t);
             }
         }
+        // Ses parçası var ama hiçbiri çalınmıyor: cihaz bu ses biçimini çözemiyor (sessiz yayın).
+        audioProblem = (audioSeen && !audioSelected) ? audioMime : "";
         Map<String, Object> m = new HashMap<>();
         m.put("t", "tracks");
         m.put("audio", audio);
         m.put("text", text);
+        m.put("audioProblem", audioProblem);
         emit(m);
     }
 
@@ -487,6 +514,15 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     }
 
     // ------------------------------------------------------------ bilgi
+
+    private boolean ffmpegAvailable() {
+        try {
+            Class.forName("androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer");
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     private double snapFps(double f) {
         double[] common = {23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
@@ -527,6 +563,9 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         m.put("dropped", dropCount);
         m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
         m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
+        m.put("aunsup", audioProblem);
+        m.put("adec", audioDecoder);
+        m.put("ffmpeg", ffmpegAvailable());
         m.put("vfmt", vf == null ? "" : shortMime(vf.sampleMimeType));
         m.put("acodec", af == null ? "" : shortMime(af.sampleMimeType).toLowerCase().replace("-", ""));
         m.put("asr", af == null || af.sampleRate <= 0 ? 0 : af.sampleRate);
