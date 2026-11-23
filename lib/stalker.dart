@@ -5,6 +5,69 @@ class StalkerClient {
   final String mac;
   String? _api;
   String debugInfo = ''; // bitiş bilgisi alınamazsa portalın yanıtı (tanı için)
+  String connDebug = ''; // bağlantı bilgisiyle ilgili alanlar (tanı için)
+
+  /// Portalın verdiği bağlantı bilgisi: "etkin/en çok" (ör. 1/1). Stalker'da standart bir
+  /// alan yok; "max_online"/"online" gibi alanlar varsa okunur, yoksa null döner.
+  /// MAC başına tek cihaz olduğundan yalnızca "online" bilgisi varsa en çok = 1 alınır.
+  Future<String?> connectionInfo() async {
+    if (_api == null) await handshake();
+    final qs = <Map<String, String>>[
+      {'type': 'account_info', 'action': 'get_main_info'},
+      {
+        'type': 'stb',
+        'action': 'get_profile',
+        'hd': '1',
+        'stb_type': 'MAG250',
+        'client_type': 'STB',
+      },
+    ];
+    int? mx;
+    int? ac;
+    int? online;
+    final dbg = StringBuffer();
+    for (final q in qs) {
+      try {
+        final js = await _call(_api!, q);
+        if (js is! Map) continue;
+        for (final e in js.entries) {
+          if (e.value is Map || e.value is List) continue;
+          final k = '${e.key}'.toLowerCase();
+          final v = '${e.value}'.trim();
+          if (v.isEmpty || v == 'null') continue;
+          final n = int.tryParse(v);
+          if (k.contains('max') &&
+              (k.contains('online') ||
+                  k.contains('conn') ||
+                  k.contains('device') ||
+                  k.contains('session') ||
+                  k.contains('user'))) {
+            if (n != null && n > 0) mx ??= n;
+          } else if (k == 'active_cons' ||
+              k.contains('active_conn') ||
+              k.contains('online_count') ||
+              k == 'connections' ||
+              k.contains('sessions')) {
+            if (n != null && n >= 0) ac ??= n;
+          } else if (k == 'online') {
+            if (n != null) online ??= n;
+          }
+          if (k.contains('online') ||
+              k.contains('conn') ||
+              k.contains('session') ||
+              k.contains('device') ||
+              k.contains('active') ||
+              k.contains('max')) {
+            dbg.write('${e.key}=$v, ');
+          }
+        }
+      } catch (_) {}
+    }
+    connDebug = dbg.toString();
+    if (mx != null) return '${ac ?? online ?? 0}/$mx';
+    if (online != null) return '${online > 0 ? 1 : 0}/1';
+    return null;
+  }
   String? _token;
   StalkerClient(this.portal, this.mac);
 
