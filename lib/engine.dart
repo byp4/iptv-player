@@ -30,6 +30,10 @@ abstract class PEngine {
   Stream<bool> get bufferingStream;
   Stream<bool> get completedStream;
   Stream<String> get errorStream;
+  // Cihazın çözemediği ses biçimi bulunursa (yayın sessiz kalır) biçim adıyla haber verir.
+  Stream<String> get audioFailStream;
+  // Şu an çözülemeyen ses biçimi varsa adı (yoksa boş).
+  String get audioProblem;
   Future<void> open(String url, Map<String, String> headers,
       {required bool live});
   Future<void> stop();
@@ -43,6 +47,18 @@ abstract class PEngine {
   Future<Map<String, String>> stats();
   Widget buildVideo({required BoxFit fit, double? ratio});
   Future<void> dispose();
+}
+
+// Canlı yayın başlangıç tamponu (ms): ayardaki seçime göre.
+int liveStartMs() {
+  switch (app.s('live_buf', 'balanced')) {
+    case 'fast':
+      return 1500;
+    case 'safe':
+      return 7000;
+    default:
+      return 3500;
+  }
 }
 
 // ------------------------------------------------------------------- mpv
@@ -104,6 +120,10 @@ class MpvEngine implements PEngine {
   Stream<bool> get completedStream => player.stream.completed;
   @override
   Stream<String> get errorStream => player.stream.error;
+  @override
+  Stream<String> get audioFailStream => const Stream<String>.empty();
+  @override
+  String get audioProblem => '';
 
   @override
   Future<void> open(String url, Map<String, String> headers,
@@ -193,6 +213,7 @@ class MpvEngine implements PEngine {
       'vfmt': v[13],
       'acodec': v[14],
       'asr': v[15],
+      'aunsup': '',
     };
   }
 
@@ -241,6 +262,9 @@ class Media3Engine implements PEngine {
   final StreamController<bool> _bufC = StreamController.broadcast();
   final StreamController<bool> _doneC = StreamController.broadcast();
   final StreamController<String> _errC = StreamController.broadcast();
+  final StreamController<String> _failC = StreamController.broadcast();
+  bool _audioFailSent = false;
+  String _audioProb = '';
 
   void _on(Map<dynamic, dynamic> m) {
     switch (m['t']) {
@@ -286,6 +310,12 @@ class Media3Engine implements PEngine {
               title: '${x['title'] ?? ''}', language: '${x['lang'] ?? ''}');
           s.add(t);
           if (x['sel'] == true) ssel = t;
+        }
+        final pr = '${m['audioProblem'] ?? ''}';
+        _audioProb = pr;
+        if (pr.isNotEmpty && !_audioFailSent) {
+          _audioFailSent = true;
+          _failC.add(pr);
         }
         _audio = a;
         _audioSel = asel;
@@ -340,12 +370,18 @@ class Media3Engine implements PEngine {
   Stream<bool> get completedStream => _doneC.stream;
   @override
   Stream<String> get errorStream => _errC.stream;
+  @override
+  Stream<String> get audioFailStream => _failC.stream;
+  @override
+  String get audioProblem => _audioProb;
 
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
     _live = live;
     _url = url;
+    _audioFailSent = false;
+    _audioProb = '';
     _pos = Duration.zero;
     _dur = Duration.zero;
     _rate = 1.0;
@@ -363,6 +399,7 @@ class Media3Engine implements PEngine {
       bufferMb: mb,
       audioLang: app.s('alang'),
       subLang: app.s('slang'),
+      liveStartMs: liveStartMs(),
     );
   }
 
@@ -415,6 +452,9 @@ class Media3Engine implements PEngine {
       'vfmt': m['vfmt'] ?? '',
       'acodec': m['acodec'] ?? '',
       'asr': m['asr'] ?? '0',
+      'aunsup': m['aunsup'] ?? '',
+      'adec': m['adec'] ?? '',
+      'ffmpeg': m['ffmpeg'] ?? '',
     };
   }
 
@@ -445,5 +485,6 @@ class Media3Engine implements PEngine {
     await _bufC.close();
     await _doneC.close();
     await _errC.close();
+    await _failC.close();
   }
 }

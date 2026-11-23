@@ -136,19 +136,25 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   // Oynatıcı motoru: varsayılan Media3 (ExoPlayer); mpv yedek/seçenek.
-  bool _forceMpv = false;
+  bool _forceMpv = false; // oturum boyunca mpv (Media3 hata verdi / elle seçildi)
+  bool? _mpvOverride;
+  late bool _owned = widget.sharedEngine == null; // oynatıcıyı bu sayfa mı kapatır
+  bool _leftShared = false;
+  final Set<String> _mpvUrls = {}; // sesi Media3'ün çözemediği yayınlar: sadece bunlar mpv'de
   String _engineNote = ''; // mpv'ye neden düşüldüğü (teşhis paneli için)
   late PEngine eng = _newEngine();
 
+  bool _wantMpvFor(String url) =>
+      _forceMpv ||
+      app.s('engine', 'media3') != 'media3' ||
+      defaultTargetPlatform != TargetPlatform.android ||
+      _mpvUrls.contains(url);
+
   PEngine _newEngine() {
     final se = widget.sharedEngine;
-    if (se != null) return se; // rehberin oynatıcısı aynen kullanılır
-    if (!_forceMpv &&
-        app.s('engine', 'media3') == 'media3' &&
-        defaultTargetPlatform == TargetPlatform.android) {
-      return Media3Engine();
-    }
-    return MpvEngine.create(_bufBytes());
+    if (se != null && !_leftShared) return se; // rehberin oynatıcısı aynen kullanılır
+    final mpv = _mpvOverride ?? _wantMpvFor(_cur.url);
+    return mpv ? MpvEngine.create(_bufBytes()) : Media3Engine();
   }
 
   // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
@@ -192,6 +198,10 @@ class _PlayerPageState extends State<PlayerPage> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _bindEngine();
     _open(_cur, reopen: !widget.alreadyPlaying);
+    // Rehberden gelen oynatıcının sesi zaten çözülemiyorsa hemen mpv'ye geç.
+    if (eng.audioProblem.isNotEmpty) {
+      Future.microtask(() => _onAudioFail(eng.audioProblem));
+    }
     _flashName();
     _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
     Future.delayed(const Duration(milliseconds: 800), _readInfo);
@@ -202,6 +212,7 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _subs.clear();
+    _subs.add(eng.audioFailStream.listen(_onAudioFail));
     // Oynatıcı bazen oynatma sürerken de uyarı verir (ör. bozuk bir altyazı/ses
     // karesi). Konum 3 sn içinde ilerliyorsa bunu hata saymayız.
     _subs.add(eng.errorStream.listen((e) {
@@ -237,19 +248,38 @@ class _PlayerPageState extends State<PlayerPage> {
     }));
   }
 
+  // Media3 bu yayının ses biçimini çözemiyor (yayın sessiz kalırdı): yalnızca bu kanal mpv'de açılır.
+  void _onAudioFail(String mime) {
+    if (!mounted || !eng.isMedia3) return;
+    final u = eng.currentUrl;
+    if (u == null || _mpvUrls.contains(u)) return;
+    _mpvUrls.add(u);
+    _engineNote = 'Neden: ses biçimi (${mime.isEmpty ? '?' : mime}) Media3\'te çözülemedi';
+    _switchEngine(mpv: true);
+  }
+
   // Motoru değiştirir (mpv <-> Media3) ve geçerli yayını yeniden açar.
-  Future<void> _switchEngine({required bool mpv}) async {
-    if (widget.sharedEngine != null) return;
+  Future<void> _switchEngine({required bool mpv, bool reopen = true}) async {
     if (mpv == !eng.isMedia3) return;
     final pos = eng.position;
     final old = eng;
-    _forceMpv = mpv;
     _propsKey = '';
+    _mpvOverride = mpv;
+    _leftShared = true;
     eng = _newEngine();
+    _mpvOverride = null;
     _bindEngine();
     if (mounted) setState(() => _err = null);
-    await old.dispose();
-    if (!mounted) return;
+    if (_owned) {
+      await old.dispose();
+    } else {
+      // Rehberin oynatıcısı: kapatma, yalnızca durdur (çözücü serbest kalsın).
+      try {
+        await old.stop();
+      } catch (_) {}
+      _owned = true;
+    }
+    if (!mounted || !reopen) return;
     await _open(_cur);
     if (!_live && pos > const Duration(seconds: 5)) {
       Future.delayed(const Duration(milliseconds: 1500), () {
@@ -275,7 +305,7 @@ class _PlayerPageState extends State<PlayerPage> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     // Paylaşılan oynatıcıyı rehber kullanmaya devam eder: kapatma.
     // Rehberden gelen oynatıcıyı rehber kapatır.
-    if (widget.sharedEngine == null) eng.dispose();
+    if (_owned) eng.dispose();
     super.dispose();
   }
 
@@ -331,11 +361,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _scheduleRetry() {
     // Media3 biçimi/çözücüyü desteklemiyorsa (hata kodu 3000+) mpv'ye geç.
-    if (eng.isMedia3 && eng.lastErrorCode >= 3000 && widget.sharedEngine == null) {
+    if (eng.isMedia3 && eng.lastErrorCode >= 3000) {
       _retries = 0;
       final m = eng.lastError;
       _engineNote = 'Neden: Media3 hatası ${eng.lastErrorCode} '
           '${m.length > 70 ? m.substring(0, 70) : m}';
+      _forceMpv = true;
       _switchEngine(mpv: true);
       return;
     }
@@ -390,6 +421,19 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted) setState(() {});
   }
 
+  String _audioLine(Map<String, String> m) {
+    final un = m['aunsup'] ?? '';
+    if (un.isNotEmpty) return 'ÇÖZÜLEMEDİ ($un)';
+    final c = m['acodec'] ?? '';
+    final ch = int.tryParse(m['ach'] ?? '') ?? 0;
+    final sr = int.tryParse(m['asr'] ?? '') ?? 0;
+    if (c.isEmpty && ch == 0) return 'yok';
+    final dec = m['adec'] ?? '';
+    final base =
+        '${c.isEmpty ? '?' : c}${ch > 0 ? ' ${ch}ch' : ''}${sr > 0 ? ' ${(sr / 1000).toStringAsFixed(sr % 1000 == 0 ? 0 : 1)}kHz' : ''}';
+    return dec.isEmpty || dec == '-' ? base : '$base [$dec]';
+  }
+
   Future<void> _readStats() async {
     if (!mounted || !_stats) return;
     final m = await eng.stats();
@@ -400,9 +444,11 @@ class _PlayerPageState extends State<PlayerPage> {
       return n == null ? v : n.toStringAsFixed(d);
     }
 
-    var head = eng.isMedia3 ? 'Motor: Media3 (ExoPlayer)' : 'Motor: mpv';
+    var head = eng.isMedia3
+        ? 'Motor: Media3 (ExoPlayer) • FFmpeg: ${m['ffmpeg'] == 'true' ? 'VAR' : 'yok'}'
+        : 'Motor: mpv';
     if (!eng.isMedia3) {
-      if (widget.sharedEngine != null) {
+      if (!_owned) {
         head += ' (rehber oynatıcısı)';
       } else if (_engineNote.isNotEmpty) {
         head += '\n$_engineNote';
@@ -415,6 +461,7 @@ class _PlayerPageState extends State<PlayerPage> {
         'Kodek: ${g('codec')}\n'
         'Çözünürlük: ${g('w')}x${g('h')}\n'
         'Kare/sn: ${f(g('fps'))} / kaynak ${f(g('srcfps'))}\n'
+        'Ses: ${_audioLine(m)}\n'
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
         'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn';
     if (mounted && _stats) setState(() => _statsText = t);
@@ -425,7 +472,8 @@ class _PlayerPageState extends State<PlayerPage> {
     final perf = !app.b('perf_off');
     final al = app.s('alang');
     final sl = app.s('slang');
-    final key = '$_live|$hw|$perf|$al|$sl';
+    final lb = app.s('live_buf', 'balanced');
+    final key = '$_live|$hw|$perf|$al|$sl|$lb';
     if (key == _propsKey) return;
     final e = eng;
     if (e is! MpvEngine) return; // Media3'te mpv ayarları gerekmez
@@ -464,7 +512,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (perf) {
       // 4K / 1080p akıcılığı: daha az duraksama, daha hafif GPU işi.
       set('cache', 'yes');
-      set('cache-pause-wait', _live ? '2' : '6');
+      set('cache-pause-wait',
+          _live ? (lb == 'fast' ? '2' : (lb == 'safe' ? '8' : '4')) : '6');
       set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
       set('correct-downscaling', 'no');
       set('hdr-compute-peak', 'no');
@@ -525,6 +574,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _holdTimer?.cancel();
     _scrubTo = null;
     _epgNow = null;
+    // Sesi Media3'ün çözemediği kanallar mpv'de, diğerleri Media3'te açılır.
+    if (reopen) {
+      final wantMpv = _wantMpvFor(c.url);
+      if (wantMpv == eng.isMedia3) await _switchEngine(mpv: wantMpv, reopen: false);
+      if (!mounted) return;
+    }
     await _applyProps();
     if (!mounted) return;
     if (reopen) {
@@ -535,6 +590,7 @@ class _PlayerPageState extends State<PlayerPage> {
         } catch (_) {
           // Media3 başlatılamadı: mpv'ye düş.
           _engineNote = 'Neden: Media3 başlatılamadı';
+          _forceMpv = true;
           if (mounted) await _switchEngine(mpv: true);
           return;
         }
@@ -885,6 +941,47 @@ class _PlayerPageState extends State<PlayerPage> {
     if (v != null) await eng.setRate(v);
   }
 
+  String _liveBufName() {
+    switch (app.s('live_buf', 'balanced')) {
+      case 'fast':
+        return 'Hızlı (az bekleme)';
+      case 'safe':
+        return 'Güvenli (takılmaya karşı)';
+      default:
+        return 'Dengeli';
+    }
+  }
+
+  Future<void> _liveBufInner() async {
+    const o = {
+      'fast': 'Hızlı – kanal hemen açılır, takılma olabilir',
+      'balanced': 'Dengeli – önerilen',
+      'safe': 'Güvenli – kanal geç açılır ama takılma azalır',
+    };
+    final cur = app.s('live_buf', 'balanced');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Canlı yayın tamponu'),
+        children: [
+          for (final e in o.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing: e.key == cur
+                  ? const Icon(Icons.check, color: kAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (v != null && v != cur) {
+      await app.setS('live_buf', v);
+      _propsKey = '';
+      await _open(_cur);
+    }
+  }
+
   Future<void> _engineInner() async {
     const o = {
       'media3': 'Media3 (ExoPlayer) – önerilen, 4K için hızlı',
@@ -909,6 +1006,9 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     if (v != null && v != cur) {
       await app.setS('engine', v);
+      _forceMpv = false;
+      _mpvUrls.clear();
+      _engineNote = '';
       await _switchEngine(mpv: v == 'mpv');
     }
   }
@@ -965,6 +1065,9 @@ class _PlayerPageState extends State<PlayerPage> {
                 _speedInner),
           _PItem(Icons.developer_board, 'Oynatıcı motoru',
               eng.isMedia3 ? 'Media3 (ExoPlayer)' : 'mpv', _engineInner),
+          if (_live)
+            _PItem(Icons.hourglass_bottom, 'Canlı yayın tamponu', _liveBufName(),
+                _liveBufInner),
           if (!eng.isMedia3)
             _PItem(Icons.memory, 'Video çözücü', 'Görüntü bozuksa dene', _hwInner),
           _PItem(Icons.speed, 'Oynatma bilgisi', _stats ? 'Açık' : 'Kapalı',

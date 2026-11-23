@@ -343,7 +343,12 @@ Future<void> showEpgSheet(BuildContext context, Channel c) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF14122B),
+    backgroundColor: const Color(0xFF0B1426),
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
     builder: (ctx) => SafeArea(
       child: SizedBox(
         height: MediaQuery.of(ctx).size.height * 0.7,
@@ -362,6 +367,13 @@ class _EpgSheet extends StatefulWidget {
 
 class _EpgSheetState extends State<_EpgSheet> {
   late Future<List<Programme>> _f = EpgService.forChannel(widget.channel);
+  ScrollController? _ctrl;
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
 
   String _t(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -423,7 +435,14 @@ class _EpgSheetState extends State<_EpgSheet> {
                 );
               }
               final now = DateTime.now();
+              // Kumanda ile gezilebilsin: her satır odaklanabilir, liste şimdiki programdan açılır.
+              var curIdx = l.indexWhere(
+                  (p) => !p.start.isAfter(now) && p.stop.isAfter(now));
+              if (curIdx < 0) curIdx = 0;
+              _ctrl ??= ScrollController(
+                  initialScrollOffset: (curIdx > 0 ? curIdx - 1 : 0) * 66.0);
               return ListView.builder(
+                controller: _ctrl,
                 itemCount: l.length,
                 itemBuilder: (context, i) {
                   final p = l[i];
@@ -431,8 +450,11 @@ class _EpgSheetState extends State<_EpgSheet> {
                   final total = p.stop.difference(p.start).inSeconds;
                   final done = now.difference(p.start).inSeconds;
                   return ListTile(
+                    autofocus: i == curIdx,
+                    onTap: () {},
+                    focusColor: const Color(0x553DDC6B),
                     selected: cur,
-                    selectedTileColor: const Color(0x336C63FF),
+                    selectedTileColor: const Color(0x2E3DDC6B),
                     leading: Text('${_t(p.start)}\n${_t(p.stop)}',
                         style: const TextStyle(
                             fontSize: 13, color: Colors.white70)),
