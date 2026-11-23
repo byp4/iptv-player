@@ -68,6 +68,10 @@ class Media3Player {
     return out;
   }
 
+  static Future<void> stop() async {
+    await _ch.invokeMethod<void>('stop');
+  }
+
   static Future<void> release() async {
     await _ch.invokeMethod<void>('release');
   }
