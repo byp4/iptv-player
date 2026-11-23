@@ -25,6 +25,7 @@ class Media3Player {
     int bufferMb = 64,
     String audioLang = '',
     String subLang = '',
+    int liveStartMs = 1500,
   }) async {
     await _ch.invokeMethod<void>('open', <String, dynamic>{
       'url': url,
@@ -33,6 +34,7 @@ class Media3Player {
       'bufferMb': bufferMb,
       'audioLang': audioLang,
       'subLang': subLang,
+      'liveStartMs': liveStartMs,
     });
   }
 
