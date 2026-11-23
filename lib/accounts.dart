@@ -102,18 +102,6 @@ class AccountsPage extends StatelessWidget {
                                               fontSize: 12,
                                               color: Colors.white54),
                                         ),
-                                      // Geçici tanı: MAC portalı bağlantı sayısı vermiyorsa ilgili alanlar.
-                                      if (a.type == 'stalker' &&
-                                          app.connOf(a).isEmpty &&
-                                          (app.connDebug[a.id] ?? '').isNotEmpty)
-                                        Text(
-                                          'Bağlantı alanları: ${app.connDebug[a.id]}',
-                                          maxLines: 3,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 11,
-                                              color: Colors.white38),
-                                        ),
                                       // Geçici tanı: bitiş bulunamazsa portalın yanıtı.
                                       if (a.type == 'stalker' &&
                                           app.expiryOf(a).isEmpty &&

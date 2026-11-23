@@ -403,7 +403,6 @@ class AppState extends ChangeNotifier {
   final Map<String, String> expiryDebug = {};
   // Hesap başına bağlantı bilgisi: "etkin/en çok" (ör. 1/2). Panelden canlı güncellenir.
   final Map<String, String> conns = {};
-  final Map<String, String> connDebug = {};
   String connOf(Account a) => conns[a.id] ?? '';
   Timer? _connTimer;
   bool _connBusy = false;
@@ -416,26 +415,6 @@ class AppState extends ChangeNotifier {
           all ? accounts : accounts.where((a) => a.id == activeId);
       var changed = false;
       for (final a in list) {
-        if (a.type == 'stalker') {
-          // Yeni oturum açmak çalan yayını düşürebilir: yalnızca etkin liste, mevcut istemciyle.
-          if (a.id != activeId) continue;
-          try {
-            final cur = StalkerProxy.client;
-            final c = (cur != null && cur.portal == a.portal && cur.mac == a.mac)
-                ? cur
-                : StalkerClient(a.portal, a.mac);
-            final v = await c.connectionInfo();
-            if (c.connDebug != (connDebug[a.id] ?? '')) {
-              connDebug[a.id] = c.connDebug;
-              changed = true;
-            }
-            if (v != null && conns[a.id] != v) {
-              conns[a.id] = v;
-              changed = true;
-            }
-          } catch (_) {}
-          continue;
-        }
         final api = a.xtreamApiUrl;
         if (api == null) continue;
         try {
