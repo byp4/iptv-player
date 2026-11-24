@@ -343,7 +343,8 @@ Future<void> showEpgSheet(BuildContext context, Channel c) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF0B1426),
+    backgroundColor: Colors.black,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -451,9 +452,10 @@ class _EpgSheetState extends State<_EpgSheet> {
                   return ListTile(
                     autofocus: i == curIdx,
                     onTap: () {},
-                    focusColor: const Color(0x553DDC6B),
+                    focusColor: const Color(0x66FFC107),
                     selected: cur,
-                    selectedTileColor: const Color(0x2E3DDC6B),
+                    selectedColor: Colors.white,
+                    selectedTileColor: const Color(0x22FFFFFF),
                     leading: Text('${_t(p.start)}\n${_t(p.stop)}',
                         style: const TextStyle(
                             fontSize: 13, color: Colors.white70)),
@@ -463,13 +465,16 @@ class _EpgSheetState extends State<_EpgSheet> {
                             padding: const EdgeInsets.only(top: 6),
                             child: LinearProgressIndicator(
                               value: (done / total).clamp(0.0, 1.0).toDouble(),
+                              color: Colors.white,
+                              backgroundColor: Colors.white24,
                             ),
                           )
                         : null,
                     trailing: cur
                         ? const Text('ŞİMDİ',
                             style: TextStyle(
-                                color: kAccent, fontWeight: FontWeight.bold))
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold))
                         : null,
                   );
                 },

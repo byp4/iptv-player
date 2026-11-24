@@ -252,7 +252,8 @@ void showAccountsMenu(BuildContext context) {
   app.refreshExpiries();
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF0B1426),
+    backgroundColor: Colors.black,
+    surfaceTintColor: Colors.transparent,
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(
         listenable: app,
@@ -262,6 +263,7 @@ void showAccountsMenu(BuildContext context) {
             const _ConnPoller(),
             for (final a in app.accounts)
               ListTile(
+              focusColor: const Color(0x66FFC107),
                 leading: Icon(
                   a.id == app.activeId
                       ? Icons.check_circle
@@ -295,6 +297,7 @@ void showAccountsMenu(BuildContext context) {
                 },
               ),
             ListTile(
+              focusColor: const Color(0x66FFC107),
               leading: const Icon(Icons.qr_code_2),
               title: const Text('QR ile liste yükle'),
               onTap: () {
@@ -304,6 +307,7 @@ void showAccountsMenu(BuildContext context) {
               },
             ),
             ListTile(
+              focusColor: const Color(0x66FFC107),
               leading: const Icon(Icons.add),
               title: const Text('Oynatma listesi ekle'),
               onTap: () {
@@ -313,6 +317,7 @@ void showAccountsMenu(BuildContext context) {
               },
             ),
             ListTile(
+              focusColor: const Color(0x66FFC107),
               leading: const Icon(Icons.manage_accounts),
               title: const Text('Oynatma listesini yönet'),
               onTap: () {
