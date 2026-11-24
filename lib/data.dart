@@ -155,6 +155,7 @@ class GroupedList {
   final Map<String, List<Channel>> eps;
   int tParse = 0; // önbellek okuma + çözme süresi (ms)
   int tGroup = 0; // dizi gruplama süresi (ms)
+  bool fromV3 = false; // önbellek zaten gruplu (v3) biçimindeydi
   GroupedList(this.list, this.eps);
 }
 
@@ -286,7 +287,58 @@ Future<void> writeCacheTsv(List<Object?> args) async {
   await tmp.rename(path);
 }
 
-/// Önbellek dosyasını okur, çözer ve dizileri gruplar (hepsi tek isolate turunda).
+/// Önbellek v3: GRUPLU liste + dizi bölümleri (9. sütun = dizi anahtarı). Açılışta gruplama gerekmez.
+/// args: [dosya yolu, List<Channel> gruplu liste, Map<String,List<Channel>> bölümler]
+Future<void> writeCacheV3(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final eps = args[2] as Map<String, List<Channel>>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v3\n');
+  final sb = StringBuffer();
+  var n = 0;
+  void row(Channel c, String ek) {
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\t')
+      ..write(_tsvSafe(ek))
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+
+  for (final c in list) {
+    row(c, '');
+  }
+  for (final e in eps.entries) {
+    for (final c in e.value) {
+      row(c, e.key);
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
+/// Önbellek dosyasını okur. v3 ise gruplama yapmadan döner; eski biçimler (JSON/v2) okunup gruplanır.
 Future<GroupedList> loadCacheAndGroup(String path) async {
   final sw = Stopwatch()..start();
   final f = File(path);
@@ -300,19 +352,22 @@ Future<GroupedList> loadCacheAndGroup(String path) async {
     return g;
   }
   final out = <Channel>[];
+  final eps = <String, List<Channel>>{};
   var header = true;
+  var v3 = false;
   await for (final line in f
       .openRead()
       .transform(utf8.decoder)
       .transform(const LineSplitter())) {
     if (header) {
       header = false;
+      v3 = line.startsWith('#v3');
       continue;
     }
     if (line.isEmpty) continue;
     final p = line.split('\t');
     if (p.length < 8) continue;
-    out.add(Channel(
+    final ch = Channel(
       p[0],
       p[1],
       p[2].isEmpty ? null : p[2],
@@ -321,9 +376,20 @@ Future<GroupedList> loadCacheAndGroup(String path) async {
       id: p[5],
       rating: double.parse(p[6]),
       added: int.parse(p[7]),
-    ));
+    );
+    if (v3 && p.length > 8 && p[8].isNotEmpty) {
+      (eps[p[8]] ??= <Channel>[]).add(ch);
+    } else {
+      out.add(ch);
+    }
   }
   final tParse = sw.elapsedMilliseconds;
+  if (v3) {
+    final g = GroupedList(out, eps);
+    g.tParse = tParse;
+    g.fromV3 = true;
+    return g;
+  }
   final g = groupSeriesEpisodes(out);
   g.tParse = tParse;
   g.tGroup = sw.elapsedMilliseconds - tParse;
@@ -757,10 +823,11 @@ class AppState extends ChangeNotifier {
     return File('${d.path}/ch_${a.id}.json');
   }
 
-  Future<void> _writeCache(Account a, List<Channel> list) async {
+  Future<void> _writeCache(Account a, List<Channel> grouped,
+      Map<String, List<Channel>> eps) async {
     try {
       final f = await _cacheFile(a);
-      await compute(writeCacheTsv, <Object?>[f.path, list]);
+      await compute(writeCacheV3, <Object?>[f.path, grouped, eps]);
       final p = await SharedPreferences.getInstance();
       await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
     } catch (_) {}
@@ -1019,9 +1086,13 @@ class AppState extends ChangeNotifier {
   Future<void> loadAuto() async {
     final a = active;
     if (a == null) return;
+    // Hazırlık sırasında da ekranda "içerik yok" yerine "yükleniyor" görünsün.
+    softLoading = true;
+    notifyListeners();
     final p = await SharedPreferences.getInstance();
     final f = await _cacheFile(a);
     if (!await f.exists()) {
+      softLoading = false;
       await load(); // ilk kez / önbellek yok: tam yükleme
       return;
     }
@@ -1031,6 +1102,7 @@ class AppState extends ChangeNotifier {
     final fresh = ttl == null || (ttl > 0 && age < ttl);
     // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
+    var migrated = true;
     softLoading = true;
     error = null;
     notifyListeners();
@@ -1042,6 +1114,7 @@ class AppState extends ChangeNotifier {
       if (g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
       channels = g.list;
+      migrated = g.fromV3;
       _invalidate();
       loadTiming = '${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
@@ -1060,7 +1133,12 @@ class AppState extends ChangeNotifier {
     softLoading = false;
     notifyListeners();
     _loadInfo(a);
-    if (!fresh) _refreshQuiet(a, my);
+    if (!fresh) {
+      _refreshQuiet(a, my);
+    } else if (!migrated) {
+      // Eski biçimli önbelleği bir kereliğine gruplu (v3) biçime çevir: sonraki açılışlar hızlı olur.
+      _writeCache(a, channels, mSeriesEps);
+    }
   }
 
   // Eski önbellekle açılan listeyi, ekranda yükleme göstermeden arka planda yeniler.
@@ -1086,7 +1164,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       notifyListeners();
       _loadInfo(a);
-      _writeCache(a, list);
+      _writeCache(a, grouped, mSeriesEps);
     } catch (_) {
       // Arka plan yenilemesi başarısız olursa eski liste kullanılmaya devam eder.
     }
@@ -1138,7 +1216,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       progress = 1;
       _loadInfo(a);
-      _writeCache(a, list);
+      _writeCache(a, grouped, mSeriesEps);
     } catch (e) {
       if (my != _token) return;
       error = e.toString();

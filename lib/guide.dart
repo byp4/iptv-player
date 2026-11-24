@@ -473,7 +473,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                 child: l.isEmpty
                     ? Center(
                         child: Text(
-                            app.softLoading ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
+                            (app.softLoading || app.loading) ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
                             style: const TextStyle(color: Colors.white54)))
                     : ListView.builder(
                         itemExtent: 62,

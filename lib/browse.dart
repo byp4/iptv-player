@@ -526,7 +526,7 @@ class _ItemsPageState extends State<ItemsPage> {
                     if (l.isEmpty) {
                       return Center(
                           child: Text(
-                              app.softLoading ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
+                              (app.softLoading || app.loading) ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
                               style: const TextStyle(color: Colors.white54)));
                     }
                     if (!poster) {
