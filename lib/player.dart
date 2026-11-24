@@ -178,6 +178,8 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _scrubTimer;
   Timer? _errCheck;
   Timer? _infoTimer;
+  int _lastDropped = -1; // Media3'ün düşürdüğü kare sayısı (bozuk yayın tespiti)
+  int _dropStreak = 0;
   // Yayından okunan gerçek bilgiler (boşsa rozet gösterilmez).
   String _fps = '';
   String _aud = '';
@@ -541,6 +543,29 @@ class _PlayerPageState extends State<PlayerPage> {
     var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
     if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
     final h = int.tryParse(m['h'] ?? '') ?? 0;
+    // Media3 bu canlı yayında sürekli kare düşürüyorsa (görüntü bozulur): yalnızca bu kanalı mpv'de aç.
+    // 1080p ve altında mpv sorunsuz çalışır; 4K için bu yola girilmez.
+    if (eng.isMedia3 && _live && h > 0 && h <= 1080) {
+      final dr = int.tryParse(m['dropped'] ?? '') ?? 0;
+      if (_lastDropped >= 0) {
+        _dropStreak = (dr - _lastDropped) >= 10 ? _dropStreak + 1 : 0;
+      }
+      _lastDropped = dr;
+      if (_dropStreak >= 4) {
+        _dropStreak = 0;
+        _lastDropped = -1;
+        final u = eng.currentUrl;
+        if (u != null && !_mpvUrls.contains(u)) {
+          _mpvUrls.add(u);
+          _engineNote = 'Neden: Media3 bu yayında çok kare düşürdü';
+          _switchEngine(mpv: true);
+        }
+        return;
+      }
+    } else {
+      _lastDropped = -1;
+      _dropStreak = 0;
+    }
     final ch = int.tryParse(m['ach'] ?? '') ?? 0;
     var f = '';
     if (fps > 0) {
@@ -574,6 +599,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _holdTimer?.cancel();
     _scrubTo = null;
     _epgNow = null;
+    _lastDropped = -1;
+    _dropStreak = 0;
     // Sesi Media3'ün çözemediği kanallar mpv'de, diğerleri Media3'te açılır.
     if (reopen) {
       final wantMpv = _wantMpvFor(c.url);
