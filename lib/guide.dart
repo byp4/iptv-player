@@ -644,6 +644,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
         final total = head.stop.difference(head.start).inSeconds;
         final done = now.difference(head.start).inSeconds;
         final left = head.stop.difference(now).inMinutes;
+        return LayoutBuilder(builder: (context, box) {
+        final big = box.maxHeight >= 190; // TV: büyük yazı, telefon: sıkışık
         return ClipRect(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -655,15 +657,17 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 11,
+                      fontSize: big ? 13 : 11,
                       fontWeight: FontWeight.bold,
                       color: isNow ? _gdAmber : Colors.white54)),
               const SizedBox(height: 3),
               Text(head.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold, height: 1.15)),
+                  style: TextStyle(
+                      fontSize: big ? 22 : 16,
+                      fontWeight: FontWeight.bold,
+                      height: 1.15)),
               if (isNow) ...[
                 const SizedBox(height: 5),
                 ClipRRect(
@@ -672,7 +676,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                     value: total > 0
                         ? (done / total).clamp(0.0, 1.0).toDouble()
                         : 0.0,
-                    minHeight: 3,
+                    minHeight: big ? 4 : 3,
                     color: _gdAmber,
                     backgroundColor: Colors.white12,
                   ),
@@ -683,21 +687,25 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                 Text('Sıradaki: ${_gdHm(nx.start)}  ${nx.title}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.white60)),
+                    style: TextStyle(
+                        fontSize: big ? 14 : 12, color: Colors.white60)),
               ],
               if (head.desc.isNotEmpty)
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 5),
+                    padding: EdgeInsets.only(top: 5, bottom: _prev != null ? 48 : 0),
                     child: _FitText(
                         head.desc,
-                        const TextStyle(
-                            fontSize: 12, color: Colors.white70, height: 1.25)),
+                        TextStyle(
+                            fontSize: big ? 14 : 12,
+                            color: Colors.white70,
+                            height: 1.25)),
                   ),
                 ),
             ],
           ),
         );
+        });
       },
     );
   }
@@ -713,7 +721,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           color: _gdBg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _screen(),
@@ -723,28 +734,24 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               Row(
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
-                    padding: const EdgeInsets.all(3),
+                    width: 40,
+                    height: 40,
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: const Color(0xFF0B0E15),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.white12),
                     ),
-                    child: logoBox(c.logo, 30),
+                    child: logoBox(c.logo, 32),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(c.name,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.bold)),
+                            fontSize: 17, fontWeight: FontWeight.bold)),
                   ),
-                  if (_prev != null) ...[
-                    const SizedBox(width: 6),
-                    _GPower(onTap: _closePreview),
-                  ],
                 ],
               ),
               const SizedBox(height: 8),
@@ -761,9 +768,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   ),
                 ),
               ),
-            if (_prev != null && c == null)
-              Align(
-                alignment: Alignment.centerRight,
+          ],
+            ),
+            // Kapatma tuşu eski yerinde (sağ alt köşe); program bilgisi altında kalmasın diye üstte durur.
+            if (_prev != null)
+              Positioned(
+                right: 0,
+                bottom: 0,
                 child: _GPower(onTap: _closePreview),
               ),
           ],
@@ -1188,8 +1199,8 @@ class _GPowerState extends State<_GPower> {
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
           child: const Padding(
-            padding: EdgeInsets.all(6),
-            child: Icon(Icons.power_settings_new, size: 22),
+            padding: EdgeInsets.all(9),
+            child: Icon(Icons.power_settings_new, size: 24),
           ),
         ),
       ),
