@@ -253,7 +253,6 @@ void showAccountsMenu(BuildContext context) {
   showModalBottomSheet(
     context: context,
     backgroundColor: Colors.black,
-    surfaceTintColor: Colors.transparent,
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(
         listenable: app,
