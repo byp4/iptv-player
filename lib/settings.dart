@@ -192,6 +192,11 @@ class _SettingsViewState extends State<SettingsView> {
               onTap: () => _push(context, const QrUploadPage())),
           _row(Icons.refresh, 'Verileri yenile',
               sub: 'Aktif listeyi şimdi yeniden yükle', onTap: () => app.load()),
+          _row(Icons.timer_outlined, 'Son liste açılışı',
+              sub: app.loadTiming.isEmpty
+                  ? 'Henüz ölçülmedi (uygulama açılışında ölçülür)'
+                  : app.loadTiming,
+              onTap: () {}),
           _row(Icons.delete_outline, 'Aktif listeyi sil',
               sub: app.active?.name ?? 'Hesap yok', onTap: () {
             final a = app.active;

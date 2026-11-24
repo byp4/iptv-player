@@ -153,6 +153,8 @@ EpInfo? parseEpisodeName(String name) {
 class GroupedList {
   final List<Channel> list;
   final Map<String, List<Channel>> eps;
+  int tParse = 0; // önbellek okuma + çözme süresi (ms)
+  int tGroup = 0; // dizi gruplama süresi (ms)
   GroupedList(this.list, this.eps);
 }
 
@@ -236,9 +238,97 @@ List<Channel> decodeChannelsBytes(Uint8List b) {
   return out;
 }
 
-/// Önbellekten okurken çözme + dizi gruplamayı TEK isolate turunda yapar.
+/// Önbellekten okurken çözme + dizi gruplamayı TEK isolate turunda yapar (eski JSON biçimi).
 GroupedList decodeAndGroup(Uint8List b) =>
     groupSeriesEpisodes(decodeChannelsBytes(b));
+
+// Önbellek biçimi v2: satır satır (sekmeyle ayrılmış). Dosya parça parça okunur, tüm liste
+// bir kerede bellekte tutulmaz; zayıf cihazlarda (TV kutuları) JSON'a göre çok daha hızlıdır.
+String _tsvSafe(String x) => (x.contains('\t') || x.contains('\n') || x.contains('\r'))
+    ? x.replaceAll(RegExp(r'[\t\r\n]'), ' ')
+    : x;
+
+/// args: [dosya yolu, List<Channel>]. Önce geçici dosyaya yazar, sonra yerine taşır.
+Future<void> writeCacheTsv(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v2\n');
+  final sb = StringBuffer();
+  var n = 0;
+  for (final c in list) {
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
+/// Önbellek dosyasını okur, çözer ve dizileri gruplar (hepsi tek isolate turunda).
+Future<GroupedList> loadCacheAndGroup(String path) async {
+  final sw = Stopwatch()..start();
+  final f = File(path);
+  final raf = await f.open();
+  final first = await raf.read(1);
+  await raf.close();
+  if (first.isNotEmpty && first[0] == 0x5B) {
+    // Eski JSON önbelleği
+    final g = groupSeriesEpisodes(decodeChannelsBytes(await f.readAsBytes()));
+    g.tParse = sw.elapsedMilliseconds;
+    return g;
+  }
+  final out = <Channel>[];
+  var header = true;
+  await for (final line in f
+      .openRead()
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())) {
+    if (header) {
+      header = false;
+      continue;
+    }
+    if (line.isEmpty) continue;
+    final p = line.split('\t');
+    if (p.length < 8) continue;
+    out.add(Channel(
+      p[0],
+      p[1],
+      p[2].isEmpty ? null : p[2],
+      p[3],
+      Kind.values[int.parse(p[4])],
+      id: p[5],
+      rating: double.parse(p[6]),
+      added: int.parse(p[7]),
+    ));
+  }
+  final tParse = sw.elapsedMilliseconds;
+  final g = groupSeriesEpisodes(out);
+  g.tParse = tParse;
+  g.tGroup = sw.elapsedMilliseconds - tParse;
+  return g;
+}
 
 List<String> sortStrings(List<String> l, String mode) {
   if (mode == 'default') return l;
@@ -472,6 +562,7 @@ class AppState extends ChangeNotifier {
   }
   bool loading = false;
   bool softLoading = false;
+  String loadTiming = ''; // son önbellekten açılış süreleri (teşhis)
   String? error;
   bool ready = false;
   double progress = 0;
@@ -668,9 +759,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> _writeCache(Account a, List<Channel> list) async {
     try {
-      final bytes = await compute(encodeChannelsBytes, list);
       final f = await _cacheFile(a);
-      await f.writeAsBytes(bytes);
+      await compute(writeCacheTsv, <Object?>[f.path, list]);
       final p = await SharedPreferences.getInstance();
       await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
     } catch (_) {}
@@ -945,14 +1035,17 @@ class AppState extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      final sw = Stopwatch()..start();
       await _loadScoped(a);
-      final bytes = await f.readAsBytes();
-      final g = await compute(decodeAndGroup, bytes);
+      final g = await compute(loadCacheAndGroup, f.path);
       if (my != _token) return;
       if (g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
       channels = g.list;
       _invalidate();
+      loadTiming = '${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+          ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
+          ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
         // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
         try {

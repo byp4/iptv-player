@@ -240,7 +240,12 @@ class CategoriesView extends StatelessWidget {
         final total = app.count(kind);
         if (total == 0) {
           return Center(
-            child: Text(app.loading ? '' : 'Bu bölümde içerik yok',
+            child: Text(
+                app.loading
+                    ? ''
+                    : (app.softLoading
+                        ? 'Liste yükleniyor…'
+                        : 'Bu bölümde içerik yok'),
                 style: const TextStyle(color: Colors.white54)),
           );
         }
@@ -519,9 +524,10 @@ class _ItemsPageState extends State<ItemsPage> {
                   builder: (context, _) {
                     final l = _list();
                     if (l.isEmpty) {
-                      return const Center(
-                          child: Text('İçerik bulunamadı',
-                              style: TextStyle(color: Colors.white54)));
+                      return Center(
+                          child: Text(
+                              app.softLoading ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
+                              style: const TextStyle(color: Colors.white54)));
                     }
                     if (!poster) {
                       return ListView.builder(

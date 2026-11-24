@@ -241,6 +241,7 @@ const Map<String, String> _kEn = {
   "Diğer": "Other",
   "Kanal": "Channel",
   "Liste okunuyor…": "Reading list…",
+  "Liste yükleniyor…": "Loading list…",
   "Liste işleniyor…": "Processing list…",
   "Listede içerik bulunamadı": "No content found in the list",
   "Hazırlanıyor…": "Preparing…",
