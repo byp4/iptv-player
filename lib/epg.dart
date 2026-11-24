@@ -56,29 +56,92 @@ int? _xmlTime(String s) {
   return t;
 }
 
+// Kanal adındaki ülke ön eki (TR:, DE| ...) -> dil. Aynı isimli farklı ülke kanalları karışmasın.
+const Map<String, String> _epgCcLang = {
+  'tr': 'tr', 'de': 'de', 'at': 'de', 'ch': 'de', 'en': 'en', 'uk': 'en',
+  'us': 'en', 'fr': 'fr', 'it': 'it', 'es': 'es', 'pt': 'pt', 'nl': 'nl',
+  'ar': 'ar', 'ru': 'ru', 'pl': 'pl', 'ro': 'ro', 'az': 'az', 'gr': 'el',
+  'bg': 'bg', 'rs': 'sr', 'hr': 'hr', 'al': 'sq', 'se': 'sv', 'no': 'no',
+  'dk': 'da', 'fi': 'fi', 'ir': 'fa', 'kr': 'ko', 'jp': 'ja', 'cn': 'zh',
+};
+
+/// "TR: TRT 1 FHD" -> "tr", "TRT 1" -> "" (ön ek yok / bilinmiyor).
+String epgCcOf(String name) {
+  final m = RegExp(r'^\s*\|?([A-Za-z]{2,3})\s*[|:\-]').firstMatch(name);
+  final cc = m?.group(1)?.toLowerCase() ?? '';
+  return _epgCcLang.containsKey(cc) ? cc : '';
+}
+
+String _epgKey(String displayName, String id) {
+  var cc = epgCcOf(displayName);
+  if (cc.isEmpty) {
+    final m = RegExp(r'\.([A-Za-z]{2})$').firstMatch(id.trim());
+    final c = m?.group(1)?.toLowerCase() ?? '';
+    if (_epgCcLang.containsKey(c)) cc = c;
+  }
+  return '$cc|${normName(displayName)}';
+}
+
+String _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
+  String val(RegExpMatch m) => _unesc(m.group(2) ?? m.group(3) ?? '').trim();
+  String lang(RegExpMatch m) =>
+      (RegExp(r'lang="([^"]*)"').firstMatch(m.group(1) ?? '')?.group(1) ?? '')
+          .toLowerCase();
+  for (final p in prefs) {
+    for (final m in ms) {
+      final l = lang(m);
+      if (l.isNotEmpty &&
+          (l == p || l.startsWith('$p-') || l.startsWith('${p}_'))) {
+        final v = val(m);
+        if (v.isNotEmpty) return v;
+      }
+    }
+  }
+  for (final m in ms) {
+    if (lang(m).isEmpty) {
+      final v = val(m);
+      if (v.isNotEmpty) return v;
+    }
+  }
+  if (!strict) {
+    for (final m in ms) {
+      final v = val(m);
+      if (v.isNotEmpty) return v;
+    }
+  }
+  return '';
+}
+
 // XMLTV dosyasını ayrıştırır. Yalnızca yakın zamandaki programları tutar.
-Map<String, List<List<Object>>> parseXmltv(Uint8List bytes) {
+// args: [bytes, uygulama dili]. Başlık/açıklama, kanalın ülkesinin diline göre seçilir.
+Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
+  final bytes = args[0] as Uint8List;
+  final appLang = args[1] as String;
   List<int> raw = bytes;
   if (raw.length > 2 && raw[0] == 0x1f && raw[1] == 0x8b) {
     raw = gzip.decode(raw);
   }
   final text = utf8.decode(raw, allowMalformed: true);
-  final idToName = <String, String>{};
+  final idToKey = <String, String>{};
   for (final m in RegExp(
           r'<channel\s+id="([^"]*)"[^>]*>\s*<display-name[^>]*>([^<]*)</display-name>')
       .allMatches(text)) {
-    idToName[m.group(1)!] = normName(_unesc(m.group(2)!));
+    idToKey[m.group(1)!] = _epgKey(_unesc(m.group(2)!), m.group(1)!);
   }
   final now = DateTime.now().millisecondsSinceEpoch;
   final from = now - 3 * 3600 * 1000;
   final to = now + 36 * 3600 * 1000;
   final out = <String, List<List<Object>>>{};
+  final seen = <String>{};
   final attrRe = RegExp(r'(\w+)="([^"]*)"');
-  final descRe = RegExp(
-      r'<desc[^>]*>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</desc>',
+  final titleRe = RegExp(
+      r'<title([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</title>',
       dotAll: true);
-  for (final m in RegExp(
-          r'<programme\s+([^>]*)>\s*<title[^>]*>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</title>')
+  final descRe = RegExp(
+      r'<desc([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</desc>',
+      dotAll: true);
+  for (final m in RegExp(r'<programme\s+([^>]*)>(.*?)</programme>',
+          dotAll: true)
       .allMatches(text)) {
     final attrs = {
       for (final a in attrRe.allMatches(m.group(1)!)) a.group(1)!: a.group(2)!
@@ -87,18 +150,22 @@ Map<String, List<List<Object>>> parseXmltv(Uint8List bytes) {
     final e = _xmlTime(attrs['stop'] ?? '');
     if (s == null || e == null || e < from || s > to) continue;
     final chId = attrs['channel'] ?? '';
-    final key = idToName[chId] ?? normName(chId);
-    final title = _unesc(m.group(2) ?? m.group(3) ?? '').trim();
-    var desc = '';
-    final endIdx = text.indexOf('</programme>', m.end);
-    if (endIdx > m.end && endIdx - m.end < 4000) {
-      final dm = descRe.firstMatch(text.substring(m.end, endIdx));
-      if (dm != null) desc = _unesc(dm.group(1) ?? dm.group(2) ?? '').trim();
-    }
+    final key = idToKey[chId] ?? _epgKey(chId, chId);
+    final cc = key.substring(0, key.indexOf('|'));
+    final chLang = _epgCcLang[cc];
+    final prefs = <String>[if (chLang != null) chLang, appLang];
+    final body = m.group(2) ?? '';
+    final title =
+        _xmlPick(titleRe.allMatches(body).toList(), prefs, false);
+    if (title.isEmpty) continue; // başlıksız program boş kutu yapar
+    if (!seen.add('$key|$s|$e')) continue; // aynı kanal+saat tekrarı
+    final desc = _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null);
     (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc]);
   }
   return out;
 }
+
+class _NotXtream implements Exception {}
 
 class EpgService {
   static final Map<String, List<Programme>> _cache = {};
@@ -115,20 +182,33 @@ class EpgService {
     _xmltv = null;
     _xmltvUrl = null;
     _xmltvAt = null;
+    _inflight.clear();
   }
 
-  static Future<List<Programme>> forChannel(Channel c) async {
+  static final Map<String, Future<List<Programme>>> _inflight = {};
+
+  static Future<List<Programme>> forChannel(Channel c) {
     final hit = _cache[c.url];
     final at = _cacheAt[c.url];
-    if (hit != null &&
-        at != null &&
-        DateTime.now().difference(at).inMinutes < 10) {
-      return hit;
+    if (hit != null && at != null) {
+      // Boş sonuç yalnızca 1 dk saklanır (geçici hata kalıcı "bilgi yok" olmasın).
+      final ttl = hit.isEmpty ? 1 : 10;
+      if (DateTime.now().difference(at).inMinutes < ttl) {
+        return Future.value(hit);
+      }
     }
+    // Aynı kanal için satır ve sağ panel aynı isteği paylaşır.
+    return _inflight[c.url] ??= _forChannelNet(c).whenComplete(() {
+      _inflight.remove(c.url);
+    });
+  }
+
+  static Future<List<Programme>> _forChannelNet(Channel c) async {
     List<Programme> out = [];
     try {
       out = await _fetch(c);
     } catch (_) {}
+    out.removeWhere((p) => p.title.trim().isEmpty);
     out.sort((a, b) => a.start.compareTo(b.start));
     _cache[c.url] = out;
     _cacheAt[c.url] = DateTime.now();
@@ -177,8 +257,9 @@ class EpgService {
       return await _xtreamRaw(host, Uri.decodeComponent(m.group(2)!),
           Uri.decodeComponent(m.group(3)!), m.group(4)!,
           strict: true);
-    } catch (_) {
-      _badHosts.add(host);
+    } catch (err) {
+      // Zaman aşımı / ağ hatası geçici: ana makineyi kalıcı kara listeye alma.
+      if (err is _NotXtream || err is FormatException) _badHosts.add(host);
       return null;
     }
   }
@@ -227,7 +308,7 @@ class EpgService {
     final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
     final list = j is Map ? j['epg_listings'] : null;
     if (list is! List) {
-      if (strict) throw Exception('Xtream değil');
+      if (strict) throw _NotXtream();
       return [];
     }
     final out = <Programme>[];
@@ -282,7 +363,7 @@ class EpgService {
         await http.get(Uri.parse(url)).timeout(const Duration(seconds: 150));
     if (res.statusCode != 200) return;
     if (res.bodyBytes.length > 90 * 1024 * 1024) return;
-    _xmltv = await compute(parseXmltv, res.bodyBytes);
+    _xmltv = await compute(parseXmltv, <Object>[res.bodyBytes, isEn ? 'en' : 'tr']);
     _xmltvUrl = url;
     _xmltvAt = DateTime.now();
   }
@@ -296,7 +377,24 @@ class EpgService {
       _loading ??= _loadXmltv(url).whenComplete(() => _loading = null);
       await _loading;
     }
-    final l = _xmltv?[normName(c.name)];
+    final x = _xmltv;
+    if (x == null) return [];
+    final n = normName(c.name);
+    final cc = epgCcOf(c.name);
+    List<List<Object>>? l = x['$cc|$n'];
+    if (l == null && cc.isNotEmpty) l = x['|$n']; // XMLTV'de ülke eki yok
+    if (l == null && cc.isEmpty) {
+      // Kanal adında ülke eki yok: tek bir ülke varyantı varsa onu kullan.
+      List<List<Object>>? only;
+      var cnt = 0;
+      for (final k in x.keys) {
+        if (k.endsWith('|$n')) {
+          only = x[k];
+          cnt++;
+        }
+      }
+      if (cnt == 1) l = only;
+    }
     if (l == null) return [];
     return [
       for (final r in l)

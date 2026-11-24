@@ -618,63 +618,94 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           );
         }
         final now = DateTime.now();
+        final all = [...(s.data ?? const <Programme>[])]
+          ..sort((a, b) => a.start.compareTo(b.start));
         Programme? cur;
-        for (final p in s.data ?? const <Programme>[]) {
+        for (final p in all) {
           if (!p.start.isAfter(now) && p.stop.isAfter(now)) cur = p;
         }
-        if (cur == null) {
+        final next = all.where((p) => p.start.isAfter(now)).take(2).toList();
+        if (cur == null && next.isEmpty) {
           return const Align(
             alignment: Alignment.topLeft,
             child: Text('Program bilgisi yok',
                 style: TextStyle(color: Colors.white54)),
           );
         }
-        final total = cur.stop.difference(cur.start).inSeconds;
-        final done = now.difference(cur.start).inSeconds;
-        final left = cur.stop.difference(now).inMinutes;
+        final kids = <Widget>[];
+        if (cur != null) {
+          final total = cur.stop.difference(cur.start).inSeconds;
+          final done = now.difference(cur.start).inSeconds;
+          final left = cur.stop.difference(now).inMinutes;
+          kids.addAll([
+            const Text('ŞİMDİ',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                    color: _gdAmber)),
+            const SizedBox(height: 2),
+            Text(cur.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text('${_gdHm(cur.start)} – ${_gdHm(cur.stop)}',
+                style: const TextStyle(fontSize: 15, color: Colors.white70)),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: total > 0
+                    ? (done / total).clamp(0.0, 1.0).toDouble()
+                    : 0.0,
+                minHeight: 4,
+                color: _gdAmber,
+                backgroundColor: Colors.white12,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('$left Dk Kaldı',
+                    style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              ),
+            ),
+            if (cur.desc.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(cur.desc,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 13, color: Colors.white70, height: 1.3)),
+            ],
+          ]);
+        }
+        if (next.isNotEmpty) {
+          kids.add(SizedBox(height: cur != null ? 10 : 0));
+          kids.add(const Text('SIRADAKİ',
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
+                  color: Colors.white38)));
+          for (final p in next) {
+            kids.add(Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('${_gdHm(p.start)}  ${p.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: Colors.white70)),
+            ));
+          }
+        }
         return SingleChildScrollView(
           physics: const NeverScrollableScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(cur.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text('${_gdHm(cur.start)} – ${_gdHm(cur.stop)}',
-                  style: const TextStyle(fontSize: 16, color: Colors.white70)),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: total > 0
-                      ? (done / total).clamp(0.0, 1.0).toDouble()
-                      : 0.0,
-                  minHeight: 4,
-                  color: _gdAmber,
-                  backgroundColor: Colors.white12,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text('$left Dk Kaldı',
-                      style:
-                          const TextStyle(fontSize: 11, color: Colors.white54)),
-                ),
-              ),
-              if (cur.desc.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(cur.desc,
-                    maxLines: 7,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, color: Colors.white70, height: 1.3)),
-              ],
-            ],
+            children: kids,
           ),
         );
       },
@@ -947,7 +978,7 @@ class _GuideRowState extends State<_GuideRow> {
         if (s < lastEnd) s = lastEnd;
         final bw = e - s - 3;
         lastEnd = e;
-        if (bw < 14) continue;
+        if (bw < 30) continue; // yazı sığmayan minik kutular boş görünüyordu
         final cur = !p.start.isAfter(now) && p.stop.isAfter(now);
         final hi = cur && _f; // odaktaki satırın şimdiki programı dolu renk
         final total = p.stop.difference(p.start).inSeconds;
@@ -974,10 +1005,10 @@ class _GuideRowState extends State<_GuideRow> {
                   width: 3,
                   child: ColoredBox(color: edge),
                 ),
-                if (bw >= 48)
+                if (bw >= 30)
                   Positioned.fill(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 3, 6, 5),
+                      padding: EdgeInsets.fromLTRB(bw >= 48 ? 10 : 7, 3, 3, 5),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
