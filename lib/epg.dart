@@ -65,11 +65,48 @@ const Map<String, String> _epgCcLang = {
   'dk': 'da', 'fi': 'fi', 'ir': 'fa', 'kr': 'ko', 'jp': 'ja', 'cn': 'zh',
 };
 
+// Dili eşlemediğimiz ama ülke olduğunu bildiğimiz kodlar (ör. ATV.lv Letonya'nın ATV'si).
+const Set<String> _epgOtherCc = {
+  'lv', 'lt', 'ee', 'hu', 'cz', 'sk', 'si', 'ua', 'by', 'be', 'il', 'sa',
+  'ae', 'eg', 'ma', 'dz', 'tn', 'ie', 'pk', 'in', 'th', 'vn', 'id', 'my',
+  'sg', 'ph', 'br', 'mx', 'ca', 'au', 'nz', 'za', 'cy', 'mt', 'lu', 'is',
+  'ge', 'am', 'kz', 'uz', 'mk', 'ba', 'me', 'md', 'xk', 'cl', 'co', 'pe',
+};
+
+bool _epgValidCc(String c) =>
+    _epgCcLang.containsKey(c) || _epgOtherCc.contains(c);
+
 /// "TR: TRT 1 FHD" -> "tr", "TRT 1" -> "" (ön ek yok / bilinmiyor).
 String epgCcOf(String name) {
   final m = RegExp(r'^\s*\|?([A-Za-z]{2,3})\s*[|:\-]').firstMatch(name);
   final cc = m?.group(1)?.toLowerCase() ?? '';
-  return _epgCcLang.containsKey(cc) ? cc : '';
+  return _epgValidCc(cc) ? cc : '';
+}
+
+/// Önce kanal adındaki ön ek, yoksa grup adı ("TR ☀ ULUSAL" -> "tr").
+String epgCcOfChannel(Channel c) {
+  final a = epgCcOf(c.name);
+  if (a.isNotEmpty) return a;
+  final m = RegExp(r'^\s*\|?([A-Za-z]{2,3})(?![A-Za-z])').firstMatch(c.group);
+  final g = m?.group(1)?.toLowerCase() ?? '';
+  return _epgValidCc(g) ? g : '';
+}
+
+/// Boş / anlamsız / "program yok" türü yer tutucu başlıklar çizelgede görünmesin.
+bool epgJunkTitle(String t) {
+  final s = t.trim().toLowerCase();
+  if (s.length < 2) return true;
+  if (RegExp(r'^[\s\-_.…•*?!]+$').hasMatch(s)) return true;
+  const bad = [
+    'nav pieejama', 'programma nav', 'no information', 'no program',
+    'no epg', 'not available', 'program yok', 'program bilgisi yok',
+    'bilgi yok', 'yayın akışı yok', 'epg yok', 'keine information',
+    'kein programm', 'sin información', 'pas de programme',
+  ];
+  for (final b in bad) {
+    if (s.contains(b)) return true;
+  }
+  return false;
 }
 
 String _epgKey(String displayName, String id) {
@@ -77,12 +114,12 @@ String _epgKey(String displayName, String id) {
   if (cc.isEmpty) {
     final m = RegExp(r'\.([A-Za-z]{2})$').firstMatch(id.trim());
     final c = m?.group(1)?.toLowerCase() ?? '';
-    if (_epgCcLang.containsKey(c)) cc = c;
+    if (_epgValidCc(c)) cc = c;
   }
   return '$cc|${normName(displayName)}';
 }
 
-String _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
+List<String> _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
   String val(RegExpMatch m) => _unesc(m.group(2) ?? m.group(3) ?? '').trim();
   String lang(RegExpMatch m) =>
       (RegExp(r'lang="([^"]*)"').firstMatch(m.group(1) ?? '')?.group(1) ?? '')
@@ -93,23 +130,23 @@ String _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
       if (l.isNotEmpty &&
           (l == p || l.startsWith('$p-') || l.startsWith('${p}_'))) {
         final v = val(m);
-        if (v.isNotEmpty) return v;
+        if (v.isNotEmpty) return [v, l];
       }
     }
   }
   for (final m in ms) {
     if (lang(m).isEmpty) {
       final v = val(m);
-      if (v.isNotEmpty) return v;
+      if (v.isNotEmpty) return [v, ''];
     }
   }
   if (!strict) {
     for (final m in ms) {
       final v = val(m);
-      if (v.isNotEmpty) return v;
+      if (v.isNotEmpty) return [v, lang(m)];
     }
   }
-  return '';
+  return ['', ''];
 }
 
 // XMLTV dosyasını ayrıştırır. Yalnızca yakın zamandaki programları tutar.
@@ -155,12 +192,13 @@ Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
     final chLang = _epgCcLang[cc];
     final prefs = <String>[if (chLang != null) chLang, appLang];
     final body = m.group(2) ?? '';
-    final title =
-        _xmlPick(titleRe.allMatches(body).toList(), prefs, false);
-    if (title.isEmpty) continue; // başlıksız program boş kutu yapar
+    final tp = _xmlPick(titleRe.allMatches(body).toList(), prefs, false);
+    final title = tp[0];
+    if (epgJunkTitle(title)) continue; // boş / anlamsız başlık görünmesin
     if (!seen.add('$key|$s|$e')) continue; // aynı kanal+saat tekrarı
-    final desc = _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null);
-    (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc]);
+    final desc =
+        _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null)[0];
+    (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc, tp[1]]);
   }
   return out;
 }
@@ -208,7 +246,7 @@ class EpgService {
     try {
       out = await _fetch(c);
     } catch (_) {}
-    out.removeWhere((p) => p.title.trim().isEmpty);
+    out.removeWhere((p) => epgJunkTitle(p.title));
     out.sort((a, b) => a.start.compareTo(b.start));
     _cache[c.url] = out;
     _cacheAt[c.url] = DateTime.now();
@@ -380,11 +418,12 @@ class EpgService {
     final x = _xmltv;
     if (x == null) return [];
     final n = normName(c.name);
-    final cc = epgCcOf(c.name);
+    final cc = epgCcOfChannel(c);
     List<List<Object>>? l = x['$cc|$n'];
     if (l == null && cc.isNotEmpty) l = x['|$n']; // XMLTV'de ülke eki yok
     if (l == null && cc.isEmpty) {
-      // Kanal adında ülke eki yok: tek bir ülke varyantı varsa onu kullan.
+      // Kanalın ülkesi bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
+      final prefer = isEn ? 'en' : 'tr';
       List<List<Object>>? only;
       var cnt = 0;
       for (final k in x.keys) {
@@ -393,9 +432,24 @@ class EpgService {
           cnt++;
         }
       }
-      if (cnt == 1) l = only;
+      if (cnt == 1) {
+        l = only;
+      } else if (cnt > 1) {
+        l = x['$prefer|$n'];
+      }
     }
     if (l == null) return [];
+    // Kanalın dili belliyse, başlığı açıkça başka dilde işaretli programları ele.
+    final chLang = _epgCcLang[cc];
+    if (chLang != null) {
+      l = [
+        for (final r in l)
+          if (r.length < 5 ||
+              (r[4] as String).isEmpty ||
+              (r[4] as String).toLowerCase().startsWith(chLang))
+            r
+      ];
+    }
     return [
       for (final r in l)
         Programme(

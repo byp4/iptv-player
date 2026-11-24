@@ -282,6 +282,12 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     }
     if (!await checkChannelPin(context, c)) return;
     if (!mounted) return;
+    // Dokunarak açılan kanalın bilgisi sağ panelde görünsün (üstteki satır seçili kalmasın).
+    _tPanel?.cancel();
+    setState(() {
+      _shown = c;
+      _panelF = EpgService.forChannel(c);
+    });
     if (!_previewOn || _prev?.url == c.url) {
       await _goFull(list, i);
     } else {
@@ -941,6 +947,7 @@ class _GuideRow extends StatefulWidget {
 class _GuideRowState extends State<_GuideRow> {
   bool _f = false;
   bool _dead = false;
+  final FocusNode _fn = FocusNode();
   List<Programme>? _eps; // null = yükleniyor
 
   @override
@@ -958,6 +965,7 @@ class _GuideRowState extends State<_GuideRow> {
   @override
   void dispose() {
     _dead = true;
+    _fn.dispose();
     super.dispose();
   }
 
@@ -989,8 +997,7 @@ class _GuideRowState extends State<_GuideRow> {
         final bw = e - s - 3;
         lastEnd = e;
         final cur = !p.start.isAfter(now) && p.stop.isAfter(now);
-        // Yazısı düzgün sığmayan dar kutular çizilmez (şimdiki program daha az genişlikle de gösterilir).
-        if (bw < (cur ? 40 : 80)) continue;
+        if (bw < 16) continue; // çok kısa: ad bile sığmaz
         final hi = cur && _f; // odaktaki satırın şimdiki programı dolu renk
         final total = p.stop.difference(p.start).inSeconds;
         final double prog = cur && total > 0
@@ -1016,7 +1023,27 @@ class _GuideRowState extends State<_GuideRow> {
                   width: 3,
                   child: ColoredBox(color: edge),
                 ),
-                if (bw >= 40)
+                if (bw < 56)
+                  // Kısa program: adı dikey yazılır ki kutu boş görünmesin.
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 3),
+                      child: Center(
+                        child: RotatedBox(
+                          quarterTurns: 3,
+                          child: Text(p.title,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  )
+                else
                   Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 3, 6, 5),
@@ -1099,12 +1126,16 @@ class _GuideRowState extends State<_GuideRow> {
           color: Colors.transparent,
           child: InkWell(
             autofocus: widget.autofocus,
+            focusNode: _fn,
             borderRadius: BorderRadius.circular(16),
             onFocusChange: (v) {
               setState(() => _f = v);
               if (v) widget.onFocus(c);
             },
-            onTap: widget.onOpen,
+            onTap: () {
+              _fn.requestFocus(); // dokunulan satır seçili olsun
+              widget.onOpen();
+            },
             child: Row(
               children: [
                 SizedBox(
