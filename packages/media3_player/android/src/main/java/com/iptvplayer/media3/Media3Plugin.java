@@ -32,7 +32,6 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -238,10 +237,9 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                 .setReadTimeoutMs(15000)
                 .setUserAgent("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36");
 
-        // Canli MPEG-TS: acilisi hizlandir, IDR olmayan anahtar karelerle de basla.
-        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
-                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
-                        | DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS);
+        // Canli MPEG-TS: yalnizca gercek (IDR) anahtar karelerden baslanir. IDR olmayan kareleri
+        // anahtar kare saymak, kare atlandiginda goruntunun blok blok bozulmasina yol aciyordu.
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory();
 
         DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(
                 new DefaultDataSource.Factory(appContext, httpFactory), extractors);
