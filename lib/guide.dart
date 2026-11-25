@@ -60,13 +60,12 @@ Map<String, String>? _gdPreviewHeaders() {
   }
 }
 
-// Aynı anda en fazla 4 EPG isteği (küçük ekranda yayın varken 2); ekrandan çıkan satırların isteği atlanır.
+// Aynı anda en fazla 4 EPG isteği; ekrandan çıkan satırların isteği atlanır.
 int _gdEpgActive = 0;
-bool gdPreviewing = false;
 final List<Completer<void>> _gdEpgWaiters = [];
 
 Future<List<Programme>> _gdEpgLimited(Channel c, bool Function() alive) async {
-  while (_gdEpgActive >= (gdPreviewing ? 2 : 4)) {
+  while (_gdEpgActive >= 4) {
     final w = Completer<void>();
     _gdEpgWaiters.add(w);
     await w.future;
@@ -100,8 +99,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Timer? _tPanel;
   Timer? _infoT;
   String _info = ''; // yayından okunan gerçek teknik bilgi
-  // Teknik bilgi değişince tüm sayfa değil yalnızca o satır yeniden çizilir (yayın açıkken kasmayı azaltır).
-  final ValueNotifier<String> _infoN = ValueNotifier<String>('');
   String _ck = '';
   List<Channel> _cl = const [];
 
@@ -113,8 +110,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _infoT?.cancel();
     _errSub?.cancel();
     _eng?.dispose();
-    gdPreviewing = false;
-    _infoN.dispose();
     super.dispose();
   }
 
@@ -193,13 +188,11 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     try {
       _eng ??= _makeEngine();
       if (mounted) setState(() => _prev = c);
-      gdPreviewing = true;
       _info = '';
-      _infoN.value = '';
       await _eng!.open(c.url, _gdPreviewHeaders() ?? const <String, String>{},
           live: true);
       _infoT?.cancel();
-      _infoT = Timer.periodic(const Duration(seconds: 4), (_) => _readInfo());
+      _infoT = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
       Future.delayed(const Duration(milliseconds: 1200), _readInfo);
     } catch (_) {}
   }
@@ -263,10 +256,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     final txt = audio.isEmpty
         ? video.join(' · ')
         : '${video.join(' · ')}, ${audio.join(' · ')}';
-    if (mounted && txt != _info) {
-      _info = txt;
-      _infoN.value = txt;
-    }
+    if (mounted && txt != _info) setState(() => _info = txt);
   }
 
   // Alttaki kapatma tuşu: küçük ekrandaki yayını durdurur.
@@ -276,8 +266,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       await _eng?.stop();
     } catch (_) {}
     if (mounted) {
-      gdPreviewing = false;
-      _infoN.value = '';
       setState(() {
         _prev = null;
         _info = '';
@@ -553,18 +541,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   // ------------------------------------------------------------- sağ: panel
 
   Widget _tech() {
-    return ValueListenableBuilder<String>(
-      valueListenable: _infoN,
-      builder: (context, info, _) {
-        if (_prev == null || info.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(info,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: Colors.white60)),
-        );
-      },
+    if (_prev == null || _info.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(_info,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5, color: Colors.white60)),
     );
   }
 
@@ -737,8 +720,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     final c = _shown;
     return SizedBox(
       width: w,
-      child: RepaintBoundary(
-        child: Container(
+      child: Container(
         margin: const EdgeInsets.only(left: 8),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
@@ -803,7 +785,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ),
           ],
         ),
-      ),
       ),
     );
   }
