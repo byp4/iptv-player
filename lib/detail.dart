@@ -26,6 +26,85 @@ String _ms(Map<String, dynamic> m, List<String> keys) {
   return '';
 }
 
+// ---- Açıklama/tür dili --------------------------------------------------------
+// Panel bazı filmlerin bilgisini başka dilde (ör. Almanca) verebiliyor. Açıklama
+// uygulama dilinde değilse çevrilir; çeviri alınamazsa özgün metin gösterilir.
+final Map<String, String> _trCache = {};
+
+bool _looksTurkish(String t) {
+  final low = t.toLowerCase();
+  final special = RegExp(r'[çğışİ]').allMatches(low).length;
+  if (special >= 3 || special / (low.length + 1) > 0.01) return true;
+  final words = RegExp(r'\b(ve|bir|için|ile|olan|çok|ama|gibi|daha)\b')
+      .allMatches(low)
+      .length;
+  return words >= 3;
+}
+
+// Metni hedef dile çevirir. Kaynak zaten hedef dildeyse null döner.
+Future<String?> _translate(String text, String target) async {
+  final key = '$target|$text';
+  final hit = _trCache[key];
+  if (hit != null) return hit.isEmpty ? null : hit;
+  try {
+    final uri =
+        Uri.parse('https://translate.googleapis.com/translate_a/single')
+            .replace(queryParameters: {
+      'client': 'gtx',
+      'sl': 'auto',
+      'tl': target,
+      'dt': 't',
+      'q': text.length > 3000 ? text.substring(0, 3000) : text,
+    });
+    final res = await http
+        .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
+        .timeout(const Duration(seconds: 3));
+    if (res.statusCode != 200) return null;
+    final j = jsonDecode(utf8.decode(res.bodyBytes));
+    if (j is! List || j.isEmpty || j[0] is! List) return null;
+    final src = j.length > 2 ? '${j[2]}' : '';
+    if (src == target) {
+      _trCache[key] = '';
+      return null;
+    }
+    final out = StringBuffer();
+    for (final seg in (j[0] as List)) {
+      if (seg is List && seg.isNotEmpty && seg[0] != null) out.write(seg[0]);
+    }
+    final r = out.toString().trim();
+    if (r.isEmpty) return null;
+    _trCache[key] = r;
+    return r;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Bilgi kaydındaki açıklamayı ve türü uygulama diline çevirir (gerekiyorsa).
+Future<Map<String, dynamic>> _localizeInfo(Map<String, dynamic> info) async {
+  try {
+    final target = isEn ? 'en' : 'tr';
+    final plot = _ms(info, ['plot', 'description']);
+    if (plot.length < 20) return info;
+    if (target == 'tr' && _looksTurkish(plot)) return info;
+    final genre = _ms(info, ['genre']);
+    final r = await Future.wait<String?>([
+      _translate(plot, target),
+      genre.isEmpty || (target == 'tr' && _looksTurkish(genre))
+          ? Future<String?>.value(null)
+          : _translate(genre, target),
+    ]);
+    if (r[0] == null) return info; // çeviri yok / zaten hedef dilde
+    final out = Map<String, dynamic>.from(info);
+    out['plot'] = r[0];
+    if (out.containsKey('description')) out['description'] = r[0];
+    if (r[1] != null) out['genre'] = r[1];
+    return out;
+  } catch (_) {
+    return info;
+  }
+}
+
 // Oyuncu/yönetmen fotoğrafı: Wikipedia özet servisinden (anahtar gerekmez).
 // Aynı isim için sonuç önbelleğe alınır. Yalnızca açıklaması bir sinema/müzik
 // mesleği içeren sayfalar kabul edilir (yanlış kişi çıkmasın diye).
@@ -597,7 +676,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     }
     setState(() => _busy = true);
     try {
-      final i = await XtreamApi(ref.acc).vodInfo(ref.id);
+      final i = await _localizeInfo(await XtreamApi(ref.acc).vodInfo(ref.id));
       if (mounted) setState(() => _info = i);
       if (mounted) await _preloadHero(context, _info, widget.item);
     } catch (_) {}
@@ -1001,7 +1080,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
         final j = await XtreamApi(acc).seriesInfo(sid);
         final info = j['info'];
         if (mounted && info is Map) {
-          setState(() => _info = info.cast<String, dynamic>());
+          final li = await _localizeInfo(info.cast<String, dynamic>());
+          if (mounted) setState(() => _info = li);
         }
       }
     } catch (_) {
@@ -1065,9 +1145,13 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
           if (l.isNotEmpty) map['$season'] = l;
         });
       }
+      Map<String, dynamic>? locInfo;
+      if (info is Map) {
+        locInfo = await _localizeInfo(info.cast<String, dynamic>());
+      }
       if (mounted) {
         setState(() {
-          if (info is Map) _info = info.cast<String, dynamic>();
+          if (locInfo != null) _info = locInfo;
           _eps
             ..clear()
             ..addAll(map);

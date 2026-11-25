@@ -25,11 +25,13 @@ class StalkerClient {
     int? mx;
     int? ac;
     int? online;
+    var answered = false; // portal en az bir sorguya düzgün yanıt verdi mi
     final dbg = StringBuffer();
     for (final q in qs) {
       try {
         final js = await _call(_api!, q);
         if (js is! Map) continue;
+        answered = true;
         for (final e in js.entries) {
           if (e.value is Map || e.value is List) continue;
           final k = '${e.key}'.toLowerCase();
@@ -66,7 +68,9 @@ class StalkerClient {
     connDebug = dbg.toString();
     if (mx != null) return '${ac ?? online ?? 0}/$mx';
     if (online != null) return '${online > 0 ? 1 : 0}/1';
-    return null;
+    // Portal sayı vermiyor: Stalker'da MAC başına tek cihaz olur ve oturumu bu
+    // uygulama açtı, yani 1/1 (portal yanıt verdiyse).
+    return answered ? '1/1' : null;
   }
   String? _token;
   StalkerClient(this.portal, this.mac);

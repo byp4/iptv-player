@@ -390,7 +390,7 @@ class EpgService {
     }
     // M3U'da bile adres Xtream tarzıysa (host/user/pass/id) doğrudan sor.
     final x = await _xtreamFromUrl(c);
-    if (x != null) return x;
+    if (x != null && x.isNotEmpty) return x; // boşsa XMLTV yedeğine geç
     // Aksi hâlde listeden XMLTV adresini kendisi bulur (elle girmek gerekmez).
     final xu = _autoXmltvUrl(c);
     if (xu != null && xu != manual) return _fromXmltv(c, xu);
@@ -425,6 +425,10 @@ class EpgService {
     if (a != null) {
       final h = app.s('epgh_${a.id}').trim();
       if (h.isNotEmpty) return h;
+      // Xtream hesabı: kısa EPG boş dönse bile panelin xmltv.php'si çoğunlukla dolu.
+      if (a.type == 'xtream' && a.user.trim().isNotEmpty) {
+        return '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
+      }
       final u = Uri.tryParse(a.url);
       if (u != null && u.path.contains('get.php')) {
         final user = u.queryParameters['username'];
