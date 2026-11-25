@@ -178,6 +178,18 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _scrubTimer;
   Timer? _errCheck;
   Timer? _infoTimer;
+  // ---- Donma bekçisi (yalnızca canlı): konum ilerlemeden takılırsa yayını kendiliğinden yeniler.
+  static const int _wdStallTicks = 2; // 2 x 2 sn = 4 sn ilerleme yoksa "donmuş" say
+  static const int _wdGraceTicks = 6; // (yeniden) açılıştan sonra 12 sn bekle
+  static const int _wdMaxFails = 5; // art arda bu kadar deneme başarısızsa seyrek dene
+  static const int _wdSlowTicks = 15; // ... ve 30 sn'de bir dene
+  Timer? _watchdog;
+  Duration _wdPos = Duration.zero;
+  int _wdStill = 0;
+  int _wdGrace = _wdGraceTicks;
+  int _wdGood = 0;
+  int _wdFails = 0;
+  bool _wdBusy = false;
   int _lastDropped = -1; // Media3'ün düşürdüğü kare sayısı (bozuk yayın tespiti)
   int _dropStreak = 0;
   // Yayından okunan gerçek bilgiler (boşsa rozet gösterilmez).
@@ -206,6 +218,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _flashName();
     _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
+    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _watchdogTick());
     Future.delayed(const Duration(milliseconds: 800), _readInfo);
   }
 
@@ -299,6 +312,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _holdTimer?.cancel();
     _errCheck?.cancel();
     _infoTimer?.cancel();
+    _watchdog?.cancel();
     _statsTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
@@ -358,6 +372,71 @@ class _PlayerPageState extends State<PlayerPage> {
         _root.requestFocus();
         _poke();
       }
+    }
+  }
+
+  // Sessiz yenileme: oynatıcı ve görüntü yüzeyi yerinde kalır, yalnızca aynı adres
+  // yeniden açılır. Son kare ekranda durur; arayüz, ad etiketi, rozetler değişmez.
+  Future<void> _silentReopen() async {
+    final u = _cur.url;
+    _wdStill = 0;
+    _wdGood = 0;
+    _wdPos = Duration.zero;
+    _wdGrace = _wdGraceTicks;
+    try {
+      await eng.open(u, _hdr() ?? const <String, String>{}, live: _live);
+    } catch (_) {}
+  }
+
+  // Kullanıcı elle yeniler (düğme / R / F5).
+  void _manualRefresh() {
+    _wdFails = 0;
+    _silentReopen();
+    _poke();
+  }
+
+  void _watchdogTick() {
+    if (!mounted || _wdBusy || _busy) return;
+    // Canlı değilse, kullanıcı durdurduysa veya uygulama arka plandaysa karışma.
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (!_live ||
+        !eng.playing ||
+        (life != null && life != AppLifecycleState.resumed)) {
+      _wdStill = 0;
+      _wdPos = eng.position;
+      return;
+    }
+    if (_retryTimer?.isActive ?? false) return; // hata yolu zaten deniyor
+    if (_wdGrace > 0) {
+      _wdGrace--;
+      _wdPos = eng.position;
+      return;
+    }
+    final p = eng.position;
+    if (p != _wdPos) {
+      // Yayın akıyor.
+      _wdPos = p;
+      _wdStill = 0;
+      if (++_wdGood >= 5) _wdFails = 0;
+      return;
+    }
+    _wdGood = 0;
+    // Art arda denemeler işe yaramıyorsa (sunucu kapalı olabilir) seyrek dene;
+    // hiçbir zaman ekrana mesaj çıkarma.
+    final limit = _wdFails >= _wdMaxFails ? _wdSlowTicks : _wdStallTicks;
+    if (++_wdStill >= limit) {
+      _wdRecover();
+    }
+  }
+
+  Future<void> _wdRecover() async {
+    if (_wdBusy || !mounted) return;
+    _wdBusy = true;
+    try {
+      _wdFails++;
+      await _silentReopen();
+    } finally {
+      _wdBusy = false;
     }
   }
 
@@ -601,6 +680,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _epgNow = null;
     _lastDropped = -1;
     _dropStreak = 0;
+    _wdStill = 0;
+    _wdGood = 0;
+    _wdPos = Duration.zero;
+    _wdGrace = _wdGraceTicks;
     // Sesi Media3'ün çözemediği kanallar mpv'de, diğerleri Media3'te açılır.
     if (reopen) {
       final wantMpv = _wantMpvFor(c.url);
@@ -643,6 +726,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _flashName();
     });
     _retries = 0;
+    _wdFails = 0;
     _open(_cur);
     if (_ui) _poke();
   }
@@ -717,6 +801,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _poke();
       }),
       if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
+      if (_live) _Act(Icons.refresh, 'Yenile', _manualRefresh),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
@@ -734,6 +819,12 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
+    if (down &&
+        _live &&
+        (k == LogicalKeyboardKey.keyR || k == LogicalKeyboardKey.f5)) {
+      _manualRefresh();
+      return KeyEventResult.handled;
+    }
     if (!_live &&
         (k == LogicalKeyboardKey.mediaFastForward ||
             k == LogicalKeyboardKey.mediaRewind)) {
