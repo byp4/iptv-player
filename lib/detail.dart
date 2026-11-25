@@ -128,11 +128,43 @@ Widget _heading(String t) => Padding(
       child: Text(t, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
     );
 
+// Görsel çözülünce yumuşakça belirir (ani 'pat' diye çıkmaz).
+Widget _fadeFrame(BuildContext c, Widget child, int? frame, bool sync) {
+  if (sync) return child;
+  return AnimatedOpacity(
+    opacity: frame == null ? 0 : 1,
+    duration: const Duration(milliseconds: 350),
+    curve: Curves.easeOut,
+    child: child,
+  );
+}
+
+// Üst görseli (arka plan, yoksa afiş) ekran açılmadan belleğe alır: görsel hazır
+// olunca tek seferde, atlama olmadan gösterilir.
+Future<void> _preloadHero(
+    BuildContext context, Map<String, dynamic> info, Channel item) async {
+  try {
+    final bd = _ms(info, ['backdrop_path']);
+    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
+    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
+    final ImageProvider? p = bd.startsWith('http')
+        ? ResizeImage(NetworkImage(bd), width: 900)
+        : (poster != null && poster.startsWith('http')
+            ? ResizeImage(NetworkImage(poster), width: 320)
+            : null);
+    if (p == null || !context.mounted) return;
+    await precacheImage(p, context, onError: (_, __) {})
+        .timeout(const Duration(seconds: 3));
+  } catch (_) {}
+}
+
 // Üstteki geniş görsel (arka plan görseli; yoksa bulanık afiş + afiş), geri tuşu, başlık.
+// [ready] false iken sade koyu zemin gösterilir; bilgi gelince görsel bir kez belirir.
 class _DHero extends StatelessWidget {
   final Channel item;
   final Map<String, dynamic> info;
-  const _DHero({required this.item, required this.info});
+  final bool ready;
+  const _DHero({required this.item, required this.info, required this.ready});
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +186,8 @@ class _DHero extends StatelessWidget {
                 ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
             child: Image.network(poster,
                 fit: BoxFit.cover,
-                cacheWidth: 240,
+                cacheWidth: 320,
+                frameBuilder: _fadeFrame,
                 errorBuilder: (_, __, ___) => const SizedBox()),
           ),
           Align(
@@ -165,7 +198,12 @@ class _DHero extends StatelessWidget {
                 aspectRatio: 2 / 3,
                 child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: posterImg(poster)),
+                    child: Image.network(poster,
+                        fit: BoxFit.cover,
+                        cacheWidth: 320,
+                        frameBuilder: _fadeFrame,
+                        errorBuilder: (_, __, ___) =>
+                            const ColoredBox(color: Color(0xFF1B1B25)))),
               ),
             ),
           ),
@@ -179,13 +217,27 @@ class _DHero extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
-            child: bd.startsWith('http')
-                ? Image.network(bd,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    cacheWidth: 900,
-                    errorBuilder: (_, __, ___) => posterBg())
-                : posterBg(),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              layoutBuilder: (cur, prev) => Stack(
+                fit: StackFit.expand,
+                children: [...prev, if (cur != null) cur],
+              ),
+              child: !ready
+                  // Bilgi gelene kadar yalnızca sade zemin (bulanık afiş/ikinci görsel yok).
+                  ? const ColoredBox(
+                      key: ValueKey('wait'), color: Color(0xFF14141A))
+                  : bd.startsWith('http')
+                      ? Image.network(bd,
+                          key: ValueKey('bd$bd'),
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          cacheWidth: 900,
+                          frameBuilder: _fadeFrame,
+                          errorBuilder: (_, __, ___) => posterBg())
+                      : KeyedSubtree(
+                          key: ValueKey('p${poster ?? ''}'), child: posterBg()),
+            ),
           ),
           const DecoratedBox(
             decoration: BoxDecoration(
@@ -512,26 +564,45 @@ class MovieDetailPage extends StatefulWidget {
 class _MovieDetailPageState extends State<MovieDetailPage> {
   Map<String, dynamic> _info = {};
   bool _busy = false;
+  // Bilgi + üst görsel hazır olana kadar sade zemin; sonra her şey bir kerede belirir.
+  bool _ready = false;
+  Timer? _readyT;
+
+  void _markReady() {
+    if (!mounted || _ready) return;
+    setState(() => _ready = true);
+  }
 
   @override
   void initState() {
     super.initState();
+    _readyT = Timer(const Duration(seconds: 4), _markReady); // sunucu yavaşsa takılma
     _fetch();
+  }
+
+  @override
+  void dispose() {
+    _readyT?.cancel();
+    super.dispose();
   }
 
   Future<void> _fetch() async {
     final a = app.active;
-    if (a == null) return;
     // Xtream hesabında kanalın kimliği hazır; M3U linki Xtream biçimindeyse
     // (…/movie/kullanıcı/şifre/ID.mp4) kimlik ve giriş bilgisi linkten alınır.
-    final ref = _xtreamRef(a, widget.item);
-    if (ref == null) return;
+    final ref = a == null ? null : _xtreamRef(a, widget.item);
+    if (ref == null) {
+      _markReady();
+      return;
+    }
     setState(() => _busy = true);
     try {
       final i = await XtreamApi(ref.acc).vodInfo(ref.id);
       if (mounted) setState(() => _info = i);
+      if (mounted) await _preloadHero(context, _info, widget.item);
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
+    _markReady();
   }
 
   @override
@@ -547,8 +618,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
         body: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _DHero(item: it, info: _info),
-            Padding(
+            _DHero(item: it, info: _info, ready: _ready),
+            AnimatedOpacity(
+              opacity: _ready ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,7 +660,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   _similarSection(context, it),
                 ],
               ),
-            ),
+            )),
           ],
         ),
       ),
@@ -822,11 +897,25 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   String? _season;
   bool _busy = false;
   String? _err;
+  bool _ready = false;
+  Timer? _readyT;
+
+  void _markReady() {
+    if (!mounted || _ready) return;
+    setState(() => _ready = true);
+  }
 
   @override
   void initState() {
     super.initState();
+    _readyT = Timer(const Duration(seconds: 4), _markReady);
     _fetch();
+  }
+
+  @override
+  void dispose() {
+    _readyT?.cancel();
+    super.dispose();
   }
 
   // M3U / düz listeden gruplanmış diziler: bölümler bellekte hazır.
@@ -922,9 +1011,17 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   }
 
   Future<void> _fetch() async {
+    try {
+      await _fetchInner();
+      if (mounted) await _preloadHero(context, _info, widget.item);
+    } catch (_) {}
+    _markReady();
+  }
+
+  Future<void> _fetchInner() async {
     if (widget.item.url.startsWith('mseries://')) {
       _loadLocal();
-      _loadLocalInfo();
+      await _loadLocalInfo();
       return;
     }
     final a = app.active;
@@ -1007,8 +1104,12 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
         body: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _DHero(item: it, info: _info),
-            Padding(
+            _DHero(item: it, info: _info, ready: _ready),
+            AnimatedOpacity(
+              opacity: _ready ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1091,7 +1192,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                   _similarSection(context, it),
                 ],
               ),
-            ),
+            )),
           ],
         ),
       ),

@@ -101,6 +101,14 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   String _info = ''; // yayından okunan gerçek teknik bilgi
   String _ck = '';
   List<Channel> _cl = const [];
+  final ScrollController _sc = ScrollController(); // kanal listesi
+  // AFK: bir kanal satırında 10 sn hiçbir tuşa basılmazsa o kanal tam ekrana geçer.
+  static const Duration _idleFull = Duration(seconds: 10);
+  Timer? _idleT;
+  String? _idleUrl; // şu an üzerinde durulan kanal satırı (yoksa null)
+  bool _idleArmed = false; // kullanıcı en az bir tuşa bastı (açılışta kendiliğinden başlamaz)
+  // Satırlara "şu kanala odaklan" demek için (tam ekrandan dönünce güncel kanal seçilsin).
+  final ValueNotifier<String?> _focusUrl = ValueNotifier<String?>(null);
 
   bool get _previewOn => !app.b('guide_noprev');
 
@@ -110,7 +118,40 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _infoT?.cancel();
     _errSub?.cancel();
     _eng?.dispose();
+    _idleT?.cancel();
+    _sc.dispose();
+    _focusUrl.dispose();
     super.dispose();
+  }
+
+  // Tam ekrandan dönünce: en son izlenen kanalı listede bul, ortaya kaydır ve seç.
+  void _focusPlayed() {
+    if (!mounted || app.recent.isEmpty) return;
+    final url = app.recent.first;
+    final l = _channels();
+    final i = l.indexWhere((c) => c.url == url);
+    if (i < 0) return;
+    final c = l[i];
+    _idleArmed = false; // dönüşte kendiliğinden tekrar tam ekrana geçme; bir tuşa basınca başlar
+    _idleT?.cancel();
+    _tPanel?.cancel();
+    setState(() {
+      _shown = c;
+      _panelF = EpgService.forChannel(c);
+    });
+    if (_sc.hasClients) {
+      final vp = _sc.position.viewportDimension;
+      final off = (i * 62.0 - vp / 2 + 31)
+          .clamp(0.0, _sc.position.maxScrollExtent)
+          .toDouble();
+      _sc.jumpTo(off);
+    }
+    // Sayfa geçiş animasyonu bitince odağı ver (aksi halde eski satıra geri döner).
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _focusUrl.value = null;
+      _focusUrl.value = url;
+    });
   }
 
   List<Channel> _channels() {
@@ -140,7 +181,44 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   }
 
   // Kanalın üzerinde gezerken sağ panel (program bilgisi) gecikmeli güncellenir.
+  void _onRowBlur() {
+    _idleT?.cancel();
+    _idleUrl = null;
+  }
+
+  void _startIdle(Channel c) {
+    _idleT?.cancel();
+    _idleUrl = c.url;
+    if (!_idleArmed || _full) return;
+    _idleT = Timer(_idleFull, () => _idleFire(c.url));
+  }
+
+  // AFK süresi dolunca yalnızca küçük ekranda yayını olan kanal tam ekrana geçer
+  // (seçili satır değil). Küçük ekranda yayın yoksa hiçbir şey yapmaz.
+  void _idleFire(String url) {
+    if (!mounted || _full || !_idleArmed) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return; // üstte pencere/sayfa var
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
+    if (app.s('ext_player', 'internal') != 'internal') return;
+    final p = _prev;
+    final e = _eng;
+    if (!_previewOn || p == null || e == null) return;
+    if (!e.playing && !e.buffering) return;
+    var l = _channels();
+    var i = l.indexWhere((c) => c.url == p.url);
+    if (i < 0) {
+      // Oynayan kanal şu an görünen grupta değilse tüm canlı kanallardan aç.
+      l = app.channels.where((c) => c.kind == Kind.live).toList();
+      i = l.indexWhere((c) => c.url == p.url);
+      if (i < 0) return;
+    }
+    _idleArmed = false; // tam ekrandan dönünce tekrar tekrar açılmasın
+    _goFull(l, i);
+  }
+
   void _onRowFocus(Channel c) {
+    _startIdle(c);
     _tPanel?.cancel();
     _tPanel = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
@@ -314,6 +392,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       if (!mounted) return;
       _syncFromPlayer();
       setState(() => _full = false);
+      _focusPlayed();
       // Tam ekran oynatıcıyı değiştirip durdurduysa (ör. ses için mpv'ye geçildi) önizlemeyi yenile.
       final e = _eng;
       final p = _prev;
@@ -326,6 +405,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       if (mounted) setState(() => _prev = null);
       if (!mounted) return;
       await openChannel(context, list, i);
+      _focusPlayed();
     }
   }
 
@@ -487,6 +567,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                             (app.softLoading || app.loading) ? 'Liste yükleniyor…' : 'İçerik bulunamadı',
                             style: const TextStyle(color: Colors.white54)))
                     : ListView.builder(
+                        controller: _sc,
                         itemExtent: 62,
                         itemCount: l.length,
                         itemBuilder: (context, i) => _GuideRow(
@@ -498,7 +579,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                           colW: colW,
                           playing: _prev?.url == l[i].url,
                           autofocus: i == 0,
+                          focusUrl: _focusUrl,
                           onFocus: _onRowFocus,
+                          onBlur: _onRowBlur,
                           onOpen: () => _select(l, i),
                         ),
                       ),
@@ -791,7 +874,22 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    // Her tuş basışı AFK sayacını yeniden başlatır (odak değişimi satırda zaten başlatır).
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, e) {
+        if (e is KeyDownEvent) {
+          _idleArmed = true;
+          final u = _idleUrl;
+          if (u != null) {
+            _idleT?.cancel();
+            _idleT = Timer(_idleFull, () => _idleFire(u));
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: ListenableBuilder(
       listenable: app,
       builder: (context, _) {
         final l = _channels();
@@ -812,6 +910,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           );
         });
       },
+    ),
     );
   }
 }
@@ -926,7 +1025,9 @@ class _GuideRow extends StatefulWidget {
   final double colW;
   final bool playing;
   final bool autofocus;
+  final ValueNotifier<String?> focusUrl;
   final ValueChanged<Channel> onFocus;
+  final VoidCallback onBlur;
   final VoidCallback onOpen;
   const _GuideRow({
     super.key,
@@ -937,7 +1038,9 @@ class _GuideRow extends StatefulWidget {
     required this.colW,
     required this.playing,
     required this.autofocus,
+    required this.focusUrl,
     required this.onFocus,
+    required this.onBlur,
     required this.onOpen,
   });
   @override
@@ -954,6 +1057,15 @@ class _GuideRowState extends State<_GuideRow> {
   void initState() {
     super.initState();
     Future.delayed(const Duration(milliseconds: 250), _load);
+    widget.focusUrl.addListener(_checkFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkFocus());
+  }
+
+  // Dışarıdan "bu kanala odaklan" isteği geldiyse odağı al.
+  void _checkFocus() {
+    if (!mounted || widget.focusUrl.value != widget.channel.url) return;
+    widget.focusUrl.value = null;
+    _fn.requestFocus();
   }
 
   Future<void> _load() async {
@@ -965,6 +1077,7 @@ class _GuideRowState extends State<_GuideRow> {
   @override
   void dispose() {
     _dead = true;
+    widget.focusUrl.removeListener(_checkFocus);
     _fn.dispose();
     super.dispose();
   }
@@ -1130,7 +1243,11 @@ class _GuideRowState extends State<_GuideRow> {
             borderRadius: BorderRadius.circular(16),
             onFocusChange: (v) {
               setState(() => _f = v);
-              if (v) widget.onFocus(c);
+              if (v) {
+                widget.onFocus(c);
+              } else {
+                widget.onBlur();
+              }
             },
             onTap: () {
               _fn.requestFocus(); // dokunulan satır seçili olsun

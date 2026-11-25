@@ -393,13 +393,6 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
-  // Kullanıcı elle yeniler (düğme / R / F5).
-  void _manualRefresh() {
-    _wdFails = 0;
-    _silentReopen();
-    _poke();
-  }
-
   void _watchdogTick() {
     if (!mounted || _wdBusy || _busy) return;
     // Canlı değilse, kullanıcı durdurduysa veya uygulama arka plandaysa karışma.
@@ -806,7 +799,6 @@ class _PlayerPageState extends State<PlayerPage> {
         _poke();
       }),
       if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
-      if (_live) _Act(Icons.refresh, 'Yenile', _manualRefresh),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
@@ -824,12 +816,6 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
-    if (down &&
-        _live &&
-        (k == LogicalKeyboardKey.keyR || k == LogicalKeyboardKey.f5)) {
-      _manualRefresh();
-      return KeyEventResult.handled;
-    }
     if (!_live &&
         (k == LogicalKeyboardKey.mediaFastForward ||
             k == LogicalKeyboardKey.mediaRewind)) {
