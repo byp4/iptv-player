@@ -604,6 +604,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
             pv.setFocusable(false);
             pv.setFocusableInTouchMode(false);
             pv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            pv.setKeepScreenOn(true); // yayın izlerken ekran kapanmasın / kilitlenmesin
             applyResize(pv);
             views.add(pv);
             if (player != null) pv.setPlayer(player);
