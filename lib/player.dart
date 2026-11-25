@@ -179,7 +179,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _errCheck;
   Timer? _infoTimer;
   // ---- Donma bekçisi (yalnızca canlı): konum ilerlemeden takılırsa yayını kendiliğinden yeniler.
-  static const int _wdStallTicks = 2; // 2 x 2 sn = 4 sn ilerleme yoksa "donmuş" say
+  static const int _wdStallTicks = 3; // 3 x 2 sn = 6 sn ilerleme yoksa "donmuş" say
   static const int _wdGraceTicks = 6; // (yeniden) açılıştan sonra 12 sn bekle
   static const int _wdMaxFails = 5; // art arda bu kadar deneme başarısızsa seyrek dene
   static const int _wdSlowTicks = 15; // ... ve 30 sn'de bir dene
