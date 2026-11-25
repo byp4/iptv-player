@@ -89,7 +89,8 @@ class _CtlBtn extends StatelessWidget {
     return GestureDetector(
       onTap: a.onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 100),
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: sel ? Colors.white : Colors.transparent,
@@ -167,7 +168,10 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _ui = false;
   bool _busy = false;
   bool _showName = true;
-  int _sel = 1;
+  // Seçili düğme: değişince yalnızca alt çubuk yeniden çizilir (tüm sayfa değil).
+  final ValueNotifier<int> _selN = ValueNotifier<int>(1);
+  int get _sel => _selN.value;
+  set _sel(int v) => _selN.value = v;
   int _row = 1; // 0 = ilerleme çubuğu, 1 = düğmeler
   int _retries = 0;
   String? _epgNow;
@@ -313,6 +317,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _errCheck?.cancel();
     _infoTimer?.cancel();
     _watchdog?.cancel();
+    _selN.dispose();
     _statsTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
@@ -844,7 +849,7 @@ class _PlayerPageState extends State<PlayerPage> {
         if (_row == 0) {
           if (!_live) _scrub(-1, e is KeyRepeatEvent);
         } else {
-          setState(() => _sel = math.max(0, _sel - 1));
+          _sel = math.max(0, _sel - 1);
         }
         return KeyEventResult.handled;
       }
@@ -852,7 +857,7 @@ class _PlayerPageState extends State<PlayerPage> {
         if (_row == 0) {
           if (!_live) _scrub(1, e is KeyRepeatEvent);
         } else {
-          setState(() => _sel = math.min(acts.length - 1, _sel + 1));
+          _sel = math.min(acts.length - 1, _sel + 1);
         }
         return KeyEventResult.handled;
       }
@@ -1380,20 +1385,20 @@ class _PlayerPageState extends State<PlayerPage> {
       right: 0,
       bottom: 0,
       // Şeffaf, hafif bulanık alt çubuk (film, dizi ve canlı yayında aynı).
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+      child: RepaintBoundary(
           child: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x22000000), Color(0x77000000), Color(0xAA000000)],
+            colors: [Color(0x33000000), Color(0x99000000), Color(0xCC000000)],
           ),
         ),
         child: SafeArea(
           top: false,
-          child: StreamBuilder<bool>(
+          child: ValueListenableBuilder<int>(
+            valueListenable: _selN,
+            builder: (context, _v, _w) => StreamBuilder<bool>(
             stream: eng.playingStream,
             initialData: eng.playing,
             builder: (context, _) {
@@ -1509,9 +1514,9 @@ class _PlayerPageState extends State<PlayerPage> {
               );
             },
           ),
+          ),
         ),
       ),
-        ),
       ),
     );
     return [top, bottom];
