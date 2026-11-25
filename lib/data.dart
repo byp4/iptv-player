@@ -1133,6 +1133,7 @@ class AppState extends ChangeNotifier {
     softLoading = false;
     notifyListeners();
     _loadInfo(a);
+    Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     if (!fresh) {
       _refreshQuiet(a, my);
     } else if (!migrated) {
@@ -1164,6 +1165,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       notifyListeners();
       _loadInfo(a);
+      Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
     } catch (_) {
       // Arka plan yenilemesi başarısız olursa eski liste kullanılmaya devam eder.
@@ -1216,6 +1218,7 @@ class AppState extends ChangeNotifier {
       _invalidate();
       progress = 1;
       _loadInfo(a);
+      Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
     } catch (e) {
       if (my != _token) return;
@@ -1339,6 +1342,7 @@ class AppState extends ChangeNotifier {
       // Stalker'da yeni oturum açmak çalan yayını düşürebilir: yalnızca aktif.
       if (a.type == 'stalker' && a.id != activeId) continue;
       _loadInfo(a);
+      Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     }
   }
 

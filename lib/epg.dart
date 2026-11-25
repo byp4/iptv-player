@@ -154,6 +154,8 @@ List<String> _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
 Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
   final bytes = args[0] as Uint8List;
   final appLang = args[1] as String;
+  final cachePath = args.length > 2 ? args[2] as String : '';
+  final srcUrl = args.length > 3 ? args[3] as String : '';
   List<int> raw = bytes;
   if (raw.length > 2 && raw[0] == 0x1f && raw[1] == 0x8b) {
     raw = gzip.decode(raw);
@@ -200,7 +202,39 @@ Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
         _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null)[0];
     (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc, tp[1]]);
   }
+  // Ayrıştırılmış rehberi diske yaz: uygulama kapanıp açılınca yeniden indirilmesin.
+  if (cachePath.isNotEmpty) {
+    try {
+      final tmp = File('$cachePath.tmp');
+      tmp.writeAsStringSync(
+          '${jsonEncode({'u': srcUrl, 'at': DateTime.now().millisecondsSinceEpoch, 'l': appLang})}\n${jsonEncode(out)}');
+      tmp.renameSync(cachePath);
+    } catch (_) {}
+  }
   return out;
+}
+
+/// Diskteki ayrıştırılmış rehberi okur. args: [yol, adres, dil]. Uyuşmazsa null.
+Map<String, Object>? readXmltvCache(List<Object> args) {
+  try {
+    final f = File(args[0] as String);
+    if (!f.existsSync()) return null;
+    final text = f.readAsStringSync();
+    final nl = text.indexOf('\n');
+    if (nl < 0) return null;
+    final head = jsonDecode(text.substring(0, nl)) as Map<String, dynamic>;
+    if (head['u'] != args[1] || head['l'] != args[2]) return null;
+    final raw = jsonDecode(text.substring(nl + 1)) as Map<String, dynamic>;
+    final out = <String, List<List<Object>>>{};
+    raw.forEach((k, v) {
+      out[k] = [
+        for (final r in (v as List)) (r as List).cast<Object>().toList()
+      ];
+    });
+    return <String, Object>{'at': (head['at'] as num).toInt(), 'data': out};
+  } catch (_) {
+    return null;
+  }
 }
 
 class _NotXtream implements Exception {}
@@ -221,19 +255,100 @@ class EpgService {
     _xmltvUrl = null;
     _xmltvAt = null;
     _inflight.clear();
+    _chLoaded = true; // diskteki eski kanal kayıtları geri yüklenmesin
+    _saveT?.cancel();
+    _deleteChFile();
+  }
+
+  // ---- Diskte saklanan kanal bazlı program listesi (Xtream gibi tek tek sorulan kaynaklar için)
+  static bool _chLoaded = false;
+  static Timer? _saveT;
+
+  static Future<File> _chFile() async {
+    final d = await getApplicationSupportDirectory();
+    return File('${d.path}/epg_ch.json');
+  }
+
+  static Future<void> _deleteChFile() async {
+    try {
+      final f = await _chFile();
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  static Future<void> _loadCh() async {
+    if (_chLoaded) return;
+    _chLoaded = true;
+    try {
+      final f = await _chFile();
+      if (!await f.exists()) return;
+      final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      final now = DateTime.now();
+      m.forEach((url, v) {
+        final at = DateTime.fromMillisecondsSinceEpoch((v['at'] as num).toInt());
+        if (now.difference(at).inMinutes >= 45) return;
+        final list = <Programme>[
+          for (final r in (v['p'] as List))
+            Programme(
+                r[0] as String,
+                DateTime.fromMillisecondsSinceEpoch((r[1] as num).toInt()),
+                DateTime.fromMillisecondsSinceEpoch((r[2] as num).toInt()),
+                r[3] as String)
+        ];
+        _cache.putIfAbsent(url, () => list);
+        _cacheAt.putIfAbsent(url, () => at);
+      });
+    } catch (_) {}
+  }
+
+  static void _scheduleSave() {
+    _saveT?.cancel();
+    _saveT = Timer(const Duration(seconds: 8), () async {
+      try {
+        final keys = _cache.keys
+            .where((k) => (_cache[k]?.isNotEmpty ?? false) && _cacheAt[k] != null)
+            .toList()
+          ..sort((a, b) => _cacheAt[b]!.compareTo(_cacheAt[a]!));
+        final out = <String, Object>{};
+        for (final k in keys.take(300)) {
+          out[k] = {
+            'at': _cacheAt[k]!.millisecondsSinceEpoch,
+            'p': [
+              for (final p in _cache[k]!)
+                [
+                  p.title,
+                  p.start.millisecondsSinceEpoch,
+                  p.stop.millisecondsSinceEpoch,
+                  p.desc.length > 400 ? p.desc.substring(0, 400) : p.desc
+                ]
+            ],
+          };
+        }
+        final f = await _chFile();
+        final tmp = File('${f.path}.tmp');
+        await tmp.writeAsString(jsonEncode(out));
+        await tmp.rename(f.path);
+      } catch (_) {}
+    });
+  }
+
+  // Kayıt hâlâ kullanılabilir mi? Şu an yayında bir program içermeli ve çok eski olmamalı.
+  static bool _usable(List<Programme> hit, DateTime at) {
+    final now = DateTime.now();
+    final age = now.difference(at);
+    if (hit.isEmpty) return age.inMinutes < 1; // geçici hata kalıcı "bilgi yok" olmasın
+    if (age.inMinutes >= 45) return false;
+    return hit.any((p) => !p.start.isAfter(now) && p.stop.isAfter(now));
   }
 
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
   static Future<List<Programme>> forChannel(Channel c) {
+    if (!_chLoaded) return _loadCh().then((_) => forChannel(c));
     final hit = _cache[c.url];
     final at = _cacheAt[c.url];
-    if (hit != null && at != null) {
-      // Boş sonuç yalnızca 1 dk saklanır (geçici hata kalıcı "bilgi yok" olmasın).
-      final ttl = hit.isEmpty ? 1 : 10;
-      if (DateTime.now().difference(at).inMinutes < ttl) {
-        return Future.value(hit);
-      }
+    if (hit != null && at != null && _usable(hit, at)) {
+      return Future.value(hit);
     }
     // Aynı kanal için satır ve sağ panel aynı isteği paylaşır.
     return _inflight[c.url] ??= _forChannelNet(c).whenComplete(() {
@@ -250,6 +365,7 @@ class EpgService {
     out.sort((a, b) => a.start.compareTo(b.start));
     _cache[c.url] = out;
     _cacheAt[c.url] = DateTime.now();
+    if (out.isNotEmpty) _scheduleSave();
     return out;
   }
 
@@ -396,14 +512,86 @@ class EpgService {
     return out;
   }
 
+  static Future<File> _xmltvFile() async {
+    final d = await getApplicationSupportDirectory();
+    return File('${d.path}/epg_xmltv.json');
+  }
+
+  static bool _bgBusy = false;
+
+  // Eldeki (bayat) veriyle hemen cevap verip yenisini arkada indirir.
+  static void _refreshXmltv(String url) {
+    if (_bgBusy) return;
+    _bgBusy = true;
+    _downloadXmltv(url).catchError((_) {}).whenComplete(() => _bgBusy = false);
+  }
+
   static Future<void> _loadXmltv(String url) async {
+    // Bellekte aynı adresin verisi var ama bayat: onu kullan, yenisi arkada insin.
+    if (_xmltv != null &&
+        _xmltvUrl == url &&
+        _xmltvAt != null &&
+        DateTime.now().difference(_xmltvAt!).inHours < 24) {
+      _refreshXmltv(url);
+      return;
+    }
+    // Diskteki kopya: uygulama yeniden açıldığında tekrar indirme / ayrıştırma yok.
+    try {
+      final f = await _xmltvFile();
+      if (await f.exists()) {
+        final r = await compute(
+            readXmltvCache, <Object>[f.path, url, isEn ? 'en' : 'tr']);
+        if (r != null) {
+          final at = DateTime.fromMillisecondsSinceEpoch(r['at'] as int);
+          if (DateTime.now().difference(at).inHours < 24) {
+            _xmltv = r['data'] as Map<String, List<List<Object>>>;
+            _xmltvUrl = url;
+            _xmltvAt = at;
+            if (DateTime.now().difference(at).inHours >= 3) _refreshXmltv(url);
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+    await _downloadXmltv(url);
+  }
+
+  static Future<void> _downloadXmltv(String url) async {
     final res =
         await http.get(Uri.parse(url)).timeout(const Duration(seconds: 150));
     if (res.statusCode != 200) return;
     if (res.bodyBytes.length > 90 * 1024 * 1024) return;
-    _xmltv = await compute(parseXmltv, <Object>[res.bodyBytes, isEn ? 'en' : 'tr']);
+    String path = '';
+    try {
+      path = (await _xmltvFile()).path;
+    } catch (_) {}
+    _xmltv = await compute(parseXmltv,
+        <Object>[res.bodyBytes, isEn ? 'en' : 'tr', path, url]);
     _xmltvUrl = url;
     _xmltvAt = DateTime.now();
+  }
+
+  /// Liste açılır açılmaz rehberi arkada hazırlar (diskten ya da indirerek).
+  static Future<void> warmUp() async {
+    try {
+      final manual = app.s('epg_url').trim();
+      String? url = manual.isNotEmpty ? manual : null;
+      if (url == null) {
+        var n = 0;
+        for (final c in app.channels) {
+          final u = _autoXmltvUrl(c);
+          if (u != null) {
+            url = u;
+            break;
+          }
+          if (++n > 60) break;
+        }
+      }
+      if (url == null) return;
+      final u = url;
+      _loading ??= _loadXmltv(u).whenComplete(() => _loading = null);
+      await _loading;
+    } catch (_) {}
   }
 
   static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
