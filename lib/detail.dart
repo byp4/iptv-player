@@ -412,6 +412,22 @@ class _DChipState extends State<_DChip> {
   }
 }
 
+// "Kaldığın yerden devam et" kaydını siler (bir film ya da bir dizinin tüm bölümleri).
+void _clearResume(BuildContext context, {String? url, String? series}) {
+  if (url != null) app.clearProgress(url);
+  if (series != null) {
+    final urls = [
+      for (final e in app.watchProgress)
+        if (e['k'] == Kind.series.index && e['g'] == series) '${e['u']}'
+    ];
+    for (final u in urls) {
+      app.clearProgress(u);
+    }
+  }
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Kaldığın yer silindi')));
+}
+
 Widget _dChips(List<Widget> chips) => SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -649,18 +665,40 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
-                  _dChips([
-                    _DChip(
-                      label: 'Oynat',
-                      icon: Icons.play_arrow,
-                      primary: true,
-                      autofocus: true,
-                      onTap: () => openChannel(context, [it], 0),
-                    ),
-                    _trailerChip(_info, it),
-                    _myListBtn(it),
-                    _favChip(it),
-                  ]),
+                  ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) {
+                      final resume = app.resumeOf(it.url) != null;
+                      return _dChips([
+                        _DChip(
+                          label: 'Oynat',
+                          icon: Icons.play_arrow,
+                          primary: true,
+                          autofocus: true,
+                          onTap: () {
+                            // Kayıt varsa "Oynat" baştan başlatır.
+                            if (resume) app.clearProgress(it.url);
+                            openChannel(context, [it], 0);
+                          },
+                        ),
+                        if (resume)
+                          _DChip(
+                            label: 'Devam et',
+                            icon: Icons.play_circle_outline,
+                            onTap: () => openChannel(context, [it], 0),
+                          ),
+                        _trailerChip(_info, it),
+                        _myListBtn(it),
+                        _favChip(it),
+                        if (resume)
+                          _DChip(
+                            label: 'Sıfırla',
+                            icon: Icons.restart_alt,
+                            onTap: () => _clearResume(context, url: it.url),
+                          ),
+                      ]);
+                    },
+                  ),
                   _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
                   _similarSection(context, it),
                 ],
@@ -674,6 +712,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 }
 
 // ------------------------------------------------------------------- DİZİ
+
+class _ResumeTarget {
+  final List<Channel> list;
+  final int index;
+  const _ResumeTarget(this.list, this.index);
+}
 
 class _EpMeta {
   final String season;
@@ -1095,6 +1139,20 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  // En son yarım bırakılan bölüm (sezon listesi + sırası); yoksa null.
+  _ResumeTarget? _resumeTarget() {
+    for (final e in app.watchProgress) {
+      if (e['k'] != Kind.series.index) continue;
+      final u = '${e['u']}';
+      if (app.resumeOf(u) == null) continue;
+      for (final l in _eps.values) {
+        final i = l.indexWhere((c) => c.url == u);
+        if (i >= 0) return _ResumeTarget(l, i);
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
@@ -1142,20 +1200,40 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
-                  _dChips([
-                    _DChip(
-                      label: 'Başla S${_season ?? '1'}B$firstNum',
-                      icon: Icons.play_arrow,
-                      primary: true,
-                      autofocus: true,
-                      onTap: () {
-                        if (list.isNotEmpty) openChannel(context, list, 0);
-                      },
-                    ),
-                    _trailerChip(_info, it),
-                    _myListBtn(it),
-                    _favChip(it),
-                  ]),
+                  ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) {
+                      final target = _resumeTarget();
+                      return _dChips([
+                        _DChip(
+                          label: 'Başla S${_season ?? '1'}B$firstNum',
+                          icon: Icons.play_arrow,
+                          primary: true,
+                          autofocus: true,
+                          onTap: () {
+                            if (list.isNotEmpty) openChannel(context, list, 0);
+                          },
+                        ),
+                        if (target != null)
+                          _DChip(
+                            label:
+                                'Devam et ${(target.list[target.index].name.split(' • ').first).replaceAll(' ', '')}',
+                            icon: Icons.play_circle_outline,
+                            onTap: () =>
+                                openChannel(context, target.list, target.index),
+                          ),
+                        _trailerChip(_info, it),
+                        _myListBtn(it),
+                        _favChip(it),
+                        if (target != null)
+                          _DChip(
+                            label: 'Sıfırla',
+                            icon: Icons.restart_alt,
+                            onTap: () => _clearResume(context, series: it.name),
+                          ),
+                      ]);
+                    },
+                  ),
                   _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
                   if (_err != null && !_busy)
                     Padding(

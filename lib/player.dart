@@ -1292,8 +1292,11 @@ class _PlayerPageState extends State<PlayerPage> {
         final items = <_PItem>[
           _PItem(Icons.aspect_ratio, 'Ekran modu', kAspectOpts[aspectOf(_cur)],
               _aspectInner),
-          _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
-          _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
+          // Film/dizide Altyazı ve Ses zaten alt çubukta var; canlıda burada kalır.
+          if (_live) ...[
+            _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
+            _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
+          ],
           if (!_live)
             _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
