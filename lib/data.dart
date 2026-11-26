@@ -903,7 +903,7 @@ class AppState extends ChangeNotifier {
     hiddenSeries = {};
     locked = {};
     recent = [];
-    progress = [];
+    watchProgress = [];
     unlocked.clear();
     _invalidate();
     final p = await SharedPreferences.getInstance();
@@ -963,7 +963,7 @@ class AppState extends ChangeNotifier {
     hiddenSeries = {};
     locked = {};
     recent = [];
-    progress = [];
+    watchProgress = [];
     unlocked.clear();
     expiries.clear();
     _s = {};
@@ -1070,11 +1070,11 @@ class AppState extends ChangeNotifier {
     hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
     locked = (p.getStringList('lock_$sc') ?? []).toSet();
     recent = p.getStringList('rec_$sc') ?? [];
-    progress = [];
+    watchProgress = [];
     for (final e in p.getStringList('rp_$sc') ?? const <String>[]) {
       try {
         final m = jsonDecode(e);
-        if (m is Map) progress.add(m.cast<String, dynamic>());
+        if (m is Map) watchProgress.add(m.cast<String, dynamic>());
       } catch (_) {}
     }
   }
@@ -1468,10 +1468,10 @@ class AppState extends ChangeNotifier {
 
   // ---- Kaldığı yerden devam (film / dizi bölümü): hesap + profil bazlı.
   // Her kayıt: u=url, n=ad, l=afiş, g=grup, k=tür, p=konum(ms), d=süre(ms)
-  List<Map<String, dynamic>> progress = [];
+  List<Map<String, dynamic>> watchProgress = [];
 
   Map<String, dynamic>? _progOf(String url) {
-    for (final e in progress) {
+    for (final e in watchProgress) {
       if (e['u'] == url) return e;
     }
     return null;
@@ -1501,9 +1501,9 @@ class AppState extends ChangeNotifier {
     if (c.kind == Kind.live) return;
     final p = pos.inMilliseconds;
     final d = dur.inMilliseconds;
-    progress.removeWhere((e) => e['u'] == c.url);
+    watchProgress.removeWhere((e) => e['u'] == c.url);
     if (d > 0 && p >= 15000 && p < d * 0.95) {
-      progress.insert(0, {
+      watchProgress.insert(0, {
         'u': c.url,
         'n': c.name,
         'l': c.logo,
@@ -1512,13 +1512,13 @@ class AppState extends ChangeNotifier {
         'p': p,
         'd': d,
       });
-      if (progress.length > 30) progress = progress.sublist(0, 30);
+      if (watchProgress.length > 30) watchProgress = watchProgress.sublist(0, 30);
     }
     _persistProgress();
   }
 
   void clearProgress(String url) {
-    progress.removeWhere((e) => e['u'] == url);
+    watchProgress.removeWhere((e) => e['u'] == url);
     _persistProgress();
     scheduleMicrotask(notifyListeners);
   }
@@ -1530,12 +1530,12 @@ class AppState extends ChangeNotifier {
     final a = active;
     if (a == null) return;
     final key = 'rp_${_sc(a)}';
-    final data = progress.map((e) => jsonEncode(e)).toList();
+    final data = watchProgress.map((e) => jsonEncode(e)).toList();
     SharedPreferences.getInstance().then((p) => p.setStringList(key, data));
   }
 
   List<Channel> continueItems(Kind k) => [
-        for (final e in progress)
+        for (final e in watchProgress)
           if (e['k'] == k.index && resumeOf('${e['u']}') != null)
             Channel('${e['n']}', '${e['u']}', e['l'] as String?,
                 '${e['g'] ?? ''}', k)
