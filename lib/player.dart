@@ -203,6 +203,11 @@ class _PlayerPageState extends State<PlayerPage> {
   int _wdGood = 0;
   int _wdFails = 0;
   bool _wdBusy = false;
+  // Film/dizi bekçisi: yükleme ya da sarma sonrası hiç ilerlemeyen oynatmayı kurtarır.
+  static const int _vodStuckTicks = 10; // 10 x 2 sn = 20 sn takılı kalırsa müdahale
+  int _vodStill = 0;
+  int _vodFails = 0;
+  Duration _vodPos = Duration.zero;
   int _lastDropped = -1; // Media3'ün düşürdüğü kare sayısı (bozuk yayın tespiti)
   int _dropStreak = 0;
   // Yayından okunan gerçek bilgiler (boşsa rozet gösterilmez).
@@ -444,6 +449,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _watchdogTick() {
     if (!mounted || _wdBusy || _busy) return;
+    if (!_live) {
+      _vodTick();
+      return;
+    }
     // Canlı değilse, kullanıcı durdurduysa veya uygulama arka plandaysa karışma.
     final life = WidgetsBinding.instance.lifecycleState;
     if (!_live ||
@@ -473,6 +482,52 @@ class _PlayerPageState extends State<PlayerPage> {
     final limit = _wdFails >= _wdMaxFails ? _wdSlowTicks : _wdStallTicks;
     if (++_wdStill >= limit) {
       _wdRecover();
+    }
+  }
+
+  void _vodTick() {
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (!eng.playing ||
+        _scrubTo != null ||
+        eng.currentUrl != _cur.url ||
+        (life != null && life != AppLifecycleState.resumed)) {
+      _vodStill = 0;
+      _vodPos = eng.position;
+      return;
+    }
+    if (_retryTimer?.isActive ?? false) return; // hata yolu zaten deniyor
+    final p = eng.position;
+    final moving = !eng.buffering && p != _vodPos;
+    _vodPos = p;
+    if (moving) {
+      _vodStill = 0;
+      _vodFails = 0;
+      return;
+    }
+    if (++_vodStill >= _vodStuckTicks) {
+      _vodStill = 0;
+      _vodRecover();
+    }
+  }
+
+  // Film açılıp "yükleniyor" diye kalıyorsa (sunucu sarmayı/Range isteğini
+  // cevaplamıyor, Media3 takılıyor): önce mpv'ye geç, mpv de takılırsa yeniden aç.
+  // Kaldığın yer _open → _resumeFlow ile kayıttan geri yüklenir.
+  Future<void> _vodRecover() async {
+    if (_wdBusy || !mounted) return;
+    _wdBusy = true;
+    try {
+      if (eng.isMedia3) {
+        final u = eng.currentUrl;
+        if (u != null) _mpvUrls.add(u);
+        _engineNote = 'Neden: film 20 sn içinde başlamadı/sarılamadı (Media3)';
+        await _switchEngine(mpv: true);
+      } else if (_vodFails < 2) {
+        _vodFails++;
+        await _open(_cur);
+      }
+    } finally {
+      _wdBusy = false;
     }
   }
 
@@ -769,6 +824,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _epgNow = null;
     _lastDropped = -1;
     _dropStreak = 0;
+    _vodStill = 0;
+    _vodPos = Duration.zero;
     _wdStill = 0;
     _wdGood = 0;
     _wdPos = Duration.zero;

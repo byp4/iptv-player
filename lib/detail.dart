@@ -670,21 +670,21 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     builder: (context, _) {
                       final resume = app.resumeOf(it.url) != null;
                       return _dChips([
-                        _DChip(
-                          label: 'Oynat',
-                          icon: Icons.play_arrow,
-                          primary: true,
-                          autofocus: true,
-                          onTap: () {
-                            // Kayıt varsa "Oynat" baştan başlatır.
-                            if (resume) app.clearProgress(it.url);
-                            openChannel(context, [it], 0);
-                          },
-                        ),
+                        // Kayıt varsa sadece "Devam et" gösterilir (Oynat gereksiz).
                         if (resume)
                           _DChip(
                             label: 'Devam et',
                             icon: Icons.play_circle_outline,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () => openChannel(context, [it], 0),
+                          )
+                        else
+                          _DChip(
+                            label: 'Oynat',
+                            icon: Icons.play_arrow,
+                            primary: true,
+                            autofocus: true,
                             onTap: () => openChannel(context, [it], 0),
                           ),
                         _trailerChip(_info, it),
@@ -1205,22 +1205,26 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     builder: (context, _) {
                       final target = _resumeTarget();
                       return _dChips([
-                        _DChip(
-                          label: 'Başla S${_season ?? '1'}B$firstNum',
-                          icon: Icons.play_arrow,
-                          primary: true,
-                          autofocus: true,
-                          onTap: () {
-                            if (list.isNotEmpty) openChannel(context, list, 0);
-                          },
-                        ),
+                        // Kayıt varsa sadece "Devam et" gösterilir (Başla gereksiz).
                         if (target != null)
                           _DChip(
                             label:
                                 'Devam et ${(target.list[target.index].name.split(' • ').first).replaceAll(' ', '')}',
                             icon: Icons.play_circle_outline,
+                            primary: true,
+                            autofocus: true,
                             onTap: () =>
                                 openChannel(context, target.list, target.index),
+                          )
+                        else
+                          _DChip(
+                            label: 'Başla S${_season ?? '1'}B$firstNum',
+                            icon: Icons.play_arrow,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () {
+                              if (list.isNotEmpty) openChannel(context, list, 0);
+                            },
                           ),
                         _trailerChip(_info, it),
                         _myListBtn(it),
