@@ -145,28 +145,44 @@ class _AiSheetState extends State<AiSheet> {
     });
     Object? lastErr;
     for (final model in models) {
-      http.Response res;
-      try {
-        res = await http
-            .post(
-              Uri.parse(
-                  'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-              headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-              body: body,
-            )
-            .timeout(const Duration(seconds: 20));
-      } on TimeoutException {
-        // Bu model yanıt vermedi: sıradaki modeli dene.
-        lastErr = Exception('Zaman aşımı (model: $model)');
-        continue;
-      } on SocketException catch (e) {
-        throw Exception(
-            'Gemini sunucusuna bağlanılamadı. İnternet bağlantını, VPN/DNS ayarını kontrol et. (${e.message})');
+      http.Response? res0;
+      // Geçici sunucu hatalarında (503 vb.) aynı modeli 1 kez daha dene.
+      for (int attempt = 0; attempt < 2; attempt++) {
+        try {
+          res0 = await http
+              .post(
+                Uri.parse(
+                    'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': key
+                },
+                body: body,
+              )
+              .timeout(const Duration(seconds: 20));
+        } on TimeoutException {
+          // Bu model yanıt vermedi: sıradaki modeli dene.
+          lastErr = Exception('Zaman aşımı (model: $model)');
+          res0 = null;
+          break;
+        } on SocketException catch (e) {
+          throw Exception(
+              'Gemini sunucusuna bağlanılamadı. İnternet bağlantını, VPN/DNS ayarını kontrol et. (${e.message})');
+        }
+        if (attempt == 0 && _transient(res0!.statusCode)) {
+          await Future.delayed(const Duration(milliseconds: 1500));
+          continue;
+        }
+        break;
       }
+      if (res0 == null) continue;
+      final res = res0;
       final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       if (res.statusCode != 200) {
         final m = j is Map && j['error'] is Map ? '${j['error']['message']}' : '';
         lastErr = Exception('${res.statusCode} $m (model: $model)');
+        // Yoğunluk / geçici sunucu hatası: sıradaki yedek modeli dene.
+        if (_transient(res.statusCode)) continue;
         // Yalnızca "model yok / desteklenmiyor" durumunda sıradaki modele geç.
         if (res.statusCode == 404 ||
             (res.statusCode == 400 &&
@@ -205,6 +221,8 @@ class _AiSheetState extends State<AiSheet> {
     }
     throw lastErr ?? Exception('Gemini modeline ulaşılamadı');
   }
+
+  bool _transient(int c) => c == 429 || c == 500 || c == 502 || c == 503 || c == 504;
 
   Future<Map<String, dynamic>> _ask(String q) {
     final replyLang = isEn ? 'İngilizce' : 'Türkçe';
@@ -392,6 +410,9 @@ class _AiSheetState extends State<AiSheet> {
       return 'Gemini modeli bulunamadı. Ayarlar > Yapay Zeka > Model alanını "gemini-flash-latest" yap. ($s)';
     }
     if (s.startsWith('429')) return 'İstek limiti aşıldı, biraz sonra tekrar dene.';
+    if (s.startsWith('503') || s.startsWith('500') || s.startsWith('502') || s.startsWith('504')) {
+      return 'Gemini şu an yoğun, tüm modeller denendi. Birkaç saniye sonra tekrar dene.';
+    }
     return s;
   }
 
