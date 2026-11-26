@@ -1,7 +1,14 @@
 part of 'main.dart';
 
-// Varsayılan model (eski gemini-2.5-flash yeni hesaplara kapatıldı).
-const String kGeminiModel = 'gemini-3.8-flash';
+// Varsayılan model: "-latest" takma adı Google tarafında hep güncel modele işaret eder.
+// Model adı bulunamazsa (404) sırayla aşağıdaki yedekler denenir.
+const String kGeminiModel = 'gemini-flash-latest';
+const List<String> kGeminiFallbacks = [
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-flash-lite-latest',
+];
 
 // APK'ya derleme sırasında gömülür: --dart-define=GEMINI_API_KEY=...
 // (GitHub Actions'ta 'GEMINI_API_KEY' secret'ından gelir; depoda görünmez.)
@@ -17,7 +24,9 @@ class _Msg {
   final bool user;
   final String text;
   final List<Channel> results;
-  _Msg(this.user, this.text, [this.results = const []]);
+  final Map<String, double> ratings; // url -> IMDB puanı (öneri sonuçlarında)
+  _Msg(this.user, this.text,
+      [this.results = const [], this.ratings = const {}]);
 }
 
 Future<void> askGeminiKey(BuildContext context) async {
@@ -74,12 +83,12 @@ class _AiSheetState extends State<AiSheet> {
   bool _needKey = false;
 
   static const _chips = <List<Object>>[
-    ['Canlı TV', Icons.live_tv_outlined, 'Canlı TV kanallarından öner'],
-    ['Bugün spor', Icons.show_chart, 'Bugün spor yayını yapan kanalları göster'],
-    ['Aksiyon filmler', Icons.movie_outlined, 'Bir aksiyon filmi göster'],
-    ['Türk kanallar', Icons.public, 'Türk kanallarını göster'],
+    ['Korku filmleri', Icons.movie_outlined, 'Korku filmleri öner'],
+    ['Aksiyon', Icons.local_fire_department_outlined, 'Aksiyon filmleri öner'],
     ['Komedi', Icons.sentiment_satisfied_alt, 'Komedi filmleri öner'],
-    ['Bir şey öner', Icons.star_border, 'Bana izlemek için bir şey öner'],
+    ['Bilim kurgu', Icons.rocket_launch_outlined, 'Bilim kurgu filmleri öner'],
+    ['Dizi öner', Icons.tv_outlined, 'Dizi öner'],
+    ['Bugün spor', Icons.show_chart, 'Bugün spor yayını yapan kanalları göster'],
   ];
 
   String _today() {
@@ -105,16 +114,15 @@ class _AiSheetState extends State<AiSheet> {
     });
   }
 
-  Future<Map<String, dynamic>> _ask(String q) async {
+  // Gemini'ye tek istek atar. Model bulunamazsa (404) yedek modelleri dener.
+  Future<Map<String, dynamic>> _gen(String sys, String q,
+      {double temp = 0.6}) async {
     final key = geminiKey();
-    final model = app.s('gemini_model', kGeminiModel).trim();
-    final replyLang = isEn ? 'İngilizce' : 'Türkçe';
-    final sys =
-        'Sen Akıncılar IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor. '
-        'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa $replyLang cümle","kind":"live|movie|series|any","keywords":["..."]}. '
-        'keywords: kanal, film veya dizi adlarında ya da kategori adlarında geçebilecek 4-10 kısa arama terimi '
-        '(Türkçe ve İngilizce, küçük harf). Spor için kanal adları (bein sports, s sport, tivibu spor, trt spor, a spor, lig tv), '
-        'film veya dizi önerilerinde bilinen gerçek film ve dizi adlarını kullan.';
+    final first = app.s('gemini_model', kGeminiModel).trim();
+    final models = <String>[
+      if (first.isNotEmpty) first,
+      ...kGeminiFallbacks.where((m) => m != first),
+    ];
     final body = jsonEncode({
       'system_instruction': {
         'parts': [
@@ -131,28 +139,197 @@ class _AiSheetState extends State<AiSheet> {
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
-        'temperature': 0.6,
+        'temperature': temp,
       },
     });
-    final res = await http
-        .post(
-          Uri.parse(
-              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-          body: body,
-        )
-        .timeout(const Duration(seconds: 45));
-    final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
-    if (res.statusCode != 200) {
-      final m = j is Map && j['error'] is Map ? '${j['error']['message']}' : '';
-      throw Exception('${res.statusCode} $m');
+    Object? lastErr;
+    for (final model in models) {
+      final res = await http
+          .post(
+            Uri.parse(
+                'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+            headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+            body: body,
+          )
+          .timeout(const Duration(seconds: 45));
+      final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+      if (res.statusCode != 200) {
+        final m = j is Map && j['error'] is Map ? '${j['error']['message']}' : '';
+        lastErr = Exception('${res.statusCode} $m (model: $model)');
+        // Yalnızca "model yok / desteklenmiyor" durumunda sıradaki modele geç.
+        if (res.statusCode == 404 ||
+            (res.statusCode == 400 &&
+                m.toLowerCase().contains('model') &&
+                !m.toLowerCase().contains('api key'))) {
+          continue;
+        }
+        throw lastErr;
+      }
+      final parts = (j is Map && j['candidates'] is List && (j['candidates'] as List).isNotEmpty)
+          ? (j['candidates'][0]['content']?['parts'] as List?)
+          : null;
+      if (parts == null || parts.isEmpty) {
+        throw Exception('Yapay zekâdan boş yanıt geldi, tekrar dene.');
+      }
+      var text = parts.map((p) => '${p['text'] ?? ''}').join().trim();
+      if (text.startsWith('```')) {
+        text = text.replaceAll(RegExp(r'^```\w*\s*|\s*```$'), '');
+      }
+      // Çalışan yedek model bulunduysa bir dahaki sefere onu kullan.
+      if (model != first) await app.setS('gemini_model', model);
+      final r = jsonDecode(text);
+      return r is Map ? r.cast<String, dynamic>() : <String, dynamic>{};
     }
-    var text = '${j['candidates'][0]['content']['parts'][0]['text']}'.trim();
-    if (text.startsWith('```')) {
-      text = text.replaceAll(RegExp(r'^```\w*\s*|\s*```$'), '');
+    throw lastErr ?? Exception('Gemini modeline ulaşılamadı');
+  }
+
+  Future<Map<String, dynamic>> _ask(String q) {
+    final replyLang = isEn ? 'İngilizce' : 'Türkçe';
+    final sys =
+        'Sen Akıncılar IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor ya da öneri istiyor. '
+        'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa $replyLang cümle","kind":"live|movie|series|any",'
+        '"intent":"search|recommend","again":false,"genres":["..."],"keywords":["..."]}. '
+        'intent=recommend: kullanıcı bir tür/kategoriden film veya dizi ÖNERİSİ istiyor (ör. "korku filmleri öner", "komedi dizisi öner", "bir şey öner"). '
+        'Bu durumda kind movie veya series olur, genres alanına o türün 2-6 adet kısa kategori adını yaz (Türkçe ve İngilizce, küçük harf; '
+        'ör. korku için ["korku","horror","gerilim","thriller"]). Tür belirtmediyse genres boş liste olsun. '
+        'again=true: kullanıcı yeni bir tür söylemeden sadece "bir daha öner", "başka", "devam", "daha fazla" gibi bir şey diyorsa. '
+        'intent=search: belirli bir kanal, film adı veya canlı yayın arıyorsa; keywords alanına kanal, film veya dizi adlarında ya da kategori '
+        'adlarında geçebilecek 4-10 kısa arama terimi yaz (Türkçe ve İngilizce, küçük harf). Spor için kanal adları (bein sports, s sport, '
+        'tivibu spor, trt spor, a spor, lig tv) kullan. reply alanında puan veya film adı uydurma; sadece kısa bir giriş cümlesi yaz.';
+    return _gen(sys, q);
+  }
+
+  // Aday film adları için IMDB puanlarını Gemini'den ister: dizin -> puan.
+  Future<Map<int, double>> _imdbRatings(List<Channel> items) async {
+    final sb = StringBuffer();
+    for (int i = 0; i < items.length; i++) {
+      sb.writeln('$i: ${items[i].name}');
     }
-    final r = jsonDecode(text);
-    return r is Map ? r.cast<String, dynamic>() : <String, dynamic>{};
+    const sys =
+        'Sen bir film veritabanı yardımcısısın. Numaralı film/dizi adlarının IMDB puanını (0-10, bir ondalık) ver. '
+        'Ad sonundaki yıl, kalite, dil ve kategori etiketlerini (HD, 4K, TR, DUBLAJ vb.) yok say. '
+        'Emin değilsen puanı 0 yaz, uydurma. Yalnızca JSON döndür: {"r":[{"i":0,"imdb":7.8}]}';
+    final r = await _gen(sys, sb.toString(), temp: 0.0);
+    final out = <int, double>{};
+    final l = r['r'];
+    if (l is List) {
+      for (final e in l) {
+        if (e is! Map) continue;
+        final i = int.tryParse('${e['i']}');
+        final v = double.tryParse('${e['imdb']}');
+        if (i != null && v != null && v > 0 && v <= 10) out[i] = v;
+      }
+    }
+    return out;
+  }
+
+  // ---- Öneri oturumu: tür başına sıralı liste ve kaldığı yer
+  final Map<String, List<Channel>> _recPool = {};
+  final Map<String, Map<String, double>> _recRate = {};
+  final Map<String, int> _recPos = {};
+  String _lastRecKey = '';
+
+  Future<void> _recommend(Map<String, dynamic> r) async {
+    final kind = '${r['kind']}' == 'series' ? Kind.series : Kind.movie;
+    final genres = [
+      for (final g in (r['genres'] is List ? r['genres'] as List : const []))
+        foldTr('$g'.trim())
+    ].where((g) => g.length >= 2).toSet().toList()
+      ..sort();
+    final again = r['again'] == true;
+    final String key = (genres.isEmpty && again && _lastRecKey.isNotEmpty)
+        ? _lastRecKey
+        : '${kind.name}|${genres.join(',')}';
+    _lastRecKey = key;
+
+    if (!_recPool.containsKey(key)) {
+      final kk = key.split('|');
+      final k = kk[0] == 'series' ? Kind.series : Kind.movie;
+      final gs = kk.length > 1 && kk[1].isNotEmpty ? kk[1].split(',') : <String>[];
+      final byGroup = <Channel>[];
+      final byName = <Channel>[];
+      final seen = <String>{};
+      for (final c in app.channels) {
+        if (c.kind != k || app.groupHidden(c)) continue;
+        if (gs.isEmpty) {
+          if (seen.add(foldedName(c))) byGroup.add(c);
+          continue;
+        }
+        final g = foldedGroup(c);
+        final n = foldedName(c);
+        if (gs.any(g.contains)) {
+          if (seen.add(n)) byGroup.add(c);
+        } else if (gs.any(n.contains)) {
+          if (seen.add(n)) byName.add(c);
+        }
+      }
+      var cand = byGroup.isNotEmpty ? byGroup : byName;
+      // Aday havuzu: sağlayıcı puanı yüksek olanlar, eşitse yeni eklenenler (en çok 80).
+      cand.sort((a, b) {
+        final d = b.rating.compareTo(a.rating);
+        return d != 0 ? d : b.added.compareTo(a.added);
+      });
+      cand = cand.take(80).toList();
+      final rate = <String, double>{};
+      var ratingFailed = false;
+      if (cand.isNotEmpty) {
+        try {
+          final m = await _imdbRatings(cand);
+          for (int i = 0; i < cand.length; i++) {
+            final v = m[i];
+            if (v != null) rate[cand[i].url] = v;
+          }
+        } catch (_) {
+          ratingFailed = true;
+        }
+        // IMDB puanı gelmeyenlerde sağlayıcının puanı (10 üzerinden ise) kullanılır.
+        for (final c in cand) {
+          if (!rate.containsKey(c.url) && c.rating > 0 && c.rating <= 10) {
+            rate[c.url] = c.rating;
+          }
+        }
+        cand.sort((a, b) => (rate[b.url] ?? 0).compareTo(rate[a.url] ?? 0));
+      }
+      _recPool[key] = cand;
+      _recRate[key] = rate;
+      _recPos[key] = 0;
+      if (ratingFailed && mounted) {
+        setState(() => _msgs.add(_Msg(false,
+            'IMDB puanları şu an alınamadı; sağlayıcı puanı olanları öne aldım.')));
+      }
+    }
+
+    final pool = _recPool[key]!;
+    final rate = _recRate[key]!;
+    final pos = _recPos[key] ?? 0;
+    final label = kind == Kind.series ? 'dizi' : 'film';
+    if (pool.isEmpty) {
+      if (mounted) {
+        setState(() => _msgs.add(_Msg(false,
+            'Seçili listede bu türe uygun $label bulamadım. Başka bir tür dene.')));
+      }
+      return;
+    }
+    final page = pool.skip(pos).take(3).toList();
+    if (page.isEmpty) {
+      _recPos[key] = 0;
+      if (mounted) {
+        setState(() => _msgs.add(_Msg(false,
+            'Bu türdeki tüm önerileri gösterdim. Tekrar "öner" dersen en yüksek puanlıdan yeniden başlarım.')));
+      }
+      return;
+    }
+    _recPos[key] = pos + page.length;
+    final head = '${r['reply'] ?? ''}'.trim();
+    final intro = pos == 0
+        ? '${head.isEmpty ? 'İşte bu listeden önerilerim' : head}\n(IMDB puanına göre yüksekten düşüğe)'
+        : 'Sıradaki 3 öneri (IMDB puanına göre):';
+    if (mounted) {
+      setState(() => _msgs.add(_Msg(false, intro, page, {
+            for (final c in page)
+              if (rate[c.url] != null) c.url: rate[c.url]!
+          })));
+    }
   }
 
   List<Channel> _search(String kind, List<String> kw) {
@@ -187,6 +364,9 @@ class _AiSheetState extends State<AiSheet> {
     final s = e.toString().replaceFirst('Exception: ', '');
     if (s.startsWith('400') || s.startsWith('403')) {
       return 'API anahtarı geçersiz veya yetkisiz olabilir. ($s)';
+    }
+    if (s.startsWith('404')) {
+      return 'Gemini modeli bulunamadı. Ayarlar > Yapay Zeka > Model alanını "gemini-flash-latest" yap. ($s)';
     }
     if (s.startsWith('429')) return 'İstek limiti aşıldı, biraz sonra tekrar dene.';
     return s;
@@ -223,6 +403,13 @@ class _AiSheetState extends State<AiSheet> {
     _down();
     try {
       final r = await _ask(q);
+      if ('${r['intent']}' == 'recommend') {
+        await _recommend(r);
+        await _bump();
+        if (mounted) setState(() => _busy = false);
+        _down();
+        return;
+      }
       final kw = [
         for (final k in (r['keywords'] is List ? r['keywords'] as List : const []))
           '$k'.trim()
@@ -308,7 +495,7 @@ class _AiSheetState extends State<AiSheet> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600)),
                                 Text(
-                                    '${kindName(m.results[i].kind)} • ${groupOf(m.results[i])}',
+                                    '${m.ratings[m.results[i].url] != null ? '⭐ ${m.ratings[m.results[i].url]!.toStringAsFixed(1)} IMDB • ' : ''}${kindName(m.results[i].kind)} • ${groupOf(m.results[i])}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -373,7 +560,7 @@ class _AiSheetState extends State<AiSheet> {
             padding: const EdgeInsets.all(16),
             children: [
               _bubble(_Msg(false,
-                  'Merhaba! Ben senin AI asistanınım. Yayınlar, filmler veya diziler hakkında sor – örn. "Futbol nerede yayınlanıyor?" veya "Bir aksiyon filmi göster"')),
+                  'Merhaba! Ben senin AI asistanınım. "Korku filmleri öner" yaz; seçili listendeki o türün en yüksek IMDB puanlı 3 filmini getireyim. Her "öner" dediğinde sıradaki 3 filmi veririm.')),
               if (_msgs.isEmpty)
                 Wrap(
                   spacing: 10,
@@ -425,7 +612,7 @@ class _AiSheetState extends State<AiSheet> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: _send,
                   decoration: InputDecoration(
-                    hintText: 'Yayın, film, dizi sor...',
+                    hintText: 'Örn: korku filmleri öner',
                     filled: true,
                     fillColor: const Color(0xFF2B2B3B),
                     contentPadding: const EdgeInsets.symmetric(

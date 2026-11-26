@@ -112,8 +112,29 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   bool get _previewOn => !app.b('guide_noprev');
 
+  // AFK sayacını (yeniden) kurar: her etkileşimde ve küçük ekranda yeni yayın
+  // başlayınca çağrılır. Böylece tam ekrandan dönüp başka kanala geçince de çalışır.
+  void _armIdle() {
+    if (!mounted || _full) return;
+    _idleArmed = true;
+    _idleT?.cancel();
+    _idleT = Timer(_idleFull, () => _idleFire(_prev?.url ?? ''));
+  }
+
+  // Dokunmatik kullanımda tuş olayı gelmez: ekrana her dokunuş sayacı yeniler.
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent || e is PointerUpEvent) _armIdle();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _tPanel?.cancel();
     _infoT?.cancel();
     _errSub?.cancel();
@@ -267,8 +288,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       _eng ??= _makeEngine();
       if (mounted) setState(() => _prev = c);
       _info = '';
+      _armIdle();
       await _eng!.open(c.url, _gdPreviewHeaders() ?? const <String, String>{},
           live: true);
+      _armIdle(); // yayın açıldıktan sonra 10 sn say
       _infoT?.cancel();
       _infoT = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
       Future.delayed(const Duration(milliseconds: 1200), _readInfo);
@@ -880,12 +903,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       skipTraversal: true,
       onKeyEvent: (node, e) {
         if (e is KeyDownEvent) {
-          _idleArmed = true;
-          final u = _idleUrl;
-          if (u != null) {
-            _idleT?.cancel();
-            _idleT = Timer(_idleFull, () => _idleFire(u));
-          }
+          _armIdle();
         }
         return KeyEventResult.ignored;
       },

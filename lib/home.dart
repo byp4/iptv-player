@@ -442,6 +442,20 @@ class AppHeader extends StatelessWidget {
             ),
           ),
           SizedBox(width: 8 * u),
+          SizedBox(
+            width: bh,
+            height: bh,
+            child: FocusCard(
+              onTap: () => showAiSheet(context),
+              radius: 14 * u,
+              padding: EdgeInsets.all(3 * u),
+              child: Center(
+                child: Icon(Icons.auto_awesome,
+                    size: 22 * u, color: const Color(0xFF8E9BFF)),
+              ),
+            ),
+          ),
+          SizedBox(width: 8 * u),
           Container(
             height: bh,
             padding: EdgeInsets.symmetric(horizontal: 14 * u),

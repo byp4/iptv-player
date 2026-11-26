@@ -573,8 +573,8 @@ class AppState extends ChangeNotifier {
       var changed = false;
       for (final a in list) {
         if (a.type == 'stalker') {
-          // Yeni oturum açmak çalan yayını düşürebilir: yalnızca etkin liste, mevcut istemciyle.
-          if (a.id != activeId) continue;
+          // Etkin liste çalan yayının istemcisini yeniden kullanır; diğer listeler için
+          // kısa ömürlü ayrı bir istemci açılır (liste menüsünde de sayı görünsün).
           try {
             final cur = StalkerProxy.client;
             final c = (cur != null && cur.portal == a.portal && cur.mac == a.mac)

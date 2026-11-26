@@ -341,7 +341,7 @@ class _SettingsViewState extends State<SettingsView> {
                   : 'Kayıtlı (…${k.length > 4 ? k.substring(k.length - 4) : k})',
               onTap: () => askGeminiKey(context)),
           _row(Icons.smart_toy_outlined, 'Model',
-              sub: 'Varsayılan: gemini-3.8-flash',
+              sub: 'Varsayılan: gemini-flash-latest',
               trailing: _pill(app.s('gemini_model', kGeminiModel)),
               onTap: () => _textDialog(
                   context, 'Gemini modeli', 'gemini_model', kGeminiModel)),

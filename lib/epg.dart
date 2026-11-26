@@ -197,17 +197,21 @@ Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
     final tp = _xmlPick(titleRe.allMatches(body).toList(), prefs, false);
     final title = tp[0];
     if (epgJunkTitle(title)) continue; // boş / anlamsız başlık görünmesin
-    if (!seen.add('$key|$s|$e')) continue; // aynı kanal+saat tekrarı
+    final dupKey = !seen.add('$key|$s|$e'); // aynı kanal+saat tekrarı
+    final dupId = !seen.add('id:$chId|$s|$e');
+    if (dupKey && dupId) continue;
     final desc =
         _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null)[0];
-    (out[key] ??= <List<Object>>[]).add(<Object>[title, s, e, desc, tp[1]]);
+    final row = <Object>[title, s, e, desc, tp[1]];
+    if (!dupKey) (out[key] ??= <List<Object>>[]).add(row);
+    if (!dupId && chId.isNotEmpty) (out['id:$chId'] ??= <List<Object>>[]).add(row);
   }
   // Ayrıştırılmış rehberi diske yaz: uygulama kapanıp açılınca yeniden indirilmesin.
   if (cachePath.isNotEmpty) {
     try {
       final tmp = File('$cachePath.tmp');
       tmp.writeAsStringSync(
-          '${jsonEncode({'u': srcUrl, 'at': DateTime.now().millisecondsSinceEpoch, 'l': appLang})}\n${jsonEncode(out)}');
+          '${jsonEncode({'u': srcUrl, 'at': DateTime.now().millisecondsSinceEpoch, 'l': appLang, 'v': 2})}\n${jsonEncode(out)}');
       tmp.renameSync(cachePath);
     } catch (_) {}
   }
@@ -223,7 +227,9 @@ Map<String, Object>? readXmltvCache(List<Object> args) {
     final nl = text.indexOf('\n');
     if (nl < 0) return null;
     final head = jsonDecode(text.substring(0, nl)) as Map<String, dynamic>;
-    if (head['u'] != args[1] || head['l'] != args[2]) return null;
+    if (head['u'] != args[1] || head['l'] != args[2] || head['v'] != 2) {
+      return null; // eski sürüm önbelleği kanal kimliği içermez
+    }
     final raw = jsonDecode(text.substring(nl + 1)) as Map<String, dynamic>;
     final out = <String, List<List<Object>>>{};
     raw.forEach((k, v) {
@@ -238,6 +244,20 @@ Map<String, Object>? readXmltvCache(List<Object> args) {
 }
 
 class _NotXtream implements Exception {}
+
+/// get_live_streams yanıtından stream_id -> epg_channel_id eşlemesi çıkarır (isolate).
+Map<String, String> parseXtEpgIds(Uint8List bytes) {
+  final j = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+  final out = <String, String>{};
+  if (j is! List) return out;
+  for (final e in j) {
+    if (e is! Map) continue;
+    final eid = '${e['epg_channel_id'] ?? ''}'.trim();
+    if (eid.isEmpty || eid == 'null') continue;
+    out['${e['stream_id']}'] = eid;
+  }
+  return out;
+}
 
 class EpgService {
   static final Map<String, List<Programme>> _cache = {};
@@ -254,6 +274,8 @@ class EpgService {
     _xmltv = null;
     _xmltvUrl = null;
     _xmltvAt = null;
+    _xtIds = null;
+    _xtIdsFor = null;
     _inflight.clear();
     _chLoaded = true; // diskteki eski kanal kayıtları geri yüklenmesin
     _saveT?.cancel();
@@ -374,8 +396,16 @@ class EpgService {
     if (a != null && a.type == 'xtream') {
       final id = RegExp(r'/(\d+)(?:\.\w+)?(?:\?.*)?$').firstMatch(c.url)?.group(1);
       if (id != null) {
-        final l = await _xtream(a, id);
-        if (l.isNotEmpty) return l;
+        // Kısa EPG hata verirse (boş/HTML yanıt, zaman aşımı) XMLTV yedeğine geç.
+        try {
+          final l = await _xtream(a, id);
+          if (l.isNotEmpty) return l;
+        } catch (_) {}
+        // Panelin kendi kanal kimliği (epg_channel_id) ile XMLTV'den ara.
+        try {
+          final l = await _xtreamViaXmltvId(a, id);
+          if (l.isNotEmpty) return l;
+        } catch (_) {}
       }
     }
     if (c.url.startsWith('http://127.0.0.1:${StalkerProxy.port}/')) {
@@ -483,6 +513,47 @@ class EpgService {
       ));
     }
     return out;
+  }
+
+  // Xtream: stream_id -> epg_channel_id eşlemesi (get_live_streams'ten, bir kez).
+  static Map<String, String>? _xtIds;
+  static String? _xtIdsFor;
+  static Future<void>? _xtIdsLoading;
+
+  static Future<void> _loadXtIds(Account a) async {
+    final key = '${a.id}|${a.baseUrl}|${a.user}';
+    if (_xtIds != null && _xtIdsFor == key) return;
+    final bytes = await XtreamApi(a).raw('get_live_streams');
+    _xtIds = await compute(parseXtEpgIds, bytes);
+    _xtIdsFor = key;
+  }
+
+  static Future<List<Programme>> _xtreamViaXmltvId(Account a, String id) async {
+    _xtIdsLoading ??= _loadXtIds(a).whenComplete(() => _xtIdsLoading = null);
+    await _xtIdsLoading;
+    final epgId = _xtIds?[id] ?? '';
+    if (epgId.isEmpty) return [];
+    final url =
+        '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
+    final stale = _xmltv == null ||
+        _xmltvUrl != url ||
+        _xmltvAt == null ||
+        DateTime.now().difference(_xmltvAt!).inHours >= 6;
+    if (stale) {
+      _loading ??= _loadXmltv(url).whenComplete(() => _loading = null);
+      await _loading;
+    }
+    final l = _xmltv?['id:$epgId'];
+    if (l == null) return [];
+    return [
+      for (final r in l)
+        Programme(
+          r[0] as String,
+          DateTime.fromMillisecondsSinceEpoch(r[1] as int),
+          DateTime.fromMillisecondsSinceEpoch(r[2] as int),
+          r.length > 3 ? r[3] as String : '',
+        )
+    ];
   }
 
   static Future<List<Programme>> _stalker(Channel c) async {
