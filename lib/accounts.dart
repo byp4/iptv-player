@@ -178,7 +178,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
   late final _pass = TextEditingController(text: widget.edit?.pass ?? '');
   late final _portal = TextEditingController(text: widget.edit?.portal ?? '');
   late final _mac = TextEditingController(
-      text: widget.edit?.mac ?? ''); // yeni eklemede boş: kullanıcı silmek zorunda kalmasın
+      text: widget.edit?.mac ?? ''); // yeni eklemede boş
   String? _err;
   bool _busy = false;
 
