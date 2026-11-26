@@ -194,8 +194,9 @@ class _ClockState extends State<_Clock> {
   @override
   void initState() {
     super.initState();
-    _t = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+    _t = Timer.periodic(const Duration(seconds: 1), (_) {
+      final n = DateTime.now();
+      if (mounted && n.minute != _now.minute) setState(() => _now = n);
     });
   }
 
@@ -212,7 +213,8 @@ class _ClockState extends State<_Clock> {
       style: TextStyle(
           fontSize: widget.size,
           fontWeight: FontWeight.w600,
-          color: const Color(0xFFE6E6EA)),
+          color: const Color(0xFFE6E6EA),
+          shadows: const [Shadow(blurRadius: 4, color: Colors.black87)]),
     );
   }
 }

@@ -1344,7 +1344,7 @@ class _PlayerPageState extends State<PlayerPage> {
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 16, 28),
+            padding: EdgeInsets.fromLTRB(8, 8, app.b('hide_clock') ? 16 : 84, 28),
             child: Row(
               children: [
                 IconButton(
@@ -1619,7 +1619,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   child: IgnorePointer(
                     child: SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        padding: EdgeInsets.fromLTRB(
+                            20, 14, app.b('hide_clock') ? 20 : 84, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1644,6 +1645,24 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                   ),
                 ),
+              // Sağ üst saat: "Saati gizle" ayarı kapalıyken görünür.
+              Positioned(
+                top: 0,
+                right: 0,
+                child: ListenableBuilder(
+                  listenable: app,
+                  builder: (context, _) => app.b('hide_clock')
+                      ? const SizedBox.shrink()
+                      : const IgnorePointer(
+                          child: SafeArea(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(0, 16, 20, 0),
+                              child: _Clock(size: 18),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
               if (_ui) ..._overlay(ch),
             ],
           ),

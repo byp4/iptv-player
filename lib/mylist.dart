@@ -83,7 +83,7 @@ class _MyListViewState extends State<MyListView> {
     final list = _k == Kind.movie ? movies : series;
     return LayoutBuilder(builder: (context, box) {
       final u = homeScale(box.maxWidth);
-      final cols = math.max(3, (box.maxWidth / (150 * u)).floor());
+      final cols = math.max(5, (box.maxWidth / (105 * u)).floor());
       return Column(
         children: [
           Padding(

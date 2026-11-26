@@ -363,58 +363,59 @@ class _ItemsPageState extends State<ItemsPage> {
     }
   }
 
-  // TV'de arama kutusu yerine simge: basınca arama penceresi açılır.
-  Future<void> _askSearch() async {
-    final poster = widget.kind != Kind.live;
-    final c = TextEditingController(text: _q);
-    final r = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-          decoration:
-              InputDecoration(hintText: poster ? 'Ara...' : 'Kanal ara...'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, ''),
-              child: const Text('Temizle')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, c.text),
-              child: const Text('Ara')),
-        ],
-      ),
-    );
-    if (r != null && mounted) setState(() => _q = r);
+  bool _searching = false;
+  final TextEditingController _sc = TextEditingController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  // Arama simgesine basınca açılır pencere yerine, aynı yerde arama çubuğu açılır.
+  void _askSearch() {
+    _sc.text = _q;
+    setState(() => _searching = true);
+  }
+
+  void _closeSearch() {
+    _sc.clear();
+    setState(() {
+      _q = '';
+      _searching = false;
+    });
   }
 
   Widget _tvBar() {
+    final poster = widget.kind != Kind.live;
     return Row(
       children: [
-        if (_q.isNotEmpty)
-          Flexible(
-            child: FocusCard(
-              radius: 22,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              onTap: () => setState(() => _q = ''),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.search, size: 18),
-                  const SizedBox(width: 8),
-                  Flexible(
-                      child: Text(_q, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.close, size: 18),
-                ],
+        if (_searching)
+          Expanded(
+            child: TextField(
+              controller: _sc,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: poster ? 'Ara...' : 'Kanal ara...',
+                filled: true,
+                fillColor: const Color(0xFF1B1B22),
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide.none,
+                ),
               ),
             ),
-          ),
-        const Spacer(),
-        FocusIconBtn(icon: Icons.search, onTap: _askSearch),
+          )
+        else
+          const Spacer(),
+        const SizedBox(width: 10),
+        FocusIconBtn(
+            icon: _searching ? Icons.close : Icons.search,
+            onTap: _searching ? _closeSearch : _askSearch),
         const SizedBox(width: 10),
         FocusIconBtn(
             icon: Icons.tune,
@@ -537,8 +538,8 @@ class _ItemsPageState extends State<ItemsPage> {
                     }
                     return LayoutBuilder(builder: (context, box) {
                       final cols = isWide(box.maxWidth)
-                          ? (box.maxWidth ~/ 170).clamp(4, 8)
-                          : 3;
+                          ? (box.maxWidth ~/ 125).clamp(6, 12)
+                          : 5;
                       return GridView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
