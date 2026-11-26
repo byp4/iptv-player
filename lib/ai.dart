@@ -269,6 +269,8 @@ class _AiSheetState extends State<AiSheet> {
   final Map<String, Map<String, double>> _recRate = {};
   final Map<String, int> _recPos = {};
   String _lastRecKey = '';
+  // Bu oturumda zaten önerilen filmler: aynı film bir daha önerilmez.
+  final Set<String> _shownRec = {};
 
   Future<void> _recommend(Map<String, dynamic> r) async {
     final kind = '${r['kind']}' == 'series' ? Kind.series : Kind.movie;
@@ -342,7 +344,6 @@ class _AiSheetState extends State<AiSheet> {
 
     final pool = _recPool[key]!;
     final rate = _recRate[key]!;
-    final pos = _recPos[key] ?? 0;
     final label = kind == Kind.series ? 'dizi' : 'film';
     if (pool.isEmpty) {
       if (mounted) {
@@ -351,14 +352,23 @@ class _AiSheetState extends State<AiSheet> {
       }
       return;
     }
-    final page = pool.skip(pos).take(3).toList();
+    // Daha önce gösterilenleri atla (tür anahtarı değişse bile tekrar etmez).
+    final fresh = pool.where((c) => !_shownRec.contains(c.url)).toList();
+    final pos = pool.length - fresh.length; // bu listeden gösterilen sayısı
+    final page = fresh.take(3).toList();
     if (page.isEmpty) {
+      for (final c in pool) {
+        _shownRec.remove(c.url);
+      }
       _recPos[key] = 0;
       if (mounted) {
         setState(() => _msgs.add(_Msg(false,
             'Bu türdeki tüm önerileri gösterdim. Tekrar "öner" dersen en yüksek puanlıdan yeniden başlarım.')));
       }
       return;
+    }
+    for (final c in page) {
+      _shownRec.add(c.url);
     }
     _recPos[key] = pos + page.length;
     final head = '${r['reply'] ?? ''}'.trim();
@@ -447,6 +457,19 @@ class _AiSheetState extends State<AiSheet> {
     _down();
     try {
       final r = await _ask(q);
+      // "tekrar öner", "başka", "devam" gibi ifadelerde önceki türe devam et.
+      final fq = foldTr(q);
+      const repeatWords = [
+        'tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine',
+        'diger', 'sonraki'
+      ];
+      final noGenres = !(r['genres'] is List) || (r['genres'] as List).isEmpty;
+      if (_lastRecKey.isNotEmpty &&
+          noGenres &&
+          repeatWords.any(fq.contains)) {
+        r['intent'] = 'recommend';
+        r['again'] = true;
+      }
       if ('${r['intent']}' == 'recommend') {
         await _recommend(r);
         await _bump();
@@ -575,6 +598,8 @@ class _AiSheetState extends State<AiSheet> {
                 icon: const Icon(Icons.refresh),
                 onPressed: () => setState(() {
                   _msgs.clear();
+                  _shownRec.clear();
+                  _recPos.clear();
                   _needKey = false;
                 }),
               ),
