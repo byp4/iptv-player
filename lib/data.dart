@@ -573,6 +573,9 @@ class AppState extends ChangeNotifier {
       var changed = false;
       for (final a in list) {
         if (a.type == 'stalker') {
+          // Arka plandaki 30 sn'lik yoklama Stalker'da atlanır: portal her sorguda
+          // oturumu yenileyip çalan yayını kesebiliyor. Yalnızca liste menüsü açıkken sorulur.
+          if (!all) continue;
           // Etkin liste çalan yayının istemcisini yeniden kullanır; diğer listeler için
           // kısa ömürlü ayrı bir istemci açılır (liste menüsünde de sayı görünsün).
           try {
