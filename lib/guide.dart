@@ -129,12 +129,12 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   @override
   void initState() {
     super.initState();
-    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    WidgetsBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
   }
 
   @override
   void dispose() {
-    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    WidgetsBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _tPanel?.cancel();
     _infoT?.cancel();
     _errSub?.cancel();
