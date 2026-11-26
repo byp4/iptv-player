@@ -157,12 +157,14 @@ class PosterCard extends StatefulWidget {
   final VoidCallback onTap;
   final int? rank;
   final bool showTitle;
+  final double? progress; // 0-1: "devam et" kartlarında alt çubuk
   const PosterCard({
     super.key,
     required this.item,
     required this.onTap,
     this.rank,
     this.showTitle = true,
+    this.progress,
   });
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -214,7 +216,19 @@ class _PosterCardState extends State<PosterCard> {
                                     fontSize: 15)),
                           ),
                         ),
-                      if (c.rating > 0)
+                      if (widget.progress != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: LinearProgressIndicator(
+                            value: widget.progress,
+                            minHeight: 5,
+                            backgroundColor: const Color(0x99000000),
+                            color: kAccent,
+                          ),
+                        ),
+                      if (c.rating > 0 && widget.progress == null)
                         Positioned(
                           right: 6,
                           bottom: 6,

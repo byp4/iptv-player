@@ -236,7 +236,8 @@ class CategoriesView extends StatelessWidget {
       builder: (context, _) {
         final cats = app.categories(kind);
         final trend = kind == Kind.live ? <Channel>[] : app.trend(kind);
-        final off = trend.isNotEmpty ? 1 : 0;
+        final cont = kind == Kind.live ? <Channel>[] : app.continueItems(kind);
+        final off = (trend.isNotEmpty ? 1 : 0) + (cont.isNotEmpty ? 1 : 0);
         final total = app.count(kind);
         if (total == 0) {
           return Center(
@@ -253,7 +254,12 @@ class CategoriesView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           itemCount: off + 2 + cats.length,
           itemBuilder: (context, i) {
-            if (off == 1 && i == 0) return TrendRow(kind: kind, items: trend);
+            if (cont.isNotEmpty && i == 0) {
+              return ContinueRow(kind: kind, items: cont);
+            }
+            if (trend.isNotEmpty && i == (cont.isNotEmpty ? 1 : 0)) {
+              return TrendRow(kind: kind, items: trend);
+            }
             final j = i - off;
             if (j == 0) return _header(context);
             if (j == 1) {
@@ -268,6 +274,44 @@ class CategoriesView extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+// "Kaldığın yerden devam et": izlemeye başlanmış film / dizi bölümleri.
+class ContinueRow extends StatelessWidget {
+  final Kind kind;
+  final List<Channel> items;
+  const ContinueRow({super.key, required this.kind, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('Kaldığın Yerden Devam Et',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        ),
+        SizedBox(
+          height: 250,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, i) => SizedBox(
+              width: 128,
+              child: PosterCard(
+                item: items[i],
+                progress: app.progressFrac(items[i].url),
+                onTap: () => openChannel(context, [items[i]], 0),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
     );
   }
 }

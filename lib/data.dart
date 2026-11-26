@@ -903,6 +903,7 @@ class AppState extends ChangeNotifier {
     hiddenSeries = {};
     locked = {};
     recent = [];
+    progress = [];
     unlocked.clear();
     _invalidate();
     final p = await SharedPreferences.getInstance();
@@ -962,6 +963,7 @@ class AppState extends ChangeNotifier {
     hiddenSeries = {};
     locked = {};
     recent = [];
+    progress = [];
     unlocked.clear();
     expiries.clear();
     _s = {};
@@ -1068,6 +1070,13 @@ class AppState extends ChangeNotifier {
     hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
     locked = (p.getStringList('lock_$sc') ?? []).toSet();
     recent = p.getStringList('rec_$sc') ?? [];
+    progress = [];
+    for (final e in p.getStringList('rp_$sc') ?? const <String>[]) {
+      try {
+        final m = jsonDecode(e);
+        if (m is Map) progress.add(m.cast<String, dynamic>());
+      } catch (_) {}
+    }
   }
 
   int? _ttlMs() {
@@ -1456,6 +1465,81 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _saveList('lock_${_sc(a)}', v);
   }
+
+  // ---- Kaldığı yerden devam (film / dizi bölümü): hesap + profil bazlı.
+  // Her kayıt: u=url, n=ad, l=afiş, g=grup, k=tür, p=konum(ms), d=süre(ms)
+  List<Map<String, dynamic>> progress = [];
+
+  Map<String, dynamic>? _progOf(String url) {
+    for (final e in progress) {
+      if (e['u'] == url) return e;
+    }
+    return null;
+  }
+
+  // Devam edilecek konum; çok başta (<15 sn) veya bitmeye yakınsa (>%95) null.
+  Duration? resumeOf(String url) {
+    final e = _progOf(url);
+    if (e == null) return null;
+    final pos = (e['p'] as num?)?.toInt() ?? 0;
+    final dur = (e['d'] as num?)?.toInt() ?? 0;
+    if (pos < 15000 || (dur > 0 && pos >= dur * 0.95)) return null;
+    return Duration(milliseconds: pos);
+  }
+
+  // Oran (0-1) — kartlardaki ilerleme çubuğu için.
+  double progressFrac(String url) {
+    final e = _progOf(url);
+    if (e == null) return 0;
+    final pos = (e['p'] as num?)?.toInt() ?? 0;
+    final dur = (e['d'] as num?)?.toInt() ?? 0;
+    return dur <= 0 ? 0 : (pos / dur).clamp(0.0, 1.0).toDouble();
+  }
+
+  // Dinleyicileri tetiklemez (oynatma sırasında 10 sn'de bir çağrılır).
+  void saveProgress(Channel c, Duration pos, Duration dur) {
+    if (c.kind == Kind.live) return;
+    final p = pos.inMilliseconds;
+    final d = dur.inMilliseconds;
+    progress.removeWhere((e) => e['u'] == c.url);
+    if (d > 0 && p >= 15000 && p < d * 0.95) {
+      progress.insert(0, {
+        'u': c.url,
+        'n': c.name,
+        'l': c.logo,
+        'g': c.group,
+        'k': c.kind.index,
+        'p': p,
+        'd': d,
+      });
+      if (progress.length > 30) progress = progress.sublist(0, 30);
+    }
+    _persistProgress();
+  }
+
+  void clearProgress(String url) {
+    progress.removeWhere((e) => e['u'] == url);
+    _persistProgress();
+    scheduleMicrotask(notifyListeners);
+  }
+
+  // Oynatıcıdan çıkınca listeleri (Devam et satırı) yenilemek için.
+  void progressChanged() => scheduleMicrotask(notifyListeners);
+
+  void _persistProgress() {
+    final a = active;
+    if (a == null) return;
+    final key = 'rp_${_sc(a)}';
+    final data = progress.map((e) => jsonEncode(e)).toList();
+    SharedPreferences.getInstance().then((p) => p.setStringList(key, data));
+  }
+
+  List<Channel> continueItems(Kind k) => [
+        for (final e in progress)
+          if (e['k'] == k.index && resumeOf('${e['u']}') != null)
+            Channel('${e['n']}', '${e['u']}', e['l'] as String?,
+                '${e['g'] ?? ''}', k)
+      ];
 
   void addRecent(String url) {
     recent.remove(url);

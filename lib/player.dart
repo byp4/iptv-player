@@ -188,6 +188,15 @@ class _PlayerPageState extends State<PlayerPage> {
   static const int _wdMaxFails = 5; // art arda bu kadar deneme başarısızsa seyrek dene
   static const int _wdSlowTicks = 15; // ... ve 30 sn'de bir dene
   Timer? _watchdog;
+  // ---- Ekran kilidi (film / dizi): kilitliyken dokunuşlar ve tuşlar kontrolleri açmaz.
+  bool _locked = false;
+  bool _lockHint = false; // kilit açma düğmesi geçici olarak görünür
+  Timer? _lockTimer;
+  // ---- Kaldığı yerden devam (film / dizi)
+  Timer? _progTimer;
+  bool _progArmed = false; // yeni içeriğin süresi okunana kadar kayıt yapma
+  Duration _staleDur = Duration.zero;
+  Duration? _resumeFrom; // "kaldığın yerden devam ediliyor" bilgisini gösterir
   Duration _wdPos = Duration.zero;
   int _wdStill = 0;
   int _wdGrace = _wdGraceTicks;
@@ -223,6 +232,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _flashName();
     _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _watchdogTick());
+    _progTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
     Future.delayed(const Duration(milliseconds: 800), _readInfo);
   }
 
@@ -264,6 +274,11 @@ class _PlayerPageState extends State<PlayerPage> {
     }));
     _subs.add(eng.completedStream.listen((c) {
       if (c && _live) _scheduleRetry();
+      // Film/bölüm sonuna geldi: kaldığı yer kaydını sil.
+      if (c && !_live && _progArmed) {
+        _progArmed = false;
+        app.clearProgress(_cur.url);
+      }
     }));
   }
 
@@ -309,6 +324,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _lockTimer?.cancel();
+    _progTimer?.cancel();
+    _saveProgress();
+    app.progressChanged();
     _nameTimer?.cancel();
     _hideTimer?.cancel();
     _retryTimer?.cancel();
@@ -350,7 +369,37 @@ class _PlayerPageState extends State<PlayerPage> {
     });
   }
 
+  void _lock() {
+    _hideTimer?.cancel();
+    setState(() {
+      _locked = true;
+      _ui = false;
+    });
+    _root.requestFocus();
+    _flashLockHint();
+  }
+
+  void _unlock() {
+    _lockTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _locked = false;
+        _lockHint = false;
+      });
+    }
+  }
+
+  // Kilitliyken ekrana dokunulunca kilit açma düğmesi 3 sn görünür.
+  void _flashLockHint() {
+    _lockTimer?.cancel();
+    setState(() => _lockHint = true);
+    _lockTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _lockHint = false);
+    });
+  }
+
   void _showUi() {
+    if (_locked) return;
     setState(() {
       _ui = true;
       _row = 1;
@@ -668,7 +717,49 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  // Konumu kaydeder (yalnızca film/dizi; yeni içerik yüklenene kadar bekler).
+  void _saveProgress() {
+    if (_live || !_progArmed) return;
+    try {
+      final d = eng.duration;
+      if (d <= Duration.zero || eng.currentUrl != _cur.url) return;
+      app.saveProgress(_cur, eng.position, d);
+    } catch (_) {}
+  }
+
+  // Kayıtlı konum varsa süre okunur okunmaz oraya sarar ve kısa bir bilgi gösterir.
+  Future<void> _resumeFlow(Channel c) async {
+    final saved = app.resumeOf(c.url);
+    for (int i = 0; i < 80; i++) {
+      await Future.delayed(const Duration(milliseconds: 250));
+      if (!mounted || _cur != c) return;
+      final d = eng.duration;
+      if (d > Duration.zero &&
+          eng.currentUrl == c.url &&
+          (d != _staleDur || i >= 40)) {
+        break;
+      }
+    }
+    if (!mounted || _cur != c) return;
+    final dur = eng.duration;
+    if (dur <= Duration.zero) return;
+    if (saved != null && saved < dur - const Duration(seconds: 30)) {
+      try {
+        await eng.seek(saved);
+      } catch (_) {}
+      if (!mounted || _cur != c) return;
+      setState(() => _resumeFrom = saved);
+      Timer(const Duration(seconds: 8), () {
+        if (mounted && _resumeFrom != null) setState(() => _resumeFrom = null);
+      });
+    }
+    _progArmed = true;
+  }
+
   Future<void> _open(Channel c, {bool reopen = true}) async {
+    _progArmed = false;
+    _staleDur = eng.duration;
+    _resumeFrom = null;
     _fps = '';
     _aud = '';
     _qual = '';
@@ -705,6 +796,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     app.addRecent(c.url);
+    if (!_live && reopen) _resumeFlow(c);
     EpgService.forChannel(c).then((l) {
       if (!mounted || _cur != c) return;
       final now = DateTime.now();
@@ -717,6 +809,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _step(int d) {
+    _saveProgress();
     final n = widget.channels.length;
     setState(() {
       _index = (_index + d + n) % n;
@@ -816,6 +909,25 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
+    if (_locked) {
+      // Ses tuşları sistemde kalsın; diğer tuşlar yalnızca kilit düğmesini gösterir.
+      if (k == LogicalKeyboardKey.audioVolumeUp ||
+          k == LogicalKeyboardKey.audioVolumeDown ||
+          k == LogicalKeyboardKey.audioVolumeMute) {
+        return KeyEventResult.ignored;
+      }
+      if (down) {
+        if (_lockHint &&
+            (k == LogicalKeyboardKey.select ||
+                k == LogicalKeyboardKey.enter ||
+                k == LogicalKeyboardKey.space)) {
+          _unlock();
+        } else {
+          _flashLockHint();
+        }
+      }
+      return KeyEventResult.handled;
+    }
     if (!_live &&
         (k == LogicalKeyboardKey.mediaFastForward ||
             k == LogicalKeyboardKey.mediaRewind)) {
@@ -1372,6 +1484,13 @@ class _PlayerPageState extends State<PlayerPage> {
                     ],
                   ),
                 ),
+                if (!_live)
+                  IconButton(
+                    icon: const Icon(Icons.lock_outline),
+                    color: Colors.white,
+                    tooltip: 'Ekranı kilitle',
+                    onPressed: _lock,
+                  ),
               ],
             ),
           ),
@@ -1525,9 +1644,13 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget build(BuildContext context) {
     final ch = _cur;
     return PopScope(
-      canPop: !_ui,
+      canPop: !_ui && !_locked,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
+          if (_locked) {
+            _flashLockHint();
+            return;
+          }
           setState(() => _ui = false);
           _root.requestFocus();
         }
@@ -1543,7 +1666,7 @@ class _PlayerPageState extends State<PlayerPage> {
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _toggleUi,
+                  onTap: _locked ? _flashLockHint : _toggleUi,
                   child: ListenableBuilder(
                     listenable: app,
                     builder: (context, _) => _video(ch),
@@ -1641,6 +1764,73 @@ class _PlayerPageState extends State<PlayerPage> {
                                       shadows: [Shadow(blurRadius: 4)])),
                           ],
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_locked && _lockHint)
+                Positioned.fill(
+                  child: SafeArea(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 28),
+                        child: GestureDetector(
+                          onTap: _unlock,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xDD14141A),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.lock_open,
+                                    color: Colors.white, size: 30),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text('Kilidi aç',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.white,
+                                      shadows: [Shadow(blurRadius: 4)])),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_resumeFrom != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: _ui ? 190 : 48,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xDD14141A),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                              'Kaldığın yerden devam: ${_fmtPlayerDur(_resumeFrom!)}',
+                              style: const TextStyle(
+                                  fontSize: 14, color: Colors.white)),
+                          const SizedBox(width: 6),
+                          TextButton(
+                            onPressed: () {
+                              eng.seek(Duration.zero);
+                              setState(() => _resumeFrom = null);
+                            },
+                            child: const Text('Baştan başlat'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
