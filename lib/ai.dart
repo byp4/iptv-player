@@ -61,9 +61,10 @@ Future<void> showAiSheet(BuildContext context) {
     useSafeArea: true,
     backgroundColor: const Color(0xFF111118),
     shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    constraints: const BoxConstraints(maxWidth: 560),
     builder: (ctx) => SizedBox(
-      height: MediaQuery.of(ctx).size.height * 0.94,
+      height: MediaQuery.of(ctx).size.height * 0.82,
       child: const AiSheet(),
     ),
   );
@@ -144,14 +145,24 @@ class _AiSheetState extends State<AiSheet> {
     });
     Object? lastErr;
     for (final model in models) {
-      final res = await http
-          .post(
-            Uri.parse(
-                'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-            headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-            body: body,
-          )
-          .timeout(const Duration(seconds: 45));
+      http.Response res;
+      try {
+        res = await http
+            .post(
+              Uri.parse(
+                  'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+              headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+              body: body,
+            )
+            .timeout(const Duration(seconds: 20));
+      } on TimeoutException {
+        // Bu model yanıt vermedi: sıradaki modeli dene.
+        lastErr = Exception('Zaman aşımı (model: $model)');
+        continue;
+      } on SocketException catch (e) {
+        throw Exception(
+            'Gemini sunucusuna bağlanılamadı. İnternet bağlantını, VPN/DNS ayarını kontrol et. (${e.message})');
+      }
       final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       if (res.statusCode != 200) {
         final m = j is Map && j['error'] is Map ? '${j['error']['message']}' : '';
@@ -171,14 +182,26 @@ class _AiSheetState extends State<AiSheet> {
       if (parts == null || parts.isEmpty) {
         throw Exception('Yapay zekâdan boş yanıt geldi, tekrar dene.');
       }
-      var text = parts.map((p) => '${p['text'] ?? ''}').join().trim();
+      var text = parts
+          .where((p) => p is Map && p['thought'] != true)
+          .map((p) => '${p['text'] ?? ''}')
+          .join()
+          .trim();
       if (text.startsWith('```')) {
         text = text.replaceAll(RegExp(r'^```\w*\s*|\s*```$'), '');
       }
       // Çalışan yedek model bulunduysa bir dahaki sefere onu kullan.
       if (model != first) await app.setS('gemini_model', model);
+      final i0 = text.indexOf('{');
+      final i1 = text.lastIndexOf('}');
+      if (i0 >= 0 && i1 > i0) text = text.substring(i0, i1 + 1);
       final r = jsonDecode(text);
       return r is Map ? r.cast<String, dynamic>() : <String, dynamic>{};
+    }
+    final t = '$lastErr';
+    if (t.contains('Zaman aşımı')) {
+      throw Exception(
+          'Gemini yanıt vermedi (zaman aşımı). İnternet bağlantını ve VPN/DNS ayarını kontrol et; sürerse Ayarlar > Yapay Zeka > Model alanını "gemini-flash-lite-latest" yap.');
     }
     throw lastErr ?? Exception('Gemini modeline ulaşılamadı');
   }
@@ -433,52 +456,52 @@ class _AiSheetState extends State<AiSheet> {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          margin: const EdgeInsets.only(left: 60, bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          margin: const EdgeInsets.only(left: 40, bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: const Color(0xFF1B6BFF),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(16),
           ),
-          child: Text(m.text, style: const TextStyle(fontSize: 17)),
+          child: Text(m.text, style: const TextStyle(fontSize: 13)),
         ),
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const CircleAvatar(
-            radius: 20,
+            radius: 14,
             backgroundColor: Color(0xFF7C6BFF),
-            child: Icon(Icons.bolt, color: Colors.white),
+            child: Icon(Icons.bolt, size: 16, color: Colors.white),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
                     color: const Color(0xFF2B2B3B),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(m.text,
-                      style: const TextStyle(fontSize: 17, height: 1.35)),
+                      style: const TextStyle(fontSize: 13, height: 1.3)),
                 ),
                 for (int i = 0; i < m.results.length; i++)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.only(top: 6),
                     child: FocusCard(
-                      radius: 16,
-                      padding: const EdgeInsets.all(10),
+                      radius: 12,
+                      padding: const EdgeInsets.all(7),
                       onTap: () => openItem(context, m.results, i),
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 40,
-                            height: 56,
+                            width: 30,
+                            height: 42,
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8),
                               child: posterImg(m.results[i].logo),
@@ -493,17 +516,18 @@ class _AiSheetState extends State<AiSheet> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
+                                        fontSize: 13,
                                         fontWeight: FontWeight.w600)),
                                 Text(
                                     '${m.ratings[m.results[i].url] != null ? '⭐ ${m.ratings[m.results[i].url]!.toStringAsFixed(1)} IMDB • ' : ''}${kindName(m.results[i].kind)} • ${groupOf(m.results[i])}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontSize: 12, color: Colors.white54)),
+                                        fontSize: 10.5, color: Colors.white54)),
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right, color: Colors.white54),
+                          const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
                         ],
                       ),
                     ),
@@ -521,10 +545,12 @@ class _AiSheetState extends State<AiSheet> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
           child: Row(
             children: [
               IconButton(
+                iconSize: 20,
+                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.refresh),
                 onPressed: () => setState(() {
                   _msgs.clear();
@@ -533,20 +559,22 @@ class _AiSheetState extends State<AiSheet> {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
                   color: const Color(0xFF6C5CFF),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(Icons.bolt, size: 26),
+                child: const Icon(Icons.bolt, size: 18),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               const Text('Yapay Zeka Arama',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               const Spacer(),
               Text('$_used/50',
-                  style: const TextStyle(color: Colors.white54, fontSize: 15)),
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
               IconButton(
+                iconSize: 20,
+                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(context),
               ),
@@ -557,21 +585,24 @@ class _AiSheetState extends State<AiSheet> {
         Expanded(
           child: ListView(
             controller: _scroll,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(10),
             children: [
               _bubble(_Msg(false,
                   'Merhaba! Ben senin AI asistanınım. "Korku filmleri öner" yaz; seçili listendeki o türün en yüksek IMDB puanlı 3 filmini getireyim. Her "öner" dediğinde sıradaki 3 filmi veririm.')),
               if (_msgs.isEmpty)
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     for (final c in _chips)
                       ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
                         avatar: Icon(c[1] as IconData,
-                            size: 18, color: const Color(0xFF8E9BFF)),
+                            size: 14, color: const Color(0xFF8E9BFF)),
                         label: Text(c[0] as String,
-                            style: const TextStyle(color: Color(0xFF8E9BFF))),
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFF8E9BFF))),
                         backgroundColor: const Color(0xFF1B1D3A),
                         side: const BorderSide(color: Color(0xFF3A3F8F)),
                         onPressed: () => _send(c[2] as String),
@@ -601,7 +632,7 @@ class _AiSheetState extends State<AiSheet> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
           decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: kBorder))),
           child: Row(
@@ -611,14 +642,17 @@ class _AiSheetState extends State<AiSheet> {
                   controller: _ctrl,
                   textInputAction: TextInputAction.send,
                   onSubmitted: _send,
+                  style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
                     hintText: 'Örn: korku filmleri öner',
+                    hintStyle: const TextStyle(fontSize: 13),
                     filled: true,
                     fillColor: const Color(0xFF2B2B3B),
+                    isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 14),
+                        horizontal: 14, vertical: 9),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(30),
+                      borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
                     ),
                   ),
@@ -627,20 +661,21 @@ class _AiSheetState extends State<AiSheet> {
               const SizedBox(width: 10),
               IconButton.filled(
                 onPressed: () => _send(_ctrl.text),
+                iconSize: 18,
                 icon: const Icon(Icons.send),
                 style: IconButton.styleFrom(
                     backgroundColor: const Color(0xFF6C5CFF),
-                    minimumSize: const Size(52, 52)),
+                    minimumSize: const Size(38, 38)),
               ),
             ],
           ),
         ),
         const Padding(
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
+          padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
           child: Text(
-            'Gemini tarafından desteklenmektedir · Yapay zeka hata yapabilir. Önemli bilgileri lütfen doğrulayın.',
+            'Gemini tarafından desteklenmektedir · Yapay zeka hata yapabilir.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.white38),
+            style: TextStyle(fontSize: 9.5, color: Colors.white38),
           ),
         ),
       ],
