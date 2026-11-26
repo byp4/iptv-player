@@ -1006,9 +1006,11 @@ class _PlayerPageState extends State<PlayerPage> {
             SwitchListTile(
               title: const Text('Tüm kanallara uygula'),
               value: all,
-              onChanged: (v) {
+              onChanged: (v) async {
                 setSt(() => all = v);
                 app.setB('asp_apply_all', v);
+                // Anahtar açılınca o an seçili modu tüm kanallara hemen uygula.
+                if (v) await _setAspect(aspectOf(_cur), true);
               },
             ),
             for (final e in kAspectOpts.entries)
@@ -1019,9 +1021,20 @@ class _PlayerPageState extends State<PlayerPage> {
                     : null,
                 onTap: () async {
                   await _setAspect(e.key, all);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  // Menü açık kalsın; sadece işareti güncelle.
+                  if (ctx.mounted) setSt(() {});
                 },
               ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Kapat'),
+                ),
+              ),
+            ),
           ],
         ),
       ),
