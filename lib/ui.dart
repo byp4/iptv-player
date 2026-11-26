@@ -12,6 +12,7 @@ class TextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TextInputAction? textInputAction;
+  final TextStyle? style;
   const TextField({
     super.key,
     this.controller,
@@ -24,6 +25,7 @@ class TextField extends StatelessWidget {
     this.onChanged,
     this.onSubmitted,
     this.textInputAction,
+    this.style,
   });
 
   @override
@@ -51,6 +53,7 @@ class TextField extends StatelessWidget {
         keyboardType: keyboardType,
         maxLength: maxLength,
         maxLines: maxLines,
+        style: style,
         decoration: decoration?.copyWith(
           hintText: decoration?.hintText == null ? null : tr(decoration!.hintText!),
           labelText:
