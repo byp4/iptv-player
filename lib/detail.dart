@@ -479,18 +479,7 @@ Future<String> ageFor(Channel c) {
       // 1) Panelin kendi bilgisi (yalnızca Xtream / Xtream biçimli link)
       if (a != null) {
         try {
-          if (c.kind == Kind.series) {
-            if (a.type == 'xtream' && c.id.isNotEmpty) {
-              final j = await XtreamApi(a).seriesInfo(c.id);
-              final info = j['info'];
-              if (info is Map) age = _ageFromInfo(info.cast<String, dynamic>());
-            }
-          } else {
-            final ref = _xtreamRef(a, c);
-            if (ref != null) {
-              age = _ageFromInfo(await XtreamApi(ref.acc).vodInfo(ref.id));
-            }
-          }
+          age = _ageFromInfo(await _panelInfo(c)); // puanla ortak, tek istek
         } catch (_) {
           failed = true;
         }

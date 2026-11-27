@@ -174,6 +174,7 @@ class _PosterCardState extends State<PosterCard> {
   bool _f = false;
   String _age = '';
   String _desc = ''; // içerik simgeleri (yalnızca önbellekteyse)
+  int _rtries = 0; // puan aramasını yeniden deneme sayacı
   int _tries = 0; // geçici hatada yaş/simge aramasını birkaç kez yeniden dener
   double _rate = 0; // listede puan yoksa IMDb'den gelen puan (M3U vb.)
 
@@ -202,8 +203,14 @@ class _PosterCardState extends State<PosterCard> {
     }
     if (_rate <= 0 && c.kind != Kind.live) {
       ratingFor(c).then((v) {
-        if (mounted && v > 0 && widget.item.url == c.url) {
+        if (!mounted || widget.item.url != c.url) return;
+        if (v > 0) {
           setState(() => _rate = v);
+        } else if (_rtries++ < 2) {
+          // Geçici hata / ağ yoksa biraz sonra tekrar dene.
+          Future.delayed(const Duration(seconds: 30), () {
+            if (mounted && widget.item.url == c.url) _loadAge();
+          });
         }
       });
     }

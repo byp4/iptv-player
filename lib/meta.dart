@@ -131,17 +131,102 @@ String guessAge(Channel c) {
   return '~Genel'; // hiçbir ipucu yoksa varsayılan
 }
 
-// Önbellekteki IMDb puanı (ağ isteği yapmaz). 0 = bilinmiyor.
+// ---- Panel bilgisi (Xtream / Xtream biçimli M3U linki): puan + yaş tek istekte -----
+// Detay sayfası puanı buradan alır; afişler de aynı kaynağı kullanır ki ikisi tutarlı olsun.
+class _Sem {
+  int n = 0;
+  final int max;
+  final List<Completer<void>> w = [];
+  _Sem(this.max);
+  Future<void> acquire() async {
+    if (n < max) {
+      n++;
+      return;
+    }
+    final c = Completer<void>();
+    w.add(c);
+    await c.future;
+  }
+
+  void release() {
+    if (w.isNotEmpty) {
+      w.removeAt(0).complete();
+    } else {
+      n--;
+    }
+  }
+}
+
+final _Sem _panelSem = _Sem(3);
+final Map<String, Map<String, dynamic>> _panelCache = {};
+final Map<String, Future<Map<String, dynamic>>> _panelPending = {};
+final Map<String, double> _panelRate = {};
+
+Future<Map<String, dynamic>> _panelInfo(Channel c) {
+  final a = app.active;
+  if (a == null || c.kind == Kind.live) {
+    return Future.value(<String, dynamic>{});
+  }
+  final key = _ageKey(c);
+  final hit = _panelCache[key];
+  if (hit != null) return Future.value(hit);
+  return _panelPending.putIfAbsent(key, () async {
+    await _panelSem.acquire();
+    try {
+      var info = <String, dynamic>{};
+      if (c.kind == Kind.series) {
+        if (a.type == 'xtream' && c.id.isNotEmpty) {
+          final j = await XtreamApi(a).seriesInfo(c.id);
+          final i = j['info'];
+          if (i is Map) info = i.cast<String, dynamic>();
+        }
+      } else {
+        final ref = _xtreamRef(a, c);
+        if (ref != null) info = await XtreamApi(ref.acc).vodInfo(ref.id);
+      }
+      if (_panelCache.length > 1500) _panelCache.remove(_panelCache.keys.first);
+      _panelCache[key] = info;
+      return info;
+    } finally {
+      _panelSem.release();
+    }
+  }).whenComplete(() {
+    _panelPending.remove(key);
+  });
+}
+
+double _rateFromInfo(Map<String, dynamic> m) {
+  var v = _numOf(_ms(m, ['rating']));
+  if (v <= 0) {
+    final f = _numOf(_ms(m, ['rating_5based']));
+    if (f > 0) v = f * 2;
+  }
+  return (v > 0 && v <= 10) ? v : 0;
+}
+
+// Önbellekteki puan (ağ isteği yapmaz). 0 = bilinmiyor.
 double ratingCached(Channel c) {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
+  final p = _panelRate[_ageKey(c)];
+  if (p != null && p > 0) return p;
   return _metaCache[_metaKey(c)]?.rating ?? 0;
 }
 
-// Afiş / detay için puan: listedeki puan varsa o, yoksa IMDb'den.
+// Afiş / detay için puan: listedeki puan > panel (detay sayfasıyla aynı) > IMDb.
 Future<double> ratingFor(Channel c) async {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
+  final k = _ageKey(c);
+  final cached = _panelRate[k];
+  if (cached != null && cached > 0) return cached;
+  try {
+    final r = _rateFromInfo(await _panelInfo(c));
+    if (r > 0) {
+      _panelRate[k] = r;
+      return r;
+    }
+  } catch (_) {}
   return (await _metaOf(c)).rating;
 }
 
