@@ -332,7 +332,7 @@ class Media3Engine implements PEngine {
         break;
       case 'videoProblem':
         // Video izi var ama görüntü gelmiyor: 'video:' önekiyle haber ver.
-        _failC.add('video:${m['mime'] ?? ''}');
+        _failC.add('video:${m['mime'] ?? ''}|${m['h'] ?? 0}');
         break;
       case 'error':
         _errCode = (m['code'] as num?)?.toInt() ?? 0;

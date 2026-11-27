@@ -355,11 +355,14 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mime.startsWith('video:')) {
       // Cihazın donanım çözücüsü bu videoyu açamadı: mpv'de de donanımı deneme, doğrudan yazılım
       // (yalnızca SD/HD; büyük videoda yazılım çözücü cihazı yorar).
+      final parts = mime.substring(6).split('|');
+      final hh = parts.length > 1 ? (int.tryParse(parts.last) ?? 0) : 0;
+      if (hh > 0) _vidH = hh;
       if (_vidH > 0 && _vidH <= 720) {
         _hwMemo[u] = 'no';
         _rememberSoftware(u);
       }
-      final v = mime.substring(6);
+      final v = parts.first;
       _engineNote =
           'Neden: görüntü (${v.isEmpty ? '?' : v}) Media3\'te açılmadı (çözücü desteklemiyor)';
     } else {
@@ -520,11 +523,12 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _watchdogTick() {
-    if (!mounted || _wdBusy || _busy) return;
+    if (!mounted || _wdBusy) return;
     if (!_live) {
-      _vodTick();
+      _vodTick(); // ayar penceresi açıkken de film takılmasını izle
       return;
     }
+    if (_busy) return;
     // Canlı değilse, kullanıcı durdurduysa veya uygulama arka plandaysa karışma.
     final life = WidgetsBinding.instance.lifecycleState;
     if (!_live ||
