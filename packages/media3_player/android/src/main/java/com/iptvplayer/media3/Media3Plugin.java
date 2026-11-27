@@ -83,6 +83,8 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     private long noFrameSince = 0;
     private boolean videoProblemSent = false;
     private long videoInitAt = 0; // video çözücü açıldığı an
+    private long readySince = 0; // kesintisiz 'hazır ve çalıyor' penceresi başlangıcı
+    private long readyRendered = 0; // pencerenin başındaki çizilmiş kare sayısı
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -403,6 +405,8 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         noFrameSince = 0;
         videoProblemSent = false;
         videoInitAt = 0;
+        readySince = 0;
+        readyRendered = 0;
         player.setPlaybackSpeed(1.0f);
         player.setMediaItem(mib.build());
         player.prepare();
@@ -473,30 +477,51 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     // Film/dizide: video izi var, oynatma hazır ve çalıyor ama 4 sn'dir tek kare bile çizilmedi
     // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez). Dart tarafı mpv'ye geçer.
     private void checkVideo() {
-        if (player == null || liveMode || videoProblemSent || firstFrame || !videoSeen) return;
+        if (player == null || liveMode || videoProblemSent || !videoSeen) return;
         long now = SystemClock.uptimeMillis();
         boolean playing = player.getPlayWhenReady();
-        // (1) Çözücü açıldı ama 5 sn'dir tek kare çizilmedi. Çözücü kare vermeyince Media3
-        // "yükleniyor" durumunda kalır; bu yüzden durumdan bağımsız kontrol edilir.
-        if (videoInitAt != 0) {
-            if (!playing) {
-                videoInitAt = now; // duraklatıldıysa süreyi say(ma)
-            } else if (now - videoInitAt >= 5000) {
+        boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
+
+        // (1) Asıl kontrol: oynatma "hazır ve çalıyor" iken ekrana gerçekten kare çizilmiyor mu?
+        // Ses geldiği için oynatıcı çalışıyor görünür; ama çözücü kare vermiyorsa görüntü yoktur.
+        // (İlk kare bir kez çizilmiş olsa bile, sonrası gelmiyorsa yakalanır.)
+        DecoderCounters dc = player.getVideoDecoderCounters();
+        long rendered = 0;
+        if (dc != null) {
+            dc.ensureUpdated();
+            rendered = dc.renderedOutputBufferCount;
+        }
+        if (!ready) {
+            readySince = 0;
+        } else if (readySince == 0) {
+            readySince = now;
+            readyRendered = rendered;
+        } else if (now - readySince >= 2500) {
+            Format vf = player.getVideoFormat();
+            double src = (vf == null || vf.frameRate <= 0) ? 24.0 : Math.min(vf.frameRate, 30.0);
+            int h = vf == null ? 0 : vf.height;
+            double secs = (now - readySince) / 1000.0;
+            long got = rendered - readyRendered;
+            // SD/HD'de beklenen kare sayısının dörtte birinden azsa bozuk say; daha büyük
+            // videoda (4K) yalnızca neredeyse hiç kare yoksa (yavaş cihaz ile karıştırma).
+            double need = (h > 0 && h <= 1080) ? Math.max(2.0, src * secs * 0.25) : 2.0;
+            if (got < need) {
                 sendVideoProblem();
                 return;
             }
+            // Sağlıklı: pencereyi kaydır (sonradan donarsa da yakalanır).
+            readySince = now;
+            readyRendered = rendered;
         }
-        // (2) Oynatma hazır ve çalıyor ama 4 sn'dir kare yok.
-        boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
-        if (!ready) {
-            noFrameSince = 0;
-            return;
+
+        // (2) Çözücü açıldı ama 5 sn'dir tek kare çizilmedi (durumdan bağımsız).
+        if (!firstFrame && videoInitAt != 0) {
+            if (!playing) {
+                videoInitAt = now;
+            } else if (now - videoInitAt >= 5000) {
+                sendVideoProblem();
+            }
         }
-        if (noFrameSince == 0) {
-            noFrameSince = now;
-            return;
-        }
-        if (now - noFrameSince >= 4000) sendVideoProblem();
     }
 
     private void sendVideoProblem() {
@@ -504,6 +529,8 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         Map<String, Object> m = new HashMap<>();
         m.put("t", "videoProblem");
         m.put("mime", videoMime);
+        Format vf = player == null ? null : player.getVideoFormat();
+        m.put("h", vf == null ? 0 : vf.height);
         emit(m);
     }
 
