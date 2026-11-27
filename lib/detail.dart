@@ -291,6 +291,16 @@ extension _AgeKick on State {
       // ignore: invalid_use_of_protected_member
       if (mounted) setState(() {});
     });
+    descFor(it).then((_) {
+      // ignore: invalid_use_of_protected_member
+      if (mounted) setState(() {});
+    });
+    if (it.rating <= 0) {
+      ratingFor(it).then((_) {
+        // ignore: invalid_use_of_protected_member
+        if (mounted) setState(() {});
+      });
+    }
   }
 }
 
@@ -315,19 +325,56 @@ bool _ageDirty = false;
 int _ageRunning = 0;
 final List<Completer<void>> _ageWaiters = [];
 
+// ---- Türkiye sınıflandırması: Genel / 6+ / 10+ / 13+ / 16+ / 18+ ----------------
+// ABD (G, PG, PG-13, R, TV-MA ...), FSK ve düz yaş değerleri Türkiye
+// işaretlerine çevrilir. Zaten Türkiye biçimindeyse aynen döner (idempotent).
+String trAge(String raw) {
+  final t = raw.trim();
+  if (t.isEmpty) return '';
+  final low = t.toLowerCase();
+  if (low == 'genel' || low == 'genel izleyici') return 'Genel';
+  final up = t.toUpperCase();
+  switch (up) {
+    case 'G':
+    case 'TV-G':
+    case 'TV-Y':
+      return 'Genel';
+    case 'TV-Y7':
+      return '6+';
+    case 'PG':
+    case 'TV-PG':
+      return '10+';
+    case 'PG-13':
+      return '13+';
+    case 'TV-14':
+      return '13+';
+    case 'R':
+      return '16+';
+    case 'NC-17':
+    case 'TV-MA':
+      return '18+';
+  }
+  final m = RegExp(r'^\+?(\d{1,2})[A\+]?$').firstMatch(up);
+  if (m != null) {
+    final n = int.parse(m.group(1)!);
+    if (n <= 0) return 'Genel';
+    if (n <= 6) return '6+';
+    if (n <= 10) return '10+';
+    if (n <= 13) return '13+';
+    if (n <= 16) return '16+';
+    return '18+';
+  }
+  return '';
+}
+
 String _normAge(String raw) {
   var t = raw.trim();
   if (t.isEmpty) return '';
   final low = t.toLowerCase();
   const none = ['0', 'nr', 'n/a', 'na', 'null', 'unrated', 'not rated', 'none', '-', 'ur'];
   if (none.contains(low)) return '';
-  final digits = RegExp(r'^\+?(\d{1,2})\+?$').firstMatch(t);
-  if (digits != null) {
-    final n = int.parse(digits.group(1)!);
-    return n <= 0 ? '' : '$n+';
-  }
   if (t.length > 10) return ''; // cümle gibi bir şey geldiyse gösterme
-  return t.toUpperCase();
+  return trAge(t);
 }
 
 String _ageFromInfo(Map<String, dynamic> m) {
@@ -346,7 +393,7 @@ String _ageFromTitle(Channel c) {
       r'(?:^|[\s\[\(\|])(?:\+\s?(7|10|12|13|14|15|16|17|18|21)|(7|10|12|13|14|15|16|17|18|21)\s?\+)(?=$|[\s\]\)\|])');
   for (final s in [c.name, c.group]) {
     final m = re.firstMatch(s);
-    if (m != null) return '${m.group(1) ?? m.group(2)}+';
+    if (m != null) return trAge('${m.group(1) ?? m.group(2)}');
   }
   return '';
 }
@@ -358,7 +405,7 @@ Future<void> _ageLoad() async {
   _ageLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('age_cache_v2') ?? '{}');
+    final j = jsonDecode(p.getString('age_cache_v4') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) => _ageCache.putIfAbsent('$k', () => '$v'));
     }
@@ -376,7 +423,7 @@ void _ageSave() {
       if (m.length > 6000) {
         m = Map.fromEntries(m.entries.skip(m.length - 6000));
       }
-      await p.setString('age_cache_v2', jsonEncode(m));
+      await p.setString('age_cache_v4', jsonEncode(m));
     } catch (_) {}
   });
 }
@@ -446,7 +493,13 @@ Future<String> ageFor(Channel c) {
           failed = true;
         }
       }
-      // 2) Panelde yoksa: Wikidata (API anahtarı gerekmez)
+      // 2) Panelde yoksa: IMDb sayfası (M3U için de çalışır, anahtarsız)
+      if (age.isEmpty) {
+        final m = await _metaOf(c);
+        age = m.age;
+        if (m.failed) failed = true;
+      }
+      // 3) Hâlâ yoksa: Wikidata (API anahtarı gerekmez)
       if (age.isEmpty) {
         try {
           age = await _wikidataAge(c);
@@ -526,13 +579,10 @@ List<String> _wdClaimIds(Map ent, String prop) {
 String _ageFromRatingLabel(String label) {
   final up = label.toUpperCase();
   final fsk = RegExp(r'FSK\D*(\d{1,2})').firstMatch(up);
-  if (fsk != null) {
-    final n = int.parse(fsk.group(1)!);
-    return n == 0 ? '' : '$n+';
-  }
+  if (fsk != null) return trAge(fsk.group(1)!);
   final m = RegExp(r'\b(NC-17|TV-MA|TV-14|TV-PG|TV-Y7|TV-Y|TV-G|PG-13|PG|G|R)\b')
       .firstMatch(up);
-  return m == null ? '' : m.group(1)!;
+  return m == null ? '' : trAge(m.group(1)!);
 }
 
 Future<String> _wikidataAge(Channel c) async {
@@ -612,27 +662,35 @@ Future<String> _wikidataAge(Channel c) async {
   return '';
 }
 
-// Küçük çerçeveli yaş rozeti (afiş ve detay için).
+// Türkiye işaretine benzer yuvarlak yaş rozeti (afiş ve detay için).
 Widget ageBadge(String age, {double size = 11, bool dark = true}) {
-  if (age.isEmpty) return const SizedBox.shrink();
+  final a = trAge(age);
+  if (a.isEmpty) return const SizedBox.shrink();
+  final d = size * 2.3;
+  final genel = a == 'Genel';
   return Container(
-    padding: EdgeInsets.symmetric(horizontal: size * 0.5, vertical: 2),
+    width: genel ? null : d,
+    height: d,
+    alignment: Alignment.center,
+    padding: genel ? EdgeInsets.symmetric(horizontal: size * 0.6) : null,
     decoration: BoxDecoration(
-      color: dark ? const Color(0xCC000000) : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
-      border: Border.all(color: Colors.white70, width: 1.2),
+      color: dark ? const Color(0xE6000000) : const Color(0x33000000),
+      shape: genel ? BoxShape.rectangle : BoxShape.circle,
+      borderRadius: genel ? BorderRadius.circular(d / 2) : null,
+      border: Border.all(color: Colors.white, width: 1.6),
     ),
-    child: fm.Text(age,
+    child: fm.Text(a,
         style: TextStyle(
-            fontSize: size,
-            fontWeight: FontWeight.w700,
+            fontSize: genel ? size * 0.85 : size,
+            fontWeight: FontWeight.w800,
+            height: 1.0,
             color: Colors.white)),
   );
 }
 
 // "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
 Widget _dMeta(String type, String date, String dur, String rating,
-    [String age = '']) {
+    [String age = '', String desc = '']) {
   final parts = <Widget>[];
   void add(Widget w) {
     if (parts.isNotEmpty) {
@@ -669,7 +727,16 @@ Widget _dMeta(String type, String date, String dur, String rating,
       ),
     ));
   }
-  if (age.isNotEmpty) add(ageBadge(age, size: 13, dark: false));
+  if (age.isNotEmpty || desc.isNotEmpty) {
+    add(Row(mainAxisSize: MainAxisSize.min, children: [
+      if (age.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(right: desc.isNotEmpty ? 6 : 0),
+          child: ageBadge(age, size: 13, dark: false),
+        ),
+      descBadges(desc, size: 13),
+    ]));
+  }
   return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
 }
 
@@ -981,8 +1048,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   Widget build(BuildContext context) {
     final it = widget.item;
     var rating = _ms(_info, ['rating']);
-    if ((rating.isEmpty || rating == '0') && it.rating > 0) {
-      rating = it.rating.toStringAsFixed(1);
+    if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
+      rating = ratingCached(it).toStringAsFixed(1);
     }
     return Bg(
       child: Scaffold(
@@ -1014,6 +1081,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
                     _fmtRate(rating),
                     _detailAge(it, _info),
+                    descCached(it),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
@@ -1510,8 +1578,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   Widget build(BuildContext context) {
     final it = widget.item;
     var rating = _ms(_info, ['rating']);
-    if ((rating.isEmpty || rating == '0') && it.rating > 0) {
-      rating = it.rating.toStringAsFixed(1);
+    if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
+      rating = ratingCached(it).toStringAsFixed(1);
     }
     final seasons = _eps.keys.toList()
       ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
@@ -1551,6 +1619,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
                     _fmtRate(rating),
                     _detailAge(it, _info),
+                    descCached(it),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),

@@ -134,13 +134,15 @@ class CategoriesView extends StatelessWidget {
         ),
       ),
     );
-    if (ok == true) {
-      await app.setHidden(kind, {...app.hiddenOf(kind), cat.name});
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                '"${cat.name}" gizlendi. Ayarlar > IPTV bölümünden geri açabilirsin.')));
-      }
+    if (ok == true && context.mounted) await _hide(context, cat);
+  }
+
+  Future<void> _hide(BuildContext context, CatInfo cat) async {
+    await app.setHidden(kind, {...app.hiddenOf(kind), cat.name});
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              '"${cat.name}" gizlendi. Ayarlar > IPTV bölümünden geri açabilirsin.')));
     }
   }
 
@@ -222,6 +224,22 @@ class CategoriesView extends StatelessWidget {
                       color: accent ? Colors.white54 : const Color(0xFF3D8BFF))),
             ),
             const Icon(Icons.chevron_right, size: 20, color: Colors.white38),
+            // Kategori satırının en sağında: dikey üç nokta -> "Kategoriyi gizle"
+            if (cat != null)
+              PopupMenuButton<String>(
+                tooltip: '',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                icon: const Icon(Icons.more_vert, size: 22, color: Colors.white70),
+                onSelected: (v) {
+                  if (v == 'hide') _hide(context, cat);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'hide', child: Text('Kategoriyi gizle')),
+                ],
+              )
+            else
+              const SizedBox(width: 36),
           ],
         ),
       ),
@@ -278,6 +296,33 @@ class CategoriesView extends StatelessWidget {
   }
 }
 
+// Satırın içindeki bir öğeye odak gelince satırın tamamını (başlığıyla) ekrana kaydırır.
+// Aşağı inip yukarı çıkınca "Kaldığın Yerden Devam Et" başlığı kesik kalmasın diye.
+class FocusScrollRow extends StatelessWidget {
+  final Widget child;
+  const FocusScrollRow({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) {
+        if (!f) return;
+        // Odağın kendi küçük kaydırmasından SONRA çalışsın.
+        Future.delayed(const Duration(milliseconds: 90), () {
+          if (!context.mounted) return;
+          Scrollable.ensureVisible(context,
+              alignment: 0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut);
+        });
+      },
+      child: child,
+    );
+  }
+}
+
 // "Kaldığın yerden devam et": izlemeye başlanmış film / dizi bölümleri.
 class ContinueRow extends StatelessWidget {
   final Kind kind;
@@ -286,7 +331,8 @@ class ContinueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    // Başlık odaklanamaz; odak satıra gelince tüm satır (başlık dahil) görünür kalsın.
+    return FocusScrollRow(child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Padding(
@@ -312,7 +358,7 @@ class ContinueRow extends StatelessWidget {
         ),
         const SizedBox(height: 12),
       ],
-    );
+    ));
   }
 }
 

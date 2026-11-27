@@ -993,7 +993,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     app.addRecent(c.url);
     if (!_live && reopen) _resumeFlow(c);
-    EpgService.forChannel(c).then((l) {
+    if (_live) EpgService.forChannel(c).then((l) {
       if (!mounted || _cur != c) return;
       final now = DateTime.now();
       String? t;
@@ -1090,7 +1090,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
-      _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
+      if (_live)
+        _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
       _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
         app.toggleFav(ch.url);
@@ -1522,8 +1523,9 @@ class _PlayerPageState extends State<PlayerPage> {
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
                   kSubColorOpts, 'white')),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
-          _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
-              () => epgSourceDialog(context)),
+          if (_live)
+            _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
+                () => epgSourceDialog(context)),
         ];
         final a = await showDialog<Future<void> Function()>(
           context: context,

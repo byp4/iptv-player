@@ -38,6 +38,7 @@ part 'home_art.dart';
 part 'browse.dart';
 part 'channels.dart';
 part 'detail.dart';
+part 'meta.dart';
 part 'ai.dart';
 part 'refresh.dart';
 part 'accounts.dart';
