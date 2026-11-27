@@ -195,6 +195,10 @@ class MpvEngine implements PEngine {
       get('video-format'),
       get('audio-codec-name'),
       get('audio-params/samplerate'),
+      get('time-pos'),
+      get('core-idle'),
+      get('paused-for-cache'),
+      get('current-ao'),
     ]);
     return <String, String>{
       'decoder': v[0],
@@ -213,6 +217,10 @@ class MpvEngine implements PEngine {
       'vfmt': v[13],
       'acodec': v[14],
       'asr': v[15],
+      'tpos': v[16],
+      'idle': v[17],
+      'pfc': v[18],
+      'ao': v[19],
       'aunsup': '',
     };
   }
@@ -459,6 +467,8 @@ class Media3Engine implements PEngine {
       'aunsup': m['aunsup'] ?? '',
       'adec': m['adec'] ?? '',
       'ffmpeg': m['ffmpeg'] ?? '',
+      'pstate': m['pstate'] ?? '',
+      'ff': m['ff'] ?? '',
     };
   }
 

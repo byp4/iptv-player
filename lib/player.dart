@@ -42,7 +42,38 @@ void _rememberMpv(String url) {
 
 // mpv'de görüntü sesten kopan içerikler için otomatik seçilen çözücü (içerik başına).
 final Map<String, String> _hwMemo = <String, String>{};
-String _hwFor(String url) => _hwMemo[url] ?? app.s('hwdec', 'auto');
+
+// Donanım çözücünün takıldığı içerikler (kalıcı): bir sonraki açılışta doğrudan yazılım çözücü.
+final Set<int> _swMemo = <int>{};
+bool _swMemoLoaded = false;
+bool _inSwMemo(String url) {
+  if (!_swMemoLoaded) {
+    _swMemoLoaded = true;
+    for (final x in app.s('sw_memo').split(',')) {
+      final n = int.tryParse(x);
+      if (n != null) _swMemo.add(n);
+    }
+  }
+  return _swMemo.contains(stableHash(url));
+}
+
+void _rememberSoftware(String url) {
+  _inSwMemo(url);
+  _swMemo.add(stableHash(url));
+  final l = _swMemo.toList();
+  final keep = l.length > 80 ? l.sublist(l.length - 80) : l;
+  app.setS('sw_memo', keep.join(','));
+}
+
+void _forgetSoftware(String url) {
+  _inSwMemo(url);
+  if (_swMemo.remove(stableHash(url))) {
+    app.setS('sw_memo', _swMemo.join(','));
+  }
+}
+
+String _hwFor(String url) =>
+    _hwMemo[url] ?? (_inSwMemo(url) ? 'no' : app.s('hwdec', 'auto'));
 
 int _aspTs(String v) =>
     v.contains('@') ? (int.tryParse(v.split('@').last) ?? 0) : 0;
@@ -231,7 +262,7 @@ class _PlayerPageState extends State<PlayerPage> {
   int _wdFails = 0;
   bool _wdBusy = false;
   // Film/dizi bekçisi: yükleme ya da sarma sonrası hiç ilerlemeyen oynatmayı kurtarır.
-  static const int _vodStuckTicks = 10; // 10 x 2 sn = 20 sn takılı kalırsa müdahale
+  static const int _vodStuckTicks = 6; // 6 x 2 sn = 12 sn takılı kalırsa müdahale
   int _vodStill = 0;
   int _vodFails = 0;
   Duration _vodPos = Duration.zero;
@@ -322,6 +353,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _mpvUrls.add(u);
     _rememberMpv(u);
     if (mime.startsWith('video:')) {
+      // Cihazın donanım çözücüsü bu videoyu açamadı: mpv'de de donanımı deneme, doğrudan yazılım
+      // (yalnızca SD/HD; büyük videoda yazılım çözücü cihazı yorar).
+      if (_vidH > 0 && _vidH <= 720) {
+        _hwMemo[u] = 'no';
+        _rememberSoftware(u);
+      }
       final v = mime.substring(6);
       _engineNote =
           'Neden: görüntü (${v.isEmpty ? '?' : v}) Media3\'te açılmadı (çözücü desteklemiyor)';
@@ -557,6 +594,9 @@ class _PlayerPageState extends State<PlayerPage> {
         if (u != null) _mpvUrls.add(u);
         _engineNote = 'Neden: film 20 sn içinde başlamadı/sarılamadı (Media3)';
         await _switchEngine(mpv: true);
+      } else if (_hwFor(_cur.url) != 'no' && _vidH > 0 && _vidH <= 720) {
+        // mpv de ilerlemiyor: donanım çözücü bu videoda takılıyor olabilir → yazılım çözücü.
+        await _forceSoftware('konum 12 sn ilerlemedi');
       } else if (_vodFails < 2) {
         _vodFails++;
         await _open(_cur);
@@ -681,7 +721,8 @@ class _PlayerPageState extends State<PlayerPage> {
         'Kare/sn: ${f(g('fps'))} / kaynak ${f(g('srcfps'))}\n'
         'Ses: ${_audioLine(m)}\n'
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
-        'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn';
+        'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn\n'
+        '${eng.isMedia3 ? 'Durum: ${g('pstate')} • ilk kare: ${g('ff')}' : 'Durum: konum ${g('tpos')} • boşta ${g('idle')} • önbellek-bekleme ${g('pfc')} • ses: ${g('ao')}'}';
     if (mounted && _stats) setState(() => _statsText = t);
   }
 
@@ -756,6 +797,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // Otomatik/Donanım → Donanım (kopyalı) → Yazılım. Seçim bu içerik için hatırlanır.
   int _hwDropPrev = -1;
   int _hwBad = 0;
+  int _vidH = 0; // son bilinen video yüksekliği
   bool _hwBusy = false;
 
   Future<void> _mpvHealth(Map<String, String> m) async {
@@ -773,8 +815,8 @@ class _PlayerPageState extends State<PlayerPage> {
     final av = (double.tryParse(m['avsync'] ?? '') ?? 0).abs();
     final delta = (_hwDropPrev >= 0 && dr >= 0) ? dr - _hwDropPrev : 0;
     _hwDropPrev = dr;
-    // Normalde 2 sn'de en fazla ~50 kare akar; 40+ atlama veya 5 sn+ kopukluk bozukluktur.
-    if (delta >= 40 || av > 5) {
+    // Sağlıklı oynatmada kare atlanmaz; 2 sn'de 15+ atlama veya 2 sn+ kopukluk bozukluktur.
+    if (delta >= 15 || av > 2) {
       _hwBad++;
     } else {
       _hwBad = 0;
@@ -782,26 +824,27 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_hwBad < 3) return; // ~6 sn sürekli bozuk
     _hwBad = 0;
     _hwDropPrev = -1;
-    final cur = _hwFor(_cur.url);
-    String? next;
-    if (cur == 'auto' || cur == 'mediacodec') {
-      next = 'mediacodec-copy';
-    } else if (cur == 'mediacodec-copy') {
-      next = 'no';
-    }
-    if (next == null) return;
+    // Yazılım çözücü yalnızca SD/HD (<=720p) için uygundur; büyük videolarda yük artar.
+    if (_hwFor(_cur.url) == 'no' || _vidH <= 0 || _vidH > 720) return;
+    await _forceSoftware('görüntü sesten koptu');
+  }
+
+  // mpv'de bu içerik için yazılım çözücüye geçer ve kaldığı yerden yeniden açar.
+  // (Cihazın donanım çözücüsü bu videoyu kare kare/yavaş veriyorsa tek çare budur;
+  // SD/720p için yazılım çözücü rahat çalışır.)
+  Future<void> _forceSoftware(String why) async {
+    if (!mounted || eng.isMedia3) return;
     _hwBusy = true;
     try {
       final pos = eng.position;
-      _hwMemo[_cur.url] = next;
-      _engineNote = 'Neden: görüntü sesten koptu → çözücü '
-          '${next == 'no' ? 'Yazılım' : 'Donanım (kopyalı)'}';
+      _hwMemo[_cur.url] = 'no';
+      _rememberSoftware(_cur.url);
+      _engineNote = 'Neden: $why → çözücü Yazılım';
       await _open(_cur);
       Future.delayed(const Duration(milliseconds: 900), () {
         if (mounted && pos > const Duration(seconds: 3)) eng.seek(pos);
       });
     } finally {
-      // Yeni çözücünün oturması için bir süre yeniden değerlendirme yapma.
       Future.delayed(const Duration(seconds: 8), () => _hwBusy = false);
     }
   }
@@ -815,6 +858,7 @@ class _PlayerPageState extends State<PlayerPage> {
     var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
     if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
     final h = int.tryParse(m['h'] ?? '') ?? 0;
+    if (h > 0) _vidH = h;
     // Media3 bu canlı yayında sürekli kare düşürüyorsa (görüntü bozulur): yalnızca bu kanalı mpv'de aç.
     // 1080p ve altında mpv sorunsuz çalışır; 4K için bu yola girilmez.
     if (eng.isMedia3 && _live && h > 0 && h <= 1080) {
@@ -1423,6 +1467,7 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     if (v != null && v != cur) {
       _hwMemo.remove(_cur.url);
+      _forgetSoftware(_cur.url);
       await app.setS('hwdec', v);
       final pos = eng.position;
       await _open(_cur);
