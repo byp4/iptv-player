@@ -172,6 +172,31 @@ class PosterCard extends StatefulWidget {
 
 class _PosterCardState extends State<PosterCard> {
   bool _f = false;
+  String _age = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAge();
+  }
+
+  @override
+  void didUpdateWidget(PosterCard old) {
+    super.didUpdateWidget(old);
+    if (old.item.url != widget.item.url) _loadAge();
+  }
+
+  void _loadAge() {
+    final c = widget.item;
+    _age = ageCached(c);
+    if (_age.isNotEmpty || c.kind == Kind.live) return;
+    ageFor(c).then((v) {
+      if (mounted && v.isNotEmpty && widget.item.url == c.url) {
+        setState(() => _age = v);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.item;
@@ -228,20 +253,31 @@ class _PosterCardState extends State<PosterCard> {
                             color: kAccent,
                           ),
                         ),
-                      if (c.rating > 0 && widget.progress == null)
+                      if ((c.rating > 0 || _age.isNotEmpty) &&
+                          widget.progress == null)
                         Positioned(
                           right: 6,
                           bottom: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xCC000000),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text('★ ${c.rating.toStringAsFixed(1)}',
-                                style: const TextStyle(
-                                    fontSize: 12, color: Color(0xFFFFD54F))),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_age.isNotEmpty) ageBadge(_age),
+                              if (_age.isNotEmpty && c.rating > 0)
+                                const SizedBox(width: 4),
+                              if (c.rating > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xCC000000),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text('★ ${c.rating.toStringAsFixed(1)}',
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFFFFD54F))),
+                                ),
+                            ],
                           ),
                         ),
                     ],

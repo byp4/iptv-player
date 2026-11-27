@@ -282,8 +282,357 @@ class _DHero extends StatelessWidget {
   }
 }
 
+
+
+// Detay sayfası açılınca yaş bilgisini (panel/Wikidata) arar; bulunca sayfa yenilenir.
+extension _AgeKick on State {
+  void ageKick(Channel it) {
+    ageFor(it).then((_) {
+      // ignore: invalid_use_of_protected_member
+      if (mounted) setState(() {});
+    });
+  }
+}
+
+// Detay sayfası: panel bilgisi > önbellek/ad. Bulunursa önbelleğe de yazar (afişler kullansın).
+String _detailAge(Channel it, Map<String, dynamic> info) {
+  final a = _ageFromInfo(info);
+  if (a.isNotEmpty) {
+    if (_ageCache[_ageKey(it)] != a) _ageStore(it, a);
+    return a;
+  }
+  return ageCached(it);
+}
+
+// ---- Yaş sınırı (PG-13, TV-MA, 16+ ...) ----------------------------------------
+// Önce panelin verdiği alan (mpaa_rating / age / certification), yoksa
+// ad veya kategori içindeki "18+" gibi işaretler. Sonuç önbelleğe alınır ve
+// telefona kaydedilir; afişlerde yalnızca ekrana gelen kartlar için istenir.
+final Map<String, String> _ageCache = {}; // anahtar -> yaş ('' = bilgi yok)
+final Map<String, Future<String>> _agePending = {};
+bool _ageLoaded = false;
+bool _ageDirty = false;
+int _ageRunning = 0;
+final List<Completer<void>> _ageWaiters = [];
+
+String _normAge(String raw) {
+  var t = raw.trim();
+  if (t.isEmpty) return '';
+  final low = t.toLowerCase();
+  const none = ['0', 'nr', 'n/a', 'na', 'null', 'unrated', 'not rated', 'none', '-', 'ur'];
+  if (none.contains(low)) return '';
+  final digits = RegExp(r'^\+?(\d{1,2})\+?$').firstMatch(t);
+  if (digits != null) {
+    final n = int.parse(digits.group(1)!);
+    return n <= 0 ? '' : '$n+';
+  }
+  if (t.length > 10) return ''; // cümle gibi bir şey geldiyse gösterme
+  return t.toUpperCase();
+}
+
+String _ageFromInfo(Map<String, dynamic> m) {
+  for (final k in const [
+    'mpaa_rating', 'mpaa', 'certification', 'age_rating', 'age',
+    'content_rating', 'contentRating', 'parental_rating', 'rated',
+  ]) {
+    final v = _normAge(_ms(m, [k]));
+    if (v.isNotEmpty) return v;
+  }
+  return '';
+}
+
+String _ageFromTitle(Channel c) {
+  final re = RegExp(
+      r'(?:^|[\s\[\(\|])(?:\+\s?(7|10|12|13|14|15|16|17|18|21)|(7|10|12|13|14|15|16|17|18|21)\s?\+)(?=$|[\s\]\)\|])');
+  for (final s in [c.name, c.group]) {
+    final m = re.firstMatch(s);
+    if (m != null) return '${m.group(1) ?? m.group(2)}+';
+  }
+  return '';
+}
+
+String _ageKey(Channel c) => '${app.active?.id ?? ''}|${c.url}';
+
+Future<void> _ageLoad() async {
+  if (_ageLoaded) return;
+  _ageLoaded = true;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final j = jsonDecode(p.getString('age_cache_v2') ?? '{}');
+    if (j is Map) {
+      j.forEach((k, v) => _ageCache.putIfAbsent('$k', () => '$v'));
+    }
+  } catch (_) {}
+}
+
+void _ageSave() {
+  if (_ageDirty) return;
+  _ageDirty = true;
+  Timer(const Duration(seconds: 5), () async {
+    _ageDirty = false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      var m = _ageCache;
+      if (m.length > 6000) {
+        m = Map.fromEntries(m.entries.skip(m.length - 6000));
+      }
+      await p.setString('age_cache_v2', jsonEncode(m));
+    } catch (_) {}
+  });
+}
+
+void _ageStore(Channel c, String age) {
+  _ageCache[_ageKey(c)] = age;
+  _ageSave();
+}
+
+// Önbellekteki / addan çıkarılabilen yaş (ağ isteği yapmaz).
+String ageCached(Channel c) {
+  final v = _ageCache[_ageKey(c)];
+  if (v != null && v.isNotEmpty) return v;
+  return _ageFromTitle(c);
+}
+
+Future<void> _ageSlot() async {
+  if (_ageRunning < 3) {
+    _ageRunning++;
+    return;
+  }
+  final w = Completer<void>();
+  _ageWaiters.add(w);
+  await w.future;
+}
+
+void _ageRelease() {
+  if (_ageWaiters.isNotEmpty) {
+    _ageWaiters.removeAt(0).complete();
+  } else {
+    _ageRunning--;
+  }
+}
+
+// Afiş kartları için: yaş sınırını getirir. Sıra: önbellek > addaki işaret >
+// panel (Xtream) > Wikidata (anahtarsız, M3U için de çalışır). Bilgi yoksa ''.
+Future<String> ageFor(Channel c) {
+  if (c.kind == Kind.live) return Future.value('');
+  final key = _ageKey(c);
+  return _agePending.putIfAbsent(key, () async {
+    await _ageLoad();
+    final hit = _ageCache[key];
+    if (hit != null) return hit.isNotEmpty ? hit : _ageFromTitle(c);
+    final t = _ageFromTitle(c);
+    if (t.isNotEmpty) return t;
+    final a = app.active;
+    var age = '';
+    var failed = false;
+    await _ageSlot();
+    try {
+      // 1) Panelin kendi bilgisi (yalnızca Xtream / Xtream biçimli link)
+      if (a != null) {
+        try {
+          if (c.kind == Kind.series) {
+            if (a.type == 'xtream' && c.id.isNotEmpty) {
+              final j = await XtreamApi(a).seriesInfo(c.id);
+              final info = j['info'];
+              if (info is Map) age = _ageFromInfo(info.cast<String, dynamic>());
+            }
+          } else {
+            final ref = _xtreamRef(a, c);
+            if (ref != null) {
+              age = _ageFromInfo(await XtreamApi(ref.acc).vodInfo(ref.id));
+            }
+          }
+        } catch (_) {
+          failed = true;
+        }
+      }
+      // 2) Panelde yoksa: Wikidata (API anahtarı gerekmez)
+      if (age.isEmpty) {
+        try {
+          age = await _wikidataAge(c);
+        } catch (_) {
+          failed = true;
+        }
+      }
+    } finally {
+      _ageRelease();
+    }
+    // Geçici hata varsa boş sonuç kaydedilmez; bir dahaki sefere tekrar denenir.
+    if (age.isNotEmpty || !failed) _ageStore(c, age);
+    return age;
+  }).whenComplete(() {
+    _agePending.remove(key); // blok gövde: Future döndürmesin (kendini beklemesin)
+  });
+}
+
+// ---- Wikidata'dan yaş sınırı (anahtarsız) ---------------------------------------
+// Film/dizi adı temizlenir, Wikidata'da aranır; adı birebir tutan kayıtlardan
+// "MPAA film rating" (P1657) veya "FSK" (P1981) değeri okunur. Eşleşme emin
+// değilse hiçbir şey gösterilmez (yanlış yaş yazmaktansa boş bırakır).
+final Map<String, String> _wdLabel = {};
+
+List<String> _splitTitle(String raw) {
+  var t = raw.split(' • ').first;
+  final ym = RegExp(r'(?<!\d)((?:19|20)\d{2})(?!\d)').allMatches(t).toList();
+  var year = ym.isEmpty ? '' : ym.last.group(1)!;
+  t = t.replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)|\{[^}]*\}'), ' ');
+  t = t.replaceFirst(RegExp(r'^\s*\|?\s*[A-Z]{2,3}\s*\|?\s*[:\-–]\s+'), '');
+  t = t.replaceAll(RegExp(r'\bS\d{1,2}\s?[EB]\d{1,3}\b.*$', caseSensitive: false), ' ');
+  t = t.replaceAll(RegExp(r'\b\d{1,2}\.?\s?(sezon|season)\b.*$', caseSensitive: false), ' ');
+  t = t.replaceAll(
+      RegExp(
+          r'\b(4k|uhd|fhd|hd|1080p|720p|2160p|web-?dl|blu-?ray|bdrip|x26[45]|hevc|dublaj\w*|t[üu]rk[çc]e|altyaz[ıi]l[ıi]|dual|multi)\b',
+          caseSensitive: false),
+      ' ');
+  t = t.replaceAll(RegExp(r'[_\.]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final tail = RegExp(r'\s+((?:19|20)\d{2})$').firstMatch(t);
+  if (tail != null && t.length > tail.group(0)!.length) {
+    year = tail.group(1)!;
+    t = t.substring(0, tail.start).trim();
+  }
+  t = t.replaceFirst(RegExp(r'[\s\-–:|]+$'), '');
+  return [t, year];
+}
+
+String _normT(String s) =>
+    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+Future<Map<String, dynamic>> _wdGet(Map<String, String> q) async {
+  final u = Uri.https('www.wikidata.org', '/w/api.php',
+      {...q, 'format': 'json', 'origin': '*'});
+  final r = await http.get(u, headers: {
+    'User-Agent': 'AkincilarIPTV/1.0 (iptv player)'
+  }).timeout(const Duration(seconds: 10));
+  if (r.statusCode != 200) throw Exception('wikidata ${r.statusCode}');
+  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  return j is Map ? j.cast<String, dynamic>() : <String, dynamic>{};
+}
+
+List<String> _wdClaimIds(Map ent, String prop) {
+  final claims = ent['claims'];
+  if (claims is! Map) return const [];
+  final l = claims[prop];
+  if (l is! List) return const [];
+  final out = <String>[];
+  for (final c in l) {
+    try {
+      final v = c['mainsnak']['datavalue']['value'];
+      if (v is Map && v['id'] != null) out.add('${v['id']}');
+    } catch (_) {}
+  }
+  return out;
+}
+
+String _ageFromRatingLabel(String label) {
+  final up = label.toUpperCase();
+  final fsk = RegExp(r'FSK\D*(\d{1,2})').firstMatch(up);
+  if (fsk != null) {
+    final n = int.parse(fsk.group(1)!);
+    return n == 0 ? '' : '$n+';
+  }
+  final m = RegExp(r'\b(NC-17|TV-MA|TV-14|TV-PG|TV-Y7|TV-Y|TV-G|PG-13|PG|G|R)\b')
+      .firstMatch(up);
+  return m == null ? '' : m.group(1)!;
+}
+
+Future<String> _wikidataAge(Channel c) async {
+  final sp = _splitTitle(c.name);
+  final title = sp[0], year = sp[1];
+  if (title.length < 2) return '';
+  final want = _normT(title);
+  if (want.isEmpty) return '';
+  final cands = <String, String>{}; // Q-kimliği -> açıklama
+  for (final lang in const ['tr', 'en']) {
+    final j = await _wdGet({
+      'action': 'wbsearchentities',
+      'search': title,
+      'language': lang,
+      'uselang': lang,
+      'type': 'item',
+      'limit': '8',
+    });
+    final l = j['search'];
+    if (l is! List) continue;
+    for (final e in l) {
+      if (e is! Map) continue;
+      final m = e['match'];
+      final names = [
+        '${e['label'] ?? ''}',
+        if (m is Map) '${m['text'] ?? ''}',
+      ];
+      if (names.any((n) => _normT(n) == want)) {
+        cands.putIfAbsent('${e['id']}', () => '${e['description'] ?? ''}'.toLowerCase());
+      }
+    }
+  }
+  if (cands.isEmpty) return '';
+  final isSeries = c.kind == Kind.series;
+  final ids = cands.keys.toList();
+  int score(String id) {
+    final d = cands[id] ?? '';
+    var sc = 0;
+    if (year.isNotEmpty && d.contains(year)) sc += 2;
+    final looksSeries = d.contains('series') || d.contains('dizi');
+    if (isSeries == looksSeries) sc += 1;
+    return sc;
+  }
+
+  ids.sort((a, b) => score(b).compareTo(score(a)));
+  final ents = await _wdGet({
+    'action': 'wbgetentities',
+    'ids': ids.take(8).join('|'),
+    'props': 'claims',
+  });
+  final emap = ents['entities'];
+  if (emap is! Map) return '';
+  for (final id in ids) {
+    final ent = emap[id];
+    if (ent is! Map) continue;
+    final r = [..._wdClaimIds(ent, 'P1657'), ..._wdClaimIds(ent, 'P1981')];
+    for (final rid in r) {
+      var label = _wdLabel[rid];
+      if (label == null) {
+        final lj = await _wdGet({
+          'action': 'wbgetentities',
+          'ids': rid,
+          'props': 'labels',
+          'languages': 'en',
+        });
+        try {
+          label = '${lj['entities'][rid]['labels']['en']['value']}';
+        } catch (_) {
+          label = '';
+        }
+        _wdLabel[rid] = label;
+      }
+      final age = _ageFromRatingLabel(label);
+      if (age.isNotEmpty) return age;
+    }
+  }
+  return '';
+}
+
+// Küçük çerçeveli yaş rozeti (afiş ve detay için).
+Widget ageBadge(String age, {double size = 11, bool dark = true}) {
+  if (age.isEmpty) return const SizedBox.shrink();
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: size * 0.5, vertical: 2),
+    decoration: BoxDecoration(
+      color: dark ? const Color(0xCC000000) : Colors.transparent,
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: Colors.white70, width: 1.2),
+    ),
+    child: fm.Text(age,
+        style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w700,
+            color: Colors.white)),
+  );
+}
+
 // "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
-Widget _dMeta(String type, String date, String dur, String rating) {
+Widget _dMeta(String type, String date, String dur, String rating,
+    [String age = '']) {
   final parts = <Widget>[];
   void add(Widget w) {
     if (parts.isNotEmpty) {
@@ -320,6 +669,7 @@ Widget _dMeta(String type, String date, String dur, String rating) {
       ),
     ));
   }
+  if (age.isNotEmpty) add(ageBadge(age, size: 13, dark: false));
   return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
 }
 
@@ -598,6 +948,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     super.initState();
     _readyT = Timer(const Duration(seconds: 4), _markReady); // sunucu yavaşsa takılma
     _fetch();
+    ageKick(widget.item);
   }
 
   @override
@@ -662,6 +1013,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
                     _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
                     _fmtRate(rating),
+                    _detailAge(it, _info),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
@@ -959,6 +1311,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     super.initState();
     _readyT = Timer(const Duration(seconds: 4), _markReady);
     _fetch();
+    ageKick(widget.item);
   }
 
   @override
@@ -1197,6 +1550,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
                     _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
                     _fmtRate(rating),
+                    _detailAge(it, _info),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
