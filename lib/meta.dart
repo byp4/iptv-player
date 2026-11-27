@@ -1,18 +1,21 @@
 part of 'main.dart';
 
-// ---- IMDb puanı + yaş sınırı çözücü (API anahtarı gerekmez) ---------------------
-// M3U listelerinde puan / yaş bilgisi yoktur. Film-dizi adı temizlenir, IMDb'nin
-// öneri servisinde aranır (kimlik + yıl + tür eşleşmesi), puan Cinemeta'dan,
-// yaş sınırı (PG-13, R, TV-MA ...) IMDb sayfasındaki "contentRating"den okunur.
-// Sonuç telefona kaydedilir; aynı yapım bir daha sorulmaz. Eşleşme emin değilse
-// hiçbir şey gösterilmez.
+// ---- IMDb puanı + yaş sınırı + içerik simgeleri çözücü (API anahtarı gerekmez) ---
+// M3U listelerinde bu bilgiler yoktur. Film-dizi adı temizlenir, IMDb'nin öneri
+// servisinde aranır (kimlik + yıl + tür eşleşmesi). Puan Cinemeta'dan; yaş sınırı
+// ve içerik simgeleri IMDb "Parents Guide" sayfasından gelir:
+//   yaş: 1) Türkiye sınıflandırması  2) ABD (PG-13, R...)  3) sayfadaki şiddet
+//   düzeylerinden tahmin ('~' ile işaretli, soluk çerçeveli rozet).
+// Sonuç telefona kaydedilir; geçici hata (engel / ağ) kaydedilmez, sonra yeniden denenir.
 
 class _Meta {
   final String id; // IMDb kimliği (tt...) — '' = bulunamadı
   final double rating;
-  final String age;
-  final bool failed; // geçici ağ hatası: kaydedilmez, sonra yeniden denenir
-  const _Meta(this.id, this.rating, this.age, [this.failed = false]);
+  final String age; // Türkiye biçimi; '~13+' = tahmin
+  final String desc; // v = şiddet/korku, s = cinsellik, n = olumsuz örnek
+  final bool failed; // eksik/geçici: kaydedilmez, sonra yeniden denenir
+  const _Meta(this.id, this.rating, this.age,
+      [this.desc = '', this.failed = false]);
 }
 
 const String _metaUA =
@@ -25,6 +28,7 @@ bool _metaLoaded = false;
 bool _metaDirty = false;
 int _metaRunning = 0;
 final List<Completer<void>> _metaWaiters = [];
+DateTime _imdbCool = DateTime.fromMillisecondsSinceEpoch(0); // engel sonrası bekleme
 
 String _metaKey(Channel c) {
   final sp = _splitTitle(c.name);
@@ -36,13 +40,13 @@ Future<void> _metaLoad() async {
   _metaLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('meta_cache_v2') ?? '{}');
+    final j = jsonDecode(p.getString('meta_cache_v3') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         final s = '$v'.split('|');
-        if (s.length >= 3) {
-          _metaCache.putIfAbsent(
-              '$k', () => _Meta(s[0], double.tryParse(s[1]) ?? 0, s[2]));
+        if (s.length >= 4) {
+          _metaCache.putIfAbsent('$k',
+              () => _Meta(s[0], double.tryParse(s[1]) ?? 0, s[2], s[3]));
         }
       });
     }
@@ -58,8 +62,9 @@ void _metaSave() {
       final p = await SharedPreferences.getInstance();
       var e = _metaCache.entries.toList();
       if (e.length > 8000) e = e.sublist(e.length - 8000);
-      await p.setString('meta_cache_v2', jsonEncode({
-        for (final x in e) x.key: '${x.value.id}|${x.value.rating}|${x.value.age}'
+      await p.setString('meta_cache_v3', jsonEncode({
+        for (final x in e)
+          x.key: '${x.value.id}|${x.value.rating}|${x.value.age}|${x.value.desc}'
       }));
     } catch (_) {}
   });
@@ -106,6 +111,26 @@ Future<_Meta> _metaOf(Channel c) {
   });
 }
 
+// Hiç veri yokken / veri gelene kadar gösterilen yedek rozet: ad + kategori
+// ipuçlarından tahmin ('~' = tahmin, soluk çerçeve). İpucu yoksa varsayılan '~Genel'.
+String guessAge(Channel c) {
+  if (c.kind == Kind.live) return '';
+  final t = '${c.name} ${c.group}'.toLowerCase();
+  bool has(List<String> k) => k.any((e) => t.contains(e));
+  if (has(['erotik', 'erotic', '+18', '18+', 'adult', 'xxx'])) return '~18+';
+  if (has(['korku', 'horror', 'gerilim', 'thriller', 'crime', 'suç', 'gore'])) {
+    return '~16+';
+  }
+  if (has(['çocuk', 'cocuk', 'kids', 'animasyon', 'animation', 'cartoon',
+      'çizgi', 'cizgi', 'family', 'disney'])) {
+    return '~Genel';
+  }
+  if (has(['aksiyon', 'action', 'macera', 'bilim kurgu', 'sci-fi', 'fantastik'])) {
+    return '~13+';
+  }
+  return '~Genel'; // hiçbir ipucu yoksa varsayılan
+}
+
 // Önbellekteki IMDb puanı (ağ isteği yapmaz). 0 = bilinmiyor.
 double ratingCached(Channel c) {
   if (c.rating > 0) return c.rating;
@@ -118,6 +143,52 @@ Future<double> ratingFor(Channel c) async {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
   return (await _metaOf(c)).rating;
+}
+
+// İçerik simgesi kodları (önbellek / IMDb).
+String descCached(Channel c) {
+  if (c.kind == Kind.live) return '';
+  return _metaCache[_metaKey(c)]?.desc ?? '';
+}
+
+Future<String> descFor(Channel c) async {
+  if (c.kind == Kind.live) return '';
+  return (await _metaOf(c)).desc;
+}
+
+int _sevLevel(String s) {
+  switch (s.toUpperCase()) {
+    case 'MILD':
+      return 1;
+    case 'MODERATE':
+      return 2;
+    case 'SEVERE':
+      return 3;
+  }
+  return 0;
+}
+
+// "Parents Guide" sayfasından ülke sınıflandırması (JSON ya da HTML biçimi).
+String _certFrom(String body, String code, String name) {
+  var m = RegExp('"id"\\s*:\\s*"$code"[\\s\\S]{0,250}?"rating"\\s*:\\s*"([^"]+)"')
+      .firstMatch(body);
+  if (m != null) return m.group(1)!.trim();
+  m = RegExp('certificates=$code[^>]*>\\s*$name\\s*:\\s*([^<]+)<',
+          caseSensitive: false)
+      .firstMatch(body);
+  return m?.group(1)?.trim() ?? '';
+}
+
+// Şiddet düzeylerinden yaş tahmini (yalnızca sınıflandırma hiç bulunamazsa).
+String _estimateAge(Map<String, int> sev) {
+  int g(String k) => sev[k] ?? 0;
+  if (g('NUDITY') >= 3 || g('VIOLENCE') >= 3) return '18+';
+  if (g('FRIGHTENING') >= 3 || g('PROFANITY') >= 3) return '16+';
+  if (g('NUDITY') >= 2 || g('VIOLENCE') >= 2) return '13+';
+  if (g('FRIGHTENING') >= 2 || g('PROFANITY') >= 2 || g('ALCOHOL') >= 2) {
+    return '10+';
+  }
+  return 'Genel';
 }
 
 Future<_Meta> _metaFetch(Channel c) async {
@@ -137,7 +208,7 @@ Future<_Meta> _metaFetch(Channel c) async {
     final r = await http.get(
         Uri.parse('https://v3.sg.media-imdb.com/suggestion/$letter/$q.json'),
         headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
-    if (r.statusCode != 200) return const _Meta('', 0, '', true);
+    if (r.statusCode != 200) return const _Meta('', 0, '', '', true);
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final d = j is Map ? j['d'] : null;
     var best = -1;
@@ -179,7 +250,7 @@ Future<_Meta> _metaFetch(Channel c) async {
     }
     if (best < 1) id = '';
   } catch (_) {
-    return const _Meta('', 0, '', true);
+    return const _Meta('', 0, '', '', true);
   }
   if (id.isEmpty) return const _Meta('', 0, '');
 
@@ -197,146 +268,78 @@ Future<_Meta> _metaFetch(Channel c) async {
     }
   } catch (_) {}
 
-  // 3) Yaş sınırı (ve puan yedeği): IMDb başlık sayfasındaki JSON-LD
-  var age = '';
+  // 3) Parents Guide: sınıflandırmalar + şiddet düzeyleri (tek istek)
+  if (DateTime.now().isBefore(_imdbCool)) {
+    return _Meta(id, rating, '', '', true); // IMDb az önce engelledi: bekle
+  }
+  String body;
   try {
-    final r = await http.get(Uri.parse('https://www.imdb.com/title/$id/'),
+    await Future.delayed(const Duration(milliseconds: 150));
+    final r = await http.get(
+        Uri.parse('https://www.imdb.com/title/$id/parentalguide/'),
         headers: {
           'User-Agent': _metaUA,
           'Accept-Language': 'en-US,en;q=0.9',
-        }).timeout(const Duration(seconds: 10));
-    if (r.statusCode == 200) {
-      final body = utf8.decode(r.bodyBytes, allowMalformed: true);
-      final cr = RegExp(r'"contentRating"\s*:\s*"([^"]+)"').firstMatch(body);
-      if (cr != null) age = _ageFromRatingLabel(cr.group(1)!);
-      if (rating <= 0) {
-        final rv = RegExp(
-                r'"aggregateRating"\s*:\s*\{[^}]*?"ratingValue"\s*:\s*"?([0-9.]+)')
-            .firstMatch(body);
-        if (rv != null) rating = double.tryParse(rv.group(1)!) ?? 0;
-      }
+        }).timeout(const Duration(seconds: 12));
+    if (r.statusCode != 200) {
+      _imdbCool = DateTime.now().add(const Duration(seconds: 90));
+      return _Meta(id, rating, '', '', true);
     }
-  } catch (_) {}
-  return _Meta(id, rating, age);
-}
-
-// ---- İçerik simgeleri (Şiddet/Korku, Cinsellik/Çıplaklık, Olumsuz örnek) -------
-// IMDb "Parents Guide" sayfasındaki şiddet düzeyine göre Türkiye'deki üç içerik
-// simgesine çevrilir. Kodlar: v = şiddet veya korku, s = cinsellik veya çıplaklık,
-// n = olumsuz örnek (alkol/uyuşturucu/sigara, ağır küfür). "Orta" ve üstü gösterilir.
-
-final Map<String, String> _descCache = {}; // metaKey -> kodlar ('' = yok)
-final Map<String, Future<String>> _descPending = {};
-bool _descLoaded = false;
-bool _descDirty = false;
-
-Future<void> _descLoad() async {
-  if (_descLoaded) return;
-  _descLoaded = true;
-  try {
-    final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('desc_cache_v1') ?? '{}');
-    if (j is Map) j.forEach((k, v) => _descCache.putIfAbsent('$k', () => '$v'));
-  } catch (_) {}
-}
-
-void _descSave() {
-  if (_descDirty) return;
-  _descDirty = true;
-  Timer(const Duration(seconds: 5), () async {
-    _descDirty = false;
-    try {
-      final p = await SharedPreferences.getInstance();
-      var e = _descCache.entries.toList();
-      if (e.length > 8000) e = e.sublist(e.length - 8000);
-      await p.setString(
-          'desc_cache_v1', jsonEncode({for (final x in e) x.key: x.value}));
-    } catch (_) {}
-  });
-}
-
-// Önbellekteki simge kodları (ağ isteği yapmaz).
-String descCached(Channel c) {
-  if (c.kind == Kind.live) return '';
-  return _descCache[_metaKey(c)] ?? '';
-}
-
-int _sevLevel(String s) {
-  switch (s.toUpperCase()) {
-    case 'MILD':
-      return 1;
-    case 'MODERATE':
-      return 2;
-    case 'SEVERE':
-      return 3;
+    body = utf8.decode(r.bodyBytes, allowMalformed: true);
+  } catch (_) {
+    return _Meta(id, rating, '', '', true);
   }
-  return 0;
-}
 
-// Detay sayfası açılınca çağrılır (afişler için istek yapılmaz, ağır sayfa).
-Future<String> descFor(Channel c) {
-  if (c.kind == Kind.live) return Future.value('');
-  final key = _metaKey(c);
-  return _descPending.putIfAbsent(key, () async {
-    await _descLoad();
-    final hit = _descCache[key];
-    if (hit != null) return hit;
-    final m = await _metaOf(c);
-    if (m.failed) return '';
-    if (m.id.isEmpty) {
-      _descCache[key] = '';
-      _descSave();
-      return '';
+  final sev = <String, int>{};
+  for (final x in RegExp(
+          r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,700}?"severity"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
+          caseSensitive: false)
+      .allMatches(body)) {
+    sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
+  }
+  if (sev.isEmpty) {
+    for (final x in RegExp(
+            r'advisory-(nudity|violence|profanity|alcohol|frightening)[\s\S]{0,2500}?ipl-status-pill[^>]*>\s*(None|Mild|Moderate|Severe)',
+            caseSensitive: false)
+        .allMatches(body)) {
+      sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
     }
-    await _metaSlot();
+  }
+
+  // Yaş: Türkiye > ABD > (title sayfası contentRating) > tahmin
+  var age = trAge(_certFrom(body, 'TR', 'Turkey'));
+  if (age.isEmpty) age = _ageFromRatingLabel(_certFrom(body, 'US', 'United States'));
+  if (age.isEmpty) {
     try {
-      final r = await http.get(
-          Uri.parse('https://www.imdb.com/title/${m.id}/parentalguide/'),
+      final r = await http.get(Uri.parse('https://www.imdb.com/title/$id/'),
           headers: {
             'User-Agent': _metaUA,
             'Accept-Language': 'en-US,en;q=0.9',
-          }).timeout(const Duration(seconds: 12));
-      if (r.statusCode != 200) return '';
-      final body = utf8.decode(r.bodyBytes, allowMalformed: true);
-      final sev = <String, int>{};
-      // Yeni sayfa (JSON): kategori kimliği ve ardından şiddet düzeyi
-      for (final x in RegExp(
-              r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,700}?"severity"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
-              caseSensitive: false)
-          .allMatches(body)) {
-        sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
-      }
-      // Eski sayfa (HTML) yedeği
-      if (sev.isEmpty) {
-        for (final x in RegExp(
-                r'advisory-(nudity|violence|profanity|alcohol|frightening)[\s\S]{0,2500}?ipl-status-pill[^>]*>\s*(None|Mild|Moderate|Severe)',
-                caseSensitive: false)
-            .allMatches(body)) {
-          sev.putIfAbsent(
-              x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
+          }).timeout(const Duration(seconds: 10));
+      if (r.statusCode == 200) {
+        final t = utf8.decode(r.bodyBytes, allowMalformed: true);
+        final cr = RegExp(r'"contentRating"\s*:\s*"([^"]+)"').firstMatch(t);
+        if (cr != null) age = _ageFromRatingLabel(cr.group(1)!);
+        if (rating <= 0) {
+          final rv = RegExp(
+                  r'"aggregateRating"\s*:\s*\{[^}]*?"ratingValue"\s*:\s*"?([0-9.]+)')
+              .firstMatch(t);
+          if (rv != null) rating = double.tryParse(rv.group(1)!) ?? 0;
         }
       }
-      if (sev.isEmpty) return ''; // sayfa okunamadı: kaydetme, sonra yeniden dene
-      final sb = StringBuffer();
-      if ((sev['VIOLENCE'] ?? 0) >= 2 || (sev['FRIGHTENING'] ?? 0) >= 2) {
-        sb.write('v');
-      }
-      if ((sev['NUDITY'] ?? 0) >= 2) sb.write('s');
-      if ((sev['ALCOHOL'] ?? 0) >= 2 || (sev['PROFANITY'] ?? 0) >= 3) {
-        sb.write('n');
-      }
-      final out = sb.toString();
-      _descCache[key] = out;
-      _descSave();
-      return out;
-    } catch (_) {
-      return '';
-    } finally {
-      _metaRelease();
-    }
-  }).whenComplete(() {
-    _descPending.remove(key);
-  });
+    } catch (_) {}
+  }
+  if (age.isEmpty && sev.isNotEmpty) age = '~${_estimateAge(sev)}';
+
+  // İçerik simgeleri: "Orta" ve üstü
+  final sb = StringBuffer();
+  if ((sev['VIOLENCE'] ?? 0) >= 2 || (sev['FRIGHTENING'] ?? 0) >= 2) sb.write('v');
+  if ((sev['NUDITY'] ?? 0) >= 2) sb.write('s');
+  if ((sev['ALCOHOL'] ?? 0) >= 2 || (sev['PROFANITY'] ?? 0) >= 3) sb.write('n');
+
+  // Sayfa hiç okunamadıysa (ne sınıflandırma ne düzey) kaydetme: yeniden denensin.
+  if (age.isEmpty && sev.isEmpty) return _Meta(id, rating, '', '', true);
+  return _Meta(id, rating, age, sb.toString());
 }
 
 // Türkiye işaretlerine benzer yuvarlak simgeler: şiddet/korku, cinsellik, olumsuz örnek.

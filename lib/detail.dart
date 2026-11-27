@@ -311,7 +311,8 @@ String _detailAge(Channel it, Map<String, dynamic> info) {
     if (_ageCache[_ageKey(it)] != a) _ageStore(it, a);
     return a;
   }
-  return ageCached(it);
+  final v = ageCached(it);
+  return v.isNotEmpty ? v : guessAge(it); // rozet hiçbir zaman boş kalmasın
 }
 
 // ---- Yaş sınırı (PG-13, TV-MA, 16+ ...) ----------------------------------------
@@ -335,6 +336,7 @@ String trAge(String raw) {
   if (low == 'genel' || low == 'genel izleyici') return 'Genel';
   final up = t.toUpperCase();
   switch (up) {
+    case 'ALL':
     case 'G':
     case 'TV-G':
     case 'TV-Y':
@@ -405,7 +407,7 @@ Future<void> _ageLoad() async {
   _ageLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('age_cache_v4') ?? '{}');
+    final j = jsonDecode(p.getString('age_cache_v5') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) => _ageCache.putIfAbsent('$k', () => '$v'));
     }
@@ -423,7 +425,7 @@ void _ageSave() {
       if (m.length > 6000) {
         m = Map.fromEntries(m.entries.skip(m.length - 6000));
       }
-      await p.setString('age_cache_v4', jsonEncode(m));
+      await p.setString('age_cache_v5', jsonEncode(m));
     } catch (_) {}
   });
 }
@@ -511,7 +513,7 @@ Future<String> ageFor(Channel c) {
       _ageRelease();
     }
     // Geçici hata varsa boş sonuç kaydedilmez; bir dahaki sefere tekrar denenir.
-    if (age.isNotEmpty || !failed) _ageStore(c, age);
+    if (!age.startsWith('~') && (age.isNotEmpty || !failed)) _ageStore(c, age);
     return age;
   }).whenComplete(() {
     _agePending.remove(key); // blok gövde: Future döndürmesin (kendini beklemesin)
@@ -664,7 +666,9 @@ Future<String> _wikidataAge(Channel c) async {
 
 // Türkiye işaretine benzer yuvarlak yaş rozeti (afiş ve detay için).
 Widget ageBadge(String age, {double size = 11, bool dark = true}) {
-  final a = trAge(age);
+  final est = age.startsWith('~'); // tahmin: soluk çerçeve
+  final raw = est ? age.substring(1) : age;
+  final a = raw == '?' ? '?' : trAge(raw);
   if (a.isEmpty) return const SizedBox.shrink();
   final d = size * 2.3;
   final genel = a == 'Genel';
@@ -677,14 +681,14 @@ Widget ageBadge(String age, {double size = 11, bool dark = true}) {
       color: dark ? const Color(0xE6000000) : const Color(0x33000000),
       shape: genel ? BoxShape.rectangle : BoxShape.circle,
       borderRadius: genel ? BorderRadius.circular(d / 2) : null,
-      border: Border.all(color: Colors.white, width: 1.6),
+      border: Border.all(color: est ? Colors.white54 : Colors.white, width: 1.6),
     ),
     child: fm.Text(a,
         style: TextStyle(
             fontSize: genel ? size * 0.85 : size,
             fontWeight: FontWeight.w800,
             height: 1.0,
-            color: Colors.white)),
+            color: est ? Colors.white70 : Colors.white)),
   );
 }
 

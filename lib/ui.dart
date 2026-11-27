@@ -174,6 +174,7 @@ class _PosterCardState extends State<PosterCard> {
   bool _f = false;
   String _age = '';
   String _desc = ''; // içerik simgeleri (yalnızca önbellekteyse)
+  int _tries = 0; // geçici hatada yaş/simge aramasını birkaç kez yeniden dener
   double _rate = 0; // listede puan yoksa IMDb'den gelen puan (M3U vb.)
 
   @override
@@ -192,6 +193,13 @@ class _PosterCardState extends State<PosterCard> {
     final c = widget.item;
     _rate = ratingCached(c);
     _desc = descCached(c);
+    if (c.kind != Kind.live) {
+      descFor(c).then((v) {
+        if (mounted && v.isNotEmpty && widget.item.url == c.url) {
+          setState(() => _desc = v);
+        }
+      });
+    }
     if (_rate <= 0 && c.kind != Kind.live) {
       ratingFor(c).then((v) {
         if (mounted && v > 0 && widget.item.url == c.url) {
@@ -202,8 +210,14 @@ class _PosterCardState extends State<PosterCard> {
     _age = ageCached(c);
     if (_age.isNotEmpty || c.kind == Kind.live) return;
     ageFor(c).then((v) {
-      if (mounted && v.isNotEmpty && widget.item.url == c.url) {
+      if (!mounted || widget.item.url != c.url) return;
+      if (v.isNotEmpty) {
         setState(() => _age = v);
+      } else if (_tries++ < 3) {
+        // IMDb geçici engellediyse / ağ yoksa: biraz sonra tekrar dene.
+        Future.delayed(const Duration(seconds: 30), () {
+          if (mounted && widget.item.url == c.url) _loadAge();
+        });
       }
     });
   }
@@ -212,6 +226,7 @@ class _PosterCardState extends State<PosterCard> {
   Widget build(BuildContext context) {
     final c = widget.item;
     final rate = c.rating > 0 ? c.rating : _rate;
+    final age = c.kind == Kind.live ? '' : (_age.isNotEmpty ? _age : guessAge(c));
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -265,33 +280,35 @@ class _PosterCardState extends State<PosterCard> {
                             color: kAccent,
                           ),
                         ),
-                      if ((rate > 0 || _age.isNotEmpty || _desc.isNotEmpty) &&
-                          widget.progress == null)
+                      // Sağ üst: içerik simgeleri + yaş rozeti (her filmde/dizide var).
+                      if (age.isNotEmpty)
                         Positioned(
                           right: 6,
-                          bottom: 6,
+                          top: 6,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (_desc.isNotEmpty)
                                 descBadges(_desc, size: 8),
-                              if (_age.isNotEmpty) ageBadge(_age, size: 10),
-                              if (_age.isNotEmpty && rate > 0)
-                                const SizedBox(width: 4),
-                              if (rate > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xCC000000),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text('★ ${rate.toStringAsFixed(1)}',
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFFFFD54F))),
-                                ),
+                              ageBadge(age, size: 10),
                             ],
+                          ),
+                        ),
+                      // Sağ alt: IMDb puanı
+                      if (rate > 0 && widget.progress == null)
+                        Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC000000),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text('★ ${rate.toStringAsFixed(1)}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Color(0xFFFFD54F))),
                           ),
                         ),
                     ],
