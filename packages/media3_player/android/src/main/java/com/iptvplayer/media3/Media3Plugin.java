@@ -76,11 +76,18 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     private long lastRendered = 0;
     private long lastRenderTime = 0;
     private double measuredFps = 0;
+    // Film/dizide görüntü gelmiyor mu? (video izi var, ses çalıyor ama hiç kare çizilmiyor)
+    private boolean firstFrame = false;
+    private boolean videoSeen = false;
+    private String videoMime = "";
+    private long noFrameSince = 0;
+    private boolean videoProblemSent = false;
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             sendPos();
+            checkVideo();
             main.postDelayed(this, 500);
         }
     };
@@ -262,6 +269,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
 
         player.addListener(new Player.Listener() {
             @Override
+            public void onRenderedFirstFrame() {
+                firstFrame = true;
+            }
+
+            @Override
             public void onPlaybackStateChanged(int state) {
                 emitState();
             }
@@ -383,6 +395,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         lastRendered = 0;
         lastRenderTime = 0;
         measuredFps = 0;
+        firstFrame = false;
+        videoSeen = false;
+        videoMime = "";
+        noFrameSince = 0;
+        videoProblemSent = false;
         player.setPlaybackSpeed(1.0f);
         player.setMediaItem(mib.build());
         player.prepare();
@@ -450,6 +467,29 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         }
     }
 
+    // Film/dizide: video izi var, oynatma hazır ve çalıyor ama 4 sn'dir tek kare bile çizilmedi
+    // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez). Dart tarafı mpv'ye geçer.
+    private void checkVideo() {
+        if (player == null || liveMode || videoProblemSent || firstFrame || !videoSeen) return;
+        boolean ready = player.getPlaybackState() == Player.STATE_READY && player.getPlayWhenReady();
+        if (!ready) {
+            noFrameSince = 0;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (noFrameSince == 0) {
+            noFrameSince = now;
+            return;
+        }
+        if (now - noFrameSince >= 4000) {
+            videoProblemSent = true;
+            Map<String, Object> m = new HashMap<>();
+            m.put("t", "videoProblem");
+            m.put("mime", videoMime);
+            emit(m);
+        }
+    }
+
     private void emitTracks() {
         if (player == null) return;
         List<Map<String, Object>> audio = new ArrayList<>();
@@ -461,6 +501,11 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         for (int gi = 0; gi < groups.size(); gi++) {
             Tracks.Group g = groups.get(gi);
             int type = g.getType();
+            if (type == C.TRACK_TYPE_VIDEO && g.length > 0) {
+                videoSeen = true;
+                if (videoMime.isEmpty()) videoMime = shortMime(g.getTrackFormat(0).sampleMimeType);
+                continue;
+            }
             if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) continue;
             for (int ti = 0; ti < g.length; ti++) {
                 Format f = g.getTrackFormat(ti);
