@@ -18,6 +18,32 @@ int stableHash(String s) {
   return h;
 }
 
+// Media3'ün görüntü/ses veremediği içerikler (kalıcı): bir sonraki açılışta doğrudan mpv'de açılır.
+final Set<int> _mpvMemo = <int>{};
+bool _mpvMemoLoaded = false;
+bool _inMpvMemo(String url) {
+  if (!_mpvMemoLoaded) {
+    _mpvMemoLoaded = true;
+    for (final x in app.s('mpv_memo').split(',')) {
+      final n = int.tryParse(x);
+      if (n != null) _mpvMemo.add(n);
+    }
+  }
+  return _mpvMemo.contains(stableHash(url));
+}
+
+void _rememberMpv(String url) {
+  _inMpvMemo(url);
+  _mpvMemo.add(stableHash(url));
+  final l = _mpvMemo.toList();
+  final keep = l.length > 80 ? l.sublist(l.length - 80) : l;
+  app.setS('mpv_memo', keep.join(','));
+}
+
+// mpv'de görüntü sesten kopan içerikler için otomatik seçilen çözücü (içerik başına).
+final Map<String, String> _hwMemo = <String, String>{};
+String _hwFor(String url) => _hwMemo[url] ?? app.s('hwdec', 'auto');
+
 int _aspTs(String v) =>
     v.contains('@') ? (int.tryParse(v.split('@').last) ?? 0) : 0;
 String _aspMode(String v) => v.contains('@') ? v.split('@').first : 'fit';
@@ -149,7 +175,8 @@ class _PlayerPageState extends State<PlayerPage> {
       _forceMpv ||
       app.s('engine', 'media3') != 'media3' ||
       defaultTargetPlatform != TargetPlatform.android ||
-      _mpvUrls.contains(url);
+      _mpvUrls.contains(url) ||
+      _inMpvMemo(url);
 
   PEngine _newEngine() {
     final se = widget.sharedEngine;
@@ -293,7 +320,15 @@ class _PlayerPageState extends State<PlayerPage> {
     final u = eng.currentUrl;
     if (u == null || _mpvUrls.contains(u)) return;
     _mpvUrls.add(u);
-    _engineNote = 'Neden: ses biçimi (${mime.isEmpty ? '?' : mime}) Media3\'te çözülemedi';
+    _rememberMpv(u);
+    if (mime.startsWith('video:')) {
+      final v = mime.substring(6);
+      _engineNote =
+          'Neden: görüntü (${v.isEmpty ? '?' : v}) Media3\'te açılmadı (çözücü desteklemiyor)';
+    } else {
+      _engineNote =
+          'Neden: ses biçimi (${mime.isEmpty ? '?' : mime}) Media3\'te çözülemedi';
+    }
     _switchEngine(mpv: true);
   }
 
@@ -651,7 +686,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _applyProps() async {
-    final hw = app.s('hwdec', 'auto');
+    final hw = _hwFor(_cur.url);
     final perf = !app.b('perf_off');
     final al = app.s('alang');
     final sl = app.s('slang');
@@ -716,11 +751,67 @@ class _PlayerPageState extends State<PlayerPage> {
     _propsKey = key;
   }
 
+  // mpv'de film: görüntü sesin çok gerisine düşüp sürekli kare atlıyorsa (cihazın donanım
+  // çözücüsü bu videoda takılıyor) çözücüyü otomatik değiştirir:
+  // Otomatik/Donanım → Donanım (kopyalı) → Yazılım. Seçim bu içerik için hatırlanır.
+  int _hwDropPrev = -1;
+  int _hwBad = 0;
+  bool _hwBusy = false;
+
+  Future<void> _mpvHealth(Map<String, String> m) async {
+    if (_hwBusy ||
+        !mounted ||
+        !eng.playing ||
+        eng.buffering ||
+        _scrubTo != null ||
+        eng.currentUrl != _cur.url) {
+      _hwDropPrev = -1;
+      _hwBad = 0;
+      return;
+    }
+    final dr = int.tryParse(m['dropped'] ?? '') ?? -1;
+    final av = (double.tryParse(m['avsync'] ?? '') ?? 0).abs();
+    final delta = (_hwDropPrev >= 0 && dr >= 0) ? dr - _hwDropPrev : 0;
+    _hwDropPrev = dr;
+    // Normalde 2 sn'de en fazla ~50 kare akar; 40+ atlama veya 5 sn+ kopukluk bozukluktur.
+    if (delta >= 40 || av > 5) {
+      _hwBad++;
+    } else {
+      _hwBad = 0;
+    }
+    if (_hwBad < 3) return; // ~6 sn sürekli bozuk
+    _hwBad = 0;
+    _hwDropPrev = -1;
+    final cur = _hwFor(_cur.url);
+    String? next;
+    if (cur == 'auto' || cur == 'mediacodec') {
+      next = 'mediacodec-copy';
+    } else if (cur == 'mediacodec-copy') {
+      next = 'no';
+    }
+    if (next == null) return;
+    _hwBusy = true;
+    try {
+      final pos = eng.position;
+      _hwMemo[_cur.url] = next;
+      _engineNote = 'Neden: görüntü sesten koptu → çözücü '
+          '${next == 'no' ? 'Yazılım' : 'Donanım (kopyalı)'}';
+      await _open(_cur);
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted && pos > const Duration(seconds: 3)) eng.seek(pos);
+      });
+    } finally {
+      // Yeni çözücünün oturması için bir süre yeniden değerlendirme yapma.
+      Future.delayed(const Duration(seconds: 8), () => _hwBusy = false);
+    }
+  }
+
   // Gerçek kare hızı, ses kanalı ve çözünürlük (mpv özelliklerinden).
   Future<void> _readInfo() async {
     if (!mounted) return;
     final m = await eng.stats();
     if (m.isEmpty) return;
+    if (!eng.isMedia3 && !_live) _mpvHealth(m);
     var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
     if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
     final h = int.tryParse(m['h'] ?? '') ?? 0;
@@ -1299,6 +1390,8 @@ class _PlayerPageState extends State<PlayerPage> {
       await app.setS('engine', v);
       _forceMpv = false;
       _mpvUrls.clear();
+      _mpvMemo.clear();
+      app.setS('mpv_memo', '');
       _engineNote = '';
       await _switchEngine(mpv: v == 'mpv');
     }
@@ -1329,6 +1422,7 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
     if (v != null && v != cur) {
+      _hwMemo.remove(_cur.url);
       await app.setS('hwdec', v);
       final pos = eng.position;
       await _open(_cur);

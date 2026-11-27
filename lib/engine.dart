@@ -322,6 +322,10 @@ class Media3Engine implements PEngine {
         _subs = s;
         _subSel = ssel ?? const ETrack('no');
         break;
+      case 'videoProblem':
+        // Video izi var ama görüntü gelmiyor: 'video:' önekiyle haber ver.
+        _failC.add('video:${m['mime'] ?? ''}');
+        break;
       case 'error':
         _errCode = (m['code'] as num?)?.toInt() ?? 0;
         _errMsg = '${m['msg']}';
