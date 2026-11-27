@@ -82,6 +82,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     private String videoMime = "";
     private long noFrameSince = 0;
     private boolean videoProblemSent = false;
+    private long videoInitAt = 0; // video çözücü açıldığı an
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -337,6 +338,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
             public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
                                                   long initializedTimestampMs, long initializationDurationMs) {
                 decoderName = name;
+                videoInitAt = SystemClock.uptimeMillis();
             }
         });
 
@@ -400,6 +402,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         videoMime = "";
         noFrameSince = 0;
         videoProblemSent = false;
+        videoInitAt = 0;
         player.setPlaybackSpeed(1.0f);
         player.setMediaItem(mib.build());
         player.prepare();
@@ -471,23 +474,37 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez). Dart tarafı mpv'ye geçer.
     private void checkVideo() {
         if (player == null || liveMode || videoProblemSent || firstFrame || !videoSeen) return;
-        boolean ready = player.getPlaybackState() == Player.STATE_READY && player.getPlayWhenReady();
+        long now = SystemClock.uptimeMillis();
+        boolean playing = player.getPlayWhenReady();
+        // (1) Çözücü açıldı ama 5 sn'dir tek kare çizilmedi. Çözücü kare vermeyince Media3
+        // "yükleniyor" durumunda kalır; bu yüzden durumdan bağımsız kontrol edilir.
+        if (videoInitAt != 0) {
+            if (!playing) {
+                videoInitAt = now; // duraklatıldıysa süreyi say(ma)
+            } else if (now - videoInitAt >= 5000) {
+                sendVideoProblem();
+                return;
+            }
+        }
+        // (2) Oynatma hazır ve çalıyor ama 4 sn'dir kare yok.
+        boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
         if (!ready) {
             noFrameSince = 0;
             return;
         }
-        long now = SystemClock.uptimeMillis();
         if (noFrameSince == 0) {
             noFrameSince = now;
             return;
         }
-        if (now - noFrameSince >= 4000) {
-            videoProblemSent = true;
-            Map<String, Object> m = new HashMap<>();
-            m.put("t", "videoProblem");
-            m.put("mime", videoMime);
-            emit(m);
-        }
+        if (now - noFrameSince >= 4000) sendVideoProblem();
+    }
+
+    private void sendVideoProblem() {
+        videoProblemSent = true;
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "videoProblem");
+        m.put("mime", videoMime);
+        emit(m);
     }
 
     private void emitTracks() {
@@ -613,6 +630,15 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         m.put("acodec", af == null ? "" : shortMime(af.sampleMimeType).toLowerCase().replace("-", ""));
         m.put("asr", af == null || af.sampleRate <= 0 ? 0 : af.sampleRate);
         m.put("live", liveMode);
+        String ps = "?";
+        switch (player.getPlaybackState()) {
+            case Player.STATE_IDLE: ps = "boşta"; break;
+            case Player.STATE_BUFFERING: ps = "yükleniyor"; break;
+            case Player.STATE_READY: ps = "hazır"; break;
+            case Player.STATE_ENDED: ps = "bitti"; break;
+        }
+        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı"));
+        m.put("ff", firstFrame);
         return m;
     }
 
