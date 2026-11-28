@@ -311,98 +311,152 @@ class _QrUploadPageState extends State<QrUploadPage> {
     final url = (s != null && _ips.isNotEmpty)
         ? 'http://${_ips.first}:${s.port}/?t=${s.token}'
         : null;
+
+    Widget qrBlock(double size) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (url != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: QrImageView(
+                  data: url,
+                  size: size,
+                  backgroundColor: Colors.white,
+                ),
+              ),
+            const SizedBox(height: 12),
+            if (url != null) ...[
+              SelectableText(
+                url,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              if (_ips.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Diğer adresler: ${_ips.skip(1).join(', ')}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, color: Colors.white38)),
+                ),
+            ],
+          ],
+        );
+
+    Widget err() => _err == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_err!, style: const TextStyle(color: Colors.redAccent)),
+          );
+
+    Widget info(double fs) => Text(
+          "1. Telefonun TV ile aynı Wi-Fi ağında olsun.\n2. Telefonun kamerasıyla QR kodu okut (veya adresi tarayıcıya yaz).\n3. Açılan sayfada listeni ekle ve Gönder'e bas.\n\nModemde port açmana gerek yok. Bu ekran kapanınca bağlantı da kapanır.",
+          style: TextStyle(color: Colors.white70, height: 1.45, fontSize: fs),
+        );
+
+    Widget status() => Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF14141A),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(_status)),
+            ],
+          ),
+        );
+
+    List<Widget> buttons(double pad) => [
+          FocusCard(
+            autofocus: true,
+            onTap: _start,
+            radius: 18,
+            padding: EdgeInsets.symmetric(vertical: pad),
+            child: const Center(child: Text('Yeni kod oluştur')),
+          ),
+          const SizedBox(height: 10),
+          FocusCard(
+            onTap: () => Navigator.pop(context),
+            radius: 18,
+            padding: EdgeInsets.symmetric(vertical: pad),
+            child: const Center(child: Text('Kapat')),
+          ),
+        ];
+
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar('Telefondan Liste Yükle'),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (_err != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(_err!,
-                        style: const TextStyle(color: Colors.redAccent)),
+        body: LayoutBuilder(builder: (ctx, c) {
+          // Yatay / TV ekranı: iki sütun, her şey tek ekrana sığar.
+          final wide = c.maxWidth > c.maxHeight * 1.15 && c.maxWidth >= 600;
+          if (wide) {
+            final qr = (c.maxHeight - 140).clamp(130.0, 300.0);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Center(
+                      child: SingleChildScrollView(child: qrBlock(qr)),
+                    ),
                   ),
-                if (url != null)
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
+                  const SizedBox(width: 28),
+                  Expanded(
+                    flex: 6,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            err(),
+                            info(14),
+                            const SizedBox(height: 14),
+                            status(),
+                            const SizedBox(height: 14),
+                            ...buttons(12),
+                          ],
+                        ),
                       ),
-                      child: QrImageView(
-                        data: url,
-                        size: 240,
-                        backgroundColor: Colors.white,
-                      ),
                     ),
                   ),
-                const SizedBox(height: 16),
-                if (url != null) ...[
-                  Center(
-                    child: SelectableText(
-                      url,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  if (_ips.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text('Diğer adresler: ${_ips.skip(1).join(', ')}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white38)),
-                    ),
                 ],
-                const SizedBox(height: 18),
-                const Text(
-                  "1. Telefonun TV ile aynı Wi-Fi ağında olsun.\n2. Telefonun kamerasıyla QR kodu okut (veya adresi tarayıcıya yaz).\n3. Açılan sayfada listeni ekle ve Gönder'e bas.\n\nModemde port açmana gerek yok. Bu ekran kapanınca bağlantı da kapanır.",
-                  style: TextStyle(color: Colors.white70, height: 1.5),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF14141A),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(_status)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FocusCard(
-                  autofocus: true,
-                  onTap: _start,
-                  radius: 18,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: const Center(child: Text('Yeni kod oluştur')),
-                ),
-                const SizedBox(height: 10),
-                FocusCard(
-                  onTap: () => Navigator.pop(context),
-                  radius: 18,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: const Center(child: Text('Kapat')),
-                ),
-              ],
+              ),
+            );
+          }
+          // Dikey (telefon): eski tek sütunlu görünüm
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  err(),
+                  Center(child: qrBlock(240)),
+                  const SizedBox(height: 18),
+                  info(14),
+                  const SizedBox(height: 16),
+                  status(),
+                  const SizedBox(height: 16),
+                  ...buttons(16),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
