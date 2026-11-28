@@ -194,7 +194,8 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
   final hit = _panelCache[key];
   if (hit != null) return Future.value(hit);
   return _panelPending.putIfAbsent(key, () async {
-    await _panelSem.acquire(high: high);
+    // Tıklanan film (high) afiş istekleriyle sıra beklemez, hemen çalışır.
+    if (!high) await _panelSem.acquire();
     try {
       // Kart bu arada ekrandan çıktıysa (hızlı kaydırma) isteği hiç gönderme.
       if (alive != null && !alive()) throw StateError('iptal');
@@ -213,7 +214,7 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
       _panelCache[key] = info;
       return info;
     } finally {
-      _panelSem.release();
+      if (!high) _panelSem.release();
     }
   }).whenComplete(() {
     _panelPending.remove(key);
