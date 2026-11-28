@@ -195,7 +195,8 @@ class _PosterCardState extends State<PosterCard> {
     final c = widget.item;
     _rate = ratingCached(c);
     if (_rate > 0 || c.kind == Kind.live) return;
-    Future.delayed(const Duration(milliseconds: 100), () {
+    // Diziler beklemeden başlar (puan çoğu zaman listede yoktur); filmler 100 ms bekler.
+    Future.delayed(Duration(milliseconds: c.kind == Kind.series ? 0 : 100), () {
       if (!mounted || widget.item.url != c.url) return;
       ratingFor(c,
               imdb: true, // listede/panelde puan yoksa IMDb'den (M3U, Xtream, Stalker)

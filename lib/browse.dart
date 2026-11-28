@@ -540,6 +540,7 @@ class _ItemsPageState extends State<ItemsPage> {
     }
     _ck = key;
     _cl = l;
+    if (widget.kind != Kind.live) prefetchRatings(l);
     return l;
   }
 

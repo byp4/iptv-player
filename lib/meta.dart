@@ -239,7 +239,7 @@ double _rateFromInfo(Map<String, dynamic> m) {
 final Map<String, String> _idCache = {}; // _metaKey -> tt kimliği
 final Map<String, double> _lightCache = {}; // _metaKey -> IMDb puanı
 final Map<String, Future<double>> _lightPending = {};
-final _Sem _lightSem = _Sem(8);
+final _Sem _lightSem = _Sem(12);
 
 Future<double> _firstPositive(List<Future<double>> fs) {
   final c = Completer<double>();
@@ -346,6 +346,20 @@ Future<double> _ratingLight(Channel c, bool Function()? alive) {
   }).whenComplete(() {
     _lightPending.remove(key);
   });
+}
+
+// Kategoriye girer girmez ilk afişlerin IMDb puanlarını arka planda önceden ister.
+// Kartlar aynı isteği (_lightPending) paylaşır; böylece dizi puanları kartlar
+// çizildikten sonra değil, kategori açılırken yüklenmeye başlar.
+void prefetchRatings(List<Channel> items, {int count = 36}) {
+  var n = 0;
+  for (final c in items) {
+    if (n >= count) break;
+    if (c.kind == Kind.live) continue;
+    if (ratingCached(c) > 0) continue;
+    n++;
+    _ratingLight(c, null).catchError((_) => 0.0);
+  }
 }
 
 // Yapay zekâ önerileri için hızlı puan: liste/önbellek > hafif IMDb araması.
