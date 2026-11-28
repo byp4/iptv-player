@@ -234,6 +234,26 @@ class _AiSheetState extends State<AiSheet> {
 
   // Sık sorgular ("korku filmleri öner", "dizi öner", "bir daha öner", spor) Gemini'ye
   // sorulmadan yerelde çözülür: ilk bekleme tamamen kalkar. Anlaşılmazsa null döner.
+  // Bilim kurgu ve fantastik tek kategori sayılır.
+  static const _sciFi = <String>[
+    'bilim kurgu', 'bilimkurgu', 'fantastik', 'fantezi',
+    'sci-fi', 'scifi', 'sci fi', 'science fiction', 'fantasy',
+  ];
+
+  // Ayraçları (-, _, &, /, . vb.) boşluğa çevirir: "Bilim-Kurgu" == "bilim kurgu".
+  static String _norm(String s) => foldTr(s)
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim();
+
+  // Terim; ayraçlı/ayraçsız ("bilimkurgu", "sci fi", "scifi") yazımların hepsini yakalar.
+  static bool _hasTerm(String normText, String term) {
+    final t = _norm(term);
+    if (t.isEmpty) return false;
+    if (normText.contains(t)) return true;
+    final compactT = t.replaceAll(' ', '');
+    return compactT.length >= 5 && normText.replaceAll(' ', '').contains(compactT);
+  }
+
   Map<String, dynamic>? _localIntent(String q) {
     final f = foldTr(q);
     const again = ['tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine', 'diger', 'sonraki'];
@@ -242,12 +262,17 @@ class _AiSheetState extends State<AiSheet> {
       'korku': ['korku', 'horror', 'gerilim', 'thriller'],
       'aksiyon': ['aksiyon', 'action', 'macera', 'adventure'],
       'komedi': ['komedi', 'comedy'],
-      'bilim kurgu': ['bilim kurgu', 'sci-fi', 'science fiction'],
+      'bilim kurgu': _sciFi,
       'dram': ['dram', 'drama'],
       'romantik': ['romantik', 'romance'],
       'animasyon': ['animasyon', 'animation', 'cocuk', 'family'],
       'belgesel': ['belgesel', 'documentary'],
-      'fantastik': ['fantastik', 'fantasy'],
+      'fantastik': _sciFi,
+      'bilimkurgu': _sciFi,
+      'scifi': _sciFi,
+      'sci-fi': _sciFi,
+      'fantezi': _sciFi,
+      'fantasy': _sciFi,
       'savas': ['savas', 'war'],
       'suc': ['suc', 'crime'],
       'gizem': ['gizem', 'mystery'],
@@ -291,6 +316,7 @@ class _AiSheetState extends State<AiSheet> {
         'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa $replyLang cümle","kind":"live|movie|series|any",'
         '"intent":"search|recommend","again":false,"genres":["..."],"keywords":["..."]}. '
         'intent=recommend: kullanıcı bir tür/kategoriden film veya dizi ÖNERİSİ istiyor (ör. "korku filmleri öner", "komedi dizisi öner", "bir şey öner"). '
+        'Bilim kurgu ve fantastik AYNI kategoridir: biri istenirse genres [\"bilim kurgu\",\"fantastik\",\"sci-fi\",\"fantasy\",\"science fiction\"] olsun. '
         'Bu durumda kind movie veya series olur, genres alanına o türün 2-6 adet kısa kategori adını yaz (Türkçe ve İngilizce, küçük harf; '
         'ör. korku için ["korku","horror","gerilim","thriller"]). Tür belirtmediyse genres boş liste olsun. '
         'again=true: kullanıcı yeni bir tür söylemeden sadece "bir daha öner", "başka", "devam", "daha fazla" gibi bir şey diyorsa. '
@@ -358,11 +384,11 @@ class _AiSheetState extends State<AiSheet> {
           if (seen.add(foldedName(c))) byGroup.add(c);
           continue;
         }
-        final g = foldedGroup(c);
+        final g = _norm(groupOf(c));
         final n = foldedName(c);
-        if (gs.any(g.contains)) {
+        if (gs.any((t) => _hasTerm(g, t))) {
           if (seen.add(n)) byGroup.add(c);
-        } else if (gs.any(n.contains)) {
+        } else if (gs.any((t) => _hasTerm(_norm(c.name), t))) {
           if (seen.add(n)) byName.add(c);
         }
       }
