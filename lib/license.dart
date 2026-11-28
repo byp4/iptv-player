@@ -18,10 +18,10 @@ part of 'main.dart';
 
 // ---- AYARLAR: kendi bilgilerinle değiştir ------------------------------
 const int kTrialDays = 7;
-const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license'; // örn. https://siteadin.com/api/license
+const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
 const String kBuyUrl = 'https://example.com/premium'; // ?mac=..&plan=.. eklenir
-const String kContactText = 'Telegram: @giyotinX';
-const String kContactUrl = 'https://t.me/giyotinX';
+const String kContactText = 'Telegram: @akincilar';
+const String kContactUrl = 'https://t.me/akincilar';
 
 class PlanInfo {
   final String id, title, price, per, note, badge;
