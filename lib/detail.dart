@@ -293,14 +293,25 @@ extension _AgeKick on State {
       if (mounted) setState(() {});
     }
 
-    final fs = <Future<dynamic>>[
-      ageFor(it).then((_) => refresh()),
-      descFor(it).then((_) => refresh()),
-      if (it.rating <= 0) ratingFor(it).then((_) => refresh()),
-    ];
-    Future.wait(fs).whenComplete(() {
-      _metaDoneKeys.add(_metaKey(it));
+    // Yalnızca kullanıcının tıkladığı film için istek atılır; önceki filmlerden
+    // kalan bekleyen istekler bu noktada iptal olur, bunun istekleri sıra beklemez.
+    metaFocus(it);
+
+    Future<void> run() => Future.wait(<Future<dynamic>>[
+          ageFor(it).then((_) => refresh()),
+          descFor(it).then((_) => refresh()),
+          if (it.rating <= 0) ratingFor(it).then((_) => refresh()),
+        ]);
+
+    run().whenComplete(() async {
+      _metaDoneKeys.add(_metaKey(it)); // yükleniyor göstergesi kalkar
       refresh();
+      // Geçici ağ hatasında sonuç kaydedilmediği için bir kez sessizce yeniden denenir;
+      // "bulunamadı" diye kaydedilenler önbellekten anında döner (ek istek yok).
+      if (ageCached(it).isEmpty && mounted) {
+        await Future.delayed(const Duration(milliseconds: 1200));
+        if (mounted) await run();
+      }
     });
   }
 }
@@ -313,10 +324,13 @@ String _detailAge(Channel it, Map<String, dynamic> info) {
     return a;
   }
   final v = ageCached(it);
-  if (v.isNotEmpty) return v;
-  // Arama bitti ve hiçbir yerde bulunamadıysa soluk tahmin göster; aranırken boş.
-  return _metaDoneKeys.contains(_metaKey(it)) ? guessAge(it) : '';
+  // Tahmin ("Genel" vb.) gösterilmez: bilgi gelene kadar boş, bulunamazsa da boş.
+  return v.startsWith('~') ? '' : v;
 }
+
+// Yaş bilgisi hâlâ aranıyor mu? (rozet yerinde küçük yükleniyor göstergesi için)
+bool _detailAgeLoading(Channel it, String age) =>
+    age.isEmpty && !_metaDoneKeys.contains(_metaKey(it));
 
 // ---- Yaş sınırı (PG-13, TV-MA, 16+ ...) ----------------------------------------
 // Önce panelin verdiği alan (mpaa_rating / age / certification), yoksa
@@ -477,7 +491,12 @@ Future<String> ageFor(Channel c) {
     final a = app.active;
     var age = '';
     var failed = false;
-    await _ageSlot();
+    final prio = _isFocus(c);
+    if (!prio) await _ageSlot();
+    if (!prio && _isStale(c)) {
+      _ageRelease(); // kullanıcı başka filme geçti: istek atma, kaydetme
+      return '';
+    }
     try {
       // 1) Panelin kendi bilgisi (yalnızca Xtream / Xtream biçimli link)
       if (a != null) {
@@ -490,7 +509,7 @@ Future<String> ageFor(Channel c) {
       // 2) Panelde yoksa: IMDb sayfası (M3U için de çalışır, anahtarsız)
       if (age.isEmpty) {
         final m = await _metaOf(c);
-        age = m.age;
+        age = m.age.startsWith('~') ? '' : m.age; // tahmin kullanılmaz
         if (m.failed) failed = true;
       }
       // 3) Hâlâ yoksa: Wikidata (API anahtarı gerekmez)
@@ -502,7 +521,7 @@ Future<String> ageFor(Channel c) {
         }
       }
     } finally {
-      _ageRelease();
+      if (!prio) _ageRelease();
     }
     // Geçici hata varsa boş sonuç kaydedilmez; bir dahaki sefere tekrar denenir.
     if (!age.startsWith('~') && (age.isNotEmpty || !failed)) _ageStore(c, age);
@@ -686,7 +705,7 @@ Widget ageBadge(String age, {double size = 11, bool dark = true}) {
 
 // "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
 Widget _dMeta(String type, String date, String dur, String rating,
-    [String age = '', String desc = '']) {
+    [String age = '', String desc = '', bool ageLoading = false]) {
   final parts = <Widget>[];
   void add(Widget w) {
     if (parts.isNotEmpty) {
@@ -721,6 +740,13 @@ Widget _dMeta(String type, String date, String dur, String rating,
                   fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
         ],
       ),
+    ));
+  }
+  if (age.isEmpty && ageLoading) {
+    add(const SizedBox(
+      width: 20,
+      height: 20,
+      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white38),
     ));
   }
   if (age.isNotEmpty || desc.isNotEmpty) {
@@ -1032,7 +1058,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     }
     setState(() => _busy = true);
     try {
-      final i = await XtreamApi(ref.acc).vodInfo(ref.id);
+      // Yaş/puan araması da aynı paneli kullanır: tek ortak istek (ikinci kez atılmaz).
+      final i = await _panelInfo(widget.item, high: true);
       if (mounted) setState(() => _info = i);
       if (mounted) await _preloadHero(context, _info, widget.item);
 
@@ -1087,6 +1114,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _fmtRate(rating),
                     _detailAge(it, _info),
                     descCached(it),
+                    _detailAgeLoading(it, _detailAge(it, _info)),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
@@ -1628,6 +1656,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _fmtRate(rating),
                     _detailAge(it, _info),
                     descCached(it),
+                    _detailAgeLoading(it, _detailAge(it, _info)),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),

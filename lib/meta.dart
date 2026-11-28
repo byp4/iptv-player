@@ -88,6 +88,18 @@ void _metaRelease() {
   }
 }
 
+// Kullanıcının şu an açtığı detay sayfasındaki film/dizi. Yalnızca bunun istekleri
+// sıra beklemeden hemen çalışır; önceki sayfalardan kalan istekler iptal olur.
+String? _focusKey;
+void metaFocus(Channel c) {
+  _focusKey = c.kind == Kind.live ? null : _metaKey(c);
+}
+
+bool _isFocus(Channel c) => c.kind != Kind.live && _focusKey == _metaKey(c);
+
+// Başka bir filme geçildiyse bu isteğin artık anlamı yok.
+bool _isStale(Channel c) => _focusKey != null && !_isFocus(c);
+
 Future<_Meta> _metaOf(Channel c) {
   if (c.kind == Kind.live) return Future.value(const _Meta('', 0, ''));
   final key = _metaKey(c);
@@ -95,8 +107,10 @@ Future<_Meta> _metaOf(Channel c) {
     await _metaLoad();
     final hit = _metaCache[key];
     if (hit != null) return hit;
-    await _metaSlot();
+    final prio = _isFocus(c);
+    if (!prio) await _metaSlot();
     try {
+      if (!prio && _isStale(c)) return const _Meta('', 0, '', '', true);
       final m = await _metaFetch(c);
       if (!m.failed) {
         _metaCache[key] = m;
@@ -107,7 +121,7 @@ Future<_Meta> _metaOf(Channel c) {
       _dbg('meta HATA: $e ${st.toString().split('\n').first}');
       return const _Meta('', 0, '', '', true);
     } finally {
-      _metaRelease();
+      if (!prio) _metaRelease();
     }
   }).whenComplete(() {
     _metaPending.remove(key);
@@ -664,37 +678,42 @@ Future<_Meta> _metaFetch(Channel c) async {
     return panelFail ? const _Meta('', 0, '', '', true) : const _Meta('', 0, '');
   }
 
-  // 2) Puan: Cinemeta (IMDb puanını anahtarsız verir)
-  var rating = 0.0;
-  try {
-    final r = await http.get(
-        Uri.parse(
-            'https://v3-cinemeta.strem.io/meta/${isSeries ? 'series' : 'movie'}/$id.json'),
-        headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
-    if (r.statusCode == 200) {
-      final j = jsonDecode(utf8.decode(r.bodyBytes));
-      final m = j is Map ? j['meta'] : null;
-      if (m is Map) rating = double.tryParse('${m['imdbRating'] ?? ''}') ?? 0;
-    }
-  } catch (_) {}
-
-  // 3) IMDb sayfaları. Parents Guide: sınıflandırmalar + şiddet düzeyleri.
-  //    Bu sayfa engellenirse bile başlık sayfasındaki "contentRating" denenir.
-  var body = '';
-  if (DateTime.now().isAfter(_imdbCool)) {
+  // 2) Puan (Cinemeta) ve 3) IMDb Parents Guide sayfası AYNI ANDA istenir (daha hızlı).
+  //    Parents Guide: sınıflandırmalar + şiddet düzeyleri. Engellenirse başlık
+  //    sayfasındaki \"contentRating\" denenir.
+  Future<double> cinemeta() async {
     try {
-      await Future.delayed(const Duration(milliseconds: 150));
+      final r = await http.get(
+          Uri.parse(
+              'https://v3-cinemeta.strem.io/meta/${isSeries ? 'series' : 'movie'}/$id.json'),
+          headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) {
+        final j = jsonDecode(utf8.decode(r.bodyBytes));
+        final m = j is Map ? j['meta'] : null;
+        if (m is Map) return double.tryParse('${m['imdbRating'] ?? ''}') ?? 0;
+      }
+    } catch (_) {}
+    return 0;
+  }
+
+  Future<String> parentsGuide() async {
+    if (!DateTime.now().isAfter(_imdbCool)) return '';
+    try {
       final r = await _imdbGet('https://www.imdb.com/title/$id/parentalguide/');
       if (r.statusCode == 200) {
-        body = utf8.decode(r.bodyBytes, allowMalformed: true);
-      } else {
-        _imdbCool = DateTime.now().add(const Duration(seconds: 60));
-        _dbg('parentalguide $id -> HTTP ${r.statusCode}');
+        return utf8.decode(r.bodyBytes, allowMalformed: true);
       }
+      _imdbCool = DateTime.now().add(const Duration(seconds: 60));
+      _dbg('parentalguide $id -> HTTP ${r.statusCode}');
     } catch (e) {
       _dbg('parentalguide $id hata: $e');
     }
+    return '';
   }
+
+  final both = await Future.wait<Object>([cinemeta(), parentsGuide()]);
+  var rating = both[0] as double;
+  final body = both[1] as String;
 
   final sev = <String, int>{};
   var age = '';
@@ -750,7 +769,7 @@ Future<_Meta> _metaFetch(Channel c) async {
       }
     }
   }
-  if (age.isEmpty && sev.isNotEmpty) age = '~${_estimateAge(sev)}';
+  // Tahmini yaş (~) gösterilmez: yalnızca gerçek sınıflandırma yazılır.
 
   // İçerik simgeleri: "Orta" ve üstü
   final sb = StringBuffer();
