@@ -103,6 +103,9 @@ Future<_Meta> _metaOf(Channel c) {
         _metaSave();
       }
       return m;
+    } catch (e, st) {
+      _dbg('meta HATA: $e ${st.toString().split('\n').first}');
+      return const _Meta('', 0, '', '', true);
     } finally {
       _metaRelease();
     }
@@ -328,7 +331,6 @@ Widget metaLogTap(Widget child) => Builder(
 Future<http.Response> _imdbGet(String url) => http.get(Uri.parse(url), headers: {
       'User-Agent': _metaUA,
       'Accept-Language': 'en-US,en;q=0.9',
-      'Accept': 'text/html,application/xhtml+xml',
     }).timeout(const Duration(seconds: 12));
 
 final Map<String, Map<String, dynamic>?> _ldCache = {};
@@ -343,21 +345,80 @@ Future<Map<String, dynamic>?> _imdbLd(String id) async {
       return null;
     }
     final t = utf8.decode(r.bodyBytes, allowMalformed: true);
+    final out = <String, dynamic>{};
+    // JSON-LD (varsa)
     final m = RegExp(r'<script type="application/ld\+json"[^>]*>([\s\S]*?)</script>')
         .firstMatch(t);
-    if (m == null) {
-      _dbg('başlık sayfası $id: JSON-LD yok');
-      return null;
+    if (m != null) {
+      try {
+        final j = jsonDecode(m.group(1)!);
+        if (j is Map) out.addAll(j.cast<String, dynamic>());
+      } catch (_) {}
     }
-    final j = jsonDecode(m.group(1)!);
-    if (j is! Map) return null;
-    final out = j.cast<String, dynamic>();
+    // Ham metin: ilk sürümde çalışan yöntem (JSON-LD bozuk/yoksa da çalışır)
+    final cr = RegExp(r'"contentRating"\s*:\s*"([^"]+)"').firstMatch(t);
+    if (cr != null) out['contentRating'] = cr.group(1);
+    if (out['aggregateRating'] is! Map) {
+      final rv = RegExp(r'"aggregateRating"\s*:\s*\{[^}]*?"ratingValue"\s*:\s*"?([0-9.]+)')
+          .firstMatch(t);
+      if (rv != null) out['aggregateRating'] = {'ratingValue': rv.group(1)};
+    }
+    final crTxt = '${out['contentRating'] ?? '-'}';
+    _dbg('başlık sayfası $id ok: contentRating=$crTxt ld=${m != null}');
     _ldCache[id] = out;
     return out;
   } catch (e) {
     _dbg('başlık sayfası $id hata: $e');
     return null;
   }
+}
+
+// imdb.com arama sayfası (Türkçe/İngilizce ad, takma adlar dahil). Adayların başlık
+// sayfası doğrulanır: tür (film/dizi) ve yıl (±1) tutmalı. Dönüş: tt kimliği ya da ''.
+Future<String> _imdbFind(String title, int yr, bool isSeries) async {
+  final want = _normT(title);
+  if (want.length < 3) return '';
+  try {
+    final q = Uri.encodeComponent(title);
+    final r = await _imdbGet(
+        'https://www.imdb.com/find/?q=$q&s=tt&ttype=${isSeries ? 'tv' : 'ft'}&ref_=fn_tt_tp');
+    if (r.statusCode != 200) {
+      _dbg('imdb arama "$title" -> HTTP ${r.statusCode}');
+      return '';
+    }
+    final body = utf8.decode(r.bodyBytes, allowMalformed: true);
+    final ids = <String>[];
+    for (final m in RegExp(r'/title/(tt\d{6,})/').allMatches(body)) {
+      final id = m.group(1)!;
+      if (!ids.contains(id)) ids.add(id);
+      if (ids.length >= 5) break;
+    }
+    _dbg('imdb arama "$title": ${ids.length} aday');
+    for (final id in ids) {
+      final ld = await _imdbLd(id);
+      if (ld == null) continue;
+      final t = '${ld['@type'] ?? ''}';
+      final okType = isSeries
+          ? (t == 'TVSeries' || t == 'TVMiniSeries')
+          : (t == 'Movie' || t == 'TVMovie');
+      if (!okType) continue;
+      final dp = RegExp(r'((?:19|20)\d{2})').firstMatch('${ld['datePublished'] ?? ''}');
+      final y = dp == null ? 0 : int.parse(dp.group(1)!);
+      if (yr > 0 && y > 0) {
+        if ((y - yr).abs() <= 1) return id;
+        continue;
+      }
+      // yıl bilinmiyorsa ad (özgün/takma) birebir tutmalı
+      final names = [
+        _normT('${ld['name'] ?? ''}'),
+        _normT('${ld['alternateName'] ?? ''}'),
+      ];
+      if (names.contains(want)) return id;
+    }
+  } catch (e) {
+    _dbg('imdb arama hata: $e');
+  }
+  return '';
 }
 
 // Türkçe harfleri sadeleştir (IMDb araması için ikinci deneme).
@@ -577,7 +638,17 @@ Future<_Meta> _metaFetch(Channel c) async {
         break;
       }
     }
-    // IMDb ad aramasıyla bulunamadı: Wikidata'da Türkçe/İngilizce etiketle ara.
+    // Öneri servisi bulamadıysa imdb.com arama sayfası (Türkçe adlar için daha iyi).
+    if (id.isEmpty) {
+      for (final n in names.take(2)) {
+        id = await _imdbFind(n, yr, isSeries);
+        if (id.isNotEmpty) {
+          _dbg('imdb arama ile bulundu: "$n" -> $id');
+          break;
+        }
+      }
+    }
+    // Hâlâ yok: Wikidata'da Türkçe/İngilizce etiketle ara.
     if (id.isEmpty) {
       for (final n in names.take(2)) {
         id = await _wdImdbByName(n, yr, isSeries);
@@ -629,7 +700,7 @@ Future<_Meta> _metaFetch(Channel c) async {
   var age = '';
   if (body.isNotEmpty) {
     for (final x in RegExp(
-            r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,700}?"severity"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
+            r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,900}?"severity(?:Summary)?"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
             caseSensitive: false)
         .allMatches(body)) {
       sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
@@ -642,12 +713,30 @@ Future<_Meta> _metaFetch(Channel c) async {
         sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
       }
     }
+    if (sev.isEmpty) {
+      // Görünür metin yedeği: "Sex & Nudity ... Moderate" gibi
+      const labels = {
+        'NUDITY': r'Sex\s*(?:&amp;|&)\s*Nudity',
+        'VIOLENCE': r'Violence\s*(?:&amp;|&)\s*Gore',
+        'PROFANITY': r'Profanity',
+        'ALCOHOL': r'Alcohol,\s*Drugs\s*(?:&amp;|&)\s*Smoking',
+        'FRIGHTENING': r'Frightening\s*(?:&amp;|&)\s*Intense\s*Scenes',
+      };
+      labels.forEach((k, v) {
+        final m = RegExp('(?:$v)[^A-Za-z]{0,300}?>\\s*(None|Mild|Moderate|Severe)\\s*<',
+                caseSensitive: false)
+            .firstMatch(body);
+        if (m != null) sev[k] = _sevLevel(m.group(1)!);
+      });
+    }
     // Yaş: Türkiye > ABD
     age = trAge(_certFrom(body, 'TR', 'Turkey'));
     if (age.isEmpty) {
       age = _ageFromRatingLabel(_certFrom(body, 'US', 'United States'));
     }
-    if (sev.isEmpty && age.isEmpty) _dbg('parentalguide $id: sayfa okunamadı (biçim farklı?)');
+    final sevTxt = sev.isEmpty ? '-' : sev.toString();
+    final ageTxt = age.isEmpty ? '-' : age;
+    _dbg('parentalguide $id ok: ${body.length} bayt, düzeyler=$sevTxt yaş=$ageTxt');
   }
 
   // Başlık sayfası (JSON-LD): contentRating + puan yedeği
@@ -669,7 +758,8 @@ Future<_Meta> _metaFetch(Channel c) async {
   if ((sev['NUDITY'] ?? 0) >= 2) sb.write('s');
   if ((sev['ALCOHOL'] ?? 0) >= 2 || (sev['PROFANITY'] ?? 0) >= 3) sb.write('n');
 
-  _dbg('$title ($year) -> $id yaş=${age.isEmpty ? '-' : age} puan=$rating');
+  final ageTxt2 = age.isEmpty ? '-' : age;
+  _dbg('$title ($year) -> $id yaş=$ageTxt2 puan=$rating');
   // Hiçbir şey okunamadıysa kaydetme: sonra yeniden denensin.
   if (age.isEmpty && sev.isEmpty) return _Meta(id, rating, '', '', true);
   return _Meta(id, rating, age, sb.toString());
