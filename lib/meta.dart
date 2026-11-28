@@ -521,3 +521,175 @@ Widget descBadges(String codes, {double size = 11}) {
     if (codes.contains('n')) one(Icons.remove), // olumsuz örnek
   ]);
 }
+
+// ---- Eksik film/dizi bilgisini tamamlama (açıklama, oyuncular, yönetmen, tür) ----
+// Panel bu alanları boş döndürürse IMDb kimliği üzerinden Cinemeta'dan alınır.
+// Açıklama için önce Türkçe Vikipedi özeti (Wikidata'daki IMDb bağlantısıyla), yoksa
+// Cinemeta'nın (İngilizce) açıklaması kullanılır. Sonuç telefona kaydedilir.
+
+final Map<String, Map<String, String>> _extraCache = {};
+bool _extraLoaded = false;
+bool _extraDirty = false;
+
+const Map<String, String> _genreTr = {
+  'action': 'Aksiyon',
+  'adventure': 'Macera',
+  'animation': 'Animasyon',
+  'biography': 'Biyografi',
+  'comedy': 'Komedi',
+  'crime': 'Suç',
+  'documentary': 'Belgesel',
+  'drama': 'Dram',
+  'family': 'Aile',
+  'fantasy': 'Fantastik',
+  'history': 'Tarih',
+  'horror': 'Korku',
+  'music': 'Müzik',
+  'musical': 'Müzikal',
+  'mystery': 'Gizem',
+  'romance': 'Romantik',
+  'science fiction': 'Bilim Kurgu',
+  'sci-fi': 'Bilim Kurgu',
+  'sport': 'Spor',
+  'thriller': 'Gerilim',
+  'war': 'Savaş',
+  'western': 'Vestern',
+  'reality-tv': 'Gerçeklik',
+  'talk-show': 'Sohbet',
+  'news': 'Haber',
+  'film-noir': 'Kara Film',
+};
+
+Future<void> _extraLoad() async {
+  if (_extraLoaded) return;
+  _extraLoaded = true;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final j = jsonDecode(p.getString('extra_cache_v1') ?? '{}');
+    if (j is Map) {
+      j.forEach((k, v) {
+        if (v is Map) {
+          _extraCache.putIfAbsent(
+              '$k', () => v.map((a, b) => MapEntry('$a', '$b')));
+        }
+      });
+    }
+  } catch (_) {}
+}
+
+void _extraSave() {
+  if (_extraDirty) return;
+  _extraDirty = true;
+  Timer(const Duration(seconds: 5), () async {
+    _extraDirty = false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      var e = _extraCache.entries.toList();
+      if (e.length > 300) e = e.sublist(e.length - 300);
+      await p.setString(
+          'extra_cache_v1', jsonEncode({for (final x in e) x.key: x.value}));
+    } catch (_) {}
+  });
+}
+
+String _joinList(dynamic v, [int max = 12]) {
+  if (v is List) {
+    return v.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).take(max).join(', ');
+  }
+  return v == null ? '' : '$v'.trim();
+}
+
+// Türkçe Vikipedi özeti: IMDb kimliği -> Wikidata -> trwiki sayfası -> özet.
+Future<String> _trWikiPlot(String imdbId) async {
+  try {
+    final q =
+        'SELECT ?a WHERE { ?f wdt:P345 "$imdbId" . ?a schema:about ?f ; schema:isPartOf <https://tr.wikipedia.org/> } LIMIT 1';
+    final r = await http.get(
+        Uri.parse(
+            'https://query.wikidata.org/sparql?format=json&query=${Uri.encodeComponent(q)}'),
+        headers: {
+          'User-Agent': 'IPTVPlayer/1.0 (personal app)',
+          'Accept': 'application/sparql-results+json',
+        }).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) return '';
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    final b = (j['results']?['bindings']) as List?;
+    if (b == null || b.isEmpty) return '';
+    final url = '${b.first['a']?['value'] ?? ''}';
+    final i = url.indexOf('/wiki/');
+    if (i < 0) return '';
+    final title = url.substring(i + 6); // zaten yüzde-kodlu
+    final s = await http.get(
+        Uri.parse('https://tr.wikipedia.org/api/rest_v1/page/summary/$title'),
+        headers: {'User-Agent': 'IPTVPlayer/1.0 (personal app)'}).timeout(const Duration(seconds: 10));
+    if (s.statusCode != 200) return '';
+    final sj = jsonDecode(utf8.decode(s.bodyBytes));
+    return '${sj['extract'] ?? ''}'.trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<Map<String, String>> _extraInfo(Channel c) async {
+  final m = await _metaOf(c);
+  if (m.id.isEmpty) return {};
+  await _extraLoad();
+  final hit = _extraCache[m.id];
+  if (hit != null) return hit;
+  final out = <String, String>{};
+  try {
+    final r = await http.get(
+        Uri.parse(
+            'https://v3-cinemeta.strem.io/meta/${c.kind == Kind.series ? 'series' : 'movie'}/${m.id}.json'),
+        headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) return {}; // geçici: kaydetme
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    final meta = j is Map ? j['meta'] : null;
+    if (meta is Map) {
+      final desc = '${meta['description'] ?? ''}'.trim();
+      if (desc.isNotEmpty) out['plot'] = desc;
+      final cast = _joinList(meta['cast']);
+      if (cast.isNotEmpty) out['cast'] = cast;
+      final dir = _joinList(meta['director']);
+      if (dir.isNotEmpty) out['director'] = dir;
+      final g = meta['genres'];
+      if (g is List && g.isNotEmpty) {
+        out['genre'] = g
+            .map((e) => _genreTr['$e'.toLowerCase().trim()] ?? '$e')
+            .take(4)
+            .join(', ');
+      }
+      final rt = '${meta['imdbRating'] ?? ''}';
+      if (double.tryParse(rt) != null) out['rating'] = rt;
+    }
+  } catch (_) {
+    return {};
+  }
+  final tr = await _trWikiPlot(m.id);
+  if (tr.isNotEmpty) out['plot'] = tr; // Türkçe varsa onu tercih et
+  _extraCache[m.id] = out;
+  _extraSave();
+  return out;
+}
+
+// Panelin verdiği bilgide eksik alanları doldurur; eksik yoksa aynı nesneyi döndürür.
+Future<Map<String, dynamic>> withExtraInfo(
+    Channel c, Map<String, dynamic> info) async {
+  if (c.kind == Kind.live) return info;
+  bool missing(List<String> k) => _ms(info, k).isEmpty;
+  if (!missing(['plot', 'description']) &&
+      !missing(['cast', 'actors']) &&
+      !missing(['genre']) &&
+      !missing(['director'])) {
+    return info;
+  }
+  final x = await _extraInfo(c);
+  if (x.isEmpty) return info;
+  final out = <String, dynamic>{...info};
+  if (missing(['plot', 'description']) && x['plot'] != null) out['plot'] = x['plot'];
+  if (missing(['cast', 'actors']) && x['cast'] != null) out['cast'] = x['cast'];
+  if (missing(['director']) && x['director'] != null) out['director'] = x['director'];
+  if (missing(['genre']) && x['genre'] != null) out['genre'] = x['genre'];
+  if (missing(['rating']) && x['rating'] != null) out['rating'] = x['rating'];
+  return out;
+}

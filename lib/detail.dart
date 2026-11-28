@@ -1024,6 +1024,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     final ref = a == null ? null : _xtreamRef(a, widget.item);
     if (ref == null) {
       _markReady();
+      _extra();
       return;
     }
     setState(() => _busy = true);
@@ -1035,6 +1036,14 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
     _markReady();
+    _extra();
+  }
+
+  // Panel açıklama/oyuncu/yönetmen/tür vermediyse IMDb tabanlı kaynaktan tamamla.
+  void _extra() {
+    withExtraInfo(widget.item, _info).then((m) {
+      if (mounted && !identical(m, _info)) setState(() => _info = m);
+    });
   }
 
   @override
@@ -1481,6 +1490,9 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
       if (mounted) await _preloadHero(context, _info, widget.item);
     } catch (_) {}
     _markReady();
+    withExtraInfo(widget.item, _info).then((m) {
+      if (mounted && !identical(m, _info)) setState(() => _info = m);
+    });
   }
 
   Future<void> _fetchInner() async {
