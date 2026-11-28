@@ -297,22 +297,8 @@ extension _AgeKick on State {
     // kalan bekleyen istekler bu noktada iptal olur, bunun istekleri sıra beklemez.
     metaFocus(it);
 
-    Future<void> run() => Future.wait(<Future<dynamic>>[
-          ageFor(it).then((_) => refresh()),
-          descFor(it).then((_) => refresh()),
-          if (it.rating <= 0) ratingFor(it).then((_) => refresh()),
-        ]);
-
-    run().whenComplete(() async {
-      _metaDoneKeys.add(_metaKey(it)); // yükleniyor göstergesi kalkar
-      refresh();
-      // Geçici ağ hatasında sonuç kaydedilmediği için bir kez sessizce yeniden denenir;
-      // "bulunamadı" diye kaydedilenler önbellekten anında döner (ek istek yok).
-      if (ageCached(it).isEmpty && mounted) {
-        await Future.delayed(const Duration(milliseconds: 1200));
-        if (mounted) await run();
-      }
-    });
+    // Yalnızca IMDb puanı (listede yoksa). Yaş sınıflandırması kaldırıldı.
+    if (it.rating <= 0) ratingFor(it).then((_) => refresh());
   }
 }
 
@@ -742,23 +728,6 @@ Widget _dMeta(String type, String date, String dur, String rating,
       ),
     ));
   }
-  if (age.isEmpty && ageLoading) {
-    add(const SizedBox(
-      width: 20,
-      height: 20,
-      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white38),
-    ));
-  }
-  if (age.isNotEmpty || desc.isNotEmpty) {
-    add(metaLogTap(Row(mainAxisSize: MainAxisSize.min, children: [
-      if (age.isNotEmpty)
-        Padding(
-          padding: EdgeInsets.only(right: desc.isNotEmpty ? 6 : 0),
-          child: ageBadge(age, size: 13, dark: false),
-        ),
-      descBadges(desc, size: 13),
-    ])));
-  }
   return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
 }
 
@@ -1113,9 +1082,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
                     _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
                     _fmtRate(rating),
-                    _detailAge(it, _info),
-                    descCached(it),
-                    _detailAgeLoading(it, _detailAge(it, _info)),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
@@ -1656,9 +1622,6 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
                     _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
                     _fmtRate(rating),
-                    _detailAge(it, _info),
-                    descCached(it),
-                    _detailAgeLoading(it, _detailAge(it, _info)),
                   ),
                   _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),

@@ -40,7 +40,7 @@ Future<void> _metaLoad() async {
   _metaLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('meta_cache_v5') ?? '{}');
+    final j = jsonDecode(p.getString('meta_cache_v6') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         final s = '$v'.split('|');
@@ -62,7 +62,7 @@ void _metaSave() {
       final p = await SharedPreferences.getInstance();
       var e = _metaCache.entries.toList();
       if (e.length > 8000) e = e.sublist(e.length - 8000);
-      await p.setString('meta_cache_v5', jsonEncode({
+      await p.setString('meta_cache_v6', jsonEncode({
         for (final x in e)
           x.key: '${x.value.id}|${x.value.rating}|${x.value.age}|${x.value.desc}'
       }));
@@ -239,7 +239,51 @@ double _rateFromInfo(Map<String, dynamic> m) {
 final Map<String, String> _idCache = {}; // _metaKey -> tt kimliği
 final Map<String, double> _lightCache = {}; // _metaKey -> IMDb puanı
 final Map<String, Future<double>> _lightPending = {};
-final _Sem _lightSem = _Sem(4);
+final _Sem _lightSem = _Sem(8);
+
+Future<double> _firstPositive(List<Future<double>> fs) {
+  final c = Completer<double>();
+  var left = fs.length;
+  for (final f in fs) {
+    f.then((v) {
+      if (v > 0 && !c.isCompleted) c.complete(v);
+    }).catchError((_) {}).whenComplete(() {
+      if (--left == 0 && !c.isCompleted) c.complete(0.0);
+    });
+  }
+  return c.future;
+}
+
+// Cinemeta katalog araması: ad (+yıl) eşleşirse puanı tek istekte verir.
+Future<double> _cinemetaSearch(Channel c) async {
+  try {
+    final sp = _splitTitle(c.name);
+    final want = _normT(sp[0]);
+    if (want.length < 2) return 0.0;
+    final yr = int.tryParse(sp[1]) ?? 0;
+    final isSeries = c.kind == Kind.series;
+    final q = Uri.encodeComponent(sp[0].toLowerCase());
+    final r = await http.get(
+        Uri.parse(
+            'https://v3-cinemeta.strem.io/catalog/${isSeries ? 'series' : 'movie'}/top/search=$q.json'),
+        headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) return 0.0;
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    final ms = j is Map ? j['metas'] : null;
+    if (ms is! List) return 0.0;
+    for (final m in ms.take(6)) {
+      if (m is! Map) continue;
+      if (_normT('${m['name'] ?? ''}') != want) continue;
+      final ym = RegExp(r'((?:19|20)\d{2})')
+          .firstMatch('${m['releaseInfo'] ?? m['year'] ?? ''}');
+      final y = ym == null ? 0 : int.parse(ym.group(1)!);
+      if (yr > 0 && y > 0 && (y - yr).abs() > 1) continue;
+      final v = double.tryParse('${m['imdbRating'] ?? ''}') ?? 0;
+      if (v > 0 && v < 10) return v;
+    }
+  } catch (_) {}
+  return 0.0;
+}
 bool _lightLoaded = false;
 bool _lightDirty = false;
 
@@ -284,12 +328,16 @@ Future<double> _ratingLight(Channel c, bool Function()? alive) {
     try {
       // Kart ekrandan çıktıysa ya da bir detay sayfası açıksa arka plan isteği atlanır.
       if ((alive != null && !alive()) || _focusKey != null) return 0.0;
-      final m = await _metaFetch(c, light: true);
-      if (m.rating > 0) {
-        _lightCache[key] = m.rating;
+      // İki yol aynı anda: Cinemeta katalog araması (tek istek) ve kimlik + puan araması.
+      final v = await _firstPositive([
+        _cinemetaSearch(c),
+        _metaFetch(c, light: true).then((m) => m.rating).catchError((_) => 0.0),
+      ]);
+      if (v > 0) {
+        _lightCache[key] = v;
         _lightSave();
       }
-      return m.rating;
+      return v;
     } catch (_) {
       return 0.0;
     } finally {
@@ -739,12 +787,26 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
     addName(title);
     addName(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
     addName(_asciiTr(title));
-    for (final n in names) {
-      final r = await _imdbSearch(n, yr, isSeries);
-      if (r == null) return const _Meta('', 0, '', '', true);
-      if (r.isNotEmpty) {
-        id = r;
-        break;
+    if (light) {
+      final rs = await Future.wait(
+          names.take(3).map((n) => _imdbSearch(n, yr, isSeries)));
+      for (final r in rs) {
+        if (r != null && r.isNotEmpty) {
+          id = r;
+          break;
+        }
+      }
+      if (id.isEmpty && rs.any((r) => r == null)) {
+        return const _Meta('', 0, '', '', true);
+      }
+    } else {
+      for (final n in names) {
+        final r = await _imdbSearch(n, yr, isSeries);
+        if (r == null) return const _Meta('', 0, '', '', true);
+        if (r.isNotEmpty) {
+          id = r;
+          break;
+        }
       }
     }
     // Öneri servisi bulamadıysa imdb.com arama sayfası (Türkçe adlar için daha iyi).
@@ -783,113 +845,27 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
 
   _idCache[_metaKey(c)] = id;
 
-  // 2) Puan (Cinemeta) ve 3) IMDb Parents Guide sayfası AYNI ANDA istenir (daha hızlı).
-  //    Parents Guide: sınıflandırmalar + şiddet düzeyleri. Engellenirse başlık
-  //    sayfasındaki \"contentRating\" denenir.
-  Future<double> cinemeta() async {
-    try {
-      final r = await http.get(
-          Uri.parse(
-              'https://v3-cinemeta.strem.io/meta/${isSeries ? 'series' : 'movie'}/$id.json'),
-          headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
-      if (r.statusCode == 200) {
-        final j = jsonDecode(utf8.decode(r.bodyBytes));
-        final m = j is Map ? j['meta'] : null;
-        if (m is Map) return double.tryParse('${m['imdbRating'] ?? ''}') ?? 0;
-      }
-    } catch (_) {}
-    return 0;
-  }
-
-  Future<String> parentsGuide() async {
-    if (!DateTime.now().isAfter(_imdbCool)) return '';
-    try {
-      final r = await _imdbGet('https://www.imdb.com/title/$id/parentalguide/');
-      if (r.statusCode == 200) {
-        return utf8.decode(r.bodyBytes, allowMalformed: true);
-      }
-      _imdbCool = DateTime.now().add(const Duration(seconds: 60));
-      _dbg('parentalguide $id -> HTTP ${r.statusCode}');
-    } catch (e) {
-      _dbg('parentalguide $id hata: $e');
+  // Yalnızca IMDb puanı (Cinemeta). Yaş sınıflandırması / içerik simgeleri kaldırıldı.
+  var rating = 0.0;
+  try {
+    final r = await http.get(
+        Uri.parse(
+            'https://v3-cinemeta.strem.io/meta/${isSeries ? 'series' : 'movie'}/$id.json'),
+        headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
+    if (r.statusCode == 200) {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      final m = j is Map ? j['meta'] : null;
+      if (m is Map) rating = double.tryParse('${m['imdbRating'] ?? ''}') ?? 0;
     }
-    return '';
-  }
-
-  // Afiş için hafif mod: yalnızca puan (Parents Guide / yaş sayfaları istenmez).
-  if (light) return _Meta(id, await cinemeta(), '', '', true);
-
-  final both = await Future.wait<Object>([cinemeta(), parentsGuide()]);
-  var rating = both[0] as double;
-  final body = both[1] as String;
-
-  final sev = <String, int>{};
-  var age = '';
-  if (body.isNotEmpty) {
-    for (final x in RegExp(
-            r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,900}?"severity(?:Summary)?"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
-            caseSensitive: false)
-        .allMatches(body)) {
-      sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
-    }
-    if (sev.isEmpty) {
-      for (final x in RegExp(
-              r'advisory-(nudity|violence|profanity|alcohol|frightening)[\s\S]{0,2500}?ipl-status-pill[^>]*>\s*(None|Mild|Moderate|Severe)',
-              caseSensitive: false)
-          .allMatches(body)) {
-        sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
-      }
-    }
-    if (sev.isEmpty) {
-      // Görünür metin yedeği: "Sex & Nudity ... Moderate" gibi
-      const labels = {
-        'NUDITY': r'Sex\s*(?:&amp;|&)\s*Nudity',
-        'VIOLENCE': r'Violence\s*(?:&amp;|&)\s*Gore',
-        'PROFANITY': r'Profanity',
-        'ALCOHOL': r'Alcohol,\s*Drugs\s*(?:&amp;|&)\s*Smoking',
-        'FRIGHTENING': r'Frightening\s*(?:&amp;|&)\s*Intense\s*Scenes',
-      };
-      labels.forEach((k, v) {
-        final m = RegExp('(?:$v)[^A-Za-z]{0,300}?>\\s*(None|Mild|Moderate|Severe)\\s*<',
-                caseSensitive: false)
-            .firstMatch(body);
-        if (m != null) sev[k] = _sevLevel(m.group(1)!);
-      });
-    }
-    // Yaş: Türkiye > ABD
-    age = trAge(_certFrom(body, 'TR', 'Turkey'));
-    if (age.isEmpty) {
-      age = _ageFromRatingLabel(_certFrom(body, 'US', 'United States'));
-    }
-    final sevTxt = sev.isEmpty ? '-' : sev.toString();
-    final ageTxt = age.isEmpty ? '-' : age;
-    _dbg('parentalguide $id ok: ${body.length} bayt, düzeyler=$sevTxt yaş=$ageTxt');
-  }
-
-  // Başlık sayfası (JSON-LD): contentRating + puan yedeği
-  if (age.isEmpty) {
+  } catch (_) {}
+  // Cinemeta'da yoksa (yeni çıkanlar) yalnızca detay sayfasında IMDb başlık sayfasından.
+  if (rating <= 0 && !light) {
     final ld = await _imdbLd(id);
-    if (ld != null) {
-      age = _ageFromRatingLabel('${ld['contentRating'] ?? ''}');
-      if (rating <= 0) {
-        final ag = ld['aggregateRating'];
-        if (ag is Map) rating = double.tryParse('${ag['ratingValue'] ?? ''}') ?? 0;
-      }
-    }
+    final ag = ld?['aggregateRating'];
+    if (ag is Map) rating = double.tryParse('${ag['ratingValue'] ?? ''}') ?? 0;
   }
-  // Tahmini yaş (~) gösterilmez: yalnızca gerçek sınıflandırma yazılır.
-
-  // İçerik simgeleri: "Orta" ve üstü
-  final sb = StringBuffer();
-  if ((sev['VIOLENCE'] ?? 0) >= 2 || (sev['FRIGHTENING'] ?? 0) >= 2) sb.write('v');
-  if ((sev['NUDITY'] ?? 0) >= 2) sb.write('s');
-  if ((sev['ALCOHOL'] ?? 0) >= 2 || (sev['PROFANITY'] ?? 0) >= 3) sb.write('n');
-
-  final ageTxt2 = age.isEmpty ? '-' : age;
-  _dbg('$title ($year) -> $id yaş=$ageTxt2 puan=$rating');
-  // Hiçbir şey okunamadıysa kaydetme: sonra yeniden denensin.
-  if (age.isEmpty && sev.isEmpty) return _Meta(id, rating, '', '', true);
-  return _Meta(id, rating, age, sb.toString());
+  _dbg('$title ($year) -> $id puan=$rating');
+  return _Meta(id, rating, '', '', light);
 }
 
 // Türkiye işaretlerine benzer yuvarlak simgeler: şiddet/korku, cinsellik, olumsuz örnek.
