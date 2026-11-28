@@ -40,7 +40,7 @@ Future<void> _metaLoad() async {
   _metaLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('meta_cache_v4') ?? '{}');
+    final j = jsonDecode(p.getString('meta_cache_v5') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         final s = '$v'.split('|');
@@ -62,7 +62,7 @@ void _metaSave() {
       final p = await SharedPreferences.getInstance();
       var e = _metaCache.entries.toList();
       if (e.length > 8000) e = e.sublist(e.length - 8000);
-      await p.setString('meta_cache_v4', jsonEncode({
+      await p.setString('meta_cache_v5', jsonEncode({
         for (final x in e)
           x.key: '${x.value.id}|${x.value.rating}|${x.value.age}|${x.value.desc}'
       }));
@@ -232,13 +232,14 @@ double _rateFromInfo(Map<String, dynamic> m) {
     final f = _numOf(_ms(m, ['rating_5based']));
     if (f > 0) v = f * 2;
   }
-  return (v > 0 && v <= 10) ? v : 0;
+  return (v > 0 && v < 10) ? v : 0; // 10.0 = panel yer tutucusu
 }
 
 // ---- Afiş puanı (yalnızca IMDb puanı; yaş sayfaları istenmez) -------------------
 final Map<String, String> _idCache = {}; // _metaKey -> tt kimliği
 final Map<String, double> _lightCache = {}; // _metaKey -> IMDb puanı
 final Map<String, Future<double>> _lightPending = {};
+final _Sem _lightSem = _Sem(4);
 bool _lightLoaded = false;
 bool _lightDirty = false;
 
@@ -279,7 +280,7 @@ Future<double> _ratingLight(Channel c, bool Function()? alive) {
     if (l != null && l > 0) return l;
     final full = _metaCache[key];
     if (full != null && full.rating > 0) return full.rating;
-    await _metaSlot();
+    await _lightSem.acquire();
     try {
       // Kart ekrandan çıktıysa ya da bir detay sayfası açıksa arka plan isteği atlanır.
       if ((alive != null && !alive()) || _focusKey != null) return 0.0;
@@ -292,7 +293,7 @@ Future<double> _ratingLight(Channel c, bool Function()? alive) {
     } catch (_) {
       return 0.0;
     } finally {
-      _metaRelease();
+      _lightSem.release();
     }
   }).whenComplete(() {
     _lightPending.remove(key);
@@ -320,6 +321,13 @@ Future<double> ratingFor(Channel c,
   final k = _ageKey(c);
   final cached = _panelRate[k];
   if (cached != null && cached > 0) return cached;
+  // Dizi afişi: panelin ağır "dizi bilgisi" isteğini beklemeden önce hızlı IMDb puanı.
+  var lightTried = false;
+  if (bg && imdb && c.kind == Kind.series) {
+    lightTried = true;
+    final l = await _ratingLight(c, alive);
+    if (l > 0) return l;
+  }
   try {
     final r = _rateFromInfo(await _panelInfo(c, high: imdb && !bg, alive: alive));
     if (r > 0) {
@@ -329,7 +337,10 @@ Future<double> ratingFor(Channel c,
   } catch (_) {}
   if (!imdb) return 0;
   if (alive != null && !alive()) return 0;
-  if (bg) return _ratingLight(c, alive); // afiş: yalnızca puan, hafif istek
+  if (bg) {
+    if (lightTried) return 0;
+    return _ratingLight(c, alive); // afiş: yalnızca puan, hafif istek
+  }
   return (await _metaOf(c)).rating;
 }
 
@@ -464,7 +475,8 @@ Future<Map<String, dynamic>?> _imdbLd(String id) async {
 
 // imdb.com arama sayfası (Türkçe/İngilizce ad, takma adlar dahil). Adayların başlık
 // sayfası doğrulanır: tür (film/dizi) ve yıl (±1) tutmalı. Dönüş: tt kimliği ya da ''.
-Future<String> _imdbFind(String title, int yr, bool isSeries) async {
+// Dönüş: tt kimliği, '' = eşleşme yok, null = engellendi / ağ hatası (sonra yeniden denenir).
+Future<String?> _imdbFind(String title, int yr, bool isSeries) async {
   final want = _normT(title);
   if (want.length < 3) return '';
   try {
@@ -473,7 +485,8 @@ Future<String> _imdbFind(String title, int yr, bool isSeries) async {
         'https://www.imdb.com/find/?q=$q&s=tt&ttype=${isSeries ? 'tv' : 'ft'}&ref_=fn_tt_tp');
     if (r.statusCode != 200) {
       _dbg('imdb arama "$title" -> HTTP ${r.statusCode}');
-      return '';
+      _imdbCool = DateTime.now().add(const Duration(seconds: 60));
+      return null;
     }
     final body = utf8.decode(r.bodyBytes, allowMalformed: true);
     final ids = <String>[];
@@ -506,6 +519,7 @@ Future<String> _imdbFind(String title, int yr, bool isSeries) async {
     }
   } catch (e) {
     _dbg('imdb arama hata: $e');
+    return null;
   }
   return '';
 }
@@ -685,11 +699,17 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
   // Panel bilgisi: özgün ad, yıl, IMDb/TMDB kimliği (Türkçe adlı filmleri bulmak için)
   var info = <String, dynamic>{};
   var panelFail = false;
-  try {
-    info = await _panelInfo(c, high: true);
-  } catch (_) {
-    panelFail = true;
+  if (light) {
+    // Afiş: ağır panel isteği beklenmez; önbellekte varsa kullanılır.
+    info = _panelCache[_ageKey(c)] ?? <String, dynamic>{};
+  } else {
+    try {
+      info = await _panelInfo(c, high: true);
+    } catch (_) {
+      panelFail = true;
+    }
   }
+  var blocked = false; // IMDb engelledi / ağ hatası: "bulunamadı" diye kaydetme
   if (year.isEmpty) {
     final ym = RegExp(r'((?:19|20)\d{2})')
         .firstMatch(_ms(info, ['releasedate', 'releaseDate', 'release_date', 'year']));
@@ -704,7 +724,7 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
   // TMDB kimliği (panel verdiyse) en kesin yoldur.
   if (id.isEmpty) {
     final tm = RegExp(r'\d+').firstMatch(_ms(info, ['tmdb_id', 'tmdb']));
-    if (tm != null) id = await _imdbFromTmdb(tm.group(0)!, isSeries);
+    if (tm != null && !light) id = await _imdbFromTmdb(tm.group(0)!, isSeries);
   }
 
   // Ad: özgün ad, Türkçe/İngilizce ad, alt başlıksız ad, Türkçe harfsiz ad
@@ -728,9 +748,15 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
       }
     }
     // Öneri servisi bulamadıysa imdb.com arama sayfası (Türkçe adlar için daha iyi).
-    if (id.isEmpty) {
+    // Afişler için yapılmaz: yüzlerce istek IMDb'nin engellemesine yol açıyordu.
+    if (id.isEmpty && !light) {
       for (final n in names.take(2)) {
-        id = await _imdbFind(n, yr, isSeries);
+        final f = await _imdbFind(n, yr, isSeries);
+        if (f == null) {
+          blocked = true;
+          break;
+        }
+        id = f;
         if (id.isNotEmpty) {
           _dbg('imdb arama ile bulundu: "$n" -> $id');
           break;
@@ -738,7 +764,7 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
       }
     }
     // Hâlâ yok: Wikidata'da Türkçe/İngilizce etiketle ara.
-    if (id.isEmpty) {
+    if (id.isEmpty && !light) {
       for (final n in names.take(2)) {
         id = await _wdImdbByName(n, yr, isSeries);
         if (id.isNotEmpty) {
@@ -750,7 +776,9 @@ Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
   }
   if (id.isEmpty) {
     // Panel isteği başarısızsa "bulunamadı" diye kaydetme; sonra yeniden denensin.
-    return panelFail ? const _Meta('', 0, '', '', true) : const _Meta('', 0, '');
+    return (panelFail || blocked || light)
+        ? const _Meta('', 0, '', '', true)
+        : const _Meta('', 0, '');
   }
 
   _idCache[_metaKey(c)] = id;

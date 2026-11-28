@@ -4,6 +4,14 @@ dynamic decodeJsonBytes(Uint8List b) =>
     jsonDecode(utf8.decode(b, allowMalformed: true));
 
 double _numOf(dynamic v) => double.tryParse('${v ?? ''}') ?? 0;
+
+// Liste kaydındaki puan: "rating" yoksa 5'lik "rating_5based" 10'luğa çevrilir.
+double _listRate(Map e) {
+  final v = _numOf(e['rating']);
+  if (v > 0) return v;
+  final f = _numOf(e['rating_5based']);
+  return f > 0 ? f * 2 : 0;
+}
 int _intOf(dynamic v) => int.tryParse('${v ?? ''}') ?? 0;
 
 // Ayrı isolate'ta çalışır: JSON'u çözer ve Channel listesine çevirir.
@@ -34,14 +42,14 @@ List<Channel> parseXtreamItems(Map<String, dynamic> a) {
       final ic = '${e['stream_icon'] ?? ''}';
       out.add(Channel(name, '$base/movie/$user/$pass/$id.$cext',
           ic.startsWith('http') ? ic : null, group, Kind.movie,
-          id: id, rating: _numOf(e['rating']), added: _intOf(e['added'])));
+          id: id, rating: _listRate(e), added: _intOf(e['added'])));
     } else {
       final id = '${e['series_id']}';
       final ic = '${e['cover'] ?? ''}';
       out.add(Channel(name, 'series://$id', ic.startsWith('http') ? ic : null,
           group, Kind.series,
           id: id,
-          rating: _numOf(e['rating']),
+          rating: _listRate(e),
           added: _intOf(e['last_modified'])));
     }
   }
