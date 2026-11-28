@@ -458,20 +458,39 @@ class AppHeader extends StatelessWidget {
             ),
           ),
           SizedBox(width: 8 * u),
-          Container(
-            height: bh,
-            padding: EdgeInsets.symmetric(horizontal: 14 * u),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFD4A82E),
-              borderRadius: BorderRadius.circular(14 * u),
-            ),
-            child: Text('PRO',
-                style: TextStyle(
-                    color: const Color(0xDD2A220B),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14 * u,
-                    letterSpacing: 2)),
+          ListenableBuilder(
+            listenable: lic,
+            builder: (context, _) {
+              final pro = lic.premium;
+              final low = !pro && lic.trialDaysLeft <= 2;
+              final bg = pro
+                  ? const Color(0xFFD4A82E)
+                  : (low ? const Color(0xFFE5484D) : kAccent);
+              final fg = pro ? const Color(0xDD2A220B) : Colors.white;
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14 * u),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const PremiumScreen())),
+                  child: Container(
+                    height: bh,
+                    padding: EdgeInsets.symmetric(horizontal: 14 * u),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(14 * u),
+                    ),
+                    child: Text(pro ? 'PRO' : 'DENEME ${lic.trialDaysLeft} GÜN',
+                        style: TextStyle(
+                            color: fg,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14 * u,
+                            letterSpacing: pro ? 2 : 0.5)),
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),

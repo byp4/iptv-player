@@ -15,7 +15,9 @@ import 'dart:io'
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
+import 'package:android_id/android_id.dart';
 import 'package:android_intent_plus/android_intent.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide TextField, Text;
 import 'package:flutter/material.dart' as fm show TextField, Text;
@@ -52,6 +54,7 @@ part 'epg.dart';
 part 'guide.dart';
 part 'qr.dart';
 part 'l10n.dart';
+part 'license.dart';
 
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
@@ -65,6 +68,7 @@ void main() async {
   ]);
 
   app.init();
+  lic.init();
   app.startConnWatch();
   runApp(const IptvApp());
 }
@@ -74,6 +78,7 @@ class IptvApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navKey,
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
       builder: (context, child) =>

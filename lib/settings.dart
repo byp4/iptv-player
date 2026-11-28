@@ -202,6 +202,11 @@ class _SettingsViewState extends State<SettingsView> {
             final a = app.active;
             if (a != null) confirmDelete(context, a);
           }),
+          _row(Icons.workspace_premium, 'Premium',
+              sub: lic.premium
+                  ? 'Aktif · ${lic.planTitle} · ${lic.untilLabel}'
+                  : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',
+              onTap: () => _push(context, const PremiumScreen())),
           _row(Icons.memory, 'Cihaz MAC adresi',
               sub: 'Sağlayıcına kayıt ettirmek için dokun ve kopyala',
               trailing: _pill(app.deviceMac), onTap: () {

@@ -253,7 +253,7 @@ class _ProfileGateState extends State<ProfileGate> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: app,
+      listenable: Listenable.merge([app, lic]),
       builder: (context, _) {
         const spinner = Bg(
           child: Scaffold(
@@ -261,7 +261,9 @@ class _ProfileGateState extends State<ProfileGate> {
             body: Center(child: CircularProgressIndicator()),
           ),
         );
-        if (!app.ready) return spinner;
+        if (!app.ready || !lic.loaded) return spinner;
+        // Deneme bitti ve Premium yok: profil / liste ekranına geçilmez.
+        if (!lic.allowed) return const PremiumScreen(locked: true);
         if (app.profileId != null) return const Shell();
         if (!_auto) {
           _auto = true;

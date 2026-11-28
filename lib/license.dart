@@ -1,0 +1,703 @@
+part of 'main.dart';
+
+// ======================================================================
+//  PREMIUM / DENEME SİSTEMİ
+//  - İlk açılıştan itibaren kTrialDays gün deneme.
+//  - Deneme bitince ve Premium yoksa uygulama ProfileGate'te durur;
+//    onun yerine PremiumScreen(locked: true) gösterilir.
+//  - Premium, cihaz MAC adresine sunucudan sorulur (kLicenseApi).
+//
+//  SUNUCU SÖZLEŞMESİ:  GET {kLicenseApi}?mac=AA:BB:CC:DD:EE:FF
+//  Yanıt (JSON):
+//    {"active": true, "plan": "monthly|yearly|lifetime", "expires": "2027-11-28",
+//     "trial_start": 1764300000000}          // ms (sunucunun ilk gördüğü an)
+//    ömür boyu için "expires" boş/null olabilir; aktif değilse {"active": false}
+//  Cihaz kimliği ANDROID_ID'den türetilir: uygulama silinip yüklense de aynı
+//  kalır. Deneme başlangıcını sunucu bu kimliğe göre saklar (sıfırlanmaz).
+// ======================================================================
+
+// ---- AYARLAR: kendi bilgilerinle değiştir ------------------------------
+const int kTrialDays = 7;
+const String kLicenseApi = ''; // örn. https://siteadin.com/api/license
+const String kBuyUrl = 'https://example.com/premium'; // ?mac=..&plan=.. eklenir
+const String kContactText = 'Telegram: @akincilar';
+const String kContactUrl = 'https://t.me/akincilar';
+
+class PlanInfo {
+  final String id, title, price, per, note, badge;
+  const PlanInfo(this.id, this.title, this.price, this.per, this.note,
+      [this.badge = '']);
+}
+
+const List<PlanInfo> kPlans = [
+  PlanInfo('monthly', 'Aylık', '₺49', '/ ay', '1 ay kullanım'),
+  PlanInfo('yearly', 'Yıllık', '₺399', '/ yıl', '2 ay bedava', 'EN POPÜLER'),
+  PlanInfo('lifetime', 'Ömür Boyu', '₺999', 'tek sefer', 'Bir kez öde, hep kullan',
+      'EN AVANTAJLI'),
+];
+
+class PerkInfo {
+  final IconData icon;
+  final String text;
+  const PerkInfo(this.icon, this.text);
+}
+
+const List<PerkInfo> kPerks = [
+  PerkInfo(Icons.playlist_play, 'Sınırsız oynatma listesi'),
+  PerkInfo(Icons.auto_awesome, 'Yapay zeka ile arama ve öneri'),
+  PerkInfo(Icons.star_rate_rounded, 'IMDb puanları ve yaş bilgisi'),
+  PerkInfo(Icons.group, 'Çoklu profil'),
+  PerkInfo(Icons.event_note, 'TV rehberi (EPG)'),
+  PerkInfo(Icons.system_update, 'Tüm güncellemeler dahil'),
+  PerkInfo(Icons.support_agent, 'Öncelikli destek'),
+  PerkInfo(Icons.hd, 'Reklamsız, kesintisiz kullanım'),
+];
+
+final lic = LicenseState();
+final navKey = GlobalKey<NavigatorState>();
+
+class LicenseState extends ChangeNotifier {
+  bool loaded = false;
+  bool checking = false;
+  String message = '';
+  String mac = ''; // Premium cihaz kimliği (silip yükleyince değişmez)
+  String plan = ''; // '', monthly, yearly, lifetime
+  DateTime? until; // ömür boyu için null
+  DateTime? _trialStart;
+  DateTime _lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _lastCheck;
+  bool _wasAllowed = true;
+  int _lastDays = -1;
+  Timer? _timer;
+
+  // Saat geri alınarak denemenin uzatılmasını engeller.
+  DateTime get now {
+    final n = DateTime.now();
+    return n.isAfter(_lastSeen) ? n : _lastSeen;
+  }
+
+  DateTime get trialEnd =>
+      (_trialStart ?? now).add(const Duration(days: kTrialDays));
+  bool get trialActive => now.isBefore(trialEnd);
+  int get trialDaysLeft {
+    final d = trialEnd.difference(now);
+    if (d.isNegative) return 0;
+    return (d.inHours / 24).ceil();
+  }
+
+  bool get premium {
+    if (plan.isEmpty) return false;
+    if (plan == 'lifetime') return true;
+    final u = until;
+    return u != null && now.isBefore(u);
+  }
+
+  bool get allowed => premium || trialActive;
+
+  String get planTitle {
+    for (final p in kPlans) {
+      if (p.id == plan) return p.title;
+    }
+    return 'Premium';
+  }
+
+  String get untilLabel {
+    final u = until;
+    if (plan == 'lifetime' || u == null) return 'Süresiz';
+    String t(int v) => v.toString().padLeft(2, '0');
+    return '${t(u.day)}.${t(u.month)}.${u.year}';
+  }
+
+  Future<String> _stableMac(SharedPreferences p) async {
+    String? id;
+    try {
+      id = await const AndroidId().getId();
+    } catch (_) {}
+    if (id != null && id.isNotEmpty) {
+      final h = sha256.convert(utf8.encode('giyotin-lic:$id')).bytes;
+      String x(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
+      final m = [0x02, ...h.take(5)].map(x).join(':');
+      await p.setString('lic_mac', m);
+      return m;
+    }
+    var m = p.getString('lic_mac');
+    if (m == null || m.isEmpty) {
+      m = genMac();
+      await p.setString('lic_mac', m);
+    }
+    return m;
+  }
+
+  Future<void> init() async {
+    final p = await SharedPreferences.getInstance();
+    mac = await _stableMac(p);
+    _lastSeen = DateTime.fromMillisecondsSinceEpoch(p.getInt('lic_last_seen') ?? 0);
+    final n = DateTime.now();
+    final ts = p.getInt('lic_trial_start');
+    if (ts == null) {
+      _trialStart = n;
+      await p.setInt('lic_trial_start', n.millisecondsSinceEpoch);
+    } else {
+      _trialStart = DateTime.fromMillisecondsSinceEpoch(ts);
+    }
+    plan = p.getString('lic_plan') ?? '';
+    final u = p.getInt('lic_until');
+    until = u == null ? null : DateTime.fromMillisecondsSinceEpoch(u);
+    await _touch(p);
+    if (ts == null && kLicenseApi.isNotEmpty) {
+      // İlk kurulum: sunucu bu cihazı daha önce gördüyse deneme süresi oradan gelir.
+      await refresh();
+    }
+    loaded = true;
+    _wasAllowed = allowed;
+    _lastDays = trialDaysLeft;
+    notifyListeners();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    if (_lastCheck == null) refresh();
+  }
+
+  Future<void> _touch([SharedPreferences? sp]) async {
+    final n = DateTime.now();
+    if (n.isAfter(_lastSeen)) {
+      _lastSeen = n;
+      final p = sp ?? await SharedPreferences.getInstance();
+      await p.setInt('lic_last_seen', n.millisecondsSinceEpoch);
+    }
+  }
+
+  Future<void> _save() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('lic_plan', plan);
+    if (until == null) {
+      await p.remove('lic_until');
+    } else {
+      await p.setInt('lic_until', until!.millisecondsSinceEpoch);
+    }
+  }
+
+  // Süre bittiyse oynatıcı gibi açık sayfaları kapatıp kapıya döner.
+  void _sync() {
+    final a = allowed;
+    final d = trialDaysLeft;
+    if (a != _wasAllowed) {
+      _wasAllowed = a;
+      if (!a) navKey.currentState?.popUntil((r) => r.isFirst);
+      notifyListeners();
+    } else if (d != _lastDays) {
+      _lastDays = d;
+      notifyListeners();
+    }
+  }
+
+  void _tick() {
+    _touch();
+    _sync();
+    final lc = _lastCheck;
+    if (lc == null || DateTime.now().difference(lc).inHours >= 6) refresh();
+  }
+
+  static DateTime? _parseTs(dynamic v) {
+    if (v == null) return null;
+    final n = num.tryParse('$v');
+    if (n != null && n > 0) {
+      final ms = n < 100000000000 ? n * 1000 : n;
+      return DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+    }
+    return DateTime.tryParse('$v');
+  }
+
+  Future<void> refresh({bool manual = false}) async {
+    if (checking) return;
+    if (kLicenseApi.isEmpty) {
+      if (manual) {
+        message = 'Aktivasyon sunucusu henüz ayarlanmadı.';
+        notifyListeners();
+      }
+      return;
+    }
+    checking = true;
+    if (manual) message = '';
+    notifyListeners();
+    try {
+      final base = Uri.parse(kLicenseApi);
+      final uri = base.replace(
+          queryParameters: {...base.queryParameters, 'mac': mac});
+      final r = await http
+          .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
+          .timeout(const Duration(seconds: 12));
+      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is! Map) throw Exception('Geçersiz yanıt');
+      final ts = _parseTs(j['trial_start']);
+      if (ts != null && (_trialStart == null || ts.isBefore(_trialStart!))) {
+        _trialStart = ts; // daha eski tarih geçerli: deneme uzatılamaz
+        final sp = await SharedPreferences.getInstance();
+        await sp.setInt('lic_trial_start', ts.millisecondsSinceEpoch);
+      }
+      final active = j['active'] == true;
+      final pl = '${j['plan'] ?? ''}'.toLowerCase();
+      final exs = '${j['expires'] ?? ''}'.trim();
+      var ex = DateTime.tryParse(exs);
+      if (ex != null && exs.length == 10) {
+        ex = ex.add(const Duration(hours: 23, minutes: 59)); // gün sonu dahil
+      }
+      if (active && (pl == 'lifetime' || ex != null)) {
+        plan = pl.isEmpty ? 'monthly' : pl;
+        until = pl == 'lifetime' ? null : ex;
+        if (manual) message = 'Premium aktif! Keyifli seyirler.';
+      } else {
+        plan = '';
+        until = null;
+        if (manual) {
+          message =
+              'Bu cihaz için aktif Premium bulunamadı. Ödemeden sonra aktivasyon birkaç dakika sürebilir.';
+        }
+      }
+      await _save();
+    } catch (_) {
+      if (manual) {
+        message = 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.';
+      }
+    } finally {
+      checking = false;
+      _lastCheck = DateTime.now();
+      _sync();
+      notifyListeners();
+    }
+  }
+}
+
+// ------------------------------------------------------------ PREMIUM EKRANI
+
+class PremiumScreen extends StatefulWidget {
+  /// true: deneme bitti, kapatılamaz (uygulamanın geri kalanına geçilmez).
+  final bool locked;
+  const PremiumScreen({super.key, this.locked = false});
+  @override
+  State<PremiumScreen> createState() => _PremiumScreenState();
+}
+
+class _PremiumScreenState extends State<PremiumScreen> {
+  String _sel = 'yearly';
+
+  PlanInfo get _plan => kPlans.firstWhere((p) => p.id == _sel);
+
+  String _buyLink() {
+    final sep = kBuyUrl.contains('?') ? '&' : '?';
+    return '$kBuyUrl${sep}mac=${Uri.encodeQueryComponent(lic.mac)}&plan=$_sel';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !widget.locked,
+      child: Bg(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: lic,
+              builder: (context, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                child: Column(
+                  children: [
+                    _top(context),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: LayoutBuilder(builder: (context, box) {
+                        if (box.maxWidth >= 700) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  flex: 5,
+                                  child: SingleChildScrollView(child: _left())),
+                              const SizedBox(width: 22),
+                              Expanded(
+                                  flex: 6,
+                                  child: SingleChildScrollView(child: _right())),
+                            ],
+                          );
+                        }
+                        return SingleChildScrollView(
+                          child: Column(children: [_left(), const SizedBox(height: 16), _right()]),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _top(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+                colors: [Color(0xFFFFD86B), Color(0xFFC8921A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight),
+          ),
+          child: const Icon(Icons.workspace_premium, color: Color(0xFF2A220B)),
+        ),
+        const SizedBox(width: 12),
+        const Text('Premium',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        const Spacer(),
+        if (!widget.locked)
+          FocusIconBtn(icon: Icons.close, onTap: () => Navigator.pop(context)),
+      ],
+    );
+  }
+
+  // ---- Sol sütun: durum, MAC, adımlar
+  Widget _left() {
+    final Color c;
+    final IconData ic;
+    final String t1;
+    String t2 = '';
+    if (lic.premium) {
+      c = const Color(0xFF2E9E5B);
+      ic = Icons.verified;
+      t1 = 'Premium aktif · ${lic.planTitle}';
+      t2 = 'Bitiş: ${lic.untilLabel}';
+    } else if (lic.trialActive) {
+      c = const Color(0xFFD4A82E);
+      ic = Icons.hourglass_bottom;
+      t1 = 'Deneme süresi: ${lic.trialDaysLeft} gün kaldı';
+      t2 = 'Süre bitince devam etmek için Premium gerekir.';
+    } else {
+      c = const Color(0xFFE5484D);
+      ic = Icons.lock_outline;
+      t1 = '$kTrialDays günlük deneme süren sona erdi';
+      t2 = 'Uygulamayı kullanmaya devam etmek için Premium satın al.';
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: c.withOpacity(0.14),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.withOpacity(0.6)),
+          ),
+          child: Row(
+            children: [
+              Icon(ic, color: c, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t1,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    if (t2.isNotEmpty)
+                      Text(t2,
+                          style: const TextStyle(
+                              fontSize: 13, color: Colors.white70)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        FocusCard(
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: lic.mac));
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Cihaz kimliği kopyalandı')));
+          },
+          radius: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Cihaz kimliğin',
+                        style: TextStyle(fontSize: 12, color: Colors.white60)),
+                    const SizedBox(height: 2),
+                    Text(lic.mac.isEmpty ? '…' : lic.mac,
+                        style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.5,
+                            fontFamily: 'monospace')),
+                  ],
+                ),
+              ),
+              const Icon(Icons.copy_rounded, color: kAccent),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text('Nasıl satın alınır?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        _step(1, 'Cihaz kimliğini kopyala', 'Yukarıdaki kutuya dokunman yeterli.'),
+        _step(2, 'Paketini seç ve satın al',
+            'Sağdaki butona dokun ya da QR kodu telefonunla okut.'),
+        _step(3, 'Aktivasyon',
+            'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.'),
+        const SizedBox(height: 8),
+        FocusCard(
+          onTap: () => lic.refresh(manual: true),
+          radius: 16,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (lic.checking)
+                const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                const Icon(Icons.refresh, size: 20),
+              const SizedBox(width: 10),
+              const Text('Aktivasyonu kontrol et',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        if (lic.message.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(lic.message,
+                style: const TextStyle(fontSize: 13, color: Colors.white70)),
+          ),
+        const SizedBox(height: 10),
+        InkWell(
+          onTap: () => openUrl(kContactUrl),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.support_agent, size: 18, color: Colors.white60),
+                const SizedBox(width: 8),
+                Text('Yardım: $kContactText',
+                    style: const TextStyle(fontSize: 13, color: Colors.white60)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _step(int n, String title, String sub) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration:
+                const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+            child: Text('$n',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(sub,
+                    style: const TextStyle(fontSize: 12, color: Colors.white60)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Sağ sütun: paketler, avantajlar, satın al
+  Widget _right() {
+    final p = _plan;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Paketini seç',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < kPlans.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: _planTile(kPlans[i])),
+            ],
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('Premium ile neler kazanırsın?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        for (int i = 0; i < kPerks.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(child: _perk(kPerks[i])),
+                Expanded(
+                    child: i + 1 < kPerks.length
+                        ? _perk(kPerks[i + 1])
+                        : const SizedBox.shrink()),
+              ],
+            ),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: QrImageView(
+                  data: _buyLink(), size: 84, backgroundColor: Colors.white),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FocusCard(
+                    onTap: () => openUrl(_buyLink()),
+                    autofocus: widget.locked,
+                    radius: 16,
+                    padding: EdgeInsets.zero,
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(15),
+                        gradient: const LinearGradient(
+                            colors: [Color(0xFFFFD86B), Color(0xFFC8921A)]),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.shopping_cart_checkout,
+                              color: Color(0xFF2A220B)),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text('Satın al · ${p.title} · ${p.price}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Color(0xFF2A220B),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                      'Ödeme satıcı sayfasında yapılır. Premium bu cihaz kimliğine tanımlanır.',
+                      style: TextStyle(fontSize: 11, color: Colors.white54)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _perk(PerkInfo k) {
+    return Row(
+      children: [
+        Icon(k.icon, size: 18, color: const Color(0xFFD4A82E)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(k.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: Colors.white70)),
+        ),
+      ],
+    );
+  }
+
+  Widget _planTile(PlanInfo p) {
+    final on = p.id == _sel;
+    return FocusCard(
+      onTap: () => setState(() => _sel = p.id),
+      radius: 16,
+      padding: EdgeInsets.zero,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          color: on ? kAccent.withOpacity(0.22) : Colors.transparent,
+          border: Border.all(
+              color: on ? kAccent : Colors.transparent, width: 2),
+        ),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 18,
+              child: p.badge.isEmpty
+                  ? null
+                  : Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFD4A82E),
+                          borderRadius: BorderRadius.circular(9)),
+                      child: Text(p.badge,
+                          style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF2A220B))),
+                    ),
+            ),
+            const SizedBox(height: 6),
+            Text(p.title,
+                style:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(p.price,
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+            Text(p.per,
+                style: const TextStyle(fontSize: 12, color: Colors.white60)),
+            const SizedBox(height: 6),
+            Text(p.note,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: const TextStyle(fontSize: 11, color: Colors.white54)),
+            const SizedBox(height: 6),
+            Icon(on ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 20, color: on ? kAccent : Colors.white38),
+          ],
+        ),
+      ),
+    );
+  }
+}
