@@ -407,7 +407,7 @@ Future<void> _ageLoad() async {
   _ageLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('age_cache_v5') ?? '{}');
+    final j = jsonDecode(p.getString('age_cache_v6') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) => _ageCache.putIfAbsent('$k', () => '$v'));
     }
@@ -425,7 +425,7 @@ void _ageSave() {
       if (m.length > 6000) {
         m = Map.fromEntries(m.entries.skip(m.length - 6000));
       }
-      await p.setString('age_cache_v5', jsonEncode(m));
+      await p.setString('age_cache_v6', jsonEncode(m));
     } catch (_) {}
   });
 }

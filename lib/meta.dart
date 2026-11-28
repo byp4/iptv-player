@@ -40,7 +40,7 @@ Future<void> _metaLoad() async {
   _metaLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('meta_cache_v3') ?? '{}');
+    final j = jsonDecode(p.getString('meta_cache_v4') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         final s = '$v'.split('|');
@@ -62,7 +62,7 @@ void _metaSave() {
       final p = await SharedPreferences.getInstance();
       var e = _metaCache.entries.toList();
       if (e.length > 8000) e = e.sublist(e.length - 8000);
-      await p.setString('meta_cache_v3', jsonEncode({
+      await p.setString('meta_cache_v4', jsonEncode({
         for (final x in e)
           x.key: '${x.value.id}|${x.value.rating}|${x.value.age}|${x.value.desc}'
       }));
@@ -276,16 +276,10 @@ String _estimateAge(Map<String, int> sev) {
   return 'Genel';
 }
 
-Future<_Meta> _metaFetch(Channel c) async {
-  final sp = _splitTitle(c.name);
-  final title = sp[0], year = sp[1];
+// IMDb öneri servisinde ara. Dönüş: tt kimliği, '' = eşleşme yok, null = ağ hatası.
+Future<String?> _imdbSearch(String title, int yr, bool isSeries) async {
   final want = _normT(title);
-  if (title.length < 2 || want.isEmpty) return const _Meta('', 0, '');
-  final isSeries = c.kind == Kind.series;
-  final yr = int.tryParse(year) ?? 0;
-
-  // 1) IMDb öneri servisi: başlık -> tt kimliği
-  var id = '';
+  if (title.length < 2 || want.isEmpty) return '';
   try {
     final first = title.toLowerCase().substring(0, 1);
     final letter = RegExp(r'[a-z0-9]').hasMatch(first) ? first : 'x';
@@ -293,10 +287,11 @@ Future<_Meta> _metaFetch(Channel c) async {
     final r = await http.get(
         Uri.parse('https://v3.sg.media-imdb.com/suggestion/$letter/$q.json'),
         headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
-    if (r.statusCode != 200) return const _Meta('', 0, '', '', true);
+    if (r.statusCode != 200) return null;
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final d = j is Map ? j['d'] : null;
     var best = -1;
+    var id = '';
     if (d is List) {
       for (final e in d) {
         if (e is! Map) continue;
@@ -316,8 +311,10 @@ Future<_Meta> _metaFetch(Channel c) async {
             want.length >= 4 &&
             (label.contains(want) || want.contains(label)) &&
             label.length >= 4;
-        if (!exact && !near) continue;
-        var sc = exact ? 4 : 1;
+        // Türkçe ad: IMDb özgün adı döndürür; yıl birebir tutuyorsa ilk sonucu kabul et.
+        final yearOnly = yr > 0 && ey == yr && id.isEmpty && d.indexOf(e) < 3;
+        if (!exact && !near && !yearOnly) continue;
+        var sc = exact ? 4 : (near ? 1 : 2);
         if (yr > 0 && ey > 0) {
           if (ey == yr) {
             sc += 3;
@@ -333,11 +330,87 @@ Future<_Meta> _metaFetch(Channel c) async {
         }
       }
     }
-    if (best < 1) id = '';
+    return best < 1 ? '' : id;
   } catch (_) {
-    return const _Meta('', 0, '', '', true);
+    return null;
   }
-  if (id.isEmpty) return const _Meta('', 0, '');
+}
+
+// TMDB kimliğinden IMDb kimliği (Wikidata, anahtarsız).
+Future<String> _imdbFromTmdb(String tmdb, bool isSeries) async {
+  try {
+    final prop = isSeries ? 'P4983' : 'P4947';
+    final q = 'SELECT ?i WHERE { ?f wdt:$prop "$tmdb" . ?f wdt:P345 ?i } LIMIT 1';
+    final r = await http.get(
+        Uri.parse(
+            'https://query.wikidata.org/sparql?format=json&query=${Uri.encodeComponent(q)}'),
+        headers: {
+          'User-Agent': 'IPTVPlayer/1.0 (personal app)',
+          'Accept': 'application/sparql-results+json',
+        }).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) return '';
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    final b = (j['results']?['bindings']) as List?;
+    if (b == null || b.isEmpty) return '';
+    final v = '${b.first['i']?['value'] ?? ''}';
+    return v.startsWith('tt') ? v : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<_Meta> _metaFetch(Channel c) async {
+  final sp = _splitTitle(c.name);
+  final title = sp[0];
+  var year = sp[1];
+  if (title.length < 2 || _normT(title).isEmpty) return const _Meta('', 0, '');
+  final isSeries = c.kind == Kind.series;
+
+  // Panel bilgisi: özgün ad, yıl, IMDb/TMDB kimliği (Türkçe adlı filmleri bulmak için)
+  var info = <String, dynamic>{};
+  var panelFail = false;
+  try {
+    info = await _panelInfo(c);
+  } catch (_) {
+    panelFail = true;
+  }
+  if (year.isEmpty) {
+    final ym = RegExp(r'((?:19|20)\d{2})')
+        .firstMatch(_ms(info, ['releasedate', 'releaseDate', 'release_date', 'year']));
+    if (ym != null) year = ym.group(1)!;
+  }
+  final yr = int.tryParse(year) ?? 0;
+
+  var id = '';
+  final direct = RegExp(r'tt\d{6,}').firstMatch(_ms(info, ['imdb_id', 'imdb', 'imdbid']));
+  if (direct != null) id = direct.group(0)!;
+
+  if (id.isEmpty) {
+    final names = <String>[];
+    for (final n in [
+      _ms(info, ['o_name', 'original_name', 'originalname']),
+      title,
+    ]) {
+      final t = n.trim();
+      if (t.isNotEmpty && !names.any((x) => _normT(x) == _normT(t))) names.add(t);
+    }
+    for (final n in names) {
+      final r = await _imdbSearch(n, yr, isSeries);
+      if (r == null) return const _Meta('', 0, '', '', true);
+      if (r.isNotEmpty) {
+        id = r;
+        break;
+      }
+    }
+  }
+  if (id.isEmpty) {
+    final tm = RegExp(r'\d+').firstMatch(_ms(info, ['tmdb_id', 'tmdb']));
+    if (tm != null) id = await _imdbFromTmdb(tm.group(0)!, isSeries);
+  }
+  if (id.isEmpty) {
+    // Panel isteği başarısızsa "bulunamadı" diye kaydetme; sonra yeniden denensin.
+    return panelFail ? const _Meta('', 0, '', '', true) : const _Meta('', 0, '');
+  }
 
   // 2) Puan: Cinemeta (IMDb puanını anahtarsız verir)
   var rating = 0.0;
