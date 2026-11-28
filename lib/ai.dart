@@ -124,42 +124,50 @@ class _AiSheetState extends State<AiSheet> {
       if (first.isNotEmpty) first,
       ...kGeminiFallbacks.where((m) => m != first),
     ];
-    final body = jsonEncode({
-      'system_instruction': {
-        'parts': [
-          {'text': sys}
-        ]
-      },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': [
-            {'text': q}
-          ]
-        }
-      ],
-      'generationConfig': {
-        'responseMimeType': 'application/json',
-        'temperature': temp,
-      },
-    });
+    // "Düşünme" kapalı: bu basit işlerde yanıtı onlarca saniye geciktiriyordu.
+    String mkBody(bool think) => jsonEncode({
+          'system_instruction': {
+            'parts': [
+              {'text': sys}
+            ]
+          },
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': q}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'responseMimeType': 'application/json',
+            'temperature': temp,
+            if (think) 'thinkingConfig': {'thinkingBudget': 0},
+          },
+        });
+    Future<http.Response> send(String model, bool think) => http
+        .post(
+          Uri.parse(
+              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
+          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+          body: mkBody(think),
+        )
+        .timeout(const Duration(seconds: 12));
     Object? lastErr;
     for (final model in models) {
       http.Response? res0;
       // Geçici sunucu hatalarında (503 vb.) aynı modeli 1 kez daha dene.
       for (int attempt = 0; attempt < 2; attempt++) {
         try {
-          res0 = await http
-              .post(
-                Uri.parse(
-                    'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-goog-api-key': key
-                },
-                body: body,
-              )
-              .timeout(const Duration(seconds: 20));
+          res0 = await send(model, true);
+          // Model "thinkingConfig" desteklemiyorsa (400) onsuz tekrar dene.
+          if (res0.statusCode == 400 &&
+              utf8
+                  .decode(res0.bodyBytes, allowMalformed: true)
+                  .toLowerCase()
+                  .contains('think')) {
+            res0 = await send(model, false);
+          }
         } on TimeoutException {
           // Bu model yanıt vermedi: sıradaki modeli dene.
           lastErr = Exception('Zaman aşımı (model: $model)');
@@ -223,6 +231,58 @@ class _AiSheetState extends State<AiSheet> {
   }
 
   bool _transient(int c) => c == 429 || c == 500 || c == 502 || c == 503 || c == 504;
+
+  // Sık sorgular ("korku filmleri öner", "dizi öner", "bir daha öner", spor) Gemini'ye
+  // sorulmadan yerelde çözülür: ilk bekleme tamamen kalkar. Anlaşılmazsa null döner.
+  Map<String, dynamic>? _localIntent(String q) {
+    final f = foldTr(q);
+    const again = ['tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine', 'diger', 'sonraki'];
+    const recW = ['oner', 'tavsiye', 'izlemelik', 'oneri'];
+    const genreMap = <String, List<String>>{
+      'korku': ['korku', 'horror', 'gerilim', 'thriller'],
+      'aksiyon': ['aksiyon', 'action', 'macera', 'adventure'],
+      'komedi': ['komedi', 'comedy'],
+      'bilim kurgu': ['bilim kurgu', 'sci-fi', 'science fiction'],
+      'dram': ['dram', 'drama'],
+      'romantik': ['romantik', 'romance'],
+      'animasyon': ['animasyon', 'animation', 'cocuk', 'family'],
+      'belgesel': ['belgesel', 'documentary'],
+      'fantastik': ['fantastik', 'fantasy'],
+      'savas': ['savas', 'war'],
+      'suc': ['suc', 'crime'],
+      'gizem': ['gizem', 'mystery'],
+      'western': ['western', 'vahsi bati'],
+    };
+    final hasRec = recW.any(f.contains);
+    final isSeries = f.contains('dizi');
+    final isMovie = f.contains('film');
+    final genres = <String>[];
+    genreMap.forEach((k, v) {
+      if (f.contains(foldTr(k))) genres.addAll(v);
+    });
+    // "bir daha öner", "başka", "devam": önceki türe devam
+    if (_lastRecKey.isNotEmpty && genres.isEmpty && !isSeries && !isMovie && again.any(f.contains)) {
+      return {'intent': 'recommend', 'again': true, 'genres': <String>[], 'kind': 'movie', 'reply': ''};
+    }
+    if (f.contains('spor') && !hasRec) {
+      return {
+        'intent': 'search',
+        'kind': 'live',
+        'keywords': ['bein sports', 's sport', 'tivibu spor', 'trt spor', 'a spor', 'lig tv', 'spor'],
+        'reply': 'İşte spor kanalları:',
+      };
+    }
+    if (hasRec && (isSeries || isMovie || genres.isNotEmpty)) {
+      return {
+        'intent': 'recommend',
+        'again': false,
+        'kind': isSeries ? 'series' : 'movie',
+        'genres': genres,
+        'reply': '',
+      };
+    }
+    return null;
+  }
 
   Future<Map<String, dynamic>> _ask(String q) {
     final replyLang = isEn ? 'İngilizce' : 'Türkçe';
@@ -312,22 +372,21 @@ class _AiSheetState extends State<AiSheet> {
         final d = b.rating.compareTo(a.rating);
         return d != 0 ? d : b.added.compareTo(a.added);
       });
-      cand = cand.take(80).toList();
+      cand = cand.take(36).toList();
       final rate = <String, double>{};
-      var ratingFailed = false;
       if (cand.isNotEmpty) {
-        try {
-          final m = await _imdbRatings(cand);
-          for (int i = 0; i < cand.length; i++) {
-            final v = m[i];
-            if (v != null) rate[cand[i].url] = v;
-          }
-        } catch (_) {
-          ratingFailed = true;
-        }
-        // IMDB puanı gelmeyenlerde sağlayıcının puanı (10 üzerinden ise) kullanılır.
+        // Afişlerle aynı kaynak: liste/önbellek puanı, yoksa hızlı IMDb araması (paralel).
+        // En geç 7 sn beklenir; gelmeyenlerde sağlayıcı puanı kullanılır.
+        final fs = <Future<void>>[
+          for (final c in cand)
+            ratingQuick(c).then((v) {
+              if (v > 0 && v < 10) rate[c.url] = v;
+            }).catchError((_) {}),
+        ];
+        await Future.wait(fs)
+            .timeout(const Duration(seconds: 7), onTimeout: () => <void>[]);
         for (final c in cand) {
-          if (!rate.containsKey(c.url) && c.rating > 0 && c.rating <= 10) {
+          if (!rate.containsKey(c.url) && c.rating > 0 && c.rating < 10) {
             rate[c.url] = c.rating;
           }
         }
@@ -336,10 +395,6 @@ class _AiSheetState extends State<AiSheet> {
       _recPool[key] = cand;
       _recRate[key] = rate;
       _recPos[key] = 0;
-      if (ratingFailed && mounted) {
-        setState(() => _msgs.add(_Msg(false,
-            'IMDB puanları şu an alınamadı; sağlayıcı puanı olanları öne aldım.')));
-      }
     }
 
     final pool = _recPool[key]!;
@@ -456,7 +511,7 @@ class _AiSheetState extends State<AiSheet> {
     });
     _down();
     try {
-      final r = await _ask(q);
+      final r = _localIntent(q) ?? await _ask(q);
       // "tekrar öner", "başka", "devam" gibi ifadelerde önceki türe devam et.
       final fq = foldTr(q);
       const repeatWords = [

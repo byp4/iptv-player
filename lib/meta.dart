@@ -348,6 +348,14 @@ Future<double> _ratingLight(Channel c, bool Function()? alive) {
   });
 }
 
+// Yapay zekâ önerileri için hızlı puan: liste/önbellek > hafif IMDb araması.
+Future<double> ratingQuick(Channel c) async {
+  if (c.kind == Kind.live) return 0;
+  final v = ratingCached(c);
+  if (v > 0) return v;
+  return _ratingLight(c, null);
+}
+
 // Önbellekteki puan (ağ isteği yapmaz). 0 = bilinmiyor.
 double ratingCached(Channel c) {
   if (c.rating > 0) return c.rating;
