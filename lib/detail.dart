@@ -1042,6 +1042,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
 
   @override
   void dispose() {
+    metaUnfocus(widget.item);
     _readyT?.cancel();
     super.dispose();
   }
@@ -1417,6 +1418,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
 
   @override
   void dispose() {
+    metaUnfocus(widget.item);
     _readyT?.cancel();
     super.dispose();
   }

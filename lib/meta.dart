@@ -91,6 +91,11 @@ void _metaRelease() {
 // Kullanıcının şu an açtığı detay sayfasındaki film/dizi. Yalnızca bunun istekleri
 // sıra beklemeden hemen çalışır; önceki sayfalardan kalan istekler iptal olur.
 String? _focusKey;
+// Detay sayfası kapanınca odak bırakılır (afişlerin arka plan istekleri yeniden serbest kalır).
+void metaUnfocus(Channel c) {
+  if (_isFocus(c)) _focusKey = null;
+}
+
 void metaFocus(Channel c) {
   _focusKey = c.kind == Kind.live ? null : _metaKey(c);
 }
@@ -230,32 +235,101 @@ double _rateFromInfo(Map<String, dynamic> m) {
   return (v > 0 && v <= 10) ? v : 0;
 }
 
+// ---- Afiş puanı (yalnızca IMDb puanı; yaş sayfaları istenmez) -------------------
+final Map<String, String> _idCache = {}; // _metaKey -> tt kimliği
+final Map<String, double> _lightCache = {}; // _metaKey -> IMDb puanı
+final Map<String, Future<double>> _lightPending = {};
+bool _lightLoaded = false;
+bool _lightDirty = false;
+
+Future<void> _lightLoad() async {
+  if (_lightLoaded) return;
+  _lightLoaded = true;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final j = jsonDecode(p.getString('rating_cache_v1') ?? '{}');
+    if (j is Map) {
+      j.forEach((k, v) {
+        final d = double.tryParse('$v') ?? 0;
+        if (d > 0) _lightCache.putIfAbsent('$k', () => d);
+      });
+    }
+  } catch (_) {}
+}
+
+void _lightSave() {
+  if (_lightDirty) return;
+  _lightDirty = true;
+  Timer(const Duration(seconds: 5), () async {
+    _lightDirty = false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      var e = _lightCache.entries.toList();
+      if (e.length > 8000) e = e.sublist(e.length - 8000);
+      await p.setString('rating_cache_v1', jsonEncode({for (final x in e) x.key: x.value}));
+    } catch (_) {}
+  });
+}
+
+Future<double> _ratingLight(Channel c, bool Function()? alive) {
+  final key = _metaKey(c);
+  return _lightPending.putIfAbsent(key, () async {
+    await _lightLoad();
+    final l = _lightCache[key];
+    if (l != null && l > 0) return l;
+    final full = _metaCache[key];
+    if (full != null && full.rating > 0) return full.rating;
+    await _metaSlot();
+    try {
+      // Kart ekrandan çıktıysa ya da bir detay sayfası açıksa arka plan isteği atlanır.
+      if ((alive != null && !alive()) || _focusKey != null) return 0.0;
+      final m = await _metaFetch(c, light: true);
+      if (m.rating > 0) {
+        _lightCache[key] = m.rating;
+        _lightSave();
+      }
+      return m.rating;
+    } catch (_) {
+      return 0.0;
+    } finally {
+      _metaRelease();
+    }
+  }).whenComplete(() {
+    _lightPending.remove(key);
+  });
+}
+
 // Önbellekteki puan (ağ isteği yapmaz). 0 = bilinmiyor.
 double ratingCached(Channel c) {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
   final p = _panelRate[_ageKey(c)];
   if (p != null && p > 0) return p;
+  final l = _lightCache[_metaKey(c)];
+  if (l != null && l > 0) return l;
   return _metaCache[_metaKey(c)]?.rating ?? 0;
 }
 
 // Puan: listedeki puan > panel (detay sayfasıyla aynı) > IMDb araması (imdb: true).
-// Afişler imdb: false kullanır (yalnızca panel; IMDb araması sadece detayda).
+// Afişler bg: true ile hafif IMDb puan araması yapar (M3U / Xtream / Stalker, film ve dizi).
+// bg: afiş kartından gelen arka plan isteği (öncelik almaz, kart ekrandan çıkarsa iptal olur).
 Future<double> ratingFor(Channel c,
-    {bool imdb = true, bool Function()? alive}) async {
+    {bool imdb = true, bool bg = false, bool Function()? alive}) async {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
   final k = _ageKey(c);
   final cached = _panelRate[k];
   if (cached != null && cached > 0) return cached;
   try {
-    final r = _rateFromInfo(await _panelInfo(c, high: imdb, alive: alive));
+    final r = _rateFromInfo(await _panelInfo(c, high: imdb && !bg, alive: alive));
     if (r > 0) {
       _panelRate[k] = r;
       return r;
     }
   } catch (_) {}
   if (!imdb) return 0;
+  if (alive != null && !alive()) return 0;
+  if (bg) return _ratingLight(c, alive); // afiş: yalnızca puan, hafif istek
   return (await _metaOf(c)).rating;
 }
 
@@ -601,7 +675,7 @@ Future<String> _imdbFromTmdb(String tmdb, bool isSeries) async {
   }
 }
 
-Future<_Meta> _metaFetch(Channel c) async {
+Future<_Meta> _metaFetch(Channel c, {bool light = false}) async {
   final sp = _splitTitle(c.name);
   final title = sp[0];
   var year = sp[1];
@@ -623,7 +697,7 @@ Future<_Meta> _metaFetch(Channel c) async {
   }
   final yr = int.tryParse(year) ?? 0;
 
-  var id = '';
+  var id = _idCache[_metaKey(c)] ?? ''; // afişte bulunan kimlik tekrar aranmaz
   final direct = RegExp(r'tt\d{6,}').firstMatch(_ms(info, ['imdb_id', 'imdb', 'imdbid']));
   if (direct != null) id = direct.group(0)!;
 
@@ -679,6 +753,8 @@ Future<_Meta> _metaFetch(Channel c) async {
     return panelFail ? const _Meta('', 0, '', '', true) : const _Meta('', 0, '');
   }
 
+  _idCache[_metaKey(c)] = id;
+
   // 2) Puan (Cinemeta) ve 3) IMDb Parents Guide sayfası AYNI ANDA istenir (daha hızlı).
   //    Parents Guide: sınıflandırmalar + şiddet düzeyleri. Engellenirse başlık
   //    sayfasındaki \"contentRating\" denenir.
@@ -711,6 +787,9 @@ Future<_Meta> _metaFetch(Channel c) async {
     }
     return '';
   }
+
+  // Afiş için hafif mod: yalnızca puan (Parents Guide / yaş sayfaları istenmez).
+  if (light) return _Meta(id, await cinemeta(), '', '', true);
 
   final both = await Future.wait<Object>([cinemeta(), parentsGuide()]);
   var rating = both[0] as double;

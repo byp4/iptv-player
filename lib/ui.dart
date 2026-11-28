@@ -172,6 +172,7 @@ class PosterCard extends StatefulWidget {
 
 class _PosterCardState extends State<PosterCard> {
   bool _f = false;
+  int _rtries = 0; // puan aramasını yeniden deneme sayacı
   double _rate = 0; // listede puan yoksa panelden gelen puan (M3U vb.)
 
   @override
@@ -186,11 +187,31 @@ class _PosterCardState extends State<PosterCard> {
     if (old.item.url != widget.item.url) _loadRate();
   }
 
-  // Afişte yalnızca puan (★) gösterilir ve ağdan HİÇ istek atılmaz: listedeki puan ya da
-  // daha önce açılan filmlerden önbelleğe alınan puan kullanılır. Panel/IMDb istekleri
-  // yalnızca kullanıcı bir filme tıklayınca (detay sayfasında) yapılır.
+  // Afişte yalnızca puan (★) gösterilir. Yaş sınıflandırması / içerik simgeleri sadece
+  // detay sayfasında, kullanıcı filme tıklayınca çekilir.
+  // Puan isteği yalnızca ekranda görünen (oluşturulmuş) kartlar için, kısa bir
+  // beklemeden sonra ve kart hâlâ ekrandaysa yapılır: hızlı kaydırmada istek birikmez.
   void _loadRate() {
-    _rate = ratingCached(widget.item);
+    final c = widget.item;
+    _rate = ratingCached(c);
+    if (_rate > 0 || c.kind == Kind.live) return;
+    Future.delayed(const Duration(milliseconds: 350), () {
+      if (!mounted || widget.item.url != c.url) return;
+      ratingFor(c,
+              imdb: true, // listede/panelde puan yoksa IMDb'den (M3U, Xtream, Stalker)
+              bg: true,
+              alive: () => mounted && widget.item.url == c.url)
+          .then((v) {
+        if (!mounted || widget.item.url != c.url) return;
+        if (v > 0) {
+          setState(() => _rate = v);
+        } else if (_rtries++ < 1) {
+          Future.delayed(const Duration(seconds: 20), () {
+            if (mounted && widget.item.url == c.url) _loadRate();
+          });
+        }
+      });
+    });
   }
 
   @override
