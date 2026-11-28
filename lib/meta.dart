@@ -276,6 +276,76 @@ String _estimateAge(Map<String, int> sev) {
   return 'Genel';
 }
 
+// Tanılama günlüğü: başarısızlık nedenini görmek için (detayda yaş rozetine uzun bas).
+final List<String> _metaLog = [];
+void _dbg(String s) {
+  final t = DateTime.now().toIso8601String().substring(11, 19);
+  _metaLog.add('$t $s');
+  if (_metaLog.length > 120) _metaLog.removeAt(0);
+}
+
+Widget metaLogTap(Widget child) => Builder(
+      builder: (ctx) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () => showDialog(
+          context: ctx,
+          builder: (_) => AlertDialog(
+            title: const Text('Bilgi kaynağı günlüğü'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: SelectableText(
+                    _metaLog.isEmpty
+                        ? 'Kayıt yok'
+                        : _metaLog.reversed.take(40).join('\n'),
+                    style: const TextStyle(fontSize: 12)),
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('Kapat'))
+            ],
+          ),
+        ),
+        child: child,
+      ),
+    );
+
+Future<http.Response> _imdbGet(String url) => http.get(Uri.parse(url), headers: {
+      'User-Agent': _metaUA,
+      'Accept-Language': 'en-US,en;q=0.9',
+      'Accept': 'text/html,application/xhtml+xml',
+    }).timeout(const Duration(seconds: 12));
+
+final Map<String, Map<String, dynamic>?> _ldCache = {};
+
+// IMDb başlık sayfasındaki JSON-LD (contentRating, description, actor, director...).
+Future<Map<String, dynamic>?> _imdbLd(String id) async {
+  if (_ldCache.containsKey(id)) return _ldCache[id];
+  try {
+    final r = await _imdbGet('https://www.imdb.com/title/$id/');
+    if (r.statusCode != 200) {
+      _dbg('başlık sayfası $id -> HTTP ${r.statusCode}');
+      return null;
+    }
+    final t = utf8.decode(r.bodyBytes, allowMalformed: true);
+    final m = RegExp(r'<script type="application/ld\+json"[^>]*>([\s\S]*?)</script>')
+        .firstMatch(t);
+    if (m == null) {
+      _dbg('başlık sayfası $id: JSON-LD yok');
+      return null;
+    }
+    final j = jsonDecode(m.group(1)!);
+    if (j is! Map) return null;
+    final out = j.cast<String, dynamic>();
+    _ldCache[id] = out;
+    return out;
+  } catch (e) {
+    _dbg('başlık sayfası $id hata: $e');
+    return null;
+  }
+}
+
 // IMDb öneri servisinde ara. Dönüş: tt kimliği, '' = eşleşme yok, null = ağ hatası.
 Future<String?> _imdbSearch(String title, int yr, bool isSeries) async {
   final want = _normT(title);
@@ -287,7 +357,10 @@ Future<String?> _imdbSearch(String title, int yr, bool isSeries) async {
     final r = await http.get(
         Uri.parse('https://v3.sg.media-imdb.com/suggestion/$letter/$q.json'),
         headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
-    if (r.statusCode != 200) return null;
+    if (r.statusCode != 200) {
+      _dbg('öneri "$title" -> HTTP ${r.statusCode}');
+      return null;
+    }
     final j = jsonDecode(utf8.decode(r.bodyBytes));
     final d = j is Map ? j['d'] : null;
     var best = -1;
@@ -330,8 +403,10 @@ Future<String?> _imdbSearch(String title, int yr, bool isSeries) async {
         }
       }
     }
+    if (best < 1) _dbg('eşleşme yok: "$title" ($yr)');
     return best < 1 ? '' : id;
-  } catch (_) {
+  } catch (e) {
+    _dbg('öneri "$title" hata: $e');
     return null;
   }
 }
@@ -426,66 +501,59 @@ Future<_Meta> _metaFetch(Channel c) async {
     }
   } catch (_) {}
 
-  // 3) Parents Guide: sınıflandırmalar + şiddet düzeyleri (tek istek)
-  if (DateTime.now().isBefore(_imdbCool)) {
-    return _Meta(id, rating, '', '', true); // IMDb az önce engelledi: bekle
-  }
-  String body;
-  try {
-    await Future.delayed(const Duration(milliseconds: 150));
-    final r = await http.get(
-        Uri.parse('https://www.imdb.com/title/$id/parentalguide/'),
-        headers: {
-          'User-Agent': _metaUA,
-          'Accept-Language': 'en-US,en;q=0.9',
-        }).timeout(const Duration(seconds: 12));
-    if (r.statusCode != 200) {
-      _imdbCool = DateTime.now().add(const Duration(seconds: 90));
-      return _Meta(id, rating, '', '', true);
+  // 3) IMDb sayfaları. Parents Guide: sınıflandırmalar + şiddet düzeyleri.
+  //    Bu sayfa engellenirse bile başlık sayfasındaki "contentRating" denenir.
+  var body = '';
+  if (DateTime.now().isAfter(_imdbCool)) {
+    try {
+      await Future.delayed(const Duration(milliseconds: 150));
+      final r = await _imdbGet('https://www.imdb.com/title/$id/parentalguide/');
+      if (r.statusCode == 200) {
+        body = utf8.decode(r.bodyBytes, allowMalformed: true);
+      } else {
+        _imdbCool = DateTime.now().add(const Duration(seconds: 60));
+        _dbg('parentalguide $id -> HTTP ${r.statusCode}');
+      }
+    } catch (e) {
+      _dbg('parentalguide $id hata: $e');
     }
-    body = utf8.decode(r.bodyBytes, allowMalformed: true);
-  } catch (_) {
-    return _Meta(id, rating, '', '', true);
   }
 
   final sev = <String, int>{};
-  for (final x in RegExp(
-          r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,700}?"severity"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
-          caseSensitive: false)
-      .allMatches(body)) {
-    sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
-  }
-  if (sev.isEmpty) {
+  var age = '';
+  if (body.isNotEmpty) {
     for (final x in RegExp(
-            r'advisory-(nudity|violence|profanity|alcohol|frightening)[\s\S]{0,2500}?ipl-status-pill[^>]*>\s*(None|Mild|Moderate|Severe)',
+            r'"(?:id|categoryId)"\s*:\s*"(NUDITY|VIOLENCE|PROFANITY|ALCOHOL|FRIGHTENING)"[\s\S]{0,700}?"severity"\s*:\s*(?:\{[\s\S]{0,200}?"(?:id|text|value)"\s*:\s*)?"(None|Mild|Moderate|Severe)"',
             caseSensitive: false)
         .allMatches(body)) {
       sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
     }
+    if (sev.isEmpty) {
+      for (final x in RegExp(
+              r'advisory-(nudity|violence|profanity|alcohol|frightening)[\s\S]{0,2500}?ipl-status-pill[^>]*>\s*(None|Mild|Moderate|Severe)',
+              caseSensitive: false)
+          .allMatches(body)) {
+        sev.putIfAbsent(x.group(1)!.toUpperCase(), () => _sevLevel(x.group(2)!));
+      }
+    }
+    // Yaş: Türkiye > ABD
+    age = trAge(_certFrom(body, 'TR', 'Turkey'));
+    if (age.isEmpty) {
+      age = _ageFromRatingLabel(_certFrom(body, 'US', 'United States'));
+    }
+    if (sev.isEmpty && age.isEmpty) _dbg('parentalguide $id: sayfa okunamadı (biçim farklı?)');
   }
 
-  // Yaş: Türkiye > ABD > (title sayfası contentRating) > tahmin
-  var age = trAge(_certFrom(body, 'TR', 'Turkey'));
-  if (age.isEmpty) age = _ageFromRatingLabel(_certFrom(body, 'US', 'United States'));
+  // Başlık sayfası (JSON-LD): contentRating + puan yedeği
   if (age.isEmpty) {
-    try {
-      final r = await http.get(Uri.parse('https://www.imdb.com/title/$id/'),
-          headers: {
-            'User-Agent': _metaUA,
-            'Accept-Language': 'en-US,en;q=0.9',
-          }).timeout(const Duration(seconds: 10));
-      if (r.statusCode == 200) {
-        final t = utf8.decode(r.bodyBytes, allowMalformed: true);
-        final cr = RegExp(r'"contentRating"\s*:\s*"([^"]+)"').firstMatch(t);
-        if (cr != null) age = _ageFromRatingLabel(cr.group(1)!);
-        if (rating <= 0) {
-          final rv = RegExp(
-                  r'"aggregateRating"\s*:\s*\{[^}]*?"ratingValue"\s*:\s*"?([0-9.]+)')
-              .firstMatch(t);
-          if (rv != null) rating = double.tryParse(rv.group(1)!) ?? 0;
-        }
+    final ld = await _imdbLd(id);
+    if (ld != null) {
+      age = _ageFromRatingLabel('${ld['contentRating'] ?? ''}');
+      if (rating <= 0) {
+        final ag = ld['aggregateRating'];
+        if (ag is Map) rating = double.tryParse('${ag['ratingValue'] ?? ''}') ?? 0;
       }
-    } catch (_) {}
+    }
   }
   if (age.isEmpty && sev.isNotEmpty) age = '~${_estimateAge(sev)}';
 
@@ -495,7 +563,8 @@ Future<_Meta> _metaFetch(Channel c) async {
   if ((sev['NUDITY'] ?? 0) >= 2) sb.write('s');
   if ((sev['ALCOHOL'] ?? 0) >= 2 || (sev['PROFANITY'] ?? 0) >= 3) sb.write('n');
 
-  // Sayfa hiç okunamadıysa (ne sınıflandırma ne düzey) kaydetme: yeniden denensin.
+  _dbg('$title ($year) -> $id yaş=${age.isEmpty ? '-' : age} puan=$rating');
+  // Hiçbir şey okunamadıysa kaydetme: sonra yeniden denensin.
   if (age.isEmpty && sev.isEmpty) return _Meta(id, rating, '', '', true);
   return _Meta(id, rating, age, sb.toString());
 }
@@ -632,41 +701,74 @@ Future<String> _trWikiPlot(String imdbId) async {
 
 Future<Map<String, String>> _extraInfo(Channel c) async {
   final m = await _metaOf(c);
-  if (m.id.isEmpty) return {};
+  if (m.id.isEmpty) {
+    _dbg('açıklama: IMDb kimliği yok (${c.name})');
+    return {};
+  }
   await _extraLoad();
   final hit = _extraCache[m.id];
   if (hit != null) return hit;
   final out = <String, String>{};
+  // 1) Cinemeta
   try {
     final r = await http.get(
         Uri.parse(
             'https://v3-cinemeta.strem.io/meta/${c.kind == Kind.series ? 'series' : 'movie'}/${m.id}.json'),
         headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
-    if (r.statusCode != 200) return {}; // geçici: kaydetme
-    final j = jsonDecode(utf8.decode(r.bodyBytes));
-    final meta = j is Map ? j['meta'] : null;
-    if (meta is Map) {
-      final desc = '${meta['description'] ?? ''}'.trim();
-      if (desc.isNotEmpty) out['plot'] = desc;
-      final cast = _joinList(meta['cast']);
-      if (cast.isNotEmpty) out['cast'] = cast;
-      final dir = _joinList(meta['director']);
-      if (dir.isNotEmpty) out['director'] = dir;
-      final g = meta['genres'];
-      if (g is List && g.isNotEmpty) {
-        out['genre'] = g
-            .map((e) => _genreTr['$e'.toLowerCase().trim()] ?? '$e')
-            .take(4)
-            .join(', ');
+    if (r.statusCode != 200) {
+      _dbg('cinemeta ${m.id} -> HTTP ${r.statusCode}');
+    } else {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      final meta = j is Map ? j['meta'] : null;
+      if (meta is Map) {
+        final desc = '${meta['description'] ?? ''}'.trim();
+        if (desc.isNotEmpty) out['plot'] = desc;
+        final cast = _joinList(meta['cast']);
+        if (cast.isNotEmpty) out['cast'] = cast;
+        final dir = _joinList(meta['director']);
+        if (dir.isNotEmpty) out['director'] = dir;
+        final g = meta['genres'];
+        if (g is List && g.isNotEmpty) {
+          out['genre'] = g
+              .map((e) => _genreTr['$e'.toLowerCase().trim()] ?? '$e')
+              .take(4)
+              .join(', ');
+        }
+        final rt = '${meta['imdbRating'] ?? ''}';
+        if (double.tryParse(rt) != null) out['rating'] = rt;
       }
-      final rt = '${meta['imdbRating'] ?? ''}';
-      if (double.tryParse(rt) != null) out['rating'] = rt;
     }
-  } catch (_) {
-    return {};
+  } catch (e) {
+    _dbg('cinemeta ${m.id} hata: $e');
+  }
+  // 2) Eksik kalanlar için IMDb başlık sayfası (JSON-LD)
+  if (out['plot'] == null || out['cast'] == null || out['genre'] == null || out['director'] == null) {
+    final ld = await _imdbLd(m.id);
+    if (ld != null) {
+      String names(dynamic v) {
+        if (v is List) {
+          return v.map((e) => e is Map ? '${e['name'] ?? ''}' : '$e').where((e) => e.trim().isNotEmpty).take(12).join(', ');
+        }
+        if (v is Map) return '${v['name'] ?? ''}';
+        return v == null ? '' : '$v';
+      }
+      final d = '${ld['description'] ?? ''}'.trim();
+      if (out['plot'] == null && d.isNotEmpty) out['plot'] = d;
+      final ac = names(ld['actor']);
+      if (out['cast'] == null && ac.isNotEmpty) out['cast'] = ac;
+      final di = names(ld['director']);
+      if (out['director'] == null && di.isNotEmpty) out['director'] = di;
+      final ge = ld['genre'];
+      if (out['genre'] == null && ge != null) {
+        final l = ge is List ? ge : ['$ge'];
+        out['genre'] = l.map((e) => _genreTr['$e'.toLowerCase().trim()] ?? '$e').take(4).join(', ');
+      }
+    }
   }
   final tr = await _trWikiPlot(m.id);
   if (tr.isNotEmpty) out['plot'] = tr; // Türkçe varsa onu tercih et
+  if (out.isEmpty) return out; // hiçbir şey alınamadı: kaydetme, sonra yeniden dene
+  _dbg('açıklama ${m.id}: ${out.keys.join(',')}');
   _extraCache[m.id] = out;
   _extraSave();
   return out;

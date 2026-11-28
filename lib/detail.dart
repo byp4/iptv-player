@@ -721,14 +721,14 @@ Widget _dMeta(String type, String date, String dur, String rating,
     ));
   }
   if (age.isNotEmpty || desc.isNotEmpty) {
-    add(Row(mainAxisSize: MainAxisSize.min, children: [
+    add(metaLogTap(Row(mainAxisSize: MainAxisSize.min, children: [
       if (age.isNotEmpty)
         Padding(
           padding: EdgeInsets.only(right: desc.isNotEmpty ? 6 : 0),
           child: ageBadge(age, size: 13, dark: false),
         ),
       descBadges(desc, size: 13),
-    ]));
+    ])));
   }
   return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
 }
