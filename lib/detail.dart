@@ -287,20 +287,21 @@ class _DHero extends StatelessWidget {
 // Detay sayfası açılınca yaş bilgisini (panel/Wikidata) arar; bulunca sayfa yenilenir.
 extension _AgeKick on State {
   void ageKick(Channel it) {
-    ageFor(it).then((_) {
+    // Detay sayfası açılınca (kullanıcı filme tıkladı) yaş + simgeler + puan çekilir.
+    void refresh() {
       // ignore: invalid_use_of_protected_member
       if (mounted) setState(() {});
-    });
-    descFor(it).then((_) {
-      // ignore: invalid_use_of_protected_member
-      if (mounted) setState(() {});
-    });
-    if (it.rating <= 0) {
-      ratingFor(it).then((_) {
-        // ignore: invalid_use_of_protected_member
-        if (mounted) setState(() {});
-      });
     }
+
+    final fs = <Future<dynamic>>[
+      ageFor(it).then((_) => refresh()),
+      descFor(it).then((_) => refresh()),
+      if (it.rating <= 0) ratingFor(it).then((_) => refresh()),
+    ];
+    Future.wait(fs).whenComplete(() {
+      _metaDoneKeys.add(_metaKey(it));
+      refresh();
+    });
   }
 }
 
@@ -312,7 +313,9 @@ String _detailAge(Channel it, Map<String, dynamic> info) {
     return a;
   }
   final v = ageCached(it);
-  return v.isNotEmpty ? v : guessAge(it); // rozet hiçbir zaman boş kalmasın
+  if (v.isNotEmpty) return v;
+  // Arama bitti ve hiçbir yerde bulunamadıysa soluk tahmin göster; aranırken boş.
+  return _metaDoneKeys.contains(_metaKey(it)) ? guessAge(it) : '';
 }
 
 // ---- Yaş sınırı (PG-13, TV-MA, 16+ ...) ----------------------------------------
@@ -479,7 +482,7 @@ Future<String> ageFor(Channel c) {
       // 1) Panelin kendi bilgisi (yalnızca Xtream / Xtream biçimli link)
       if (a != null) {
         try {
-          age = _ageFromInfo(await _panelInfo(c)); // puanla ortak, tek istek
+          age = _ageFromInfo(await _panelInfo(c, high: true)); // puanla ortak, tek istek
         } catch (_) {
           failed = true;
         }

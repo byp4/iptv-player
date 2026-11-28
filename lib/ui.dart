@@ -172,60 +172,42 @@ class PosterCard extends StatefulWidget {
 
 class _PosterCardState extends State<PosterCard> {
   bool _f = false;
-  String _age = '';
-  String _desc = ''; // içerik simgeleri (yalnızca önbellekteyse)
   int _rtries = 0; // puan aramasını yeniden deneme sayacı
-  int _tries = 0; // geçici hatada yaş/simge aramasını birkaç kez yeniden dener
-  double _rate = 0; // listede puan yoksa IMDb'den gelen puan (M3U vb.)
+  double _rate = 0; // listede puan yoksa panelden gelen puan (M3U vb.)
 
   @override
   void initState() {
     super.initState();
-    _loadAge();
+    _loadRate();
   }
 
   @override
   void didUpdateWidget(PosterCard old) {
     super.didUpdateWidget(old);
-    if (old.item.url != widget.item.url) _loadAge();
+    if (old.item.url != widget.item.url) _loadRate();
   }
 
-  void _loadAge() {
+  // Afişte yalnızca puan (★) gösterilir. Yaş sınıflandırması / içerik simgeleri sadece
+  // detay sayfasında, kullanıcı filme tıklayınca çekilir.
+  // Puan isteği yalnızca ekranda görünen (oluşturulmuş) kartlar için, kısa bir
+  // beklemeden sonra ve kart hâlâ ekrandaysa yapılır: hızlı kaydırmada istek birikmez.
+  void _loadRate() {
     final c = widget.item;
     _rate = ratingCached(c);
-    _desc = descCached(c);
-    if (c.kind != Kind.live) {
-      descFor(c).then((v) {
-        if (mounted && v.isNotEmpty && widget.item.url == c.url) {
-          setState(() => _desc = v);
-        }
-      });
-    }
-    if (_rate <= 0 && c.kind != Kind.live) {
-      ratingFor(c).then((v) {
+    if (_rate > 0 || c.kind == Kind.live) return;
+    Future.delayed(const Duration(milliseconds: 350), () {
+      if (!mounted || widget.item.url != c.url) return;
+      ratingFor(c, imdb: false, alive: () => mounted && widget.item.url == c.url)
+          .then((v) {
         if (!mounted || widget.item.url != c.url) return;
         if (v > 0) {
           setState(() => _rate = v);
-        } else if (_rtries++ < 2) {
-          // Geçici hata / ağ yoksa biraz sonra tekrar dene.
-          Future.delayed(const Duration(seconds: 30), () {
-            if (mounted && widget.item.url == c.url) _loadAge();
+        } else if (_rtries++ < 1) {
+          Future.delayed(const Duration(seconds: 20), () {
+            if (mounted && widget.item.url == c.url) _loadRate();
           });
         }
       });
-    }
-    _age = ageCached(c);
-    if (_age.isNotEmpty || c.kind == Kind.live) return;
-    ageFor(c).then((v) {
-      if (!mounted || widget.item.url != c.url) return;
-      if (v.isNotEmpty) {
-        setState(() => _age = v);
-      } else if (_tries++ < 3) {
-        // IMDb geçici engellediyse / ağ yoksa: biraz sonra tekrar dene.
-        Future.delayed(const Duration(seconds: 30), () {
-          if (mounted && widget.item.url == c.url) _loadAge();
-        });
-      }
     });
   }
 
@@ -233,7 +215,6 @@ class _PosterCardState extends State<PosterCard> {
   Widget build(BuildContext context) {
     final c = widget.item;
     final rate = c.rating > 0 ? c.rating : _rate;
-    final age = c.kind == Kind.live ? '' : (_age.isNotEmpty ? _age : guessAge(c));
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -285,20 +266,6 @@ class _PosterCardState extends State<PosterCard> {
                             minHeight: 5,
                             backgroundColor: const Color(0x99000000),
                             color: kAccent,
-                          ),
-                        ),
-                      // Sağ üst: içerik simgeleri + yaş rozeti (her filmde/dizide var).
-                      if (age.isNotEmpty)
-                        Positioned(
-                          right: 6,
-                          top: 6,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_desc.isNotEmpty)
-                                descBadges(_desc, size: 8),
-                              ageBadge(age, size: 10),
-                            ],
                           ),
                         ),
                       // Sağ alt: IMDb puanı

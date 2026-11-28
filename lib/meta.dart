@@ -138,13 +138,18 @@ class _Sem {
   final int max;
   final List<Completer<void>> w = [];
   _Sem(this.max);
-  Future<void> acquire() async {
+  // high: kullanıcının açtığı detay sayfası; kuyrukta öne geçer.
+  Future<void> acquire({bool high = false}) async {
     if (n < max) {
       n++;
       return;
     }
     final c = Completer<void>();
-    w.add(c);
+    if (high) {
+      w.insert(0, c);
+    } else {
+      w.add(c);
+    }
     await c.future;
   }
 
@@ -162,7 +167,8 @@ final Map<String, Map<String, dynamic>> _panelCache = {};
 final Map<String, Future<Map<String, dynamic>>> _panelPending = {};
 final Map<String, double> _panelRate = {};
 
-Future<Map<String, dynamic>> _panelInfo(Channel c) {
+Future<Map<String, dynamic>> _panelInfo(Channel c,
+    {bool high = false, bool Function()? alive}) {
   final a = app.active;
   if (a == null || c.kind == Kind.live) {
     return Future.value(<String, dynamic>{});
@@ -171,8 +177,10 @@ Future<Map<String, dynamic>> _panelInfo(Channel c) {
   final hit = _panelCache[key];
   if (hit != null) return Future.value(hit);
   return _panelPending.putIfAbsent(key, () async {
-    await _panelSem.acquire();
+    await _panelSem.acquire(high: high);
     try {
+      // Kart bu arada ekrandan çıktıysa (hızlı kaydırma) isteği hiç gönderme.
+      if (alive != null && !alive()) throw StateError('iptal');
       var info = <String, dynamic>{};
       if (c.kind == Kind.series) {
         if (a.type == 'xtream' && c.id.isNotEmpty) {
@@ -213,22 +221,28 @@ double ratingCached(Channel c) {
   return _metaCache[_metaKey(c)]?.rating ?? 0;
 }
 
-// Afiş / detay için puan: listedeki puan > panel (detay sayfasıyla aynı) > IMDb.
-Future<double> ratingFor(Channel c) async {
+// Puan: listedeki puan > panel (detay sayfasıyla aynı) > IMDb araması (imdb: true).
+// Afişler imdb: false kullanır (yalnızca panel; IMDb araması sadece detayda).
+Future<double> ratingFor(Channel c,
+    {bool imdb = true, bool Function()? alive}) async {
   if (c.rating > 0) return c.rating;
   if (c.kind == Kind.live) return 0;
   final k = _ageKey(c);
   final cached = _panelRate[k];
   if (cached != null && cached > 0) return cached;
   try {
-    final r = _rateFromInfo(await _panelInfo(c));
+    final r = _rateFromInfo(await _panelInfo(c, high: imdb, alive: alive));
     if (r > 0) {
       _panelRate[k] = r;
       return r;
     }
   } catch (_) {}
+  if (!imdb) return 0;
   return (await _metaOf(c)).rating;
 }
+
+// Detay sayfasında yaş/simge araması bitti mi? (bitince bulunamayanlara tahmin gösterilir)
+final Set<String> _metaDoneKeys = {};
 
 // İçerik simgesi kodları (önbellek / IMDb).
 String descCached(Channel c) {
@@ -346,6 +360,83 @@ Future<Map<String, dynamic>?> _imdbLd(String id) async {
   }
 }
 
+// Türkçe harfleri sadeleştir (IMDb araması için ikinci deneme).
+String _asciiTr(String s) {
+  const m = {
+    'ş': 's', 'Ş': 'S', 'ı': 'i', 'İ': 'I', 'ğ': 'g', 'Ğ': 'G',
+    'ü': 'u', 'Ü': 'U', 'ö': 'o', 'Ö': 'O', 'ç': 'c', 'Ç': 'C',
+  };
+  return s.split('').map((ch) => m[ch] ?? ch).join();
+}
+
+// Wikidata'da Türkçe/İngilizce etiketle film/dizi ara -> IMDb kimliği (P345).
+// Açıklama (film / dizi) ve yıl doğrulanır; yıl tutmuyorsa yalnızca tek adayda kabul.
+Future<String> _wdImdbByName(String title, int yr, bool isSeries) async {
+  final want = _normT(title);
+  if (want.length < 3) return '';
+  try {
+    final cands = <String>[]; // yıl tutanlar
+    final loose = <String>[]; // yıl tutmayan ama ad birebir
+    for (final lang in ['tr', 'en']) {
+      final j = await _wdGet({
+        'action': 'wbsearchentities',
+        'search': title,
+        'language': lang,
+        'uselang': lang,
+        'type': 'item',
+        'limit': '8',
+      });
+      final list = j['search'];
+      if (list is! List) continue;
+      for (final e in list) {
+        if (e is! Map) continue;
+        final qid = '${e['id'] ?? ''}';
+        if (!qid.startsWith('Q')) continue;
+        final desc = '${e['description'] ?? ''}'.toLowerCase();
+        final isSer = desc.contains('dizi') || desc.contains('series');
+        final isMov = desc.contains('film') && !isSer;
+        if (isSeries ? !isSer : !isMov) continue;
+        if (_normT('${e['label'] ?? ''}') != want) continue;
+        final dy = RegExp(r'((?:19|20)\d{2})').firstMatch(desc);
+        final y = dy == null ? 0 : int.parse(dy.group(1)!);
+        if (yr > 0 && y > 0 && (y - yr).abs() <= 1) {
+          if (!cands.contains(qid)) cands.add(qid);
+        } else if (yr <= 0 || y <= 0) {
+          if (!cands.contains(qid)) cands.add(qid);
+        } else if (!loose.contains(qid)) {
+          loose.add(qid);
+        }
+      }
+      if (cands.isNotEmpty) break;
+    }
+    final pick = cands.isNotEmpty ? cands : (loose.length == 1 ? loose : <String>[]);
+    if (pick.isEmpty) return '';
+    final ent = await _wdGet({
+      'action': 'wbgetentities',
+      'ids': pick.take(5).join('|'),
+      'props': 'claims',
+    });
+    final ents = ent['entities'];
+    if (ents is! Map) return '';
+    for (final q in pick) {
+      final en = ents[q];
+      if (en is! Map) continue;
+      final cl = en['claims'];
+      final l = cl is Map ? cl['P345'] : null;
+      if (l is! List) continue;
+      for (final c in l) {
+        try {
+          final v = '${c['mainsnak']['datavalue']['value']}';
+          if (v.startsWith('tt')) return v;
+        } catch (_) {}
+      }
+    }
+  } catch (e) {
+    _dbg('wikidata ad araması hata: $e');
+  }
+  return '';
+}
+
 // IMDb öneri servisinde ara. Dönüş: tt kimliği, '' = eşleşme yok, null = ağ hatası.
 Future<String?> _imdbSearch(String title, int yr, bool isSeries) async {
   final want = _normT(title);
@@ -445,7 +536,7 @@ Future<_Meta> _metaFetch(Channel c) async {
   var info = <String, dynamic>{};
   var panelFail = false;
   try {
-    info = await _panelInfo(c);
+    info = await _panelInfo(c, high: true);
   } catch (_) {
     panelFail = true;
   }
@@ -460,15 +551,24 @@ Future<_Meta> _metaFetch(Channel c) async {
   final direct = RegExp(r'tt\d{6,}').firstMatch(_ms(info, ['imdb_id', 'imdb', 'imdbid']));
   if (direct != null) id = direct.group(0)!;
 
+  // TMDB kimliği (panel verdiyse) en kesin yoldur.
+  if (id.isEmpty) {
+    final tm = RegExp(r'\d+').firstMatch(_ms(info, ['tmdb_id', 'tmdb']));
+    if (tm != null) id = await _imdbFromTmdb(tm.group(0)!, isSeries);
+  }
+
+  // Ad: özgün ad, Türkçe/İngilizce ad, alt başlıksız ad, Türkçe harfsiz ad
   if (id.isEmpty) {
     final names = <String>[];
-    for (final n in [
-      _ms(info, ['o_name', 'original_name', 'originalname']),
-      title,
-    ]) {
+    void addName(String n) {
       final t = n.trim();
-      if (t.isNotEmpty && !names.any((x) => _normT(x) == _normT(t))) names.add(t);
+      if (t.length >= 3 && !names.any((x) => _normT(x) == _normT(t))) names.add(t);
     }
+
+    addName(_ms(info, ['o_name', 'original_name', 'originalname']));
+    addName(title);
+    addName(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+    addName(_asciiTr(title));
     for (final n in names) {
       final r = await _imdbSearch(n, yr, isSeries);
       if (r == null) return const _Meta('', 0, '', '', true);
@@ -477,10 +577,16 @@ Future<_Meta> _metaFetch(Channel c) async {
         break;
       }
     }
-  }
-  if (id.isEmpty) {
-    final tm = RegExp(r'\d+').firstMatch(_ms(info, ['tmdb_id', 'tmdb']));
-    if (tm != null) id = await _imdbFromTmdb(tm.group(0)!, isSeries);
+    // IMDb ad aramasıyla bulunamadı: Wikidata'da Türkçe/İngilizce etiketle ara.
+    if (id.isEmpty) {
+      for (final n in names.take(2)) {
+        id = await _wdImdbByName(n, yr, isSeries);
+        if (id.isNotEmpty) {
+          _dbg('wikidata ile bulundu: "$n" -> $id');
+          break;
+        }
+      }
+    }
   }
   if (id.isEmpty) {
     // Panel isteği başarısızsa "bulunamadı" diye kaydetme; sonra yeniden denensin.
