@@ -144,9 +144,10 @@ jobs:
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
       - run: flutter pub get
-      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }}
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.8.${{ github.run_number }}
           name: Akincilar IPTV Player ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
           files: build/app/outputs/flutter-apk/app-release.apk
