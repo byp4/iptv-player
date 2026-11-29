@@ -43,7 +43,7 @@ const kHwOpts = {
   'no': 'Yazılım',
 };
 
-const _gSel = LinearGradient(colors: [Colors.white, Colors.white]);
+LinearGradient get _gSel => LinearGradient(colors: [kAccent, kAccent]);
 const _gUnsel = LinearGradient(colors: [kCard, kCard]);
 
 class SettingsView extends StatefulWidget {
@@ -101,7 +101,7 @@ class _SettingsViewState extends State<SettingsView> {
       constraints: const BoxConstraints(maxWidth: 170),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF2E2B4F),
+        color: kSoft,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kBorder),
       ),
@@ -192,11 +192,6 @@ class _SettingsViewState extends State<SettingsView> {
               onTap: () => _push(context, const QrUploadPage())),
           _row(Icons.refresh, 'Verileri yenile',
               sub: 'Aktif listeyi şimdi yeniden yükle', onTap: () => app.load()),
-          _row(Icons.timer_outlined, 'Son liste açılışı',
-              sub: app.loadTiming.isEmpty
-                  ? 'Henüz ölçülmedi (uygulama açılışında ölçülür)'
-                  : app.loadTiming,
-              onTap: () {}),
           _row(Icons.delete_outline, 'Aktif listeyi sil',
               sub: app.active?.name ?? 'Hesap yok', onTap: () {
             final a = app.active;
@@ -328,6 +323,18 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 6:
         return [
+          _row(Icons.palette_outlined, 'Tema rengi',
+              sub: curTheme.name,
+              trailing: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: curTheme.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white54, width: 1.5),
+                ),
+              ),
+              onTap: () => themePicker(context)),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),
@@ -425,7 +432,7 @@ class _SettingsViewState extends State<SettingsView> {
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                     color: i == _tab
-                                        ? Colors.black
+                                        ? kOnAccent
                                         : Colors.white)),
                           ),
                         ),
@@ -673,6 +680,111 @@ class ParentalPage extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+// ======================================================================
+//  TEMA RENGİ SEÇİCİ  (Ayarlar > Arayüz > Tema rengi)
+//  Renge dokununca tema anında uygulanır ve kaydedilir.
+// ======================================================================
+Future<void> themePicker(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => const _ThemePickerDialog(),
+  );
+}
+
+class _ThemePickerDialog extends StatelessWidget {
+  const _ThemePickerDialog();
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: kSheet,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: kAccent.withOpacity(0.25)),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Tema rengi',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text('Seçtiğin renk anında uygulanır.',
+                  style: TextStyle(fontSize: 13, color: Colors.white60)),
+              const SizedBox(height: 14),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final t in kThemes) _ThemeTile(t: t),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Kapat'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeTile extends StatelessWidget {
+  final AppTheme t;
+  const _ThemeTile({required this.t});
+  @override
+  Widget build(BuildContext context) {
+    final sel = curTheme.id == t.id;
+    final on = t.accent.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+    return SizedBox(
+      width: 108,
+      child: FocusCard(
+        radius: 18,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        onTap: () => setTheme(t.id),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: t.accent,
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: sel ? Colors.white : Colors.white24,
+                    width: sel ? 3 : 1.5),
+              ),
+              child: sel ? Icon(Icons.check_rounded, color: on, size: 26) : null,
+            ),
+            const SizedBox(height: 8),
+            Text(t.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: sel ? FontWeight.w800 : FontWeight.w500)),
+          ],
         ),
       ),
     );

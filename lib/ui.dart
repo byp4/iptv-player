@@ -234,7 +234,7 @@ class _PosterCardState extends State<PosterCard> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                      color: _f ? Colors.white : Colors.transparent, width: 3),
+                      color: _f ? kAccent : Colors.transparent, width: 3),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(13),
@@ -251,12 +251,13 @@ class _PosterCardState extends State<PosterCard> {
                             height: 28,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1B7BFF),
+                              color: kAccent,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text('${widget.rank}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontWeight: FontWeight.bold,
+                                    color: kOnAccent,
                                     fontSize: 15)),
                           ),
                         ),

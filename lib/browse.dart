@@ -74,18 +74,18 @@ Future<void> showSortSheet(BuildContext context, Kind kind) {
                   child: Row(
                     children: [
                       Icon(icons[e.key] ?? Icons.sort,
-                          color: e.key == cur ? const Color(0xFF3D8BFF) : null),
+                          color: e.key == cur ? kAccent : null),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(e.value,
                             style: TextStyle(
                                 fontSize: 19,
                                 color: e.key == cur
-                                    ? const Color(0xFF3D8BFF)
+                                    ? kAccent
                                     : Colors.white)),
                       ),
                       if (e.key == cur)
-                        const Icon(Icons.check, color: Color(0xFF3D8BFF)),
+                        Icon(Icons.check, color: kAccent),
                     ],
                   ),
                 ),
@@ -207,21 +207,21 @@ class CategoriesView extends StatelessWidget {
             style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: accent ? const Color(0xFF3D8BFF) : Colors.white)),
+                color: accent ? kAccent : Colors.white)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: accent ? Colors.transparent : const Color(0xFF0F2347),
+                color: accent ? Colors.transparent : kSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(kfmt(count),
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: accent ? Colors.white54 : const Color(0xFF3D8BFF))),
+                      color: accent ? Colors.white54 : kAccent)),
             ),
             const Icon(Icons.chevron_right, size: 20, color: Colors.white38),
             // Kategori satırının en sağında: dikey üç nokta -> "Kategoriyi gizle"

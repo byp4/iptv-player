@@ -641,7 +641,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   ],
                 ),
               ),
-              const Icon(Icons.copy_rounded, color: kAccent),
+              Icon(Icons.copy_rounded, color: kAccent),
             ],
           ),
         ),
@@ -737,9 +737,12 @@ class _PremiumScreenState extends State<PremiumScreen> {
             height: 24,
             alignment: Alignment.center,
             decoration:
-                const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+                BoxDecoration(color: kAccent, shape: BoxShape.circle),
             child: Text('$n',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: kOnAccent)),
           ),
           const SizedBox(width: 10),
           Expanded(

@@ -3,7 +3,84 @@ part of 'main.dart';
 const kBg1 = Color(0xFF000000);
 const kBg2 = Color(0xFF000000);
 const kCard = Color(0xFF14141A);
-const kAccent = Color(0xFF6C63FF);
+
+// ======================================================================
+//  TEMA SİSTEMİ
+//  Varsayılan: siyah-beyaz (soldaki menüyle aynı). Ayarlar > Arayüz >
+//  Tema rengi'nden değiştirilir. Seçim cihazda saklanır.
+// ======================================================================
+class AppTheme {
+  final String id;
+  final String name;
+  final Color accent;
+  final double hue; // yüzey tonu (0-360)
+  final double sat; // yüzey doygunluğu (0 = nötr gri)
+  const AppTheme(this.id, this.name, this.accent, this.hue, this.sat);
+}
+
+const kThemes = <AppTheme>[
+  AppTheme('mono', 'Siyah-Beyaz', Color(0xFFFFFFFF), 0, 0),
+  AppTheme('blue', 'Mavi', Color(0xFF3D8BFF), 215, 0.45),
+  AppTheme('purple', 'Mor', Color(0xFF8B7BFF), 250, 0.40),
+  AppTheme('red', 'Kırmızı', Color(0xFFFF4D5E), 352, 0.40),
+  AppTheme('green', 'Yeşil', Color(0xFF2ED47A), 150, 0.40),
+  AppTheme('orange', 'Turuncu', Color(0xFFFF9F43), 28, 0.45),
+  AppTheme('pink', 'Pembe', Color(0xFFFF5FA2), 330, 0.40),
+  AppTheme('gold', 'Altın', Color(0xFFFFC107), 45, 0.45),
+  AppTheme('teal', 'Turkuaz', Color(0xFF2DD4C8), 175, 0.40),
+];
+
+AppTheme _curTheme = kThemes.first;
+final ValueNotifier<int> themeTick = ValueNotifier<int>(0);
+
+AppTheme get curTheme => _curTheme;
+Color _tint(double l) =>
+    HSLColor.fromAHSL(1, _curTheme.hue, _curTheme.sat, l).toColor();
+
+/// Vurgu rengi (seçili öğe, ilerleme çubuğu, odak çerçevesi...).
+Color get kAccent => _curTheme.accent;
+
+/// Vurgu rengi zemin olduğunda üstündeki yazı/ikon rengi.
+Color get kOnAccent =>
+    _curTheme.accent.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+
+/// Açık zeminli (beyaz) düğmelerde odak çerçevesi için okunur vurgu.
+Color get kAccentOnLight =>
+    _curTheme.accent.computeLuminance() > 0.6
+        ? const Color(0xFF6E6E6E)
+        : _curTheme.accent;
+
+/// Vurgunun koyu, düşük doygun hâli (seçili satır / rozet zemini).
+Color get kSoft => _tint(0.20);
+Color get kSheet => _tint(0.08);
+
+Future<void> loadSavedTheme() async {
+  try {
+    final sp = await SharedPreferences.getInstance();
+    final id = sp.getString('ui_theme') ?? 'mono';
+    _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
+  } catch (_) {}
+}
+
+void _rebuildAll() {
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+}
+
+Future<void> setTheme(String id) async {
+  _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
+  themeTick.value++;
+  // Tema rengini sabit okuyan tüm ekranlar yeniden çizilsin.
+  WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
+  try {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('ui_theme', id);
+  } catch (_) {}
+}
 const kBorder = Color(0x22FFFFFF);
 const kFocus = Color(0x33FFFFFF);
 

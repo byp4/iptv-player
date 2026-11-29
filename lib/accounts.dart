@@ -334,9 +334,9 @@ class _AccountEditPageState extends State<AccountEditPage> {
                         MaterialPageRoute(
                             builder: (_) => const QrUploadPage())),
                     radius: 18,
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.qr_code_2, size: 36, color: Color(0xFF3D8BFF)),
+                        Icon(Icons.qr_code_2, size: 36, color: kAccent),
                         SizedBox(width: 14),
                         Expanded(
                           child: Column(

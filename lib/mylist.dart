@@ -49,8 +49,8 @@ class _MyListViewState extends State<MyListView> {
     if (sel) {
       return FilledButton(
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF1B7BFF),
-          foregroundColor: Colors.white,
+          backgroundColor: kAccent,
+          foregroundColor: kOnAccent,
           padding: pad,
           shape: const StadiumBorder(),
         ),

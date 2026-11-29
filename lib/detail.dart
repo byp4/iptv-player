@@ -786,7 +786,7 @@ class _DChipState extends State<_DChip> {
         color: p ? Colors.white : const Color(0xFF1C1C22),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: _f ? (p ? const Color(0xFF2B8CFF) : Colors.white) : Colors.transparent,
+          color: _f ? (p ? kAccentOnLight : Colors.white) : Colors.transparent,
           width: 2.5,
         ),
       ),

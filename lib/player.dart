@@ -1250,7 +1250,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
               trailing: x.id == cur?.id
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
@@ -1278,7 +1278,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Ses')),
               trailing: x.id == cur?.id
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
@@ -1326,7 +1326,7 @@ class _PlayerPageState extends State<PlayerPage> {
               ListTile(
                 title: Text(e.value),
                 trailing: aspectOf(_cur) == e.key
-                    ? const Icon(Icons.check, color: kAccent)
+                    ? Icon(Icons.check, color: kAccent)
                     : null,
                 onTap: () async {
                   await _setAspect(e.key, all);
@@ -1362,7 +1362,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text('${r}x'),
               trailing: (r - cur).abs() < 0.01
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, r),
             ),
@@ -1399,7 +1399,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text(e.value),
               trailing: e.key == cur
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, e.key),
             ),
@@ -1428,7 +1428,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text(e.value),
               trailing: e.key == cur
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, e.key),
             ),
@@ -1463,7 +1463,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ListTile(
               title: Text(e.value),
               trailing: e.key == cur
-                  ? const Icon(Icons.check, color: kAccent)
+                  ? Icon(Icons.check, color: kAccent)
                   : null,
               onTap: () => Navigator.pop(ctx, e.key),
             ),

@@ -151,7 +151,7 @@ class PillNav extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
                     color: i == index
-                        ? const Color(0xFF1B7BFF)
+                        ? kAccent
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(28),
                   ),
@@ -160,7 +160,7 @@ class PillNav extends StatelessWidget {
                     children: [
                       Icon(tabs[i].icon,
                           size: 26,
-                          color: i == index ? Colors.white : Colors.white60),
+                          color: i == index ? kOnAccent : Colors.white60),
                       const SizedBox(height: 2),
                       Text(tabs[i].label,
                           maxLines: 1,
@@ -169,7 +169,7 @@ class PillNav extends StatelessWidget {
                               fontSize: 12,
                               fontWeight:
                                   i == index ? FontWeight.bold : FontWeight.w500,
-                              color: i == index ? Colors.white : Colors.white60)),
+                              color: i == index ? kOnAccent : Colors.white60)),
                     ],
                   ),
                 ),
@@ -338,7 +338,7 @@ void showAccountsMenu(BuildContext context) {
 void showProfileMenu(BuildContext context) {
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF0B1426),
+    backgroundColor: kSheet,
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(
         listenable: app,
@@ -350,7 +350,7 @@ void showProfileMenu(BuildContext context) {
                 leading: avatarView(p.avatar, 40, name: p.name),
                 title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: p.id == app.profileId
-                    ? const Icon(Icons.check_circle, color: kAccent)
+                    ? Icon(Icons.check_circle, color: kAccent)
                     : null,
                 onTap: () {
                   Navigator.pop(ctx);
@@ -414,7 +414,7 @@ class AppHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.circle,
-                        size: 10 * u, color: const Color(0xFF2B8CFF)),
+                        size: 10 * u, color: kAccent),
                     SizedBox(width: 7 * u),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: 80 * u),
@@ -453,7 +453,7 @@ class AppHeader extends StatelessWidget {
               padding: EdgeInsets.all(3 * u),
               child: Center(
                 child: Icon(Icons.auto_awesome,
-                    size: 22 * u, color: const Color(0xFF8E9BFF)),
+                    size: 22 * u, color: kAccent),
               ),
             ),
           ),
@@ -466,7 +466,9 @@ class AppHeader extends StatelessWidget {
               final bg = pro
                   ? const Color(0xFFD4A82E)
                   : (low ? const Color(0xFFE5484D) : kAccent);
-              final fg = pro ? const Color(0xDD2A220B) : Colors.white;
+              final fg = pro
+                  ? const Color(0xDD2A220B)
+                  : (low ? Colors.white : kOnAccent);
               return Material(
                 color: Colors.transparent,
                 child: InkWell(
@@ -556,7 +558,7 @@ class _SideItemState extends State<_SideItem> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
           border: Border.all(
-              color: _f ? Colors.white : Colors.transparent, width: 2),
+              color: _f ? kAccent : Colors.transparent, width: 2),
         ),
         child: Material(
           color: Colors.transparent,
@@ -743,7 +745,7 @@ class _HomeViewState extends State<HomeView> {
               ? Icons.movie_creation_outlined
               : Icons.layers_outlined),
       iconColor:
-          id == 'live' ? const Color(0xFF3D8BFF) : const Color(0xFF9FB6BC),
+          id == 'live' ? kAccent : const Color(0xFF9FB6BC),
       label: kindName(k),
       background: _artFor(id),
       dim: id == 'live' ? 0x70 : 0x66,
@@ -798,7 +800,7 @@ class _HomeViewState extends State<HomeView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.live_tv, size: 72, color: kAccent),
+            Icon(Icons.live_tv, size: 72, color: kAccent),
             const SizedBox(height: 16),
             const Text('Henüz hesap yok', style: TextStyle(fontSize: 20)),
             const SizedBox(height: 16),

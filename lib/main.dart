@@ -69,6 +69,7 @@ void main() async {
     DeviceOrientation.landscapeRight,
   ]);
 
+  await loadSavedTheme();
   app.init();
   lic.init();
   Future.delayed(const Duration(seconds: 6), () => checkForUpdate());
@@ -80,7 +81,9 @@ class IptvApp extends StatelessWidget {
   const IptvApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<int>(
+      valueListenable: themeTick,
+      builder: (context, _, __) => MaterialApp(
       navigatorKey: navKey,
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
@@ -88,13 +91,15 @@ class IptvApp extends StatelessWidget {
           LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: Colors.black,
-        colorScheme: const ColorScheme.dark(
+        colorScheme: ColorScheme.dark(
           primary: kAccent,
+          onPrimary: kOnAccent,
           secondary: kAccent,
+          onSecondary: kOnAccent,
         ),
-        bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: Color(0xFF0B1426),
-          modalBackgroundColor: Color(0xFF0B1426),
+        bottomSheetTheme: BottomSheetThemeData(
+          backgroundColor: kSheet,
+          modalBackgroundColor: kSheet,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           modalElevation: 0,
@@ -104,7 +109,7 @@ class IptvApp extends StatelessWidget {
         ),
       ),
       home: const Root(),
-    );
+    ));
   }
 }
 

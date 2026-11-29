@@ -688,10 +688,10 @@ class _AiSheetState extends State<AiSheet> {
               Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF6C5CFF),
+                  color: kAccent,
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: const Icon(Icons.bolt, size: 18),
+                child: Icon(Icons.bolt, size: 18, color: kOnAccent),
               ),
               const SizedBox(width: 8),
               const Text('Yapay Zeka Arama',
@@ -726,12 +726,12 @@ class _AiSheetState extends State<AiSheet> {
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         avatar: Icon(c[1] as IconData,
-                            size: 14, color: const Color(0xFF8E9BFF)),
+                            size: 14, color: kAccent),
                         label: Text(c[0] as String,
-                            style: const TextStyle(
-                                fontSize: 12, color: Color(0xFF8E9BFF))),
-                        backgroundColor: const Color(0xFF1B1D3A),
-                        side: const BorderSide(color: Color(0xFF3A3F8F)),
+                            style: TextStyle(
+                                fontSize: 12, color: kAccent)),
+                        backgroundColor: kSoft,
+                        side: BorderSide(color: kAccent.withOpacity(0.4)),
                         onPressed: () => _send(c[2] as String),
                       ),
                   ],
@@ -791,7 +791,8 @@ class _AiSheetState extends State<AiSheet> {
                 iconSize: 18,
                 icon: const Icon(Icons.send),
                 style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFF6C5CFF),
+                    backgroundColor: kAccent,
+                    foregroundColor: kOnAccent,
                     minimumSize: const Size(38, 38)),
               ),
             ],

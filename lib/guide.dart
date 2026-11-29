@@ -5,11 +5,11 @@ part of 'main.dart';
 // program ayrıntısı. Kanala basınca küçük ekranda oynar; aynı kanala tekrar
 // basınca AYNI oynatıcı tam ekrana geçer (ikinci bir bağlantı açılmaz).
 
-const Color _gdBg = Color(0xFF10131C);
-const Color _gdRow = Color(0xFF151A26);
-const Color _gdBlock = Color(0xFF1E2538);
-const Color _gdAmber = Color(0xFF2B8CFF); // vurgu rengi (Akıncılar mavisi)
-const Color _gdSel = Color(0xFF14325C);
+Color get _gdBg => _tint(0.07);
+Color get _gdRow => _tint(0.10);
+Color get _gdBlock => _tint(0.16);
+Color get _gdAmber => kAccent; // vurgu rengi (tema)
+Color get _gdSel => _tint(0.20);
 // Çizelgede görünen süre: dar (telefon) ekranda 1 saat, geniş (TV) ekranda 1,5 saat.
 int _gdMin(double tlW) => tlW < 420 ? 60 : 90;
 
@@ -617,7 +617,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               top: 78,
               bottom: 0,
               width: 2,
-              child: const IgnorePointer(child: ColoredBox(color: _gdAmber)),
+              child: IgnorePointer(child: ColoredBox(color: _gdAmber)),
             ),
             Positioned(
               left: lineX - 22,
@@ -631,10 +631,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(_gdHm(now),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white)),
+                          color: kOnAccent)),
                 ),
               ),
             ),
@@ -850,7 +850,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                     height: 40,
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0B0E15),
+                      color: _tint(0.05),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.white12),
                     ),
@@ -1014,7 +1014,7 @@ class _GPillState extends State<_GPill> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B2232),
+        color: _tint(0.13),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
             color: _f ? _gdAmber : Colors.transparent, width: _f ? 2.5 : 0),
@@ -1166,10 +1166,10 @@ class _GuideRowState extends State<_GuideRow> {
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
+                                  color: hi ? kOnAccent : Colors.white)),
                         ),
                       ),
                     ),
@@ -1186,10 +1186,10 @@ class _GuideRowState extends State<_GuideRow> {
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
+                                  color: hi ? kOnAccent : Colors.white)),
                           if (bw >= 96)
                             Text('${_gdHm(p.start)} - ${_gdHm(p.stop)}',
                                 maxLines: 1,
@@ -1197,7 +1197,7 @@ class _GuideRowState extends State<_GuideRow> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                     fontSize: 11,
-                                    color: hi ? Colors.white : Colors.white54)),
+                                    color: hi ? kOnAccent : Colors.white54)),
                         ],
                       ),
                     ),
@@ -1215,7 +1215,7 @@ class _GuideRowState extends State<_GuideRow> {
                     bottom: 0,
                     width: bw * prog,
                     height: 3,
-                    child: ColoredBox(color: hi ? Colors.white : _gdAmber),
+                    child: ColoredBox(color: hi ? kOnAccent : _gdAmber),
                   ),
                 ],
               ],
@@ -1293,13 +1293,13 @@ class _GuideRowState extends State<_GuideRow> {
                                 style: TextStyle(
                                     fontSize: 10,
                                     color:
-                                        _f ? Colors.white70 : Colors.white38)),
+                                        _f ? kOnAccent.withOpacity(0.7) : Colors.white38)),
                           ),
                           Container(
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0B0E15),
+                              color: _tint(0.05),
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(color: Colors.white12),
                             ),
@@ -1317,7 +1317,7 @@ class _GuideRowState extends State<_GuideRow> {
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.bold,
                                     color: _f
-                                        ? Colors.white
+                                        ? kOnAccent
                                         : (widget.playing
                                             ? _gdAmber
                                             : Colors.white))),
@@ -1353,7 +1353,7 @@ class _GPowerState extends State<_GPower> {
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: _f ? _gdAmber : const Color(0xFF1B2232),
+        color: _f ? _gdAmber : _tint(0.13),
         border: Border.all(
             color: _f ? Colors.white : Colors.white12, width: _f ? 2 : 1),
       ),
@@ -1364,9 +1364,10 @@ class _GPowerState extends State<_GPower> {
           customBorder: const CircleBorder(),
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.all(9),
-            child: Icon(Icons.power_settings_new, size: 24),
+            child: Icon(Icons.power_settings_new,
+                size: 24, color: _f ? kOnAccent : null),
           ),
         ),
       ),

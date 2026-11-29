@@ -38,7 +38,7 @@ class _FocusCardState extends State<FocusCard> {
       decoration: BoxDecoration(
         color: _f ? const Color(0xFF24242D) : const Color(0xFF14141A),
         borderRadius: BorderRadius.circular(widget.radius),
-        border: Border.all(color: _f ? Colors.white : kBorder, width: _f ? 3 : 1),
+        border: Border.all(color: _f ? kAccent : kBorder, width: _f ? 3 : 1),
       ),
       child: Material(
         color: Colors.transparent,
@@ -138,7 +138,7 @@ class _FocusIconBtnState extends State<FocusIconBtn> {
       decoration: BoxDecoration(
         color: _f ? const Color(0xFF24242D) : const Color(0xFF14141A),
         shape: BoxShape.circle,
-        border: Border.all(color: _f ? Colors.white : kBorder, width: _f ? 3 : 1),
+        border: Border.all(color: _f ? kAccent : kBorder, width: _f ? 3 : 1),
       ),
       child: Material(
         color: Colors.transparent,
@@ -189,7 +189,7 @@ class _FocusTileState extends State<FocusTile> {
           gradient: widget.gradient,
           borderRadius: BorderRadius.circular(widget.radius),
           border: Border.all(
-              color: _f ? Colors.white : Colors.transparent, width: 3),
+              color: _f ? kAccent : Colors.transparent, width: 3),
         ),
         child: Material(
           color: Colors.transparent,
@@ -339,7 +339,7 @@ Future<void> chooseOption(BuildContext context, String title, String key,
           ListTile(
             title: Text(e.value),
             trailing:
-                e.key == cur ? const Icon(Icons.check, color: kAccent) : null,
+                e.key == cur ? Icon(Icons.check, color: kAccent) : null,
             onTap: () => Navigator.pop(ctx, e.key),
           ),
       ],

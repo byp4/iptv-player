@@ -312,9 +312,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                                       blurRadius: 16),
                                 ],
                               ),
-                              child: const Icon(
+                              child: Icon(
                                   Icons.system_update_alt_rounded,
-                                  color: Colors.white,
+                                  color: Theme.of(context).colorScheme.onPrimary,
                                   size: 28),
                             ),
                             const SizedBox(width: 16),
