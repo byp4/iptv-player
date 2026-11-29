@@ -116,13 +116,14 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  'AKTİF': 'ACTIVE',
   'Premium\'a Geç': 'Go Premium',
   'Cihaz kimliğin': 'Your device ID',
   'Nasıl satın alınır?': 'How to buy',
   'Cihaz kimliğini kopyala': 'Copy the device ID',
   'Yukarıdaki kutuya dokunman yeterli.': 'Just tap the box above.',
   'Paketini seç ve satın al': 'Choose a plan and buy',
-  'Sağdaki butona dokun ya da QR kodu telefonunla okut.': 'Tap the button on the right or scan the QR code with your phone.',
+  'Sağdaki satın al butonuna dokun.': 'Tap the buy button on the right.',
   'Aktivasyon': 'Activation',
   'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.': 'After payment, Premium is assigned to this device ID. Check it below.',
   'Aktivasyonu kontrol et': 'Check activation',

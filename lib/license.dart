@@ -60,6 +60,7 @@ class LicenseState extends ChangeNotifier {
   bool loaded = false;
   bool checking = false;
   String message = '';
+  bool messageOk = false; // mesaj başarı mı (yeşil, büyük gösterilir)
   String mac = ''; // Premium cihaz kimliği (silip yükleyince değişmez)
   String plan = ''; // '', monthly, yearly, lifetime
   DateTime? until; // ömür boyu için null
@@ -216,7 +217,10 @@ class LicenseState extends ChangeNotifier {
       return;
     }
     checking = true;
-    if (manual) message = '';
+    if (manual) {
+      message = '';
+      messageOk = false;
+    }
     notifyListeners();
     try {
       final base = Uri.parse(kLicenseApi);
@@ -244,7 +248,10 @@ class LicenseState extends ChangeNotifier {
       if (active && (pl == 'lifetime' || ex != null)) {
         plan = pl.isEmpty ? 'monthly' : pl;
         until = pl == 'lifetime' ? null : ex;
-        if (manual) message = 'Premium aktif! Keyifli seyirler.';
+        if (manual) {
+          message = 'Premium aktif! Keyifli seyirler.';
+          messageOk = true;
+        }
       } else {
         plan = '';
         until = null;
@@ -352,6 +359,35 @@ class _PremiumScreenState extends State<PremiumScreen> {
         const SizedBox(width: 12),
         const Text('Premium',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        if (lic.premium) ...[
+          const SizedBox(width: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2E9E5B),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle, size: 18, color: Colors.white),
+                const SizedBox(width: 6),
+                const Text('AKTİF',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+                const Text(' · ',
+                    style: TextStyle(fontSize: 14, color: Colors.white)),
+                Text(lic.planTitle,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+              ],
+            ),
+          ),
+        ],
         const Spacer(),
         if (!widget.locked)
           FocusIconBtn(icon: Icons.close, onTap: () => Navigator.pop(context)),
@@ -401,8 +437,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(t1,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700)),
+                        style: TextStyle(
+                            fontSize: lic.premium ? 20 : 16,
+                            fontWeight: FontWeight.w800)),
                     if (t2.isNotEmpty)
                       Text(t2,
                           style: const TextStyle(
@@ -450,7 +487,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
         const SizedBox(height: 8),
         _step(1, 'Cihaz kimliğini kopyala', 'Yukarıdaki kutuya dokunman yeterli.'),
         _step(2, 'Paketini seç ve satın al',
-            'Sağdaki butona dokun ya da QR kodu telefonunla okut.'),
+            'Sağdaki satın al butonuna dokun.'),
         _step(3, 'Aktivasyon',
             'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.'),
         const SizedBox(height: 8),
@@ -476,9 +513,34 @@ class _PremiumScreenState extends State<PremiumScreen> {
         ),
         if (lic.message.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(lic.message,
-                style: const TextStyle(fontSize: 13, color: Colors.white70)),
+            padding: const EdgeInsets.only(top: 10),
+            child: lic.messageOk
+                ? Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2E9E5B).withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF2E9E5B), width: 1.5),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle,
+                            color: Color(0xFF3DDC84), size: 30),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(lic.message,
+                              style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF3DDC84))),
+                        ),
+                      ],
+                    ),
+                  )
+                : Text(lic.message,
+                    style: const TextStyle(fontSize: 13, color: Colors.white70)),
           ),
         const SizedBox(height: 10),
         InkWell(
@@ -572,14 +634,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                  color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: QrImageView(
-                  data: _buyLink(), size: 84, backgroundColor: Colors.white),
-            ),
-            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
