@@ -134,7 +134,6 @@ const Map<String, String> _kEn = {
   'İlk seferde izin isterse izni verip geri dön ve Tekrar dene\'ye bas.': 'If it asks for permission the first time, allow it, come back and tap Try again.',
   'Kurulum bitince uygulama yenilenir. Verilerin ve Premium\'un korunur.': 'When the install finishes the app is refreshed. Your data and Premium are kept.',
   'Kurulum başlatılıyor…': 'Starting install…',
-  'İptal': 'Cancel',
   'Tekrar dene': 'Try again',
   'İndirme başarısız. İnternetini kontrol edip tekrar dene.': 'Download failed. Check your connection and try again.',
   'Kurulum için "bu kaynaktan yüklemeye izin ver" ayarını aç, sonra geri dönüp tekrar dene.': 'Turn on "Allow from this source" in the settings, then come back and try again.',
