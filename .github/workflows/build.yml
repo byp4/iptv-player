@@ -5,7 +5,7 @@ on:
     branches: [main]
 concurrency:
   group: apk-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -135,6 +135,14 @@ jobs:
           sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
           sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
           cat $M
+      - name: Sabit imza anahtari (ANDROID_ID her derlemede degismesin)
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "HATA: DEBUG_KEYSTORE_B64 secret'i tanimli degil"; exit 1; fi
+          mkdir -p ~/.android
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
       - uses: softprops/action-gh-release@v2
