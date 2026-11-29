@@ -55,6 +55,7 @@ part 'guide.dart';
 part 'qr.dart';
 part 'l10n.dart';
 part 'license.dart';
+part 'update.dart';
 
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
@@ -69,6 +70,7 @@ void main() async {
 
   app.init();
   lic.init();
+  Future.delayed(const Duration(seconds: 6), () => checkForUpdate());
   app.startConnWatch();
   runApp(const IptvApp());
 }

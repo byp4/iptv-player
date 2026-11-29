@@ -116,6 +116,14 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
+  'Güncellemeleri denetle': 'Check for updates',
+  'Yeni sürüm var': 'New version available',
+  'Güncelleme gerekli': 'Update required',
+  'Sonra': 'Later',
+  'Güncelle': 'Update',
+  'Uygulaman güncel': 'Your app is up to date',
+  'Güncelleme kontrol edilemedi. İnternetini kontrol et.': 'Could not check for updates. Check your connection.',
+  'Güncelle\'ye basınca APK indirilir; indirilen dosyaya dokunup kurulumu onayla. Verilerin ve Premium\'un korunur.': 'Tapping Update downloads the APK; open the downloaded file and confirm the install. Your data and Premium are kept.',
   'AKTİF': 'ACTIVE',
   'Premium\'a Geç': 'Go Premium',
   'Cihaz kimliğin': 'Your device ID',
