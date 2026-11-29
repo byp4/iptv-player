@@ -293,6 +293,17 @@ class _PremiumScreenState extends State<PremiumScreen> {
   String _sel = 'yearly';
   Timer? _auto;
   int _msgIdx = 0;
+  final ScrollController _leftSc = ScrollController();
+  final ScrollController _rightSc = ScrollController();
+
+  // Kumandayla en üstteki öğeye gelince sayfayı da en başa kaydır:
+  // yoksa üstteki başlık/uyarı yarım görünür kalıyordu.
+  void _toTop(ScrollController c) {
+    if (c.hasClients && c.offset > 0) {
+      c.animateTo(0,
+          duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+    }
+  }
 
   @override
   void initState() {
@@ -307,6 +318,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
   @override
   void dispose() {
     _auto?.cancel();
+    _leftSc.dispose();
+    _rightSc.dispose();
     super.dispose();
   }
 
@@ -474,7 +487,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             children: [
                               Expanded(
                                   flex: 5,
-                                  child: SingleChildScrollView(child: _left())),
+                                  child: SingleChildScrollView(
+                                      controller: _leftSc, child: _left())),
                               const SizedBox(width: 22),
                               Expanded(
                                   flex: 6,
@@ -482,6 +496,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                                     children: [
                                       Expanded(
                                           child: SingleChildScrollView(
+                                              controller: _rightSc,
                                               child: _right())),
                                       const SizedBox(height: 8),
                                       _buyBtn(),
@@ -491,6 +506,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           );
                         }
                         return SingleChildScrollView(
+                          controller: _leftSc,
                           child: Column(children: [_left(), const SizedBox(height: 16), _right(), const SizedBox(height: 8), _buyBtn()]),
                         );
                       }),
@@ -616,6 +632,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
         ),
         const SizedBox(height: 14),
         FocusCard(
+          onFocus: () => _toTop(_leftSc),
           onTap: () {
             Clipboard.setData(ClipboardData(text: lic.mac));
             ScaffoldMessenger.of(context).showSnackBar(
@@ -678,33 +695,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
         if (lic.message.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: lic.messageOk
-                ? Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2E9E5B).withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF2E9E5B), width: 1.5),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.check_circle,
-                            color: Color(0xFF3DDC84), size: 30),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(lic.message,
-                              style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF3DDC84))),
-                        ),
-                      ],
-                    ),
-                  )
-                : Text(lic.message,
-                    style: const TextStyle(fontSize: 13, color: Colors.white70)),
+            child: _MsgBox(message: lic.message, ok: lic.messageOk),
           ),
         const SizedBox(height: 10),
         InkWell(
@@ -866,6 +857,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     return FocusCard(
       onTap: () => setState(() => _sel = p.id),
       onFocus: () {
+        _toTop(_rightSc);
         if (_sel != p.id) setState(() => _sel = p.id); // kumandada odak = seçim
       },
       autofocus: p.id == 'yearly',
@@ -918,6 +910,90 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 size: 20, color: on ? kAccent : Colors.white38),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+// Aktivasyon sonucu kutusu: yeşil = Premium aktif, kırmızı = Premium bulunamadı,
+// sarı = sunucuya ulaşılamadı. Görünce ekranda belirsin diye kendiliğinden kaydırılır.
+class _MsgBox extends StatefulWidget {
+  final String message;
+  final bool ok;
+  const _MsgBox({required this.message, required this.ok});
+  @override
+  State<_MsgBox> createState() => _MsgBoxState();
+}
+
+class _MsgBoxState extends State<_MsgBox> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        Scrollable.ensureVisible(context,
+            duration: const Duration(milliseconds: 250),
+            alignment: 0.6,
+            curve: Curves.easeOut);
+      } catch (_) {}
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.message;
+    final Color border;
+    final Color fg;
+    final IconData ic;
+    String title = m;
+    String body = '';
+    if (widget.ok) {
+      border = const Color(0xFF2E9E5B);
+      fg = const Color(0xFF3DDC84);
+      ic = Icons.check_circle;
+    } else if (m.startsWith('Bu cihaz için aktif Premium bulunamadı')) {
+      border = const Color(0xFFE5484D);
+      fg = const Color(0xFFFF6B6F);
+      ic = Icons.cancel_rounded;
+      title = 'Premium bulunamadı';
+      body = 'Ödemeden sonra aktivasyon birkaç dakika sürebilir.';
+    } else {
+      border = const Color(0xFFD4A82E);
+      fg = const Color(0xFFFFD86B);
+      ic = Icons.wifi_off_rounded;
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: border.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          Icon(ic, color: fg, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800, color: fg)),
+                if (body.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(body,
+                        style: const TextStyle(
+                            fontSize: 13, color: Colors.white70)),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
