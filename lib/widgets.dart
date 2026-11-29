@@ -15,10 +15,12 @@ class FocusCard extends StatefulWidget {
   final bool autofocus;
   final double radius;
   final EdgeInsets padding;
+  final VoidCallback? onFocus; // odak bu karta gelince (kumanda ile gezerken)
   const FocusCard({
     super.key,
     required this.child,
     required this.onTap,
+    this.onFocus,
     this.autofocus = false,
     this.radius = 20,
     this.padding = const EdgeInsets.all(16),
@@ -43,7 +45,10 @@ class _FocusCardState extends State<FocusCard> {
         child: InkWell(
           autofocus: widget.autofocus,
           borderRadius: BorderRadius.circular(widget.radius),
-          onFocusChange: (v) => setState(() => _f = v),
+          onFocusChange: (v) {
+            setState(() => _f = v);
+            if (v) widget.onFocus?.call();
+          },
           onTap: widget.onTap,
           child: Padding(padding: widget.padding, child: widget.child),
         ),

@@ -19,9 +19,10 @@ part of 'main.dart';
 // ---- AYARLAR: kendi bilgilerinle değiştir ------------------------------
 const int kTrialDays = 7;
 const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
-const String kBuyUrl = 'https://example.com/premium'; // ?mac=..&plan=.. eklenir
-const String kContactText = 'Telegram: @akincilar';
-const String kContactUrl = 'https://t.me/akincilar';
+// Satın alma: kullanıcı Telegram'da bu hesaba yönlendirilir (cihaz kimliği + paket mesajı hazır gelir).
+const String kTelegramUser = 'giyotinX';
+const String kContactText = 'Telegram: @giyotinX';
+const String kContactUrl = 'https://t.me/giyotinX';
 
 class PlanInfo {
   final String id, title, price, per, note, badge;
@@ -289,9 +290,131 @@ class _PremiumScreenState extends State<PremiumScreen> {
 
   PlanInfo get _plan => kPlans.firstWhere((p) => p.id == _sel);
 
-  String _buyLink() {
-    final sep = kBuyUrl.contains('?') ? '&' : '?';
-    return '$kBuyUrl${sep}mac=${Uri.encodeQueryComponent(lic.mac)}&plan=$_sel';
+  // Telegram'a gönderilecek hazır mesaj (paket + cihaz kimliği).
+  String _buyMessage() {
+    final p = _plan;
+    return 'Merhaba, Premium satın almak istiyorum.\n'
+        'Paket: ${p.title} (${p.price} ${p.per})\n'
+        'Cihaz kimliğim: ${lic.mac}';
+  }
+
+  String _chatLink() =>
+      'https://t.me/$kTelegramUser?text=${Uri.encodeQueryComponent(_buyMessage())}';
+
+  Future<void> _openChat() async {
+    // Mesajı panoya al: Telegram metni otomatik doldurmazsa yapıştırman yeterli.
+    await Clipboard.setData(ClipboardData(text: _buyMessage()));
+    await openUrl('tg://resolve?domain=$kTelegramUser');
+    // tg:// açılmadıysa (Telegram kurulu değil) tarayıcı bağlantısı.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await openUrl(_chatLink());
+  }
+
+  // Satın al: Telegram sohbetine yönlendirir. TV'de Telegram olmayabilir; bu yüzden QR kod
+  // ve kopyalanabilir mesaj da gösterilir (telefonla okutup sohbeti telefonda aç).
+  Future<void> _buy() async {
+    final p = _plan;
+    final msg = _buyMessage();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF14141A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${p.title} · ${p.price} ${p.per}',
+                      style: const TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  const Text(
+                      'Satın alma Telegram üzerinden yapılır. Aşağıdaki mesajı @giyotinX hesabına gönder, ödeme bilgisini sana iletelim; ödemeden sonra Premium cihazına tanımlanır.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: Colors.white70)),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14)),
+                        child: QrImageView(
+                            data: _chatLink(),
+                            size: 150,
+                            backgroundColor: Colors.white),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.06),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: SelectableText(msg,
+                              style: const TextStyle(
+                                  fontSize: 13, color: Colors.white)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text('Telefonunla QR kodu okutarak sohbeti telefonunda da açabilirsin.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: Colors.white54)),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      FocusCard(
+                        autofocus: true,
+                        radius: 14,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 12),
+                        onTap: _openChat,
+                        child: const Text('Telegram\'da aç',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      FocusCard(
+                        radius: 14,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 12),
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: msg));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Mesaj kopyalandı')));
+                        },
+                        child: const Text('Mesajı kopyala',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      FocusCard(
+                        radius: 14,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 12),
+                        onTap: () => Navigator.pop(ctx),
+                        child: const Text('Kapat',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // Dönüşte aktivasyonu sessizce kontrol et (aktifse ekran kendiliğinden güncellenir).
+    lic.refresh();
   }
 
   @override
@@ -322,12 +445,20 @@ class _PremiumScreenState extends State<PremiumScreen> {
                               const SizedBox(width: 22),
                               Expanded(
                                   flex: 6,
-                                  child: SingleChildScrollView(child: _right())),
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                          child: SingleChildScrollView(
+                                              child: _right())),
+                                      const SizedBox(height: 8),
+                                      _buyBtn(),
+                                    ],
+                                  )),
                             ],
                           );
                         }
                         return SingleChildScrollView(
-                          child: Column(children: [_left(), const SizedBox(height: 16), _right()]),
+                          child: Column(children: [_left(), const SizedBox(height: 16), _right(), const SizedBox(height: 8), _buyBtn()]),
                         );
                       }),
                     ),
@@ -630,55 +761,51 @@ class _PremiumScreenState extends State<PremiumScreen> {
               ],
             ),
           ),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FocusCard(
-                    onTap: () => openUrl(_buyLink()),
-                    autofocus: widget.locked,
-                    radius: 16,
-                    padding: EdgeInsets.zero,
-                    child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(15),
-                        gradient: const LinearGradient(
-                            colors: [Color(0xFFFFD86B), Color(0xFFC8921A)]),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.shopping_cart_checkout,
-                              color: Color(0xFF2A220B)),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text('Satın al · ${p.title} · ${p.price}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: Color(0xFF2A220B),
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                      'Ödeme satıcı sayfasında yapılır. Premium bu cihaz kimliğine tanımlanır.',
-                      style: TextStyle(fontSize: 11, color: Colors.white54)),
-                ],
-              ),
+      ],
+    );
+  }
+
+  // Sabit "Satın al" butonu (kaydırmadan her zaman görünür).
+  Widget _buyBtn() {
+    final p = _plan;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FocusCard(
+          onTap: _buy,
+          radius: 16,
+          padding: EdgeInsets.zero,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              gradient: const LinearGradient(
+                  colors: [Color(0xFFFFD86B), Color(0xFFC8921A)]),
             ),
-          ],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.shopping_cart_checkout,
+                    color: Color(0xFF2A220B)),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text('Satın al · ${p.title} · ${p.price}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Color(0xFF2A220B),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16)),
+                ),
+              ],
+            ),
+          ),
         ),
+        const SizedBox(height: 6),
+        const Text(
+            'Satın alma Telegram üzerinden yapılır. Premium bu cihaz kimliğine tanımlanır.',
+            style: TextStyle(fontSize: 11, color: Colors.white54)),
       ],
     );
   }
@@ -702,6 +829,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
     final on = p.id == _sel;
     return FocusCard(
       onTap: () => setState(() => _sel = p.id),
+      onFocus: () {
+        if (_sel != p.id) setState(() => _sel = p.id); // kumandada odak = seçim
+      },
+      autofocus: p.id == 'yearly',
       radius: 16,
       padding: EdgeInsets.zero,
       child: Container(
