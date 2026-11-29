@@ -71,6 +71,7 @@ class LicenseState extends ChangeNotifier {
   bool _wasAllowed = true;
   int _lastDays = -1;
   Timer? _timer;
+  bool _busy = false;
 
   // Saat geri alınarak denemenin uzatılmasını engeller.
   DateTime get now {
@@ -208,8 +209,8 @@ class LicenseState extends ChangeNotifier {
     return DateTime.tryParse('$v');
   }
 
-  Future<void> refresh({bool manual = false}) async {
-    if (checking) return;
+  Future<void> refresh({bool manual = false, bool silent = false}) async {
+    if (checking || _busy) return;
     if (kLicenseApi.isEmpty) {
       if (manual) {
         message = 'Aktivasyon sunucusu henüz ayarlanmadı.';
@@ -217,12 +218,14 @@ class LicenseState extends ChangeNotifier {
       }
       return;
     }
-    checking = true;
+    _busy = true;
+    checking = !silent; // sessiz kontrolde düğmede dönen çark görünmez
+    final wasPremium = premium;
     if (manual) {
       message = '';
       messageOk = false;
     }
-    notifyListeners();
+    if (!silent) notifyListeners();
     try {
       final base = Uri.parse(kLicenseApi);
       final uri = base.replace(
@@ -249,7 +252,7 @@ class LicenseState extends ChangeNotifier {
       if (active && (pl == 'lifetime' || ex != null)) {
         plan = pl.isEmpty ? 'monthly' : pl;
         until = pl == 'lifetime' ? null : ex;
-        if (manual) {
+        if (manual || (silent && !wasPremium)) {
           message = 'Premium aktif! Keyifli seyirler.';
           messageOk = true;
         }
@@ -268,6 +271,7 @@ class LicenseState extends ChangeNotifier {
       }
     } finally {
       checking = false;
+      _busy = false;
       _lastCheck = DateTime.now();
       _sync();
       notifyListeners();
@@ -287,15 +291,43 @@ class PremiumScreen extends StatefulWidget {
 
 class _PremiumScreenState extends State<PremiumScreen> {
   String _sel = 'yearly';
+  Timer? _auto;
+  int _msgIdx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Ekran açıkken her 10 saniyede bir aktivasyonu sessizce kontrol et:
+    // Premium tanımlanınca kullanıcı butona basmadan görür.
+    _auto = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!lic.premium) lic.refresh(silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _auto?.cancel();
+    super.dispose();
+  }
 
   PlanInfo get _plan => kPlans.firstWhere((p) => p.id == _sel);
 
-  // Telegram'a gönderilecek hazır mesaj (paket + cihaz kimliği).
+  // Telegram'a gönderilecek hazır mesaj: her seferinde farklı, samimi bir metin.
   String _buyMessage() {
     final p = _plan;
-    return 'Merhaba, Premium satın almak istiyorum.\n'
-        'Paket: ${p.title} (${p.price} ${p.per})\n'
-        'Cihaz kimliğim: ${lic.mac}';
+    final plan = '${p.title} (${p.price} ${p.per})';
+    final left = lic.trialActive ? lic.trialDaysLeft : 0;
+    final tail = '\n\n📺 Cihaz kimliğim: ${lic.mac}';
+    final msgs = <String>[
+      'Merhaba! 👋 Akıncılar IPTV Player\'ı çok beğendim, $plan paketini satın almak istiyorum. Yardımcı olur musunuz?$tail',
+      'Selamlar, uygulama harika çalışıyor! 🎬 Premium\'a geçmek istiyorum, paket: $plan. Ödeme için nasıl ilerleyebiliriz?$tail',
+      'İyi günler! 🚀 Kesintisiz izlemeye devam etmek için $plan paketini almak istiyorum. Bana yardımcı olabilir misiniz?$tail',
+      if (left > 0)
+        'Merhaba, deneme sürem $left gün kaldı ama beklemeden Premium\'a geçmek istiyorum. ⭐ Paket: $plan. Yardımcı olur musunuz?$tail'
+      else
+        'Merhaba, deneme sürem bitti ve izlemeye devam etmek istiyorum. ⭐ Paket: $plan. Yardımcı olur musunuz?$tail',
+    ];
+    return msgs[_msgIdx % msgs.length];
   }
 
   String _chatLink() =>
@@ -314,6 +346,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   // ve kopyalanabilir mesaj da gösterilir (telefonla okutup sohbeti telefonda aç).
   Future<void> _buy() async {
     final p = _plan;
+    _msgIdx = math.Random().nextInt(100); // her açılışta farklı mesaj
     final msg = _buyMessage();
     await showDialog<void>(
       context: context,
