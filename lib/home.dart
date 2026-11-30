@@ -354,40 +354,47 @@ void showProfileMenu(BuildContext context) {
           shrinkWrap: true,
           children: [
             for (final p in app.profiles)
-              ListTile(
-                leading: avatarView(p.avatar, 40, name: p.name),
-                title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                // Sağda: kalem (profili düzenle) ve aktif profilde onay işareti.
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Profili düzenle',
-                      icon: const Icon(Icons.edit, color: Colors.white70),
-                      focusColor: Colors.white24,
-                      onPressed: () {
+              // Kalem, ListTile'ın trailing'inde olunca satırın İÇİNDE kaldığı için
+              // kumandanın yön tuşları ona ulaşamıyordu. Satırı yan yana iki ayrı
+              // odak noktasına böldük: [profil seç] ve [kalem]. Sağ tuş kaleme geçer.
+              Row(
+                children: [
+                  Expanded(
+                    child: ListTile(
+                      focusColor: const Color(0x66FFC107),
+                      leading: avatarView(p.avatar, 40, name: p.name),
+                      title: Text(p.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      onTap: () {
                         Navigator.pop(ctx);
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => ProfileEditPage(edit: p)));
+                        if (p.id != app.profileId) app.selectProfile(p);
                       },
                     ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 24,
-                      child: p.id == app.profileId
-                          ? Icon(Icons.check_circle, color: kAccent)
-                          : null,
-                    ),
-                  ],
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  if (p.id != app.profileId) app.selectProfile(p);
-                },
+                  ),
+                  IconButton(
+                    tooltip: 'Profili düzenle',
+                    icon: const Icon(Icons.edit, color: Colors.white70),
+                    focusColor: const Color(0x66FFC107),
+                    highlightColor: const Color(0x66FFC107),
+                    padding: const EdgeInsets.all(12),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => ProfileEditPage(edit: p)));
+                    },
+                  ),
+                  SizedBox(
+                    width: 48,
+                    child: p.id == app.profileId
+                        ? Icon(Icons.check_circle, color: kAccent)
+                        : null,
+                  ),
+                ],
               ),
             ListTile(
+              focusColor: const Color(0x66FFC107),
               leading: const Icon(Icons.person_add),
               title: const Text('Kullanıcı oluştur'),
               onTap: () {
