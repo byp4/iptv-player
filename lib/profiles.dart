@@ -486,6 +486,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             backgroundColor: const Color(0xFFE50914),
             foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(54),
+          ).copyWith(
+            // Kumandayla üstüne gelince beyaz çerçeve.
+            side: WidgetStateProperty.resolveWith((st) =>
+                st.contains(WidgetState.focused)
+                    ? const BorderSide(color: Colors.white, width: 3)
+                    : null),
           ),
           onPressed: _save,
           child: Text(widget.edit == null ? 'Oluştur' : 'Kaydet',

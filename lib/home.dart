@@ -357,9 +357,31 @@ void showProfileMenu(BuildContext context) {
               ListTile(
                 leading: avatarView(p.avatar, 40, name: p.name),
                 title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: p.id == app.profileId
-                    ? Icon(Icons.check_circle, color: kAccent)
-                    : null,
+                // Sağda: kalem (profili düzenle) ve aktif profilde onay işareti.
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Profili düzenle',
+                      icon: const Icon(Icons.edit, color: Colors.white70),
+                      focusColor: Colors.white24,
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => ProfileEditPage(edit: p)));
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 24,
+                      child: p.id == app.profileId
+                          ? Icon(Icons.check_circle, color: kAccent)
+                          : null,
+                    ),
+                  ],
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   if (p.id != app.profileId) app.selectProfile(p);
@@ -374,21 +396,6 @@ void showProfileMenu(BuildContext context) {
                     MaterialPageRoute(builder: (_) => const ProfileEditPage()));
               },
             ),
-            // Aktif profilin adını ve resmini değiştirme sayfası.
-            if (app.profiles.any((p) => p.id == app.profileId))
-              ListTile(
-                leading: const Icon(Icons.edit),
-                title: const Text('Profili düzenle'),
-                onTap: () {
-                  final cur =
-                      app.profiles.firstWhere((p) => p.id == app.profileId);
-                  Navigator.pop(ctx);
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => ProfileEditPage(edit: cur)));
-                },
-              ),
           ],
         ),
       ),
