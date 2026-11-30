@@ -586,12 +586,38 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                               onPressed: _cancel, child: const Text('İptal')),
                         if (!widget.force && !_busy)
                           TextButton(
+                              // Kumandayla üstüne gelince (odak) kırmızı.
+                              style: ButtonStyle(
+                                backgroundColor:
+                                    WidgetStateProperty.resolveWith((st) =>
+                                        st.contains(WidgetState.focused)
+                                            ? const Color(0xFFE5484D)
+                                            : null),
+                                foregroundColor:
+                                    WidgetStateProperty.resolveWith((st) =>
+                                        st.contains(WidgetState.focused)
+                                            ? Colors.white
+                                            : null),
+                              ),
                               onPressed: () => Navigator.pop(context, false),
                               child: const Text('Sonra')),
                         if (!_busy) ...[
                           const SizedBox(width: 8),
                           FilledButton.icon(
                             autofocus: true,
+                            // Kumandayla üstüne gelince (odak) yeşil.
+                            style: ButtonStyle(
+                              backgroundColor:
+                                  WidgetStateProperty.resolveWith((st) =>
+                                      st.contains(WidgetState.focused)
+                                          ? const Color(0xFF22A559)
+                                          : null),
+                              foregroundColor:
+                                  WidgetStateProperty.resolveWith((st) =>
+                                      st.contains(WidgetState.focused)
+                                          ? Colors.white
+                                          : null),
+                            ),
                             onPressed: _start,
                             icon: Icon(
                                 _phase == _UpdPhase.error

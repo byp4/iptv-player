@@ -25,8 +25,11 @@ class _Msg {
   final String text;
   final List<Channel> results;
   final Map<String, double> ratings; // url -> IMDB puanı (öneri sonuçlarında)
+  // Sonuç varsa ilk karta kumanda odağı verebilmek için.
+  final FocusNode? firstNode;
   _Msg(this.user, this.text,
-      [this.results = const [], this.ratings = const {}]);
+      [this.results = const [], this.ratings = const {}])
+      : firstNode = results.isEmpty ? null : FocusNode();
 }
 
 Future<void> askGeminiKey(BuildContext context) async {
@@ -82,6 +85,37 @@ class _AiSheetState extends State<AiSheet> {
   final List<_Msg> _msgs = [];
   bool _busy = false;
   bool _needKey = false;
+  final List<FocusNode> _nodes = [];
+
+  @override
+  void dispose() {
+    for (final m in _msgs) {
+      final n = m.firstNode;
+      if (n != null && !_nodes.contains(n)) _nodes.add(n);
+    }
+    for (final n in _nodes) {
+      n.dispose();
+    }
+    _ctrl.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // Sonuçlar gelince odağı ilk sonuç kartına taşır: kumandada aşağı basınca
+  // yazı alanı yerine filmler seçilir.
+  void _focusResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (int i = _msgs.length - 1; i >= 0; i--) {
+        final n = _msgs[i].firstNode;
+        if (n != null) {
+          if (!_nodes.contains(n)) _nodes.add(n);
+          n.requestFocus();
+          break;
+        }
+      }
+    });
+  }
 
   static const _chips = <List<Object>>[
     ['Korku filmleri', Icons.movie_outlined, 'Korku filmleri öner'],
@@ -580,7 +614,7 @@ class _AiSheetState extends State<AiSheet> {
         await _recommend(r);
         await _bump();
         if (mounted) setState(() => _busy = false);
-        _down();
+        _focusResults();
         return;
       }
       final kw = [
@@ -593,6 +627,7 @@ class _AiSheetState extends State<AiSheet> {
       if (mounted) {
         setState(() => _msgs.add(_Msg(false,
             reply.isEmpty ? 'İşte bulduklarım:' : reply, res)));
+        _focusResults();
       }
     } catch (e) {
       if (mounted) setState(() => _msgs.add(_Msg(false, 'Hata: ${_nice(e)}')));
@@ -649,6 +684,7 @@ class _AiSheetState extends State<AiSheet> {
                     child: FocusCard(
                       radius: 12,
                       padding: const EdgeInsets.all(7),
+                      focusNode: i == 0 ? m.firstNode : null,
                       onTap: () => openItem(context, m.results, i),
                       child: Row(
                         children: [

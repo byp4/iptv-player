@@ -753,8 +753,7 @@ class _HomeViewState extends State<HomeView> {
           : (id == 'movie'
               ? Icons.movie_creation_outlined
               : Icons.layers_outlined),
-      iconColor:
-          id == 'live' ? kAccent : const Color(0xFF9FB6BC),
+      iconColor: kAccent, // Canlı TV / Filmler / Diziler: üçü de tema rengi
       label: kindName(k),
       background: _artFor(id),
       dim: id == 'live' ? 0x70 : 0x66,
