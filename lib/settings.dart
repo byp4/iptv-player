@@ -54,6 +54,33 @@ class SettingsView extends StatefulWidget {
 
 class _SettingsViewState extends State<SettingsView> {
   int _tab = 0;
+  final ScrollController _tabScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _tabScroll.dispose();
+    super.dispose();
+  }
+
+  // Kumandayla sekmeler arasında gezerken üst menüyü düzgün kaydırır:
+  // ilk sekme en sola, son sekme en sağa oturur, diğerleri ortalanır.
+  void _tabFocused(BuildContext tc, int i) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_tabScroll.hasClients) return;
+      const d = Duration(milliseconds: 180);
+      final p = _tabScroll.position;
+      if (i == 0) {
+        _tabScroll.animateTo(p.minScrollExtent,
+            duration: d, curve: Curves.easeOut);
+      } else if (i == _names.length - 1) {
+        _tabScroll.animateTo(p.maxScrollExtent,
+            duration: d, curve: Curves.easeOut);
+      } else if (tc.mounted) {
+        Scrollable.ensureVisible(tc,
+            alignment: 0.5, duration: d, curve: Curves.easeOut);
+      }
+    });
+  }
   static const _names = [
     'Hesaplar', 'Profiller', 'IPTV', 'Oynatma', 'Dil', 'Altyazı',
     'Arayüz', 'Yapay Zeka', 'Hakkında',
@@ -411,17 +438,21 @@ class _SettingsViewState extends State<SettingsView> {
               ),
             ),
             SizedBox(
-              height: 62,
+              height: 70,
               child: ListView(
+                controller: _tabScroll,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                // Dikey boşluk: odaktaki sekmenin büyümesi/çerçevesi kesilmesin.
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 children: [
                   for (int i = 0; i < _names.length; i++)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: FocusTile(
+                      child: Builder(builder: (tc) => FocusTile(
                         gradient: i == _tab ? _gSel : _gUnsel,
                         radius: 26,
+                        onFocus: () => _tabFocused(tc, i),
                         onTap: () => setState(() => _tab = i),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -436,7 +467,7 @@ class _SettingsViewState extends State<SettingsView> {
                                         : Colors.white)),
                           ),
                         ),
-                      ),
+                      )),
                     ),
                 ],
               ),
