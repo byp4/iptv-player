@@ -372,49 +372,72 @@ class _AiSheetState extends State<AiSheet> {
     _lastRecKey = key;
 
     if (!_recPool.containsKey(key)) {
+      // "Düşünüyor…" yazısı çizilsin diye arayüze bir nefes ver.
+      await Future.delayed(const Duration(milliseconds: 40));
       final kk = key.split('|');
       final k = kk[0] == 'series' ? Kind.series : Kind.movie;
       final gs = kk.length > 1 && kk[1].isNotEmpty ? kk[1].split(',') : <String>[];
       final byGroup = <Channel>[];
       final byName = <Channel>[];
       final seen = <String>{};
+      // Ağır işi kanal başına değil, benzersiz kategori adı başına yap:
+      // yüzbinlerce satırda regex/normalize arayüzü saniyelerce donduruyordu.
+      final gmatch = <String, bool>{};
+      final gTerms = [for (final t in gs) foldTr(t)];
+      final hidden = <String, bool>{};
+      bool groupOk(Channel c) {
+        final g = groupOf(c);
+        return gmatch.putIfAbsent(g, () => gs.any((t) => _hasTerm(_norm(g), t)));
+      }
+
       for (final c in app.channels) {
-        if (c.kind != k || app.groupHidden(c)) continue;
+        if (c.kind != k) continue;
         if (gs.isEmpty) {
+          if (app.groupHidden(c)) continue;
           if (seen.add(foldedName(c))) byGroup.add(c);
           continue;
         }
-        final g = _norm(groupOf(c));
-        final n = foldedName(c);
-        if (gs.any((t) => _hasTerm(g, t))) {
-          if (seen.add(n)) byGroup.add(c);
-        } else if (gs.any((t) => _hasTerm(_norm(c.name), t))) {
-          if (seen.add(n)) byName.add(c);
+        if (groupOk(c)) {
+          final hg = hidden.putIfAbsent(groupOf(c), () => app.groupHidden(c));
+          if (hg) continue;
+          if (seen.add(foldedName(c))) byGroup.add(c);
+        }
+      }
+      // Kategori adından bulunamadıysa film adından ara (nadir; yalnızca o zaman).
+      if (byGroup.isEmpty && gs.isNotEmpty) {
+        for (final c in app.channels) {
+          if (c.kind != k || app.groupHidden(c)) continue;
+          final n = foldedName(c);
+          if (gTerms.any((t) => t.length >= 3 && n.contains(t))) {
+            if (seen.add(n)) byName.add(c);
+          }
         }
       }
       var cand = byGroup.isNotEmpty ? byGroup : byName;
-      // Aday havuzu: sağlayıcı puanı yüksek olanlar, eşitse yeni eklenenler (en çok 80).
+      // Aday havuzu: sağlayıcı/önbellek puanı yüksek olanlar, eşitse yeni eklenenler (en çok 36).
       cand.sort((a, b) {
-        final d = b.rating.compareTo(a.rating);
+        final d = ratingCached(b).compareTo(ratingCached(a));
         return d != 0 ? d : b.added.compareTo(a.added);
       });
       cand = cand.take(36).toList();
       final rate = <String, double>{};
       if (cand.isNotEmpty) {
-        // Afişlerle aynı kaynak: liste/önbellek puanı, yoksa hızlı IMDb araması (paralel).
-        // En geç 7 sn beklenir; gelmeyenlerde sağlayıcı puanı kullanılır.
-        final fs = <Future<void>>[
-          for (final c in cand)
-            ratingQuick(c).then((v) {
-              if (v > 0 && v < 10) rate[c.url] = v;
-            }).catchError((_) {}),
-        ];
-        await Future.wait(fs)
-            .timeout(const Duration(seconds: 7), onTimeout: () => <void>[]);
         for (final c in cand) {
-          if (!rate.containsKey(c.url) && c.rating > 0 && c.rating < 10) {
-            rate[c.url] = c.rating;
-          }
+          final v = ratingCached(c);
+          if (v > 0 && v < 10) rate[c.url] = v;
+        }
+        // Puanı olmayanlardan yalnızca ilk 15'i için hızlı IMDb isteği; en çok 3 sn beklenir.
+        final need = [
+          for (final c in cand)
+            if (!rate.containsKey(c.url)) c
+        ].take(15).toList();
+        if (need.isNotEmpty) {
+          await Future.wait([
+            for (final c in need)
+              ratingQuick(c).then((v) {
+                if (v > 0 && v < 10) rate[c.url] = v;
+              }).catchError((_) {}),
+          ]).timeout(const Duration(seconds: 3), onTimeout: () => <void>[]);
         }
         cand.sort((a, b) => (rate[b.url] ?? 0).compareTo(rate[a.url] ?? 0));
       }
