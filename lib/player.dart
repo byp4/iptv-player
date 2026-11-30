@@ -181,12 +181,18 @@ class PlayerPage extends StatefulWidget {
   // tam ekrana taşınır (ikinci bir bağlantı ve siyah ekran olmaz).
   final PEngine? sharedEngine;
   final bool alreadyPlaying;
+  // Rehberdeki küçük ekrandan büyüme/küçülme animasyonu: küçük ekranın ekrandaki
+  // konumu ve rotanın animasyonu. İkisi de verilmezse eski davranış (düz geçiş).
+  final Rect? fromRect;
+  final Animation<double>? routeAnim;
   const PlayerPage({
     super.key,
     required this.channels,
     required this.index,
     this.sharedEngine,
     this.alreadyPlaying = false,
+    this.fromRect,
+    this.routeAnim,
   });
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -1845,6 +1851,43 @@ class _PlayerPageState extends State<PlayerPage> {
     return [top, bottom];
   }
 
+  // Küçük ekrandan tam ekrana (ve geri) yumuşak geçiş: video katmanı, rehberdeki
+  // küçük ekranın dikdörtgeninden tam ekran dikdörtgenine büyür; arka plan
+  // karardıkça rehber altta silikleşir. Geri dönüşte aynısı ters yönde olur.
+  bool get _morphOn => widget.fromRect != null && widget.routeAnim != null;
+
+  Widget _morph(Widget video) {
+    final anim = widget.routeAnim;
+    final from = widget.fromRect;
+    if (anim == null || from == null) return video;
+    return LayoutBuilder(builder: (context, box) {
+      final full = Offset.zero & Size(box.maxWidth, box.maxHeight);
+      return AnimatedBuilder(
+        animation: anim,
+        builder: (context, _) {
+          final t = Curves.easeInOutCubic.transform(anim.value.clamp(0.0, 1.0));
+          final r = Rect.lerp(from, full, t)!;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(color: Colors.black.withOpacity(t)),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: r,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12 * (1 - t)),
+                  child: ColoredBox(color: Colors.black, child: video),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final ch = _cur;
@@ -1861,7 +1904,7 @@ class _PlayerPageState extends State<PlayerPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: _morphOn ? Colors.transparent : Colors.black,
         body: Focus(
           focusNode: _root,
           autofocus: true,
@@ -1869,12 +1912,14 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _locked ? _flashLockHint : _toggleUi,
-                  child: ListenableBuilder(
-                    listenable: app,
-                    builder: (context, _) => _video(ch),
+                child: _morph(
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _locked ? _flashLockHint : _toggleUi,
+                    child: ListenableBuilder(
+                      listenable: app,
+                      builder: (context, _) => _video(ch),
+                    ),
                   ),
                 ),
               ),
