@@ -793,7 +793,6 @@ class _AiSheetState extends State<AiSheet> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: _send,
                   style: const TextStyle(fontSize: 13, color: Colors.white),
-                  cursorColor: Colors.white,
                   decoration: InputDecoration(
                     hintText: 'Örn: korku filmleri öner',
                     hintStyle:
