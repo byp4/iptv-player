@@ -293,7 +293,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           live: true);
       _armIdle(); // yayın açıldıktan sonra 10 sn say
       _infoT?.cancel();
-      _infoT = Timer.periodic(const Duration(seconds: 5), (_) => _readInfo());
+      _infoT = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
       Future.delayed(const Duration(milliseconds: 1200), _readInfo);
     } catch (_) {}
   }
@@ -660,18 +660,56 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Widget _screen() {
     final pl = _eng;
     final playing = pl != null && _prev != null && !_full;
-    // Yerel video görünümünün (PlatformView) ÜSTÜNE hiçbir Flutter öğesi çizilmez:
-    // üstte yüzen bir şey (ad şeridi, dönen yükleniyor simgesi) olunca Flutter her
-    // karede ek bir katman çizip birleştirmek zorunda kalıyor ve liste kayarken
-    // takılma yapıyor. Bu yüzden kanal adı ve yükleniyor simgesi videonun ALTINA alındı.
-    final box = AspectRatio(
+    return AspectRatio(
       aspectRatio: 16 / 9,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Container(
           color: Colors.black,
           child: playing
-              ? pl!.buildVideo(fit: BoxFit.contain)
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    pl!.buildVideo(fit: BoxFit.contain),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Center(
+                          child: StreamBuilder<bool>(
+                            stream: pl!.bufferingStream,
+                            initialData: pl.buffering,
+                            builder: (context, s) => (s.data ?? false)
+                                ? const SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2.5))
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0xCC000000)],
+                          ),
+                        ),
+                        child: Text(_prev!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                )
               : Center(
                   child: _shown == null
                       ? const Icon(Icons.live_tv,
@@ -680,41 +718,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                 ),
         ),
       ),
-    );
-    if (!playing) return box;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        box,
-        Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(_prev!.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.bold)),
-              ),
-              StreamBuilder<bool>(
-                stream: pl!.bufferingStream,
-                initialData: pl.buffering,
-                builder: (context, s) => (s.data ?? false)
-                    ? const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2)),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
