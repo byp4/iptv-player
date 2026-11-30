@@ -409,10 +409,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       }
       setState(() => _full = true);
       final engine = _eng;
-      await Navigator.push(
-        context,
-        from == null
-            ? MaterialPageRoute(
+      final PageRoute<void> route = from == null
+            ? MaterialPageRoute<void>(
                 builder: (_) => PlayerPage(
                   channels: list,
                   index: i,
@@ -420,10 +418,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   alreadyPlaying: true,
                 ),
               )
-            : PageRouteBuilder(
+            : PageRouteBuilder<void>(
                 opaque: false,
-                transitionDuration: const Duration(milliseconds: 380),
-                reverseTransitionDuration: const Duration(milliseconds: 320),
+                transitionDuration: const Duration(milliseconds: 320),
+                reverseTransitionDuration: const Duration(milliseconds: 280),
                 pageBuilder: (_, anim, __) => PlayerPage(
                   channels: list,
                   index: i,
@@ -433,8 +431,16 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                   routeAnim: anim,
                 ),
                 transitionsBuilder: (_, __, ___, child) => child,
-              ),
-      );
+              );
+      final pushed = Navigator.push(context, route);
+      // push() geri dönüşte hemen biter; küçülme animasyonu bitene kadar bekle ki
+      // rehberdeki önizleme animasyonun üstüne binmesin.
+      if (from != null) {
+        await route.completed;
+        await WidgetsBinding.instance.endOfFrame;
+      } else {
+        await pushed;
+      }
       if (!mounted) return;
       _syncFromPlayer();
       setState(() => _full = false);

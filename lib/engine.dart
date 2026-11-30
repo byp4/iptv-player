@@ -245,6 +245,8 @@ class MpvEngine implements PEngine {
 // ---------------------------------------------------------------- Media3
 
 class Media3Engine implements PEngine {
+  // Rehber önizlemesi <-> tam ekran arasında aynı native görüntü taşınsın (siyah kare olmasın).
+  final GlobalKey _viewKey = GlobalKey(debugLabel: 'media3view');
   Media3Engine() {
     _sub = Media3Player.events.listen(_on);
   }
@@ -480,11 +482,11 @@ class Media3Engine implements PEngine {
       return Center(
         child: AspectRatio(
           aspectRatio: ratio,
-          child: const Media3View(resize: 'fill'),
+          child: Media3View(key: _viewKey, resize: 'fill'),
         ),
       );
     }
-    return Media3View(resize: mode);
+    return Media3View(key: _viewKey, resize: mode);
   }
 
   @override

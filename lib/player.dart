@@ -1874,11 +1874,25 @@ class _PlayerPageState extends State<PlayerPage> {
                   child: ColoredBox(color: Colors.black.withOpacity(t)),
                 ),
               ),
+              // Video her zaman tam ekran boyutunda yerleşir; küçülme/büyüme sadece
+              // çizim ölçeğiyle olur. Böylece platform view (Media3) her karede
+              // yeniden boyutlandırılmaz: Mi Box gibi zayıf cihazlarda takılma azalır.
               Positioned.fromRect(
                 rect: r,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12 * (1 - t)),
-                  child: ColoredBox(color: Colors.black, child: video),
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      child: SizedBox(
+                        width: full.width,
+                        height: full.height,
+                        child: video,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
