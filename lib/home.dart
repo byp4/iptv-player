@@ -374,6 +374,21 @@ void showProfileMenu(BuildContext context) {
                     MaterialPageRoute(builder: (_) => const ProfileEditPage()));
               },
             ),
+            // Aktif profilin adını ve resmini değiştirme sayfası.
+            if (app.profiles.any((p) => p.id == app.profileId))
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('Profili düzenle'),
+                onTap: () {
+                  final cur =
+                      app.profiles.firstWhere((p) => p.id == app.profileId);
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => ProfileEditPage(edit: cur)));
+                },
+              ),
           ],
         ),
       ),
