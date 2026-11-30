@@ -59,7 +59,7 @@ Future<void> showAiSheet(BuildContext context) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xFF111118),
+    backgroundColor: Colors.black,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     constraints: const BoxConstraints(maxWidth: 560),
@@ -584,10 +584,11 @@ class _AiSheetState extends State<AiSheet> {
           margin: const EdgeInsets.only(left: 40, bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF1B6BFF),
+            color: const Color(0xFFE5484D),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Text(m.text, style: const TextStyle(fontSize: 13)),
+          child: Text(m.text,
+              style: const TextStyle(fontSize: 13, color: Colors.white)),
         ),
       );
     }
@@ -598,8 +599,8 @@ class _AiSheetState extends State<AiSheet> {
         children: [
           const CircleAvatar(
             radius: 14,
-            backgroundColor: Color(0xFF7C6BFF),
-            child: Icon(Icons.bolt, size: 16, color: Colors.white),
+            backgroundColor: Colors.white,
+            child: Icon(Icons.bolt, size: 16, color: Colors.black),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -609,11 +610,13 @@ class _AiSheetState extends State<AiSheet> {
                 Container(
                   padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2B2B3B),
+                    color: const Color(0xFF1A1A1A),
+                    border: Border.all(color: Colors.white12),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(m.text,
-                      style: const TextStyle(fontSize: 13, height: 1.3)),
+                      style: const TextStyle(
+                          fontSize: 13, height: 1.3, color: Colors.white)),
                 ),
                 for (int i = 0; i < m.results.length; i++)
                   Padding(
@@ -676,7 +679,7 @@ class _AiSheetState extends State<AiSheet> {
               IconButton(
                 iconSize: 20,
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh, color: Colors.white),
                 onPressed: () => setState(() {
                   _msgs.clear();
                   _shownRec.clear();
@@ -688,27 +691,30 @@ class _AiSheetState extends State<AiSheet> {
               Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: kAccent,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(Icons.bolt, size: 18, color: kOnAccent),
+                child: const Icon(Icons.bolt, size: 18, color: Colors.black),
               ),
               const SizedBox(width: 8),
               const Text('Yapay Zeka Arama',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white)),
               const Spacer(),
               Text('$_used/50',
-                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
               IconButton(
                 iconSize: 20,
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close, color: Colors.white),
                 onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: kBorder),
+        const Divider(height: 1, color: Colors.white12),
         Expanded(
           child: ListView(
             controller: _scroll,
@@ -722,17 +728,31 @@ class _AiSheetState extends State<AiSheet> {
                   runSpacing: 6,
                   children: [
                     for (final c in _chips)
-                      ActionChip(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        avatar: Icon(c[1] as IconData,
-                            size: 14, color: kAccent),
-                        label: Text(c[0] as String,
-                            style: TextStyle(
-                                fontSize: 12, color: kAccent)),
-                        backgroundColor: kSoft,
-                        side: BorderSide(color: kAccent.withOpacity(0.4)),
-                        onPressed: () => _send(c[2] as String),
+                      Material(
+                        color: const Color(0xFFE5484D),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          focusColor: Colors.white24,
+                          onTap: () => _send(c[2] as String),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(c[1] as IconData,
+                                    size: 15, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Text(c[0] as String,
+                                    style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white)),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -746,6 +766,9 @@ class _AiSheetState extends State<AiSheet> {
                       if (mounted) setState(() => _needKey = false);
                     },
                     icon: const Icon(Icons.key),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFE5484D),
+                        foregroundColor: Colors.white),
                     label: const Text('Anahtar ekle'),
                   ),
                 ),
@@ -753,7 +776,7 @@ class _AiSheetState extends State<AiSheet> {
                 const Padding(
                   padding: EdgeInsets.only(left: 50, top: 4),
                   child: Text('Düşünüyor…',
-                      style: TextStyle(color: Colors.white54)),
+                      style: TextStyle(color: Colors.white70)),
                 ),
             ],
           ),
@@ -761,7 +784,7 @@ class _AiSheetState extends State<AiSheet> {
         Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
           decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: kBorder))),
+              border: Border(top: BorderSide(color: Colors.white12))),
           child: Row(
             children: [
               Expanded(
@@ -769,12 +792,14 @@ class _AiSheetState extends State<AiSheet> {
                   controller: _ctrl,
                   textInputAction: TextInputAction.send,
                   onSubmitted: _send,
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: 13, color: Colors.white),
+                  cursorColor: Colors.white,
                   decoration: InputDecoration(
                     hintText: 'Örn: korku filmleri öner',
-                    hintStyle: const TextStyle(fontSize: 13),
+                    hintStyle:
+                        const TextStyle(fontSize: 13, color: Colors.white38),
                     filled: true,
-                    fillColor: const Color(0xFF2B2B3B),
+                    fillColor: const Color(0xFF1A1A1A),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 9),
@@ -791,8 +816,8 @@ class _AiSheetState extends State<AiSheet> {
                 iconSize: 18,
                 icon: const Icon(Icons.send),
                 style: IconButton.styleFrom(
-                    backgroundColor: kAccent,
-                    foregroundColor: kOnAccent,
+                    backgroundColor: const Color(0xFFE5484D),
+                    foregroundColor: Colors.white,
                     minimumSize: const Size(38, 38)),
               ),
             ],

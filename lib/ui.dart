@@ -123,12 +123,12 @@ class ProBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFD4A82E),
+        color: const Color(0xFF22A559),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Text('PRO',
+      child: const Text('PREMIUM',
           style: TextStyle(
-              color: Colors.black,
+              color: Colors.white,
               fontWeight: FontWeight.w800,
               fontSize: 12,
               letterSpacing: 1.5)),

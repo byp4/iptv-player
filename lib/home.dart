@@ -278,18 +278,26 @@ void showAccountsMenu(BuildContext context) {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (app.connOf(a).isNotEmpty)
+                          if (app.connOf(a).isNotEmpty) ...[
+                            const Icon(Icons.people_alt_outlined,
+                                size: 18, color: Colors.white60),
+                            const SizedBox(width: 5),
                             Text('Bağlantı: ${app.connOf(a)}',
                                 style: const TextStyle(
                                     fontSize: 13, color: Colors.white60)),
+                          ],
                           if (app.connOf(a).isNotEmpty &&
                               app.expiryOf(a).isNotEmpty)
-                            const SizedBox(width: 10),
-                          if (app.expiryOf(a).isNotEmpty)
+                            const SizedBox(width: 14),
+                          if (app.expiryOf(a).isNotEmpty) ...[
+                            const Icon(Icons.event_available,
+                                size: 18, color: Color(0xFFFFC107)),
+                            const SizedBox(width: 5),
                             Text(app.expiryOf(a),
                                 style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.bold)),
+                          ],
                         ],
                       ),
                 onTap: () {
@@ -392,7 +400,7 @@ class AppHeader extends StatelessWidget {
   Widget _build(BuildContext context) {
     // Telefona tam sığsın diye bir boy küçük ölçek
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
-    final bh = 40 * u; // liste hapı, PRO rozeti ve avatar aynı yükseklikte
+    final bh = 40 * u; // liste hapı, Premium rozeti ve avatar aynı yükseklikte
     return Padding(
       padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
       child: Row(
@@ -462,13 +470,14 @@ class AppHeader extends StatelessWidget {
             listenable: lic,
             builder: (context, _) {
               final pro = lic.premium;
-              final low = !pro && lic.trialDaysLeft <= 2;
+              // Deneme: sarı (3 gün ve altında kırmızı), Premium: yeşil.
+              final low = !pro && lic.trialDaysLeft <= 3;
               final bg = pro
-                  ? const Color(0xFFD4A82E)
-                  : (low ? const Color(0xFFE5484D) : kAccent);
+                  ? const Color(0xFF22A559)
+                  : (low ? const Color(0xFFE5484D) : const Color(0xFFFFC107));
               final fg = pro
-                  ? const Color(0xDD2A220B)
-                  : (low ? Colors.white : kOnAccent);
+                  ? Colors.white
+                  : (low ? Colors.white : const Color(0xFF1A1400));
               return Material(
                 color: Colors.transparent,
                 child: InkWell(
@@ -483,12 +492,12 @@ class AppHeader extends StatelessWidget {
                       color: bg,
                       borderRadius: BorderRadius.circular(14 * u),
                     ),
-                    child: Text(pro ? 'PRO' : 'DENEME ${lic.trialDaysLeft} GÜN',
+                    child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,
                             fontSize: 14 * u,
-                            letterSpacing: pro ? 2 : 0.5)),
+                            letterSpacing: pro ? 1.5 : 0.5)),
                   ),
                 ),
               );

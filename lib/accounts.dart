@@ -91,16 +91,54 @@ class AccountsPage extends StatelessWidget {
                                       ),
                                       if (app.expiryOf(a).isNotEmpty ||
                                           app.connOf(a).isNotEmpty)
-                                        Text(
-                                          [
-                                            if (app.connOf(a).isNotEmpty)
-                                              'Bağlantı: ${app.connOf(a)}',
-                                            if (app.expiryOf(a).isNotEmpty)
-                                              'Bitiş: ${app.expiryOf(a)}',
-                                          ].join(' • '),
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.white54),
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 2),
+                                          child: Wrap(
+                                            spacing: 14,
+                                            runSpacing: 2,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
+                                            children: [
+                                              if (app.connOf(a).isNotEmpty)
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                        Icons.people_alt_outlined,
+                                                        size: 15,
+                                                        color: Colors.white54),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                        'Bağlantı: ${app.connOf(a)}',
+                                                        style: const TextStyle(
+                                                            fontSize: 12,
+                                                            color: Colors
+                                                                .white54)),
+                                                  ],
+                                                ),
+                                              if (app.expiryOf(a).isNotEmpty)
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                        Icons.event_available,
+                                                        size: 15,
+                                                        color:
+                                                            Color(0xFFFFC107)),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                        'Bitiş: ${app.expiryOf(a)}',
+                                                        style: const TextStyle(
+                                                            fontSize: 12,
+                                                            color: Colors
+                                                                .white54)),
+                                                  ],
+                                                ),
+                                            ],
+                                          ),
                                         ),
                                       // Geçici tanı: bitiş bulunamazsa portalın yanıtı.
                                       if (a.type == 'stalker' &&
