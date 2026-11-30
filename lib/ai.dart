@@ -432,12 +432,14 @@ class _AiSheetState extends State<AiSheet> {
             if (!rate.containsKey(c.url)) c
         ].take(15).toList();
         if (need.isNotEmpty) {
-          await Future.wait([
+          final fs = <Future<void>>[
             for (final c in need)
               ratingQuick(c).then((v) {
                 if (v > 0 && v < 10) rate[c.url] = v;
               }).catchError((_) {}),
-          ]).timeout(const Duration(seconds: 3), onTimeout: () => <void>[]);
+          ];
+          await Future.wait(fs)
+              .timeout(const Duration(seconds: 3), onTimeout: () => <void>[]);
         }
         cand.sort((a, b) => (rate[b.url] ?? 0).compareTo(rate[a.url] ?? 0));
       }
