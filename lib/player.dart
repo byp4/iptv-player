@@ -181,12 +181,16 @@ class PlayerPage extends StatefulWidget {
   // tam ekrana taşınır (ikinci bir bağlantı ve siyah ekran olmaz).
   final PEngine? sharedEngine;
   final bool alreadyPlaying;
+  // Rehberdeki küçük ekranın konumu (guide.dart gönderir). Tür kısıtlanmadı ki
+  // Rect/Offset ne gönderilirse gönderilsin derleme hatası olmasın.
+  final Object? fromRect;
   const PlayerPage({
     super.key,
     required this.channels,
     required this.index,
     this.sharedEngine,
     this.alreadyPlaying = false,
+    this.fromRect,
   });
   @override
   State<PlayerPage> createState() => _PlayerPageState();
