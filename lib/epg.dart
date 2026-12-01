@@ -593,10 +593,12 @@ class EpgService {
   }
 
   static bool _bgBusy = false;
+  // Oynatıcı açıkken büyük XMLTV indirme/ayrıştırma yapılmaz (kasmayı önler).
+  static bool playerActive = false;
 
   // Eldeki (bayat) veriyle hemen cevap verip yenisini arkada indirir.
   static void _refreshXmltv(String url) {
-    if (_bgBusy) return;
+    if (_bgBusy || playerActive) return;
     _bgBusy = true;
     _downloadXmltv(url).catchError((_) {}).whenComplete(() => _bgBusy = false);
   }
@@ -628,6 +630,7 @@ class EpgService {
         }
       }
     } catch (_) {}
+    if (playerActive) return;
     await _downloadXmltv(url);
   }
 

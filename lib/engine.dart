@@ -61,13 +61,58 @@ int liveStartMs() {
   }
 }
 
+// Uygulama arka plana alınınca (Home tuşu) oynatmayı durdurur; geri gelince sürdürür.
+// Canlı yayında geri dönüşte yayın baştan (canlı kenardan) açılır, eski tampondan devam edilmez.
+class _BgGuard with WidgetsBindingObserver {
+  final bool Function() isPlaying;
+  final Future<void> Function() pause;
+  final Future<void> Function() resume;
+  bool _held = false;
+
+  _BgGuard({required this.isPlaying, required this.pause, required this.resume}) {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      if (isPlaying()) {
+        _held = true;
+        pause().catchError((_) {});
+      }
+    } else if (state == AppLifecycleState.resumed && _held) {
+      _held = false;
+      resume().catchError((_) {});
+    }
+  }
+
+  void dispose() => WidgetsBinding.instance.removeObserver(this);
+}
+
 // ------------------------------------------------------------------- mpv
 
 class MpvEngine implements PEngine {
   final Player player;
   final VideoController controller;
   final bool owned;
-  MpvEngine(this.player, this.controller, {this.owned = true});
+  _BgGuard? _bg;
+  Map<String, String> _hdrs = const <String, String>{};
+  bool _liveMode = false;
+
+  MpvEngine(this.player, this.controller, {this.owned = true}) {
+    _bg = _BgGuard(
+      isPlaying: () => player.state.playing,
+      pause: () => player.pause(),
+      resume: () async {
+        final u = _url;
+        if (_liveMode && u != null) {
+          await open(u, _hdrs, live: true);
+        } else {
+          await player.play();
+        }
+      },
+    );
+  }
 
   factory MpvEngine.create(int bufBytes) {
     final p = Player(configuration: PlayerConfiguration(bufferSize: bufBytes));
@@ -129,6 +174,8 @@ class MpvEngine implements PEngine {
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
     _url = url;
+    _hdrs = headers;
+    _liveMode = live;
     return player.open(Media(url, httpHeaders: headers.isEmpty ? null : headers));
   }
 
@@ -238,6 +285,7 @@ class MpvEngine implements PEngine {
 
   @override
   Future<void> dispose() async {
+    _bg?.dispose();
     if (owned) await player.dispose();
   }
 }
@@ -245,11 +293,24 @@ class MpvEngine implements PEngine {
 // ---------------------------------------------------------------- Media3
 
 class Media3Engine implements PEngine {
-  // Rehber önizlemesi <-> tam ekran arasında aynı native görüntü taşınsın (siyah kare olmasın).
-  final GlobalKey _viewKey = GlobalKey(debugLabel: 'media3view');
   Media3Engine() {
     _sub = Media3Player.events.listen(_on);
+    _bg = _BgGuard(
+      isPlaying: () => _playing,
+      pause: () => Media3Player.playPause(),
+      resume: () async {
+        final u = _url;
+        if (_live && u != null) {
+          await open(u, _hdrs, live: true);
+        } else {
+          await Media3Player.playPause();
+        }
+      },
+    );
   }
+
+  _BgGuard? _bg;
+  Map<String, String> _hdrs = const <String, String>{};
 
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
   bool _live = false;
@@ -394,6 +455,7 @@ class Media3Engine implements PEngine {
       {required bool live}) {
     _live = live;
     _url = url;
+    _hdrs = headers;
     _audioFailSent = false;
     _audioProb = '';
     _pos = Duration.zero;
@@ -482,15 +544,16 @@ class Media3Engine implements PEngine {
       return Center(
         child: AspectRatio(
           aspectRatio: ratio,
-          child: Media3View(key: _viewKey, resize: 'fill'),
+          child: const Media3View(resize: 'fill'),
         ),
       );
     }
-    return Media3View(key: _viewKey, resize: mode);
+    return Media3View(resize: mode);
   }
 
   @override
   Future<void> dispose() async {
+    _bg?.dispose();
     await _sub?.cancel();
     try {
       await Media3Player.release();
