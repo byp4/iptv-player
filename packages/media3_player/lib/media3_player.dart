@@ -70,6 +70,15 @@ class Media3Player {
     return out;
   }
 
+  /// Flutter Texture modu: oynatıcının video çıkışını Flutter dokusuna bağlar, doku kimliğini döner.
+  static Future<int?> createTexture() async {
+    return _ch.invokeMethod<int>('createTexture');
+  }
+
+  static Future<void> keepAwake(bool on) async {
+    await _ch.invokeMethod<void>('keepAwake', <String, dynamic>{'on': on});
+  }
+
   static Future<void> stop() async {
     await _ch.invokeMethod<void>('stop');
   }
@@ -83,7 +92,10 @@ class Media3Player {
 class Media3View extends StatefulWidget {
   /// 'fit' | 'fill' | 'zoom'
   final String resize;
-  const Media3View({super.key, this.resize = 'fit'});
+
+  /// true: TextureView ile çizer (varsayılan SurfaceView).
+  final bool texture;
+  const Media3View({super.key, this.resize = 'fit', this.texture = false});
 
   @override
   State<Media3View> createState() => _Media3ViewState();
@@ -119,7 +131,10 @@ class _Media3ViewState extends State<Media3View> {
           id: params.id,
           viewType: _viewType,
           layoutDirection: TextDirection.ltr,
-          creationParams: <String, dynamic>{'resize': widget.resize},
+          creationParams: <String, dynamic>{
+            'resize': widget.resize,
+            'texture': widget.texture,
+          },
           creationParamsCodec: const StandardMessageCodec(),
           onFocus: () {
             params.onFocusChanged(true);
@@ -128,6 +143,67 @@ class _Media3ViewState extends State<Media3View> {
           ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
           ..create();
       },
+    );
+  }
+}
+
+/// Platform view kullanmadan, videoyu Flutter dokusu (Texture) olarak gösterir.
+/// Zayıf cihazlarda arayüzün video üstünde akıcı kalmasını sağlar.
+class Media3TextureView extends StatefulWidget {
+  final BoxFit fit;
+  final ValueListenable<Size> size; // videonun gerçek boyutu (en-boy oranı için)
+  const Media3TextureView({super.key, required this.fit, required this.size});
+
+  @override
+  State<Media3TextureView> createState() => _Media3TextureViewState();
+}
+
+class _Media3TextureViewState extends State<Media3TextureView> {
+  static int _awake = 0; // ekranı açık tutan görünüm sayısı
+  int? _id;
+
+  @override
+  void initState() {
+    super.initState();
+    _awake++;
+    Media3Player.keepAwake(true).catchError((_) {});
+    Media3Player.createTexture().then((v) {
+      if (mounted) setState(() => _id = v);
+    }).catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    if (--_awake <= 0) {
+      _awake = 0;
+      Media3Player.keepAwake(false).catchError((_) {});
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = _id;
+    if (id == null) return const ColoredBox(color: Color(0xFF000000));
+    return ClipRect(
+      child: ValueListenableBuilder<Size>(
+        valueListenable: widget.size,
+        builder: (context, s, _) {
+          if (s.width <= 0 || s.height <= 0) {
+            return Texture(textureId: id);
+          }
+          return SizedBox.expand(
+            child: FittedBox(
+              fit: widget.fit,
+              child: SizedBox(
+                width: s.width,
+                height: s.height,
+                child: Texture(textureId: id),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
