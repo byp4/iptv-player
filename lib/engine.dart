@@ -45,7 +45,7 @@ abstract class PEngine {
   // Ortak anahtarlar: decoder, vo, codec, w, h, srcfps, fps, dropped, ddropped,
   // delayed, avsync, buffer, ach
   Future<Map<String, String>> stats();
-  Widget buildVideo({required BoxFit fit, double? ratio});
+  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false});
   Future<void> dispose();
 }
 
@@ -273,7 +273,7 @@ class MpvEngine implements PEngine {
   }
 
   @override
-  Widget buildVideo({required BoxFit fit, double? ratio}) {
+  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
     return Video(
       controller: controller,
       controls: NoVideoControls,
@@ -311,6 +311,8 @@ class Media3Engine implements PEngine {
 
   _BgGuard? _bg;
   Map<String, String> _hdrs = const <String, String>{};
+  // Videonun gerçek boyutu (Flutter Texture modunda en-boy oranı için).
+  final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
 
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
   bool _live = false;
@@ -363,6 +365,14 @@ class Media3Engine implements PEngine {
         if (en != _ended) {
           _ended = en;
           _doneC.add(en);
+        }
+        break;
+      case 'size':
+        final sw = (m['w'] as num?)?.toDouble() ?? 0;
+        final sh = (m['h'] as num?)?.toDouble() ?? 0;
+        final par = (m['par'] as num?)?.toDouble() ?? 1.0;
+        if (sw > 0 && sh > 0) {
+          _vsize.value = Size(sw * (par > 0 ? par : 1.0), sh);
         }
         break;
       case 'tracks':
@@ -537,18 +547,33 @@ class Media3Engine implements PEngine {
   }
 
   @override
-  Widget buildVideo({required BoxFit fit, double? ratio}) {
+  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+    final vs = app.s('vsurf', 'surface');
+    if (live && vs == 'flutter') {
+      // Platform view yok: video Flutter dokusu olarak çizilir (altyazı bu modda gösterilmez).
+      final tv = Media3TextureView(
+        key: const ValueKey('m3flutter'),
+        fit: ratio != null ? BoxFit.fill : fit,
+        size: _vsize,
+      );
+      if (ratio != null) {
+        return Center(child: AspectRatio(aspectRatio: ratio, child: tv));
+      }
+      return tv;
+    }
     final mode =
         fit == BoxFit.fill ? 'fill' : (fit == BoxFit.cover ? 'zoom' : 'fit');
+    final tex = vs == 'texture';
     if (ratio != null) {
       return Center(
         child: AspectRatio(
           aspectRatio: ratio,
-          child: const Media3View(resize: 'fill'),
+          child: Media3View(
+              key: ValueKey('m3$tex'), resize: 'fill', texture: tex),
         ),
       );
     }
-    return Media3View(resize: mode);
+    return Media3View(key: ValueKey('m3$tex'), resize: mode, texture: tex);
   }
 
   @override

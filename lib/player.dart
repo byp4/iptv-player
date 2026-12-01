@@ -1573,7 +1573,7 @@ class _PlayerPageState extends State<PlayerPage> {
         fit = BoxFit.cover;
         break;
     }
-    Widget v = eng.buildVideo(fit: fit, ratio: ratio);
+    Widget v = eng.buildVideo(fit: fit, ratio: ratio, live: _live);
     if (scale != 1) {
       v = FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
     }

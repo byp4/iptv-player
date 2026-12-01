@@ -670,7 +670,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
-                    pl!.buildVideo(fit: BoxFit.contain),
+                    pl!.buildVideo(fit: BoxFit.contain, live: true),
                     Positioned.fill(
                       child: IgnorePointer(
                         child: Center(

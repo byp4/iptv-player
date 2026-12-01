@@ -30,6 +30,11 @@ const kBufOpts = {
   '128': '128 MB',
   '256': '256 MB',
 };
+const kVsurfOpts = {
+  'surface': 'SurfaceView (varsayılan)',
+  'texture': 'TextureView',
+  'flutter': 'Flutter Texture (canlı yayın, deneysel)',
+};
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
@@ -319,6 +324,9 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.storage, 'Tampon boyutu',
               'Otomatik: canlıda 64 MB, filmde 128 MB', 'buffer', kBufOpts,
               'auto'),
+          _choice(context, Icons.tv, 'Video yüzeyi (Media3)',
+              'Arayüz kasıyorsa "Flutter Texture" dene; sonra kanalı yeniden aç',
+              'vsurf', kVsurfOpts, 'surface'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
           _row(Icons.link, 'EPG kaynağı (XMLTV)',
