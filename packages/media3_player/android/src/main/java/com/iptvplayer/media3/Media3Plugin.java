@@ -24,6 +24,8 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -75,6 +77,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private ExoPlayer player;
     private String playerKey = "";
     private boolean liveMode = false;
+    // Arama gibi ekranlarda video decoder'ini durdurmak icin (ses devam eder).
+    private boolean videoEnabled = true;
     private DefaultHttpDataSource.Factory httpFactory;
     private final List<PlayerView> views = new ArrayList<>();
     private String resizeMode = "fit";
@@ -182,6 +186,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         try {
             switch (call.method) {
                 case "open": {
+                    videoEnabled = true; // yeni oynatma: video her zaman açık başlar
                     String url = call.argument("url");
                     Map<String, String> headers = call.argument("headers");
                     Boolean live = call.argument("live");
@@ -242,6 +247,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     }
                     if (player != null && texSurface != null) player.setVideoSurface(texSurface);
                     result.success(texEntry == null ? null : texEntry.id());
+                    break;
+                }
+                case "setVideoEnabled": {
+                    Boolean on = call.argument("on");
+                    videoEnabled = on == null || on;
+                    if (player != null) {
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
+                                .buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled)
+                                .build());
+                    }
+                    result.success(null);
                     break;
                 }
                 case "keepAwake": {
@@ -330,6 +347,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         TrackSelectionParameters.Builder tp = player.getTrackSelectionParameters().buildUpon();
         if (!alang.isEmpty()) tp.setPreferredAudioLanguage(alang);
         if (!slang.isEmpty()) tp.setPreferredTextLanguage(slang);
+        tp.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled);
         player.setTrackSelectionParameters(tp.build());
 
         player.addListener(new Player.Listener() {
@@ -351,6 +369,21 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             @Override
             public void onTracksChanged(@NonNull Tracks tracks) {
                 emitTracks();
+            }
+
+            // Flutter Texture modunda PlayerView'ın SubtitleView'ı yok: metin altyazıları Flutter'a gider.
+            @Override
+            public void onCues(@NonNull CueGroup cueGroup) {
+                StringBuilder sb = new StringBuilder();
+                for (Cue c : cueGroup.cues) {
+                    if (c.text == null) continue;
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(c.text.toString());
+                }
+                Map<String, Object> m = new HashMap<>();
+                m.put("t", "cues");
+                m.put("text", sb.toString());
+                emit(m);
             }
 
             @Override
