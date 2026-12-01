@@ -102,7 +102,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   String _ck = '';
   List<Channel> _cl = const [];
   final ScrollController _sc = ScrollController(); // kanal listesi
-  final GlobalKey _screenKey = GlobalKey(); // küçük ekranın konumu (geçiş animasyonu için)
   // AFK: bir kanal satırında 10 sn hiçbir tuşa basılmazsa o kanal tam ekrana geçer.
   static const Duration _idleFull = Duration(seconds: 10);
   Timer? _idleT;
@@ -401,46 +400,18 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     final c = list[i];
     if (_previewOn && _eng != null && _prev?.url == c.url) {
       // Küçük ekranın oynatıcısı aynen tam ekrana taşınır: yeniden bağlanma ve siyah ekran olmaz.
-      // Küçük ekranın ekrandaki yeri: tam ekran bu dikdörtgenden büyür, kapanınca geri küçülür.
-      Rect? from;
-      final rb = _screenKey.currentContext?.findRenderObject();
-      if (rb is RenderBox && rb.hasSize && rb.attached) {
-        from = rb.localToGlobal(Offset.zero) & rb.size;
-      }
       setState(() => _full = true);
-      final engine = _eng;
-      final PageRoute<void> route = from == null
-            ? MaterialPageRoute<void>(
-                builder: (_) => PlayerPage(
-                  channels: list,
-                  index: i,
-                  sharedEngine: engine,
-                  alreadyPlaying: true,
-                ),
-              )
-            : PageRouteBuilder<void>(
-                opaque: false,
-                transitionDuration: const Duration(milliseconds: 320),
-                reverseTransitionDuration: const Duration(milliseconds: 280),
-                pageBuilder: (_, anim, __) => PlayerPage(
-                  channels: list,
-                  index: i,
-                  sharedEngine: engine,
-                  alreadyPlaying: true,
-                  fromRect: from,
-                  routeAnim: anim,
-                ),
-                transitionsBuilder: (_, __, ___, child) => child,
-              );
-      final pushed = Navigator.push(context, route);
-      // push() geri dönüşte hemen biter; küçülme animasyonu bitene kadar bekle ki
-      // rehberdeki önizleme animasyonun üstüne binmesin.
-      if (from != null) {
-        await route.completed;
-        await WidgetsBinding.instance.endOfFrame;
-      } else {
-        await pushed;
-      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PlayerPage(
+            channels: list,
+            index: i,
+            sharedEngine: _eng,
+            alreadyPlaying: true,
+          ),
+        ),
+      );
       if (!mounted) return;
       _syncFromPlayer();
       setState(() => _full = false);
@@ -690,7 +661,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     final pl = _eng;
     final playing = pl != null && _prev != null && !_full;
     return AspectRatio(
-      key: _screenKey,
       aspectRatio: 16 / 9,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
