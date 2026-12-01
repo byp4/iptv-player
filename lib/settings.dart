@@ -31,9 +31,9 @@ const kBufOpts = {
   '256': '256 MB',
 };
 const kVsurfOpts = {
-  'surface': 'SurfaceView (varsayılan)',
+  'surface': 'SurfaceView',
   'texture': 'TextureView',
-  'flutter': 'Flutter Texture (canlı yayın, deneysel)',
+  'flutter': 'Flutter Texture (varsayılan, metin altyazı)',
 };
 const kUaOpts = {
   'default': 'Varsayılan',
@@ -325,8 +325,8 @@ class _SettingsViewState extends State<SettingsView> {
               'Otomatik: canlıda 64 MB, filmde 128 MB', 'buffer', kBufOpts,
               'auto'),
           _choice(context, Icons.tv, 'Video yüzeyi (Media3)',
-              'Arayüz kasıyorsa "Flutter Texture" dene; sonra kanalı yeniden aç',
-              'vsurf', kVsurfOpts, 'surface'),
+              'Varsayılan Flutter Texture. Görüntü/altyazı sorunu olursa TextureView veya SurfaceView dene; sonra içeriği yeniden aç',
+              'vsurf', kVsurfOpts, 'flutter'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
           _row(Icons.link, 'EPG kaynağı (XMLTV)',

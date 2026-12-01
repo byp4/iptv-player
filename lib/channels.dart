@@ -50,19 +50,49 @@ class SearchPage extends StatefulWidget {
 }
 
 class _SearchPageState extends State<SearchPage> {
-  String _q = '';
+  // Yazarken sayfa yeniden kurulmaz; yalnızca sonuç listesi 280 ms debounce ile güncellenir.
+  final ValueNotifier<String> _qn = ValueNotifier<String>('');
+  Timer? _deb;
+
+  @override
+  void initState() {
+    super.initState();
+    Media3Player.suspendVideo(); // arama açıkken video decoder'i durur (ses sürer)
+  }
+
+  @override
+  void dispose() {
+    _deb?.cancel();
+    _qn.dispose();
+    Media3Player.resumeVideo();
+    super.dispose();
+  }
+
+  void _onQ(String v) {
+    _deb?.cancel();
+    final q = foldTr(v.trim());
+    if (q.length < 2) {
+      _qn.value = '';
+      return;
+    }
+    _deb = Timer(const Duration(milliseconds: 280), () {
+      if (mounted) _qn.value = q;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
           title: TextField(
             autofocus: true,
-            onChanged: (v) => setState(() => _q = foldTr(v.trim())),
+            onChanged: _onQ,
             decoration: const InputDecoration(
               hintText: 'Kanal, film veya dizi ara',
               border: InputBorder.none,
@@ -70,8 +100,9 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
         body: ListenableBuilder(
-          listenable: app,
+          listenable: Listenable.merge([app, _qn]),
           builder: (context, _) {
+            final _q = _qn.value;
             if (_q.length < 2) {
               return const Center(
                   child: Text('En az 2 harf yaz',

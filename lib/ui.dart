@@ -146,7 +146,9 @@ Widget posterImg(String? url) {
   return Image.network(
     url,
     fit: BoxFit.cover,
-    cacheWidth: 320,
+    cacheWidth: 240, // ızgara afişi ekranda ~125 dp; küçük doku = daha az GPU/bellek
+    filterQuality: FilterQuality.low,
+    gaplessPlayback: true,
     errorBuilder: (_, __, ___) => ph,
     loadingBuilder: (c, w, p) => p == null ? w : ph,
   );

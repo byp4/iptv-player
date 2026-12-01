@@ -313,6 +313,8 @@ class Media3Engine implements PEngine {
   Map<String, String> _hdrs = const <String, String>{};
   // Videonun gerçek boyutu (Flutter Texture modunda en-boy oranı için).
   final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
+  // Flutter Texture modunda altyazı metni (native onCues'tan gelir).
+  final ValueNotifier<String> _cue = ValueNotifier<String>('');
 
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
   bool _live = false;
@@ -374,6 +376,9 @@ class Media3Engine implements PEngine {
         if (sw > 0 && sh > 0) {
           _vsize.value = Size(sw * (par > 0 ? par : 1.0), sh);
         }
+        break;
+      case 'cues':
+        _cue.value = '${m['text'] ?? ''}';
         break;
       case 'tracks':
         final a = <ETrack>[];
@@ -523,7 +528,12 @@ class Media3Engine implements PEngine {
     final src = m['srcfps'] ?? fps;
     return <String, String>{
       'decoder': m['decoder'] ?? '-',
-      'vo': 'surface',
+      // Gerçek video yüzeyi modu (çözücü her modda MediaCodec -> Surface'e yazar).
+      'vo': switch (app.s('vsurf', 'flutter')) {
+        'flutter' => 'Flutter Texture',
+        'texture' => 'TextureView',
+        _ => 'SurfaceView',
+      },
       'codec': m['codec'] ?? '-',
       'w': m['w'] ?? '-',
       'h': m['h'] ?? '-',
@@ -548,18 +558,56 @@ class Media3Engine implements PEngine {
 
   @override
   Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
-    final vs = app.s('vsurf', 'surface');
-    if (live && vs == 'flutter') {
-      // Platform view yok: video Flutter dokusu olarak çizilir (altyazı bu modda gösterilmez).
+    final vs = app.s('vsurf', 'flutter');
+    if (vs == 'flutter') {
+      // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
       final tv = Media3TextureView(
         key: const ValueKey('m3flutter'),
         fit: ratio != null ? BoxFit.fill : fit,
         size: _vsize,
       );
-      if (ratio != null) {
-        return Center(child: AspectRatio(aspectRatio: ratio, child: tv));
-      }
-      return tv;
+      final Widget core = ratio != null
+          ? Center(child: AspectRatio(aspectRatio: ratio, child: tv))
+          : tv;
+      // Altyazı: PlayerView olmadığı için Flutter tarafında çizilir (yalnızca metin altyazıları).
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          core,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<String>(
+                valueListenable: _cue,
+                builder: (context, t, _) {
+                  if (t.isEmpty) return const SizedBox.shrink();
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0x99000000),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          child: fm.Text(t,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  height: 1.25)),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      );
     }
     final mode =
         fit == BoxFit.fill ? 'fill' : (fit == BoxFit.cover ? 'zoom' : 'fit');

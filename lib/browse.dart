@@ -439,7 +439,6 @@ class ItemsPage extends StatefulWidget {
 }
 
 class _ItemsPageState extends State<ItemsPage> {
-  String _q = '';
   String _ck = '';
   List<Channel> _cl = const [];
 
@@ -448,9 +447,28 @@ class _ItemsPageState extends State<ItemsPage> {
     super.initState();
     if (widget.searchFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && isWide(MediaQuery.of(context).size.width)) _askSearch();
+        if (mounted && isWide(MediaQuery.sizeOf(context).width)) _askSearch();
       });
     }
+    // Arama/listeleme sırasında video decoder'i durur (ses sürer): platform view
+    // yüzeyi ile klavye/kaydırma çakışmaz. Yeni oynatma açılınca otomatik geri gelir.
+    Media3Player.suspendVideo();
+  }
+
+  // Arama metni: sayfayı yeniden kurmadan yalnızca liste dinler; yazarken 280 ms debounce.
+  final ValueNotifier<String> _qn = ValueNotifier<String>('');
+  Timer? _deb;
+  String get _q => _qn.value;
+
+  void _onQ(String v) {
+    _deb?.cancel();
+    if (v.isEmpty) {
+      _qn.value = '';
+      return;
+    }
+    _deb = Timer(const Duration(milliseconds: 280), () {
+      if (mounted) _qn.value = v;
+    });
   }
 
   bool _searching = false;
@@ -458,7 +476,10 @@ class _ItemsPageState extends State<ItemsPage> {
 
   @override
   void dispose() {
+    _deb?.cancel();
+    _qn.dispose();
     _sc.dispose();
+    Media3Player.resumeVideo();
     super.dispose();
   }
 
@@ -470,10 +491,9 @@ class _ItemsPageState extends State<ItemsPage> {
 
   void _closeSearch() {
     _sc.clear();
-    setState(() {
-      _q = '';
-      _searching = false;
-    });
+    _deb?.cancel();
+    _qn.value = '';
+    setState(() => _searching = false);
   }
 
   Widget _tvBar() {
@@ -486,7 +506,7 @@ class _ItemsPageState extends State<ItemsPage> {
               controller: _sc,
               autofocus: true,
               textInputAction: TextInputAction.search,
-              onChanged: (v) => setState(() => _q = v),
+              onChanged: _onQ,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
                 hintText: poster ? 'Ara...' : 'Kanal ara...',
@@ -540,7 +560,7 @@ class _ItemsPageState extends State<ItemsPage> {
     }
     _ck = key;
     _cl = l;
-    if (widget.kind != Kind.live) prefetchRatings(l);
+    if (widget.kind != Kind.live) prefetchRatings(l, count: q.isEmpty ? 36 : 16);
     return l;
   }
 
@@ -548,10 +568,12 @@ class _ItemsPageState extends State<ItemsPage> {
   Widget build(BuildContext context) {
     final title = widget.title ?? widget.group ?? kindName(widget.kind);
     final poster = widget.kind != Kind.live;
-    final wide = isWide(MediaQuery.of(context).size.width);
+    final wide = isWide(MediaQuery.sizeOf(context).width);
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        // Klavye açılınca tüm ızgara yeniden yerleşmesin (arama çubuğu zaten üstte).
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           child: Column(
             children: [
@@ -584,7 +606,7 @@ class _ItemsPageState extends State<ItemsPage> {
                     Expanded(
                       child: TextField(
                         autofocus: widget.searchFirst,
-                        onChanged: (v) => setState(() => _q = v),
+                        onChanged: _onQ,
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.search),
                           hintText: poster ? 'Ara...' : 'Kanal ara...',
@@ -612,7 +634,7 @@ class _ItemsPageState extends State<ItemsPage> {
               ),
               Expanded(
                 child: ListenableBuilder(
-                  listenable: app,
+                  listenable: Listenable.merge([app, _qn]),
                   builder: (context, _) {
                     final l = _list();
                     if (l.isEmpty) {
@@ -632,6 +654,7 @@ class _ItemsPageState extends State<ItemsPage> {
                           ? (box.maxWidth ~/ 125).clamp(6, 12)
                           : 5;
                       return GridView.builder(
+                        addAutomaticKeepAlives: false,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: cols,

@@ -677,7 +677,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // Arayüz kare süreleri (teşhis): saniyedeki kare sayısı, build / raster süresi.
   bool _ftOn = false;
-  int _ftN = 0, _ftBuildUs = 0, _ftRasterUs = 0, _ftMaxUs = 0;
+  int _ftN = 0, _ftBuildUs = 0, _ftRasterUs = 0, _ftMaxUs = 0, _ftJank = 0;
   void _onTimings(List<dynamic> t) {
     for (final x in t) {
       _ftN++;
@@ -685,6 +685,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _ftRasterUs += (x.rasterDuration.inMicroseconds as int);
       final tot = (x.totalSpan.inMicroseconds as int);
       if (tot > _ftMaxUs) _ftMaxUs = tot;
+      if (tot > 20000) _ftJank++; // 20 ms üstü = takılan kare
     }
   }
 
@@ -755,11 +756,13 @@ class _PlayerPageState extends State<PlayerPage> {
         ? 'kare yok'
         : '$n kare/sn • build ${(_ftBuildUs / n / 1000).toStringAsFixed(1)} ms'
             ' • raster ${(_ftRasterUs / n / 1000).toStringAsFixed(1)} ms'
-            ' • en uzun ${(_ftMaxUs / 1000).toStringAsFixed(0)} ms';
+            ' • en uzun ${(_ftMaxUs / 1000).toStringAsFixed(0)} ms'
+            ' • takılan $_ftJank';
     _ftN = 0;
     _ftBuildUs = 0;
     _ftRasterUs = 0;
     _ftMaxUs = 0;
+    _ftJank = 0;
     if (mounted && _stats) setState(() => _statsText = '$t\nArayüz: $ui');
   }
 
