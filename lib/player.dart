@@ -420,6 +420,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _watchdog?.cancel();
     _selN.dispose();
     _statsTimer?.cancel();
+    if (_ftOn) WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     for (final s in _subs) {
       s.cancel();
     }
@@ -674,13 +675,33 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _statsTimer;
   String _statsText = '';
 
+  // Arayüz kare süreleri (teşhis): saniyedeki kare sayısı, build / raster süresi.
+  bool _ftOn = false;
+  int _ftN = 0, _ftBuildUs = 0, _ftRasterUs = 0, _ftMaxUs = 0;
+  void _onTimings(List<dynamic> t) {
+    for (final x in t) {
+      _ftN++;
+      _ftBuildUs += (x.buildDuration.inMicroseconds as int);
+      _ftRasterUs += (x.rasterDuration.inMicroseconds as int);
+      final tot = (x.totalSpan.inMicroseconds as int);
+      if (tot > _ftMaxUs) _ftMaxUs = tot;
+    }
+  }
+
   Future<void> _toggleStats() async {
     _stats = !_stats;
     _statsTimer?.cancel();
     if (_stats) {
+      if (!_ftOn) {
+        _ftOn = true;
+        WidgetsBinding.instance.addTimingsCallback(_onTimings);
+      }
       _statsTimer = Timer.periodic(
           const Duration(seconds: 1), (_) => _readStats());
       _readStats();
+    } else if (_ftOn) {
+      _ftOn = false;
+      WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     }
     if (mounted) setState(() {});
   }
@@ -729,7 +750,17 @@ class _PlayerPageState extends State<PlayerPage> {
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
         'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn\n'
         '${eng.isMedia3 ? 'Durum: ${g('pstate')} • ilk kare: ${g('ff')}' : 'Durum: konum ${g('tpos')} • boşta ${g('idle')} • önbellek-bekleme ${g('pfc')} • ses: ${g('ao')}'}';
-    if (mounted && _stats) setState(() => _statsText = t);
+    final n = _ftN;
+    final ui = n == 0
+        ? 'kare yok'
+        : '$n kare/sn • build ${(_ftBuildUs / n / 1000).toStringAsFixed(1)} ms'
+            ' • raster ${(_ftRasterUs / n / 1000).toStringAsFixed(1)} ms'
+            ' • en uzun ${(_ftMaxUs / 1000).toStringAsFixed(0)} ms';
+    _ftN = 0;
+    _ftBuildUs = 0;
+    _ftRasterUs = 0;
+    _ftMaxUs = 0;
+    if (mounted && _stats) setState(() => _statsText = '$t\nArayüz: $ui');
   }
 
   Future<void> _applyProps() async {
