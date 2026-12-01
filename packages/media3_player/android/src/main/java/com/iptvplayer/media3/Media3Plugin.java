@@ -1,12 +1,15 @@
 package com.iptvplayer.media3;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.LayoutInflater;
+import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -41,21 +44,29 @@ import java.util.List;
 import java.util.Map;
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.embedding.engine.plugins.activity.ActivityAware;
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.EventChannel;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMessageCodec;
 import io.flutter.plugin.platform.PlatformView;
 import io.flutter.plugin.platform.PlatformViewFactory;
+import io.flutter.view.TextureRegistry;
 
 /**
  * IPTV Player icin AndroidX Media3 (ExoPlayer) koprusu.
  * Tek bir oynatici ornegi tutar; goruntu SurfaceView'a dogrudan cizilir (kopyasiz).
  */
 @UnstableApi
-public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     private Context appContext;
+    // Flutter Texture modu (platform view'sız): video doğrudan Flutter'ın dokusuna çizilir.
+    private TextureRegistry textures;
+    private TextureRegistry.SurfaceTextureEntry texEntry;
+    private Surface texSurface;
+    private Activity activity;
     private MethodChannel channel;
     private EventChannel events;
     private EventChannel.EventSink sink;
@@ -100,6 +111,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         appContext = binding.getApplicationContext();
+        textures = binding.getTextureRegistry();
         channel = new MethodChannel(binding.getBinaryMessenger(), "iptv/media3");
         channel.setMethodCallHandler(this);
         events = new EventChannel(binding.getBinaryMessenger(), "iptv/media3/events");
@@ -110,10 +122,43 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         releasePlayer();
+        try {
+            if (texSurface != null) texSurface.release();
+            if (texEntry != null) texEntry.release();
+        } catch (Throwable ignored) {
+        }
+        texSurface = null;
+        texEntry = null;
         if (channel != null) channel.setMethodCallHandler(null);
         if (events != null) events.setStreamHandler(null);
         channel = null;
         events = null;
+    }
+
+    @Override
+    public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
+        activity = binding.getActivity();
+    }
+
+    @Override
+    public void onDetachedFromActivityForConfigChanges() {
+        activity = null;
+    }
+
+    @Override
+    public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
+        activity = binding.getActivity();
+    }
+
+    @Override
+    public void onDetachedFromActivity() {
+        activity = null;
+    }
+
+    private void keepAwake(boolean on) {
+        if (activity == null) return;
+        if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override
@@ -188,6 +233,21 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                 }
                 case "stats": {
                     result.success(stats());
+                    break;
+                }
+                case "createTexture": {
+                    if (texEntry == null && textures != null) {
+                        texEntry = textures.createSurfaceTexture();
+                        texSurface = new Surface(texEntry.surfaceTexture());
+                    }
+                    if (player != null && texSurface != null) player.setVideoSurface(texSurface);
+                    result.success(texEntry == null ? null : texEntry.id());
+                    break;
+                }
+                case "keepAwake": {
+                    Boolean on = call.argument("on");
+                    keepAwake(on != null && on);
+                    result.success(null);
                     break;
                 }
                 case "stop": {
@@ -299,6 +359,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
                 m.put("t", "size");
                 m.put("w", size.width);
                 m.put("h", size.height);
+                m.put("par", (double) size.pixelWidthHeightRatio);
                 emit(m);
             }
 
@@ -347,6 +408,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         });
 
         for (PlayerView v : views) v.setPlayer(player);
+        if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 500);
     }
@@ -688,19 +750,24 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         @NonNull
         @Override
         public PlatformView create(Context context, int viewId, @Nullable Object args) {
+            boolean tex = false;
             if (args instanceof Map) {
                 Object r = ((Map<?, ?>) args).get("resize");
                 if (r instanceof String) resizeMode = (String) r;
+                Object t = ((Map<?, ?>) args).get("texture");
+                if (t instanceof Boolean) tex = (Boolean) t;
             }
-            return new Media3View(context);
+            return new Media3View(context, tex);
         }
     }
 
     private class Media3View implements PlatformView {
         private final PlayerView pv;
 
-        Media3View(Context context) {
-            pv = (PlayerView) LayoutInflater.from(context).inflate(R.layout.media3_player_view, null);
+        Media3View(Context context, boolean texture) {
+            // texture=true: TextureView (Flutter ile uyumlu, eski/zayıf TV kutularında akıcı olabilir).
+            pv = (PlayerView) LayoutInflater.from(context).inflate(
+                    texture ? R.layout.media3_player_view_texture : R.layout.media3_player_view, null);
             pv.setFocusable(false);
             pv.setFocusableInTouchMode(false);
             pv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
