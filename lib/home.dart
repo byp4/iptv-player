@@ -54,11 +54,11 @@ class _ShellState extends State<Shell> {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) => PopScope(
-      canPop: _tab == 0 && !(app.loading && !app.loadBg),
+      canPop: _tab == 0 && !app.loading,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         // Yükleme ekranı açıkken Geri = iptal.
-        if (app.loading && !app.loadBg) {
+        if (app.loading) {
           app.cancelLoad();
           return;
         }
@@ -78,7 +78,7 @@ class _ShellState extends State<Shell> {
                 return Stack(
                   children: [
                     ExcludeFocus(
-                      excluding: app.loading && !app.loadBg,
+                      excluding: app.loading,
                       child: LayoutBuilder(builder: (context, box) {
                         // Telefon yatayken de TV düzeni (kenar menüsü + rehber).
                         final side =
@@ -118,7 +118,7 @@ class _ShellState extends State<Shell> {
                         );
                       }),
                     ),
-                    if (app.loading && !app.loadBg)
+                    if (app.loading)
                       const Positioned.fill(child: LoadingView()),
                   ],
                 );

@@ -751,7 +751,6 @@ class AppState extends ChangeNotifier {
     pollConnections();
   }
   bool loading = false;
-  bool loadBg = false; // yükleme ekranı arka plana alındı (kumanda: Tamam)
   bool softLoading = false;
   String loadTiming = ''; // son önbellekten açılış süreleri (teşhis)
   String? error;
@@ -1113,13 +1112,6 @@ class AppState extends ChangeNotifier {
   void cancelLoad() {
     _token++;
     loading = false;
-    loadBg = false;
-    notifyListeners();
-  }
-
-  void backgroundLoad() {
-    if (!loading) return;
-    loadBg = true;
     notifyListeners();
   }
 
@@ -1356,7 +1348,6 @@ class AppState extends ChangeNotifier {
     if (a == null) return;
     final my = ++_token;
     loading = true;
-    loadBg = false;
     softLoading = false;
     error = null;
     expiry = null;

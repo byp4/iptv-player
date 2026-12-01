@@ -1,7 +1,7 @@
 part of 'main.dart';
 
 // Liste yüklenirken görünen ekran: koyu mor zemin, cam kartlar, türe göre renkli ilerleme.
-// Kumanda: Geri = iptal, Tamam = arka plana al. Dokunmatik: İptal düğmesi iptal eder.
+// Geri tuşu ve İptal düğmesi yüklemeyi iptal eder.
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key});
 
@@ -176,21 +176,7 @@ class LoadingView extends StatelessWidget {
           _card(Kind.series),
           _card(Kind.movie),
         ];
-        return Focus(
-          // Kumanda: Tamam / Select = yüklemeyi arka plana al.
-          onKeyEvent: (node, ev) {
-            final k = ev.logicalKey;
-            final isSelect = k == LogicalKeyboardKey.select ||
-                k == LogicalKeyboardKey.enter ||
-                k == LogicalKeyboardKey.numpadEnter ||
-                k == LogicalKeyboardKey.gameButtonA;
-            if (isSelect) {
-              if (ev is KeyUpEvent) app.backgroundLoad();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: Container(
+        return Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -358,7 +344,7 @@ class LoadingView extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             const Text(
-                                'Kumanda ile yönet: [Geri] İptal | [Tamam] Arka Plana Al',
+                                'Kumanda ile yönet: [Geri] İptal',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                     fontSize: 13, color: Colors.white38)),
@@ -370,7 +356,6 @@ class LoadingView extends StatelessWidget {
                 ),
               ],
             ),
-          ),
         );
       },
     );

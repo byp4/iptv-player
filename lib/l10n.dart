@@ -330,7 +330,7 @@ const Map<String, String> _kEn = {
   "İlerleme durumu": "Progress",
   "Anlık işlem": "Current task",
   "Kategoriler düzenleniyor…": "Organizing categories…",
-  "Kumanda ile yönet: [Geri] İptal | [Tamam] Arka Plana Al": "Remote: [Back] Cancel | [OK] Send to background",
+  "Kumanda ile yönet: [Geri] İptal": "Remote: [Back] Cancel",
   "Listede içerik bulunamadı": "No content found in the list",
   "Hazırlanıyor…": "Preparing…",
   "Portala bağlanılıyor…": "Connecting to portal…",
