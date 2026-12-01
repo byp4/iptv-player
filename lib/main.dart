@@ -11,8 +11,7 @@ import 'dart:io'
         File,
         HandshakeException,
         SocketException,
-        gzip,
-        GZipCodec;
+        gzip;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;

@@ -412,11 +412,7 @@ Future<void> writeCacheV3(List<Object?> args) async {
   sink.write(sb.toString());
   await sink.flush();
   await sink.close();
-  // Disk G/Ç'si yavaş TV kutularında okuma süresini düşürmek için gzip (hızlı seviye) ile sıkıştır.
-  final gzTmp = File('$path.gz.tmp');
-  await tmp.openRead().transform(GZipCodec(level: 1).encoder).pipe(gzTmp.openWrite());
-  await tmp.delete();
-  await gzTmp.rename(path);
+  await tmp.rename(path);
 }
 
 /// Hızlı açılış için YALNIZCA canlı yayınları içeren küçük önbellek (v3 biçimi, bölümsüz).
@@ -477,12 +473,16 @@ Future<GroupedList> loadCacheAndGroup(String path) async {
   final eps = <String, List<Channel>>{};
   var header = true;
   var v3 = false;
-  // Sıkıştırılmış (gzip, ilk bayt 0x1f) ve eski düz metin önbellekler birlikte okunur.
-  Stream<List<int>> src = f.openRead();
-  if (first.isNotEmpty && first[0] == 0x1f) src = src.transform(gzip.decoder);
-  await for (final line in src
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())) {
+  // Tüm dosya tek seferde okunur, satırlar indexOf ile bölünür: stream/LineSplitter'a göre
+  // zayıf işlemcilerde (TV kutuları) çok daha hızlı.
+  final text = await f.readAsString();
+  final len = text.length;
+  var pos = 0;
+  while (pos < len) {
+    var nl = text.indexOf('\n', pos);
+    if (nl < 0) nl = len;
+    final line = text.substring(pos, nl);
+    pos = nl + 1;
     if (header) {
       header = false;
       v3 = line.startsWith('#v3');
@@ -768,10 +768,6 @@ class AppState extends ChangeNotifier {
     Kind.movie: 0,
     Kind.series: 0
   };
-  // Yükleme kartları için: o türün anlık ilerlemesi (0-1, bilinmiyorsa yok)
-  // ve önceki açılıştan bilinen tahmini öğe sayısı.
-  final Map<Kind, double> stageFrac = {};
-  final Map<Kind, int> prevCount = {};
   int _token = 0;
   final Map<String, Object> _cache = {};
   Map<String, String> _s = {};
@@ -1176,7 +1172,6 @@ class AppState extends ChangeNotifier {
       try {
         final list = await api.fetch(k, s('live_format', 'ts'), (f) {
           progress = (i + f) / 3;
-          stageFrac[k] = f.clamp(0.0, 1.0).toDouble();
           notifyListeners();
         });
         if (my != _token) return [];
@@ -1286,8 +1281,7 @@ class AppState extends ChangeNotifier {
       channels = g.list;
       migrated = g.fromV3;
       _invalidate();
-      final mb = (await f.length()) / 1048576;
-      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • dosya ${mb.toStringAsFixed(1)} MB • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
@@ -1354,11 +1348,6 @@ class AppState extends ChangeNotifier {
     progress = 0.02;
     progressLabel = 'Hazırlanıyor…';
     for (final k in Kind.values) {
-      final n = channels.where((c) => c.kind == k).length;
-      if (n > 0) prevCount[k] = n;
-    }
-    stageFrac.clear();
-    for (final k in Kind.values) {
       stage[k] = 'wait';
       stageCount[k] = 0;
     }
@@ -1388,8 +1377,6 @@ class AppState extends ChangeNotifier {
       }
       if (my != _token) return;
       if (list.isEmpty) throw Exception('Listede içerik bulunamadı');
-      progressLabel = 'Kategoriler düzenleniyor…';
-      notifyListeners();
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;
