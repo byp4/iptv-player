@@ -87,7 +87,7 @@ class _SettingsViewState extends State<SettingsView> {
     });
   }
   static const _names = [
-    'Hesaplar', 'Profiller', 'IPTV', 'Oynatma', 'Dil', 'Altyazı',
+    'Hesaplar', 'Profiller', 'IPTV', 'Oynatıcı', 'Dil', 'Altyazı',
     'Arayüz', 'Yapay Zeka', 'Hakkında',
   ];
 
@@ -228,21 +228,6 @@ class _SettingsViewState extends State<SettingsView> {
               sub: app.active?.name ?? 'Hesap yok', onTap: () {
             final a = app.active;
             if (a != null) confirmDelete(context, a);
-          }),
-          _row(Icons.workspace_premium, 'Premium',
-              sub: lic.premium
-                  ? 'Aktif · ${lic.planTitle} · ${lic.untilLabel}'
-                  : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',
-              onTap: () => _push(context, const PremiumScreen())),
-          _row(Icons.system_update, 'Güncellemeleri denetle',
-              sub: 'Sürüm: build $kBuildNumber',
-              onTap: () => checkForUpdate(manual: true, context: context)),
-          _row(Icons.memory, 'Cihaz MAC adresi',
-              sub: 'Sağlayıcına kayıt ettirmek için dokun ve kopyala',
-              trailing: _pill(app.deviceMac), onTap: () {
-            Clipboard.setData(ClipboardData(text: app.deviceMac));
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('MAC adresi kopyalandı')));
           }),
         ];
       case 1:
@@ -412,6 +397,21 @@ class _SettingsViewState extends State<SettingsView> {
               sub: 'com.iptvplayer.iptv_player', onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
               trailing: _pill(res), onTap: () {}),
+          _row(Icons.workspace_premium, 'Premium',
+              sub: lic.premium
+                  ? 'Aktif · ${lic.planTitle} · ${lic.untilLabel}'
+                  : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',
+              onTap: () => _push(context, const PremiumScreen())),
+          _row(Icons.system_update, 'Güncellemeleri denetle',
+              sub: 'Sürüm: build $kBuildNumber',
+              onTap: () => checkForUpdate(manual: true, context: context)),
+          _row(Icons.memory, 'Cihaz MAC adresi',
+              sub: 'Sağlayıcına kayıt ettirmek için dokun ve kopyala',
+              trailing: _pill(app.deviceMac), onTap: () {
+            Clipboard.setData(ClipboardData(text: app.deviceMac));
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('MAC adresi kopyalandı')));
+          }),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 16),
             child: Text(
