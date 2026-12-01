@@ -473,10 +473,16 @@ Future<GroupedList> loadCacheAndGroup(String path) async {
   final eps = <String, List<Channel>>{};
   var header = true;
   var v3 = false;
-  await for (final line in f
-      .openRead()
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())) {
+  // Tüm dosya tek seferde okunur, satırlar indexOf ile bölünür: stream/LineSplitter'a göre
+  // zayıf işlemcilerde (TV kutuları) çok daha hızlı.
+  final text = await f.readAsString();
+  final len = text.length;
+  var pos = 0;
+  while (pos < len) {
+    var nl = text.indexOf('\n', pos);
+    if (nl < 0) nl = len;
+    final line = text.substring(pos, nl);
+    pos = nl + 1;
     if (header) {
       header = false;
       v3 = line.startsWith('#v3');
