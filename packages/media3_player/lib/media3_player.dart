@@ -27,6 +27,7 @@ class Media3Player {
     String subLang = '',
     int liveStartMs = 1500,
   }) async {
+    _videoOff = 0; // yeni oynatma: native taraf da videoyu açık başlatır
     await _ch.invokeMethod<void>('open', <String, dynamic>{
       'url': url,
       'headers': headers,
@@ -73,6 +74,27 @@ class Media3Player {
   /// Flutter Texture modu: oynatıcının video çıkışını Flutter dokusuna bağlar, doku kimliğini döner.
   static Future<int?> createTexture() async {
     return _ch.invokeMethod<int>('createTexture');
+  }
+
+  static int _videoOff = 0;
+
+  /// Arama gibi ekranlar açılırken video çözücüyü durdurur (ses devam eder).
+  /// Sayaçlıdır: her `suspendVideo()` çağrısı bir `resumeVideo()` ile eşlenmelidir.
+  static Future<void> suspendVideo() async {
+    if (_videoOff++ == 0) {
+      try {
+        await _ch.invokeMethod<void>('setVideoEnabled', <String, dynamic>{'on': false});
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> resumeVideo() async {
+    if (_videoOff == 0) return;
+    if (--_videoOff == 0) {
+      try {
+        await _ch.invokeMethod<void>('setVideoEnabled', <String, dynamic>{'on': true});
+      } catch (_) {}
+    }
   }
 
   static Future<void> keepAwake(bool on) async {
