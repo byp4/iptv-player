@@ -222,7 +222,9 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext)
                 // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                .setEnableDecoderFallback(true);
+                .setEnableDecoderFallback(true)
+                // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) kare düşürmeyi azaltır.
+                .forceEnableMediaCodecAsynchronousQueueing();
 
         int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
         // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
@@ -244,7 +246,7 @@ public class Media3Plugin implements FlutterPlugin, MethodChannel.MethodCallHand
         httpFactory = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(12000)
-                .setReadTimeoutMs(15000)
+                .setReadTimeoutMs(live ? 10000 : 15000)
                 .setUserAgent("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36");
 
         // Canli MPEG-TS: yalnizca gercek (IDR) anahtar karelerden baslanir. IDR olmayan kareleri
