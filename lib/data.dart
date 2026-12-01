@@ -1236,6 +1236,7 @@ class AppState extends ChangeNotifier {
     // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
     var migrated = true;
+    int? qMs; // canlı listenin açıldığı an (ms)
     var hadLive = true; // hızlı canlı önbelleği var mı (eski kurulumlarda yok)
     softLoading = true;
     error = null;
@@ -1261,7 +1262,8 @@ class AppState extends ChangeNotifier {
             }
             channels = q.list;
             _invalidate();
-            loadTiming = 'canlı ${q.list.length} • ilk açılış ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
+            qMs = sw.elapsedMilliseconds;
+            loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
             notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
           }
         } catch (_) {}
@@ -1273,7 +1275,7 @@ class AppState extends ChangeNotifier {
       channels = g.list;
       migrated = g.fromV3;
       _invalidate();
-      loadTiming = '${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {

@@ -395,6 +395,11 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.info_outline, 'Sürüm', trailing: _pill('0.8'), onTap: () {}),
           _row(Icons.inventory_2_outlined, 'Paket adı',
               sub: 'com.iptvplayer.iptv_player', onTap: () {}),
+          _row(Icons.speed, 'Liste açılış süresi',
+              sub: app.loadTiming.isEmpty
+                  ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
+                  : app.loadTiming,
+              onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
               trailing: _pill(res), onTap: () {}),
           _row(Icons.workspace_premium, 'Premium',
