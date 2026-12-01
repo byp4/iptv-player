@@ -415,6 +415,47 @@ Future<void> writeCacheV3(List<Object?> args) async {
   await tmp.rename(path);
 }
 
+/// Hızlı açılış için YALNIZCA canlı yayınları içeren küçük önbellek (v3 biçimi, bölümsüz).
+/// args: [dosya yolu, List<Channel> gruplu liste]
+Future<void> writeCacheLive(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v3\n');
+  final sb = StringBuffer();
+  var n = 0;
+  for (final c in list) {
+    if (c.kind != Kind.live) continue;
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\t')
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
 /// Önbellek dosyasını okur. v3 ise gruplama yapmadan döner; eski biçimler (JSON/v2) okunup gruplanır.
 Future<GroupedList> loadCacheAndGroup(String path) async {
   final sw = Stopwatch()..start();
@@ -904,6 +945,10 @@ class AppState extends ChangeNotifier {
       Map<String, List<Channel>> eps) async {
     try {
       final f = await _cacheFile(a);
+      // Önce küçük canlı-yayın önbelleği (açılışta ilk o okunur), sonra tam önbellek.
+      try {
+        await compute(writeCacheLive, <Object?>['${f.path}.live', grouped]);
+      } catch (_) {}
       await compute(writeCacheV3, <Object?>[f.path, grouped, eps]);
       final p = await SharedPreferences.getInstance();
       await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
@@ -914,6 +959,8 @@ class AppState extends ChangeNotifier {
     try {
       final f = await _cacheFile(a);
       if (await f.exists()) await f.delete();
+      final lf = File('${f.path}.live');
+      if (await lf.exists()) await lf.delete();
     } catch (_) {}
     final p = await SharedPreferences.getInstance();
     await p.remove('ct_${a.id}');
@@ -1189,13 +1236,37 @@ class AppState extends ChangeNotifier {
     // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
     var migrated = true;
+    var hadLive = true; // hızlı canlı önbelleği var mı (eski kurulumlarda yok)
     softLoading = true;
     error = null;
     notifyListeners();
     try {
       final sw = Stopwatch()..start();
       await _loadScoped(a);
-      final g = await compute(loadCacheAndGroup, f.path);
+      // Tam önbellek (canlı + film + dizi) arka planda okunmaya başlar...
+      final fullF = compute(loadCacheAndGroup, f.path);
+      fullF.ignore(); // hata aşağıda await edilince yakalanır
+      // ...bu arada küçük canlı-yayın önbelleği varsa liste HEMEN açılır.
+      final lf = File('${f.path}.live');
+      hadLive = await lf.exists();
+      if (hadLive) {
+        try {
+          final q = await compute(loadCacheAndGroup, lf.path);
+          if (my != _token) return;
+          if (q.list.isNotEmpty) {
+            if (a.type == 'stalker') {
+              try {
+                await StalkerProxy.start(StalkerClient(a.portal, a.mac));
+              } catch (_) {}
+            }
+            channels = q.list;
+            _invalidate();
+            loadTiming = 'canlı ${q.list.length} • ilk açılış ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
+            notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
+          }
+        } catch (_) {}
+      }
+      final g = await fullF;
       if (my != _token) return;
       if (g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
@@ -1222,8 +1293,8 @@ class AppState extends ChangeNotifier {
     Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     if (!fresh) {
       _refreshQuiet(a, my);
-    } else if (!migrated) {
-      // Eski biçimli önbelleği bir kereliğine gruplu (v3) biçime çevir: sonraki açılışlar hızlı olur.
+    } else if (!migrated || !hadLive) {
+      // Eski biçimli önbelleği (veya canlı-hızlı önbelleği olmayanı) bir kereliğine yeniden yaz: sonraki açılışlar hızlı olur.
       _writeCache(a, channels, mSeriesEps);
     }
   }
