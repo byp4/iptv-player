@@ -751,6 +751,7 @@ class AppState extends ChangeNotifier {
     pollConnections();
   }
   bool loading = false;
+  bool loadBg = false; // yükleme ekranı arka plana alındı (kumanda: Tamam)
   bool softLoading = false;
   String loadTiming = ''; // son önbellekten açılış süreleri (teşhis)
   String? error;
@@ -768,6 +769,10 @@ class AppState extends ChangeNotifier {
     Kind.movie: 0,
     Kind.series: 0
   };
+  // Yükleme kartları için: o türün anlık ilerlemesi (0-1, bilinmiyorsa yok)
+  // ve önceki açılıştan bilinen tahmini öğe sayısı.
+  final Map<Kind, double> stageFrac = {};
+  final Map<Kind, int> prevCount = {};
   int _token = 0;
   final Map<String, Object> _cache = {};
   Map<String, String> _s = {};
@@ -1108,6 +1113,13 @@ class AppState extends ChangeNotifier {
   void cancelLoad() {
     _token++;
     loading = false;
+    loadBg = false;
+    notifyListeners();
+  }
+
+  void backgroundLoad() {
+    if (!loading) return;
+    loadBg = true;
     notifyListeners();
   }
 
@@ -1172,6 +1184,7 @@ class AppState extends ChangeNotifier {
       try {
         final list = await api.fetch(k, s('live_format', 'ts'), (f) {
           progress = (i + f) / 3;
+          stageFrac[k] = f.clamp(0.0, 1.0).toDouble();
           notifyListeners();
         });
         if (my != _token) return [];
@@ -1343,11 +1356,17 @@ class AppState extends ChangeNotifier {
     if (a == null) return;
     final my = ++_token;
     loading = true;
+    loadBg = false;
     softLoading = false;
     error = null;
     expiry = null;
     progress = 0.02;
     progressLabel = 'Hazırlanıyor…';
+    for (final k in Kind.values) {
+      final n = channels.where((c) => c.kind == k).length;
+      if (n > 0) prevCount[k] = n;
+    }
+    stageFrac.clear();
     for (final k in Kind.values) {
       stage[k] = 'wait';
       stageCount[k] = 0;
@@ -1378,6 +1397,8 @@ class AppState extends ChangeNotifier {
       }
       if (my != _token) return;
       if (list.isEmpty) throw Exception('Listede içerik bulunamadı');
+      progressLabel = 'Kategoriler düzenleniyor…';
+      notifyListeners();
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;

@@ -51,10 +51,18 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: _tab == 0,
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => PopScope(
+      canPop: _tab == 0 && !(app.loading && !app.loadBg),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (didPop) return;
+        // Yükleme ekranı açıkken Geri = iptal.
+        if (app.loading && !app.loadBg) {
+          app.cancelLoad();
+          return;
+        }
+        setState(() => _tab = 0);
       },
       child: Bg(
         child: Scaffold(
@@ -70,7 +78,7 @@ class _ShellState extends State<Shell> {
                 return Stack(
                   children: [
                     ExcludeFocus(
-                      excluding: app.loading,
+                      excluding: app.loading && !app.loadBg,
                       child: LayoutBuilder(builder: (context, box) {
                         // Telefon yatayken de TV düzeni (kenar menüsü + rehber).
                         final side =
@@ -110,7 +118,8 @@ class _ShellState extends State<Shell> {
                         );
                       }),
                     ),
-                    if (app.loading) const Positioned.fill(child: LoadingView()),
+                    if (app.loading && !app.loadBg)
+                      const Positioned.fill(child: LoadingView()),
                   ],
                 );
               },
@@ -118,6 +127,7 @@ class _ShellState extends State<Shell> {
           ),
         ),
       ),
+    ),
     );
   }
 }

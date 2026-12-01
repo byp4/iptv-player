@@ -1,28 +1,47 @@
 part of 'main.dart';
 
-// Liste yüklenirken görünen ekran: koyu lacivert zemin, yeşil ilerleme göstergeleri.
+// Liste yüklenirken görünen ekran: koyu mor zemin, cam kartlar, türe göre renkli ilerleme.
+// Kumanda: Geri = iptal, Tamam = arka plana al. Dokunmatik: İptal düğmesi iptal eder.
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key});
 
-  static const Color _green = Color(0xFF3DDC6B);
   static const Color _teal = Color(0xFF2DD4C8);
+  static const Color _purple = Color(0xFFA855F7);
+  static const Color _sky = Color(0xFF60A5FA);
+
+  static Color _colorOf(Kind k) => k == Kind.live
+      ? _teal
+      : (k == Kind.series ? _purple : _sky);
+
+  static String _unitOf(Kind k) =>
+      k == Kind.live ? 'Kanal' : (k == Kind.series ? 'Dizi' : 'Film');
+
+  static IconData _iconOf(Kind k) => k == Kind.live
+      ? Icons.sensors
+      : (k == Kind.series
+          ? Icons.movie_creation_outlined
+          : Icons.theaters_outlined);
+
+  static String _typeLabel(Account a) => a.type == 'xtream'
+      ? 'Xtream API'
+      : (a.type == 'stalker' ? 'Stalker Portal' : 'M3U');
 
   // Kartlardaki ince ilerleme çubuğu (null = belirsiz/dönen).
-  Widget _smallBar(double? value) => ClipRRect(
+  Widget _smallBar(double? value, Color c) => ClipRRect(
         borderRadius: BorderRadius.circular(6),
         child: LinearProgressIndicator(
           value: value,
-          minHeight: 7,
-          color: _green,
-          backgroundColor: const Color(0x2E3DDC6B),
+          minHeight: 5,
+          color: c,
+          backgroundColor: const Color(0x22FFFFFF),
         ),
       );
 
-  // Genel ilerleme: yeşilden turkuaza geçen ışıltılı çubuk.
+  // Genel ilerleme: turkuazdan mora geçen ışıltılı çubuk.
   Widget _mainBar(double v) => Container(
-        height: 10,
+        height: 8,
         decoration: BoxDecoration(
-          color: const Color(0x2E3DDC6B),
+          color: const Color(0x22FFFFFF),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Align(
@@ -33,9 +52,9 @@ class LoadingView extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                gradient: const LinearGradient(colors: [_green, _teal]),
+                gradient: const LinearGradient(colors: [_teal, _purple]),
                 boxShadow: const [
-                  BoxShadow(color: Color(0x883DDC6B), blurRadius: 14),
+                  BoxShadow(color: Color(0x66A855F7), blurRadius: 14),
                 ],
               ),
             ),
@@ -43,82 +62,102 @@ class LoadingView extends StatelessWidget {
         ),
       );
 
-  Widget _card(Kind k, IconData icon) {
+  Widget _card(Kind k) {
     final st = app.stage[k] ?? 'wait';
     final run = st == 'run';
     final done = st == 'done';
-    final sub =
-        done ? '${kfmt(app.stageCount[k] ?? 0)} öğe' : (run ? '…' : 'Bekliyor');
-    return Opacity(
-      opacity: st == 'wait' ? 0.55 : 1,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x22FFFFFF)),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0x2AFFFFFF), Color(0x0EFFFFFF)],
+    final wait = st == 'wait';
+    final c = wait ? Colors.white38 : _colorOf(k);
+    final frac = app.stageFrac[k];
+
+    // Durum satırı: Başarılı / Yükleniyor (%75) / Bekliyor
+    final String status;
+    if (done) {
+      status = 'Başarılı';
+    } else if (run) {
+      status = frac != null && frac > 0
+          ? 'Yükleniyor (%${(frac * 100).round()})'
+          : 'Yükleniyor…';
+    } else {
+      status = 'Bekliyor';
+    }
+
+    // Alt sayı satırı: kesin sayı (bitti) ya da önceki açılıştan tahmin (~).
+    final cnt = app.stageCount[k] ?? 0;
+    final prev = app.prevCount[k] ?? 0;
+    final String countText;
+    if (done) {
+      countText = '${kfmt(cnt)} ${_unitOf(k)}';
+    } else if (prev > 0) {
+      countText = '~${kfmt(prev)} ${_unitOf(k)}';
+    } else {
+      countText = '—';
+    }
+
+    final double? barValue = done ? 1.0 : (run ? frac : 0.0);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+            color: run ? c.withOpacity(0.55) : const Color(0x22FFFFFF)),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0x26FFFFFF), Color(0x0AFFFFFF)],
+        ),
+        boxShadow: done
+            ? [BoxShadow(color: c.withOpacity(0.18), blurRadius: 22)]
+            : null,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(_iconOf(k), color: c, size: 40),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(kindName(k),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (done) ...[
+                          Icon(Icons.check, color: c, size: 16),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  color: wait ? Colors.white38 : c)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                SizedBox(
-                  width: 62,
-                  height: 62,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: const Color(0x333DDC6B), width: 3),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 62,
-                        height: 62,
-                        child: CircularProgressIndicator(
-                          value: done ? 1.0 : (run ? null : 0.0),
-                          strokeWidth: 3,
-                          color: _green,
-                          backgroundColor: Colors.transparent,
-                        ),
-                      ),
-                      Icon(icon, color: _green, size: 30),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(kindName(k),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Text(sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 14, color: Colors.white54)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            _smallBar(done ? 1.0 : (run ? null : 0.0)),
-          ],
-        ),
+          const SizedBox(height: 14),
+          _smallBar(barValue, c),
+          const SizedBox(height: 8),
+          Text(countText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: Colors.white70)),
+        ],
       ),
     );
   }
@@ -129,118 +168,208 @@ class LoadingView extends StatelessWidget {
       listenable: app,
       builder: (context, _) {
         final pct = (app.progress * 100).clamp(0, 100).round();
+        final acc = app.active;
+        final chipText =
+            acc == null ? '' : '${acc.name} - ${_typeLabel(acc)}';
         final cards = <Widget>[
-          _card(Kind.live, Icons.sensors),
-          _card(Kind.series, Icons.movie_creation_outlined),
-          _card(Kind.movie, Icons.theaters_outlined),
+          _card(Kind.live),
+          _card(Kind.series),
+          _card(Kind.movie),
         ];
-        return Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF050B18), Color(0xFF0A1830)],
-            ),
-          ),
-          child: Stack(
-            children: [
-              // Alttan yükselen yeşil ışıltı
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0, 1.25),
-                      radius: 0.9,
-                      colors: [Color(0x4022C55E), Color(0x0022C55E)],
-                    ),
-                  ),
-                ),
+        return Focus(
+          // Kumanda: Tamam / Select = yüklemeyi arka plana al.
+          onKeyEvent: (node, ev) {
+            final k = ev.logicalKey;
+            final isSelect = k == LogicalKeyboardKey.select ||
+                k == LogicalKeyboardKey.enter ||
+                k == LogicalKeyboardKey.numpadEnter ||
+                k == LogicalKeyboardKey.gameButtonA;
+            if (isSelect) {
+              if (ev is KeyUpEvent) app.backgroundLoad();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF05060F), Color(0xFF0A0716)],
               ),
-              SafeArea(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: LayoutBuilder(
-                              builder: (context, c) {
-                                final wide = c.maxWidth >= 560;
-                                return ListView(
-                                  children: [
-                                    const Text('Liste işleniyor…',
-                                        style: TextStyle(
-                                            fontSize: 24,
-                                            fontWeight: FontWeight.w500)),
-                                    const SizedBox(height: 12),
-                                    const Divider(color: Color(0x22FFFFFF)),
-                                    const SizedBox(height: 12),
-                                    if (wide)
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          for (int i = 0;
-                                              i < cards.length;
-                                              i++) ...[
-                                            if (i > 0) const SizedBox(width: 12),
-                                            Expanded(child: cards[i]),
-                                          ],
-                                        ],
-                                      )
-                                    else
-                                      for (final w in cards)
-                                        Padding(
-                                          padding:
-                                              const EdgeInsets.only(bottom: 12),
-                                          child: w,
-                                        ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _mainBar(app.progress),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(app.progressLabel,
-                                    style: const TextStyle(
-                                        fontSize: 16, color: Colors.white54)),
-                              ),
-                              Text('$pct%',
-                                  style: const TextStyle(
-                                      fontSize: 16, color: Colors.white54)),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          FocusCard(
-                            autofocus: true,
-                            radius: 40,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            onTap: app.cancelLoad,
-                            child: const Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.arrow_back, color: Colors.white70),
-                                  SizedBox(width: 10),
-                                  Text('İptal', style: TextStyle(fontSize: 20)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+            ),
+            child: Stack(
+              children: [
+                // Sağ üstten mor ışıltı
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment(0.9, -1.1),
+                        radius: 1.0,
+                        colors: [Color(0x40A855F7), Color(0x00A855F7)],
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1000),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, c) {
+                                  final wide = c.maxWidth >= 560;
+                                  return ListView(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Expanded(
+                                            child: Text(
+                                                'Oynatma listesi ekleniyor…',
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                    fontSize: 20,
+                                                    color: Color(0xFFD4D0F5),
+                                                    fontWeight:
+                                                        FontWeight.w500)),
+                                          ),
+                                          if (chipText.isNotEmpty)
+                                            Flexible(
+                                              child: Container(
+                                                margin: const EdgeInsets.only(
+                                                    left: 12),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 14,
+                                                        vertical: 8),
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          16),
+                                                  border: Border.all(
+                                                      color: const Color(
+                                                          0x33FFFFFF)),
+                                                  color:
+                                                      const Color(0x14FFFFFF),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(Icons.language,
+                                                        size: 18,
+                                                        color: _sky),
+                                                    const SizedBox(width: 8),
+                                                    Flexible(
+                                                      child: Text(chipText,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                  fontSize: 14,
+                                                                  color: Colors
+                                                                      .white70)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 22),
+                                      if (wide)
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            for (int i = 0;
+                                                i < cards.length;
+                                                i++) ...[
+                                              if (i > 0)
+                                                const SizedBox(width: 14),
+                                              Expanded(child: cards[i]),
+                                            ],
+                                          ],
+                                        )
+                                      else
+                                        for (final w in cards)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                                bottom: 12),
+                                            child: w,
+                                          ),
+                                      const SizedBox(height: 36),
+                                      Text('${tr('Anlık işlem')}: ${tr(app.progressLabel)}',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              fontSize: 15,
+                                              color: Colors.white38)),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text('İlerleme durumu',
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          color: Colors.white54)),
+                                ),
+                                Text('$pct%',
+                                    style: const TextStyle(
+                                        fontSize: 14, color: Colors.white54)),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            _mainBar(app.progress),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: 190,
+                              child: FocusCard(
+                                autofocus: true,
+                                radius: 40,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                onTap: app.cancelLoad,
+                                child: const Center(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.arrow_back,
+                                          color: Colors.white70),
+                                      SizedBox(width: 10),
+                                      Text('İptal',
+                                          style: TextStyle(fontSize: 18)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                                'Kumanda ile yönet: [Geri] İptal | [Tamam] Arka Plana Al',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 13, color: Colors.white38)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
