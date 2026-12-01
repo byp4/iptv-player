@@ -412,7 +412,11 @@ Future<void> writeCacheV3(List<Object?> args) async {
   sink.write(sb.toString());
   await sink.flush();
   await sink.close();
-  await tmp.rename(path);
+  // Disk G/Ç'si yavaş TV kutularında okuma süresini düşürmek için gzip (hızlı seviye) ile sıkıştır.
+  final gzTmp = File('$path.gz.tmp');
+  await tmp.openRead().transform(GZipCodec(level: 1).encoder).pipe(gzTmp.openWrite());
+  await tmp.delete();
+  await gzTmp.rename(path);
 }
 
 /// Hızlı açılış için YALNIZCA canlı yayınları içeren küçük önbellek (v3 biçimi, bölümsüz).
@@ -473,16 +477,12 @@ Future<GroupedList> loadCacheAndGroup(String path) async {
   final eps = <String, List<Channel>>{};
   var header = true;
   var v3 = false;
-  // Tüm dosya tek seferde okunur, satırlar indexOf ile bölünür: stream/LineSplitter'a göre
-  // zayıf işlemcilerde (TV kutuları) çok daha hızlı.
-  final text = await f.readAsString();
-  final len = text.length;
-  var pos = 0;
-  while (pos < len) {
-    var nl = text.indexOf('\n', pos);
-    if (nl < 0) nl = len;
-    final line = text.substring(pos, nl);
-    pos = nl + 1;
+  // Sıkıştırılmış (gzip, ilk bayt 0x1f) ve eski düz metin önbellekler birlikte okunur.
+  Stream<List<int>> src = f.openRead();
+  if (first.isNotEmpty && first[0] == 0x1f) src = src.transform(gzip.decoder);
+  await for (final line in src
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())) {
     if (header) {
       header = false;
       v3 = line.startsWith('#v3');
@@ -1281,7 +1281,8 @@ class AppState extends ChangeNotifier {
       channels = g.list;
       migrated = g.fromV3;
       _invalidate();
-      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+      final mb = (await f.length()) / 1048576;
+      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • dosya ${mb.toStringAsFixed(1)} MB • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
