@@ -40,6 +40,46 @@ void _rememberMpv(String url) {
   app.setS('mpv_memo', keep.join(','));
 }
 
+// Kullanıcının bu içerik için Media3'ü elle seçtiği içerikler (kalıcı):
+// otomatik mpv geçişleri bunlara dokunmaz.
+final Set<int> _m3Memo = <int>{};
+bool _m3MemoLoaded = false;
+bool _inM3Pin(String url) {
+  if (!_m3MemoLoaded) {
+    _m3MemoLoaded = true;
+    for (final x in app.s('m3_memo').split(',')) {
+      final n = int.tryParse(x);
+      if (n != null) _m3Memo.add(n);
+    }
+  }
+  return _m3Memo.contains(stableHash(url));
+}
+
+void _saveM3Memo() {
+  final l = _m3Memo.toList();
+  final keep = l.length > 80 ? l.sublist(l.length - 80) : l;
+  app.setS('m3_memo', keep.join(','));
+}
+
+// Elle seçim: bu içerik Media3'te açılsın (mpv hafızasından çıkar).
+void _pinMedia3(String url) {
+  _inM3Pin(url);
+  _inMpvMemo(url);
+  final h = stableHash(url);
+  _m3Memo.add(h);
+  _mpvMemo.remove(h);
+  _saveM3Memo();
+  app.setS('mpv_memo', _mpvMemo.join(','));
+}
+
+// Elle seçim: bu içerik mpv'de açılsın (Media3 sabitlemesinden çıkar).
+void _pinMpv(String url) {
+  _inM3Pin(url);
+  _m3Memo.remove(stableHash(url));
+  _saveM3Memo();
+  _rememberMpv(url);
+}
+
 // mpv'de görüntü sesten kopan içerikler için otomatik seçilen çözücü (içerik başına).
 final Map<String, String> _hwMemo = <String, String>{};
 
@@ -194,7 +234,7 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   // Oynatıcı motoru: varsayılan Media3 (ExoPlayer); mpv yedek/seçenek.
-  bool _forceMpv = false; // oturum boyunca mpv (Media3 hata verdi / elle seçildi)
+  bool _forceMpv = false; // (kullanılmıyor: motor artık içerik başına tutulur)
   bool? _mpvOverride;
   late bool _owned = widget.sharedEngine == null; // oynatıcıyı bu sayfa mı kapatır
   bool _leftShared = false;
@@ -202,12 +242,14 @@ class _PlayerPageState extends State<PlayerPage> {
   String _engineNote = ''; // mpv'ye neden düşüldüğü (teşhis paneli için)
   late PEngine eng = _newEngine();
 
-  bool _wantMpvFor(String url) =>
-      _forceMpv ||
-      app.s('engine', 'media3') != 'media3' ||
-      defaultTargetPlatform != TargetPlatform.android ||
-      _mpvUrls.contains(url) ||
-      _inMpvMemo(url);
+  bool _wantMpvFor(String url) {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    if (_inM3Pin(url)) return false; // elle Media3 seçilmiş
+    return _forceMpv ||
+        app.s('engine', 'media3') != 'media3' ||
+        _mpvUrls.contains(url) ||
+        _inMpvMemo(url);
+  }
 
   PEngine _newEngine() {
     final se = widget.sharedEngine;
@@ -263,7 +305,8 @@ class _PlayerPageState extends State<PlayerPage> {
   int _wdFails = 0;
   bool _wdBusy = false;
   // Film/dizi bekçisi: yükleme ya da sarma sonrası hiç ilerlemeyen oynatmayı kurtarır.
-  static const int _vodStuckTicks = 3; // 3 x 2 sn = 6 sn takılı kalırsa müdahale
+  static const int _vodStuckTicks = 6; // mpv: 6 x 2 sn = 12 sn takılı kalırsa müdahale
+  static const int _vodStuckTicksM3 = 10; // Media3: 10 x 2 sn = 20 sn (yavaş sunucuya sabır)
   int _vodStill = 0;
   int _vodFails = 0;
   Duration _vodPos = Duration.zero;
@@ -351,7 +394,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void _onAudioFail(String mime) {
     if (!mounted || !eng.isMedia3) return;
     final u = eng.currentUrl;
-    if (u == null || _mpvUrls.contains(u)) return;
+    if (u == null || _mpvUrls.contains(u) || _inM3Pin(u)) return;
     _mpvUrls.add(u);
     _rememberMpv(u);
     if (mime.startsWith('video:')) {
@@ -585,7 +628,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _vodFails = 0;
       return;
     }
-    if (++_vodStill >= _vodStuckTicks) {
+    if (++_vodStill >= (eng.isMedia3 ? _vodStuckTicksM3 : _vodStuckTicks)) {
       _vodStill = 0;
       _vodRecover();
     }
@@ -599,16 +642,15 @@ class _PlayerPageState extends State<PlayerPage> {
     _wdBusy = true;
     try {
       if (eng.isMedia3) {
-        final u = eng.currentUrl;
-        if (u != null) {
-          _mpvUrls.add(u);
-          _rememberMpv(u);
+        // Yavaş sunucu olabilir: mpv 4K/1080p'de kasıyor, bu yüzden motoru değiştirme;
+        // Media3'ü aynı yerden yeniden aç. Gerçek çözücü hataları ayrı yoldan mpv'ye geçer.
+        if (_vodFails < 2) {
+          _vodFails++;
+          await _open(_cur);
         }
-        _engineNote = 'Neden: film 6 sn içinde başlamadı/sarılamadı (Media3)';
-        await _switchEngine(mpv: true);
       } else if (_hwFor(_cur.url) != 'no' && _vidH > 0 && _vidH <= 720) {
         // mpv de ilerlemiyor: donanım çözücü bu videoda takılıyor olabilir → yazılım çözücü.
-        await _forceSoftware('konum 6 sn ilerlemedi');
+        await _forceSoftware('konum 12 sn ilerlemedi');
       } else if (_vodFails < 2) {
         _vodFails++;
         await _open(_cur);
@@ -631,12 +673,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _scheduleRetry() {
     // Media3 biçimi/çözücüyü desteklemiyorsa (hata kodu 3000+) mpv'ye geç.
-    if (eng.isMedia3 && eng.lastErrorCode >= 3000) {
+    if (eng.isMedia3 && eng.lastErrorCode >= 3000 && !_inM3Pin(_cur.url)) {
       _retries = 0;
       final m = eng.lastError;
       _engineNote = 'Neden: Media3 hatası ${eng.lastErrorCode} '
           '${m.length > 70 ? m.substring(0, 70) : m}';
-      _forceMpv = true;
+      _mpvUrls.add(_cur.url); // yalnızca bu içerik (diğerleri etkilenmez)
       _rememberMpv(_cur.url);
       _switchEngine(mpv: true);
       return;
@@ -917,7 +959,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _dropStreak = 0;
         _lastDropped = -1;
         final u = eng.currentUrl;
-        if (u != null && !_mpvUrls.contains(u)) {
+        if (u != null && !_mpvUrls.contains(u) && !_inM3Pin(u)) {
           _mpvUrls.add(u);
           _rememberMpv(u);
           _engineNote = 'Neden: Media3 bu yayında çok kare düşürdü';
@@ -1021,6 +1063,16 @@ class _PlayerPageState extends State<PlayerPage> {
       if (wantMpv == eng.isMedia3) await _switchEngine(mpv: wantMpv, reopen: false);
       if (!mounted) return;
     }
+    // İçerik mpv'de açılıyorsa (hangi sebeple olursa olsun) bir sonraki açılışta da mpv'de açılsın.
+    // Tüm uygulamanın motoru mpv seçiliyse bu içerik başına hafıza gerekmez.
+    if (reopen &&
+        !eng.isMedia3 &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        app.s('engine', 'media3') == 'media3' &&
+        !_inM3Pin(c.url) &&
+        !_inMpvMemo(c.url)) {
+      _rememberMpv(c.url);
+    }
     await _applyProps();
     if (!mounted) return;
     if (reopen) {
@@ -1031,7 +1083,7 @@ class _PlayerPageState extends State<PlayerPage> {
         } catch (_) {
           // Media3 başlatılamadı: mpv'ye düş.
           _engineNote = 'Neden: Media3 başlatılamadı';
-          _forceMpv = true;
+          _mpvUrls.add(c.url); // yalnızca bu içerik (diğerleri etkilenmez)
           _rememberMpv(c.url);
           if (mounted) await _switchEngine(mpv: true);
           return;
@@ -1490,6 +1542,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  // Oynatıcı motoru: yalnızca bu film/yayın için seçilir ve uygulama kapansa da hatırlanır.
   Future<void> _engineInner() async {
     const o = {
       'media3': 'Media3 (ExoPlayer) – önerilen, 4K için hızlı',
@@ -1499,7 +1552,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final v = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Oynatıcı motoru'),
+        title: const Text('Oynatıcı motoru (bu içerik için)'),
         children: [
           for (final e in o.entries)
             ListTile(
@@ -1513,11 +1566,14 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
     if (v != null && v != cur) {
-      await app.setS('engine', v);
-      _forceMpv = false;
-      _mpvUrls.clear();
-      _mpvMemo.clear();
-      app.setS('mpv_memo', '');
+      final u = _cur.url;
+      if (v == 'mpv') {
+        _mpvUrls.add(u);
+        _pinMpv(u);
+      } else {
+        _mpvUrls.remove(u);
+        _pinMedia3(u);
+      }
       _engineNote = '';
       await _switchEngine(mpv: v == 'mpv');
     }
