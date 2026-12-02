@@ -51,10 +51,18 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: _tab == 0,
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => PopScope(
+      canPop: _tab == 0 && !app.loading,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (didPop) return;
+        // Yükleme ekranı açıkken Geri = iptal.
+        if (app.loading) {
+          app.cancelLoad();
+          return;
+        }
+        setState(() => _tab = 0);
       },
       child: Bg(
         child: Scaffold(
@@ -118,6 +126,7 @@ class _ShellState extends State<Shell> {
           ),
         ),
       ),
+    ),
     );
   }
 }

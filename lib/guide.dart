@@ -575,8 +575,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
         children: [
           Column(
             children: [
-              _header(),
-              const SizedBox(height: 8),
               Row(
                 children: [
                   SizedBox(width: colW + 2),
@@ -614,14 +612,14 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           if (nowMin >= 0 && nowMin <= mins) ...[
             Positioned(
               left: lineX - 1,
-              top: 78,
+              top: 22,
               bottom: 0,
               width: 2,
               child: IgnorePointer(child: ColoredBox(color: _gdAmber)),
             ),
             Positioned(
               left: lineX - 22,
-              top: 56,
+              top: 0,
               child: IgnorePointer(
                 child: Container(
                   padding:
