@@ -66,7 +66,7 @@ class _ShellState extends State<Shell> {
       },
       child: Bg(
         child: Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: isNeon ? Colors.transparent : Colors.black,
           body: SafeArea(
             child: ListenableBuilder(
               listenable: app,
@@ -424,6 +424,17 @@ double homeScale(double w) => (w / 720).clamp(0.9, 1.7).toDouble();
 
 // ------------------------------------------------------------- ÜST BAŞLIK
 
+const _hdrNavy = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF1A1D52), Color(0xFF0E1038)],
+);
+const _hdrEdge = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF8B7BFF), Color(0xFF3B82F6)],
+);
+
 class AppHeader extends StatelessWidget {
   const AppHeader({super.key});
   @override
@@ -431,11 +442,146 @@ class AppHeader extends StatelessWidget {
     // const olarak oluşturulduğu için kendi başına dinler: isim/avatar güncel kalır.
     return ListenableBuilder(
       listenable: app,
-      builder: (context, _) => _build(context),
+      builder: (context, _) =>
+          isNeon ? _buildNeon(context) : _buildClassic(context),
     );
   }
 
-  Widget _build(BuildContext context) {
+  Widget _buildNeon(BuildContext context) {
+    // Telefona tam sığsın diye bir boy küçük ölçek
+    final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
+    final bh = 40 * u; // liste hapı, Premium rozeti ve avatar aynı yükseklikte
+    return Padding(
+      padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
+      child: Row(
+        children: [
+          const Spacer(),
+          if (!app.b('hide_clock'))
+            Padding(
+              padding: EdgeInsets.only(right: 12 * u),
+              child: _Clock(size: 17 * u),
+            ),
+          SizedBox(
+            height: bh,
+            child: NeonButton(
+              onTap: () => showAccountsMenu(context),
+              radius: bh / 2,
+              fill: _hdrNavy,
+              border: _hdrEdge,
+              padding: EdgeInsets.symmetric(horizontal: 14 * u),
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 9 * u,
+                      height: 9 * u,
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFDCE3FF), shape: BoxShape.circle),
+                    ),
+                    SizedBox(width: 8 * u),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 80 * u),
+                      child: Text(app.active?.name ?? 'Liste',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15 * u, fontWeight: FontWeight.w600)),
+                    ),
+                    SizedBox(width: 4 * u),
+                    Icon(Icons.keyboard_arrow_down, size: 18 * u),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: 10 * u),
+          SizedBox(
+            width: bh,
+            height: bh,
+            child: NeonButton(
+              onTap: () => showProfileMenu(context),
+              radius: 14 * u,
+              fill: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFF3D77), Color(0xFFC2185B)],
+              ),
+              border: const LinearGradient(
+                colors: [Color(0xFFFFA3C0), Color(0xFFFF2D6F)],
+              ),
+              glow: const Color(0x88FF2D6F),
+              padding: EdgeInsets.all(3 * u),
+              child: Center(
+                child: avatarView(app.profile?.avatar ?? -1, 28 * u,
+                    name: app.profile?.name ?? ''),
+              ),
+            ),
+          ),
+          SizedBox(width: 10 * u),
+          SizedBox(
+            width: bh,
+            height: bh,
+            child: NeonButton(
+              onTap: () => showAiSheet(context),
+              radius: 14 * u,
+              fill: _hdrNavy,
+              border: const LinearGradient(
+                colors: [Color(0xFFA78BFA), Color(0xFF6366F1)],
+              ),
+              padding: EdgeInsets.all(3 * u),
+              child: Center(
+                child: Icon(Icons.auto_awesome,
+                    size: 22 * u, color: Colors.white),
+              ),
+            ),
+          ),
+          SizedBox(width: 10 * u),
+          ListenableBuilder(
+            listenable: lic,
+            builder: (context, _) {
+              final pro = lic.premium;
+              // Deneme: sarı (3 gün ve altında kırmızı), Premium: yeşil.
+              final low = !pro && lic.trialDaysLeft <= 3;
+              final List<Color> cols = pro
+                  ? const [Color(0xFF34D399), Color(0xFF16A34A)]
+                  : (low
+                      ? const [Color(0xFFFF6B6B), Color(0xFFE5484D)]
+                      : const [Color(0xFFFFE27A), Color(0xFFFFB300)]);
+              final fg = pro || low ? Colors.white : const Color(0xFF2A1B00);
+              return SizedBox(
+                height: bh,
+                child: NeonButton(
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const PremiumScreen())),
+                  radius: bh * 0.42,
+                  fill: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: cols,
+                  ),
+                  border: LinearGradient(
+                      colors: [Colors.white.withOpacity(0.7), cols.last]),
+                  glow: cols.last.withOpacity(0.55),
+                  padding: EdgeInsets.symmetric(horizontal: 18 * u),
+                  child: Center(
+                    child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
+                        style: TextStyle(
+                            color: fg,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15 * u,
+                            letterSpacing: pro ? 1.5 : 0.4)),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClassic(BuildContext context) {
     // Telefona tam sığsın diye bir boy küçük ölçek
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
     final bh = 40 * u; // liste hapı, Premium rozeti ve avatar aynı yükseklikte
@@ -559,8 +705,18 @@ class SideMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
-    return SizedBox(
+    return Container(
       width: 72 * u,
+      decoration: isNeon
+          ? const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0x40000014), Color(0x00000014)],
+              ),
+              border: Border(right: BorderSide(color: Color(0x1F6D7CFF))),
+            )
+          : null,
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(4 * u, 8 * u, 4 * u, 8 * u),
         child: Column(
@@ -604,8 +760,16 @@ class _SideItemState extends State<_SideItem> {
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
+          color: (isNeon && widget.selected) ? const Color(0x223B82F6) : null,
           border: Border.all(
               color: _f ? kAccent : Colors.transparent, width: 2),
+          boxShadow: (isNeon && (widget.selected || _f))
+              ? [
+                  BoxShadow(
+                      color: _f ? kAccent.withOpacity(0.45) : const Color(0x443B82F6),
+                      blurRadius: 16)
+                ]
+              : null,
         ),
         child: Material(
           color: Colors.transparent,
@@ -782,19 +946,29 @@ class _HomeViewState extends State<HomeView> {
     final Kind k = id == 'live'
         ? Kind.live
         : (id == 'movie' ? Kind.movie : Kind.series);
-    return _HomeTile(
+    if (!isNeon) {
+      return _HomeTile(
+        u: u,
+        big: big,
+        autofocus: af,
+        icon: id == 'live'
+            ? Icons.live_tv_outlined
+            : (id == 'movie'
+                ? Icons.movie_creation_outlined
+                : Icons.layers_outlined),
+        iconColor: kAccent,
+        label: kindName(k),
+        background: _artFor(id),
+        dim: id == 'live' ? 0x70 : 0x66,
+        onTap: () => widget.go(id),
+      );
+    }
+    return NeonHomeTile(
+      id: id,
+      label: kindName(k),
       u: u,
       big: big,
       autofocus: af,
-      icon: id == 'live'
-          ? Icons.live_tv_outlined
-          : (id == 'movie'
-              ? Icons.movie_creation_outlined
-              : Icons.layers_outlined),
-      iconColor: kAccent, // Canlı TV / Filmler / Diziler: üçü de tema rengi
-      label: kindName(k),
-      background: _artFor(id),
-      dim: id == 'live' ? 0x70 : 0x66,
       onTap: () => widget.go(id),
     );
   }

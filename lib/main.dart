@@ -38,6 +38,7 @@ part 'widgets.dart';
 part 'home.dart';
 part 'mylist.dart';
 part 'home_art.dart';
+part 'neon.dart';
 part 'browse.dart';
 part 'channels.dart';
 part 'detail.dart';
@@ -90,7 +91,7 @@ class IptvApp extends StatelessWidget {
       builder: (context, child) =>
           LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(
-        scaffoldBackgroundColor: Colors.black,
+        scaffoldBackgroundColor: isNeon ? kNeonSpace : Colors.black,
         colorScheme: ColorScheme.dark(
           primary: kAccent,
           onPrimary: kOnAccent,

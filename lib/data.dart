@@ -19,6 +19,7 @@ class AppTheme {
 }
 
 const kThemes = <AppTheme>[
+  AppTheme('neon', 'Neon', Color(0xFF8E7CFF), 245, 0.55),
   AppTheme('mono', 'Siyah-Beyaz', Color(0xFFFFFFFF), 0, 0),
   AppTheme('blue', 'Mavi', Color(0xFF3D8BFF), 215, 0.45),
   AppTheme('purple', 'Mor', Color(0xFF8B7BFF), 250, 0.40),
@@ -30,7 +31,7 @@ const kThemes = <AppTheme>[
   AppTheme('teal', 'Turkuaz', Color(0xFF2DD4C8), 175, 0.40),
 ];
 
-AppTheme _curTheme = kThemes.first;
+AppTheme _curTheme = kThemes.first; // varsayılan: neon
 final ValueNotifier<int> themeTick = ValueNotifier<int>(0);
 
 AppTheme get curTheme => _curTheme;
@@ -57,8 +58,24 @@ Color get kSheet => _tint(0.08);
 Future<void> loadSavedTheme() async {
   try {
     final sp = await SharedPreferences.getInstance();
-    final id = sp.getString('ui_theme') ?? 'mono';
+    final id = sp.getString('ui_theme') ?? 'neon';
     _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
+  } catch (_) {}
+}
+
+/// Arayüz stili: Neon <-> Standart. Standart'a dönünce en son kullanılan klasik tema geri gelir.
+Future<void> setUiStyle(bool neon) async {
+  try {
+    final sp = await SharedPreferences.getInstance();
+    if (neon) {
+      if (_curTheme.id != 'neon') {
+        await sp.setString('ui_theme_classic', _curTheme.id);
+      }
+      await setTheme('neon');
+    } else {
+      final back = sp.getString('ui_theme_classic') ?? 'mono';
+      await setTheme(back == 'neon' ? 'mono' : back);
+    }
   } catch (_) {}
 }
 

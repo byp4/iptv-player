@@ -48,8 +48,15 @@ const kHwOpts = {
   'no': 'Yazılım',
 };
 
-LinearGradient get _gSel => LinearGradient(colors: [kAccent, kAccent]);
-const _gUnsel = LinearGradient(colors: [kCard, kCard]);
+LinearGradient get _gSel => isNeon
+    ? const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
+    : LinearGradient(colors: [kAccent, kAccent]);
+LinearGradient get _gUnsel => isNeon
+    ? kNeonGlass
+    : const LinearGradient(colors: [kCard, kCard]);
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -104,7 +111,7 @@ class _SettingsViewState extends State<SettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: Colors.white70),
+            Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -115,8 +122,9 @@ class _SettingsViewState extends State<SettingsView> {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(sub,
-                          style: const TextStyle(
-                              fontSize: 12.5, color: Colors.white54)),
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              color: isNeon ? kNeonMuted : Colors.white54)),
                     ),
                 ],
               ),
@@ -133,9 +141,10 @@ class _SettingsViewState extends State<SettingsView> {
       constraints: const BoxConstraints(maxWidth: 170),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: kSoft,
+        color: isNeon ? const Color(0x335B5BFF) : kSoft,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
+        border: Border.all(
+            color: isNeon ? const Color(0x887C6CFF) : kBorder),
       ),
       child: Text(t,
           maxLines: 1,
@@ -343,18 +352,25 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 6:
         return [
-          _row(Icons.palette_outlined, 'Tema rengi',
-              sub: curTheme.name,
-              trailing: Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: curTheme.accent,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white54, width: 1.5),
+          _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
+              sub: isNeon
+                  ? 'Neon (varsayılan) • dokununca Standart olur'
+                  : 'Standart (eski görünüm) • dokununca Neon olur',
+              trailing: _pill(isNeon ? 'Neon' : 'Standart'),
+              onTap: () => setUiStyle(!isNeon)),
+          if (!isNeon)
+            _row(Icons.palette_outlined, 'Tema rengi',
+                sub: curTheme.name,
+                trailing: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: curTheme.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white54, width: 1.5),
+                  ),
                 ),
-              ),
-              onTap: () => themePicker(context)),
+                onTap: () => themePicker(context)),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),
@@ -442,12 +458,19 @@ class _SettingsViewState extends State<SettingsView> {
       builder: (context, _) {
         return Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text('Ayarlar',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                    style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        shadows: isNeon
+                            ? const [
+                                Shadow(color: Color(0x887C6CFF), blurRadius: 14)
+                              ]
+                            : null)),
               ),
             ),
             SizedBox(
@@ -772,7 +795,8 @@ class _ThemePickerDialog extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      for (final t in kThemes) _ThemeTile(t: t),
+                      for (final t in kThemes)
+                  if (t.id != 'neon') _ThemeTile(t: t),
                     ],
                   ),
                 ),
