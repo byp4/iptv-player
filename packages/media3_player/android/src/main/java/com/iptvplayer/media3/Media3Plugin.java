@@ -277,6 +277,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 }
                 case "release": {
                     releasePlayer();
+                    // Flutter Texture modunda doku uygulama boyunca yaşar: kapanan filmin son karesi
+                    // bir sonraki açılışta görünmesin diye dokuyu siyaha boyar.
+                    clearTexture();
+                    main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (player == null) clearTexture();
+                        }
+                    }, 200);
                     result.success(null);
                     break;
                 }
@@ -444,6 +453,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 500);
+    }
+
+    // Dokunun (Flutter Texture) içindeki eski kareyi siler. Çözücü bağlıysa sessizce vazgeçer.
+    private void clearTexture() {
+        Surface sf = texSurface;
+        if (sf == null) return;
+        try {
+            android.graphics.Canvas c = sf.lockCanvas(null);
+            c.drawColor(android.graphics.Color.BLACK);
+            sf.unlockCanvasAndPost(c);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void releasePlayer() {
