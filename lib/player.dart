@@ -223,6 +223,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
   late int _index = widget.index;
   final FocusNode _root = FocusNode();
+  final FocusNode _restartFocus = FocusNode(); // "Baştan başlat" düğmesi (kumanda)
   bool _ui = false;
   bool _busy = false;
   bool _showName = true;
@@ -262,7 +263,7 @@ class _PlayerPageState extends State<PlayerPage> {
   int _wdFails = 0;
   bool _wdBusy = false;
   // Film/dizi bekçisi: yükleme ya da sarma sonrası hiç ilerlemeyen oynatmayı kurtarır.
-  static const int _vodStuckTicks = 6; // 6 x 2 sn = 12 sn takılı kalırsa müdahale
+  static const int _vodStuckTicks = 3; // 3 x 2 sn = 6 sn takılı kalırsa müdahale
   int _vodStill = 0;
   int _vodFails = 0;
   Duration _vodPos = Duration.zero;
@@ -425,6 +426,7 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _root.dispose();
+    _restartFocus.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     // Paylaşılan oynatıcıyı rehber kullanmaya devam eder: kapatma.
     // Rehberden gelen oynatıcıyı rehber kapatır.
@@ -598,12 +600,15 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       if (eng.isMedia3) {
         final u = eng.currentUrl;
-        if (u != null) _mpvUrls.add(u);
-        _engineNote = 'Neden: film 20 sn içinde başlamadı/sarılamadı (Media3)';
+        if (u != null) {
+          _mpvUrls.add(u);
+          _rememberMpv(u);
+        }
+        _engineNote = 'Neden: film 6 sn içinde başlamadı/sarılamadı (Media3)';
         await _switchEngine(mpv: true);
       } else if (_hwFor(_cur.url) != 'no' && _vidH > 0 && _vidH <= 720) {
         // mpv de ilerlemiyor: donanım çözücü bu videoda takılıyor olabilir → yazılım çözücü.
-        await _forceSoftware('konum 12 sn ilerlemedi');
+        await _forceSoftware('konum 6 sn ilerlemedi');
       } else if (_vodFails < 2) {
         _vodFails++;
         await _open(_cur);
@@ -632,6 +637,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _engineNote = 'Neden: Media3 hatası ${eng.lastErrorCode} '
           '${m.length > 70 ? m.substring(0, 70) : m}';
       _forceMpv = true;
+      _rememberMpv(_cur.url);
       _switchEngine(mpv: true);
       return;
     }
@@ -913,6 +919,7 @@ class _PlayerPageState extends State<PlayerPage> {
         final u = eng.currentUrl;
         if (u != null && !_mpvUrls.contains(u)) {
           _mpvUrls.add(u);
+          _rememberMpv(u);
           _engineNote = 'Neden: Media3 bu yayında çok kare düşürdü';
           _switchEngine(mpv: true);
         }
@@ -980,7 +987,10 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted || _cur != c) return;
       setState(() => _resumeFrom = saved);
       Timer(const Duration(seconds: 8), () {
-        if (mounted && _resumeFrom != null) setState(() => _resumeFrom = null);
+        // Kumandayla düğmeye gelindiyse kullanıcı karar verene kadar kalsın.
+        if (mounted && _resumeFrom != null && !_restartFocus.hasFocus) {
+          setState(() => _resumeFrom = null);
+        }
       });
     }
     _progArmed = true;
@@ -1022,6 +1032,7 @@ class _PlayerPageState extends State<PlayerPage> {
           // Media3 başlatılamadı: mpv'ye düş.
           _engineNote = 'Neden: Media3 başlatılamadı';
           _forceMpv = true;
+          _rememberMpv(c.url);
           if (mounted) await _switchEngine(mpv: true);
           return;
         }
@@ -1138,10 +1149,36 @@ class _PlayerPageState extends State<PlayerPage> {
     ];
   }
 
+  // "Baştan başlat": filmi başa sarar, bilgi çubuğunu kapatır.
+  void _restartFromStart() {
+    eng.seek(Duration.zero);
+    if (mounted) setState(() => _resumeFrom = null);
+    _root.requestFocus();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
+    // Kumanda odağı "Baştan başlat" düğmesindeyse: Tamam = başlat, yön tuşu = vazgeç.
+    if (_restartFocus.hasFocus) {
+      if (!down) return KeyEventResult.handled;
+      if (k == LogicalKeyboardKey.select ||
+          k == LogicalKeyboardKey.enter ||
+          k == LogicalKeyboardKey.numpadEnter ||
+          k == LogicalKeyboardKey.space) {
+        _restartFromStart();
+      } else if (k == LogicalKeyboardKey.arrowUp ||
+          k == LogicalKeyboardKey.arrowDown ||
+          k == LogicalKeyboardKey.arrowLeft ||
+          k == LogicalKeyboardKey.arrowRight) {
+        if (mounted) setState(() => _resumeFrom = null);
+        _root.requestFocus();
+      } else {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
     if (_locked) {
       // Ses tuşları sistemde kalsın; diğer tuşlar yalnızca kilit düğmesini gösterir.
       if (k == LogicalKeyboardKey.audioVolumeUp ||
@@ -1224,6 +1261,10 @@ class _PlayerPageState extends State<PlayerPage> {
       } else {
         _showUi();
       }
+      return KeyEventResult.handled;
+    }
+    if (down && _resumeFrom != null && k == LogicalKeyboardKey.arrowDown) {
+      _restartFocus.requestFocus();
       return KeyEventResult.handled;
     }
     if (down &&
@@ -2064,12 +2105,24 @@ class _PlayerPageState extends State<PlayerPage> {
                               style: const TextStyle(
                                   fontSize: 14, color: Colors.white)),
                           const SizedBox(width: 6),
-                          TextButton(
-                            onPressed: () {
-                              eng.seek(Duration.zero);
-                              setState(() => _resumeFrom = null);
+                          ListenableBuilder(
+                            listenable: _restartFocus,
+                            builder: (context, _) {
+                              final f = _restartFocus.hasFocus;
+                              return TextButton(
+                                focusNode: _restartFocus,
+                                onPressed: _restartFromStart,
+                                style: TextButton.styleFrom(
+                                  backgroundColor: f
+                                      ? kAccent.withOpacity(0.28)
+                                      : Colors.transparent,
+                                  side: BorderSide(
+                                      color: f ? kAccent : Colors.transparent,
+                                      width: 2),
+                                ),
+                                child: Text(f ? 'Baştan başlat (Tamam)' : 'Baştan başlat ▼'),
+                              );
                             },
-                            child: const Text('Baştan başlat'),
                           ),
                         ],
                       ),
