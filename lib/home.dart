@@ -467,7 +467,7 @@ class AppHeader extends StatelessWidget {
               onTap: () => showAccountsMenu(context),
               radius: bh / 2,
               fill: _hdrNavy,
-              border: _hdrEdge,
+              border: const Color(0xFF6D5BFF),
               padding: EdgeInsets.symmetric(horizontal: 14 * u),
               child: Center(
                 child: Row(
@@ -507,10 +507,7 @@ class AppHeader extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [Color(0xFFFF3D77), Color(0xFFC2185B)],
               ),
-              border: const LinearGradient(
-                colors: [Color(0xFFFFA3C0), Color(0xFFFF2D6F)],
-              ),
-              glow: const Color(0x88FF2D6F),
+              border: const Color(0xFFFF8FB3),
               padding: EdgeInsets.all(3 * u),
               child: Center(
                 child: avatarView(app.profile?.avatar ?? -1, 28 * u,
@@ -526,9 +523,7 @@ class AppHeader extends StatelessWidget {
               onTap: () => showAiSheet(context),
               radius: 14 * u,
               fill: _hdrNavy,
-              border: const LinearGradient(
-                colors: [Color(0xFFA78BFA), Color(0xFF6366F1)],
-              ),
+              border: const Color(0xFFA78BFA),
               padding: EdgeInsets.all(3 * u),
               child: Center(
                 child: Icon(Icons.auto_awesome,
@@ -560,9 +555,7 @@ class AppHeader extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: cols,
                   ),
-                  border: LinearGradient(
-                      colors: [Colors.white.withOpacity(0.7), cols.last]),
-                  glow: cols.last.withOpacity(0.55),
+                  border: cols.first,
                   padding: EdgeInsets.symmetric(horizontal: 18 * u),
                   child: Center(
                     child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
@@ -763,13 +756,6 @@ class _SideItemState extends State<_SideItem> {
           color: (isNeon && widget.selected) ? const Color(0x223B82F6) : null,
           border: Border.all(
               color: _f ? kAccent : Colors.transparent, width: 2),
-          boxShadow: (isNeon && (widget.selected || _f))
-              ? [
-                  BoxShadow(
-                      color: _f ? kAccent.withOpacity(0.45) : const Color(0x443B82F6),
-                      blurRadius: 16)
-                ]
-              : null,
         ),
         child: Material(
           color: Colors.transparent,
@@ -981,6 +967,37 @@ class _HomeViewState extends State<HomeView> {
     ];
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
+    if (vis.length == 3 && isNeon) {
+      // Neon düzen: üstte geniş Filmler, altta Canlı TV + Diziler
+      return Column(
+        children: [
+          Expanded(flex: 454, child: _tile('movie', u, big: true)),
+          SizedBox(height: gap),
+          Expanded(
+            flex: 415,
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 776,
+                  child: Column(children: [
+                    Expanded(child: _tile('live', u, af: true)),
+                    const NeonReflection('live'),
+                  ]),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  flex: 818,
+                  child: Column(children: [
+                    Expanded(child: _tile('series', u)),
+                    const NeonReflection('series'),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     if (vis.length == 3) {
       return Row(
         children: [

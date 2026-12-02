@@ -39,17 +39,15 @@ class _FocusCardState extends State<FocusCard> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       decoration: BoxDecoration(
-        color: isNeon ? null : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A)),
-        gradient: isNeon ? (_f ? kNeonGlassFocus : kNeonGlass) : null,
+        color: isNeon
+            ? (_f ? const Color(0xFF1B2170) : const Color(0xFF10143F))
+            : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A)),
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
             color: _f
                 ? kAccent
                 : (isNeon ? const Color(0x553D4FFF) : kBorder),
             width: _f ? 3 : 1.2),
-        boxShadow: (isNeon && _f)
-            ? [BoxShadow(color: kAccent.withOpacity(0.40), blurRadius: 18)]
-            : null,
       ),
       child: Material(
         color: Colors.transparent,
@@ -207,9 +205,6 @@ class _FocusTileState extends State<FocusTile> {
                   ? kAccent
                   : (isNeon ? const Color(0x553D4FFF) : Colors.transparent),
               width: 3),
-          boxShadow: (isNeon && _f)
-              ? [BoxShadow(color: kAccent.withOpacity(0.45), blurRadius: 20)]
-              : null,
         ),
         child: Material(
           color: Colors.transparent,

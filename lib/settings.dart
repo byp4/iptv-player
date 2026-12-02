@@ -465,12 +465,7 @@ class _SettingsViewState extends State<SettingsView> {
                 child: Text('Ayarlar',
                     style: TextStyle(
                         fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        shadows: isNeon
-                            ? const [
-                                Shadow(color: Color(0x887C6CFF), blurRadius: 14)
-                              ]
-                            : null)),
+                        fontWeight: FontWeight.bold)),
               ),
             ),
             SizedBox(

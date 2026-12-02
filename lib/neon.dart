@@ -40,6 +40,8 @@ const kNeonEdgeFocus = LinearGradient(
 );
 
 // ------------------------------------------------------------------ ZEMİN
+// Arka plan tek bir hazır görsel (assets/Gen/neon_bg.webp): sol üstte mavi ışık çizgileri,
+// altta zemin ışıması. Çalışma anında blur/gradyan hesabı yok -> zayıf TV kutularında ucuz.
 
 class NeonBackdrop extends StatelessWidget {
   final Widget child;
@@ -49,113 +51,57 @@ class NeonBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const RepaintBoundary(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF05061E), Color(0xFF070826), Color(0xFF0A0624)],
-              ),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(-0.85, -0.9),
-                      radius: 0.95,
-                      colors: [Color(0x401E4FFF), Color(0x001E4FFF)],
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0.9, 1.05),
-                      radius: 0.95,
-                      colors: [Color(0x40A020F0), Color(0x00A020F0)],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const RepaintBoundary(child: _NeonBgImage()),
         child,
       ],
     );
   }
 }
 
-// ------------------------------------------------- YÜZEY + GRADYAN KENARLIK
-
-class _NeonStroke extends CustomPainter {
-  final double radius;
-  final double width;
-  final Gradient gradient;
-  const _NeonStroke(this.radius, this.width, this.gradient);
-
+class _NeonBgImage extends StatelessWidget {
+  const _NeonBgImage();
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-    final rr = RRect.fromRectAndRadius(
-        rect.deflate(width / 2), Radius.circular(radius));
-    canvas.drawRRect(
-        rr,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..shader = gradient.createShader(rect));
-    // İnce iç parlama: cam kenarı hissi
-    final inner = radius > width + 1 ? radius - width - 1 : 0.0;
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(rect.deflate(width + 1), Radius.circular(inner)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const Color(0x18FFFFFF));
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/Gen/neon_bg.webp',
+      fit: BoxFit.cover,
+      cacheWidth: 1280,
+      filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const ColoredBox(color: kNeonSpace),
+    );
   }
-
-  @override
-  bool shouldRepaint(_NeonStroke o) =>
-      o.radius != radius || o.width != width || o.gradient != gradient;
 }
+
+// ----------------------------------------------------------- YÜZEY / DÜĞME
+// Performans: blur'lu gölge (BoxShadow), ışıma ve gradyan kenarlık YOK. Düz dolgu + düz kenarlık.
 
 class NeonSurface extends StatelessWidget {
   final double radius;
-  final Gradient fill;
-  final Gradient border;
+  final Gradient? fill;
+  final Color? color;
+  final Color border;
   final double borderWidth;
-  final Color? glow;
-  final double glowBlur;
   final Widget? child;
   const NeonSurface({
     super.key,
     required this.radius,
-    required this.fill,
+    this.fill,
+    this.color,
     required this.border,
     this.borderWidth = 1.6,
-    this.glow,
-    this.glowBlur = 18,
     this.child,
   });
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: fill == null ? color : null,
         gradient: fill,
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: glow == null
-            ? null
-            : [BoxShadow(color: glow!, blurRadius: glowBlur)],
+        border: Border.all(color: border, width: borderWidth),
       ),
-      child: CustomPaint(
-        foregroundPainter: _NeonStroke(radius, borderWidth, border),
-        child: child,
-      ),
+      child: child,
     );
   }
 }
@@ -166,8 +112,7 @@ class NeonButton extends StatefulWidget {
   final Widget child;
   final double radius;
   final Gradient fill;
-  final Gradient border;
-  final Color? glow;
+  final Color border;
   final EdgeInsets padding;
   final bool autofocus;
   const NeonButton({
@@ -177,7 +122,6 @@ class NeonButton extends StatefulWidget {
     required this.radius,
     required this.fill,
     required this.border,
-    this.glow,
     this.padding = EdgeInsets.zero,
     this.autofocus = false,
   });
@@ -189,25 +133,19 @@ class _NeonButtonState extends State<NeonButton> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: _f ? 1.06 : 1.0,
-      duration: const Duration(milliseconds: 120),
-      child: NeonSurface(
-        radius: widget.radius,
-        fill: widget.fill,
-        border: _f ? kNeonEdgeFocus : widget.border,
-        borderWidth: _f ? 3 : 1.6,
-        glow: _f ? const Color(0x99B9C8FF) : widget.glow,
-        glowBlur: _f ? 22 : 14,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            autofocus: widget.autofocus,
-            borderRadius: BorderRadius.circular(widget.radius),
-            onFocusChange: (v) => setState(() => _f = v),
-            onTap: widget.onTap,
-            child: Padding(padding: widget.padding, child: widget.child),
-          ),
+    return NeonSurface(
+      radius: widget.radius,
+      fill: widget.fill,
+      border: _f ? Colors.white : widget.border,
+      borderWidth: _f ? 3.2 : 1.6,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          autofocus: widget.autofocus,
+          borderRadius: BorderRadius.circular(widget.radius),
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: Padding(padding: widget.padding, child: widget.child),
         ),
       ),
     );
@@ -218,10 +156,9 @@ class _NeonButtonState extends State<NeonButton> {
 
 class _TileSpec {
   final Gradient fill;
-  final Gradient border;
-  final Color glow;
+  final Color border;
   final CustomPainter painter;
-  const _TileSpec(this.fill, this.border, this.glow, this.painter);
+  const _TileSpec(this.fill, this.border, this.painter);
 }
 
 _TileSpec _tileSpec(String id) {
@@ -233,12 +170,7 @@ _TileSpec _tileSpec(String id) {
           end: Alignment.bottomRight,
           colors: [Color(0xFF7B2FF2), Color(0xFF3B2BC4), Color(0xFF1B3FD0)],
         ),
-        LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFC084FC), Color(0xFF6366F1), Color(0xFF38BDF8)],
-        ),
-        Color(0x667C3AED),
+        Color(0xFF8B7BFF),
         _LiveArtPainter(),
       );
     case 'movie':
@@ -248,12 +180,7 @@ _TileSpec _tileSpec(String id) {
           end: Alignment.bottomRight,
           colors: [Color(0xFF123A9A), Color(0xFF1E2A8C), Color(0xFF2A1A7A)],
         ),
-        LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF38BDF8), Color(0xFF3B82F6), Color(0xFF6366F1)],
-        ),
-        Color(0x553B82F6),
+        Color(0xFF3B82F6),
         _MovieArtPainter(),
       );
     default:
@@ -263,14 +190,28 @@ _TileSpec _tileSpec(String id) {
           end: Alignment.bottomRight,
           colors: [Color(0xFF4B1E9E), Color(0xFF5B21B6), Color(0xFF3A1670)],
         ),
-        LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFC084FC), Color(0xFFA855F7), Color(0xFF6366F1)],
-        ),
-        Color(0x66A855F7),
+        Color(0xFFA855F7),
         _SeriesArtPainter(),
       );
+  }
+}
+
+/// Kartın altına yarı saydam, solan ayna yansıması (hazır görsel: neon_<id>_refl.webp).
+class NeonReflection extends StatelessWidget {
+  final String id;
+  const NeonReflection(this.id, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Image.asset(
+        'assets/Gen/neon_${id}_refl.webp',
+        width: double.infinity,
+        fit: BoxFit.fitWidth,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
   }
 }
 
@@ -297,165 +238,89 @@ class NeonHomeTile extends StatefulWidget {
 class _NeonHomeTileState extends State<NeonHomeTile> {
   bool _f = false;
 
-  // İsteğe bağlı özel görsel: assets/Gen/neon_live.png, neon_movie.png, neon_series.png
-  // (yazısız arka plan görseli). Dosya yoksa kodla çizilen genel şekiller kullanılır.
-  static final Map<String, bool> _artCache = {};
-
-  @override
-  void initState() {
-    super.initState();
-    if (_artCache[widget.id] == null) {
-      rootBundle
-          .load('assets/Gen/neon_${widget.id}.png')
-          .then<bool>((_) => true, onError: (_) => false)
-          .then((v) {
-        _artCache[widget.id] = v;
-        if (mounted && v) setState(() {});
-      });
-    }
+  /// Görsel (assets/Gen/neon_<id>.webp) yoksa kodla çizilen kart.
+  Widget _painted(double u, _TileSpec spec) {
+    final live = widget.id == 'live';
+    final labelStyle = TextStyle(
+      fontSize: (live ? 46 : 36) * u,
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+    );
+    return NeonSurface(
+      radius: 30 * u,
+      fill: spec.fill,
+      border: spec.border,
+      borderWidth: 2.4,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30 * u),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              child: SizedBox.expand(child: CustomPaint(painter: spec.painter)),
+            ),
+            Align(
+              alignment: live
+                  ? const Alignment(0, 0.80)
+                  : const Alignment(0.02, 0.66),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12 * u),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(widget.label, maxLines: 1, style: labelStyle),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final u = widget.u;
     final spec = _tileSpec(widget.id);
-    final r = 30 * u;
-    final live = widget.id == 'live';
-    final labelStyle = TextStyle(
-      fontSize: (live ? 46 : 36) * u,
-      fontWeight: FontWeight.w700,
-      color: Colors.white,
-      shadows: const [
-        Shadow(color: Color(0xAA4F7DFF), blurRadius: 18),
-        Shadow(color: Color(0x99000000), blurRadius: 6, offset: Offset(0, 2)),
-      ],
-    );
-    return AnimatedScale(
-      scale: _f ? 1.02 : 1.0,
-      duration: const Duration(milliseconds: 150),
-      child: NeonSurface(
-        radius: r,
-        fill: spec.fill,
-        border: _f ? kNeonEdgeFocus : spec.border,
-        borderWidth: _f ? 4 : 2.4,
-        glow: _f ? const Color(0xAAB9C8FF) : spec.glow,
-        glowBlur: _f ? 30 : 22,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(r),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Sabit çizim: yalnızca boyut değişince yeniden çizilir.
-              RepaintBoundary(
-                child: SizedBox.expand(
-                  child: _artCache[widget.id] == true
-                      ? Image.asset(
-                          'assets/Gen/neon_${widget.id}.png',
-                          fit: BoxFit.cover,
-                          cacheWidth: 1000,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, __, ___) =>
-                              CustomPaint(painter: spec.painter),
-                        )
-                      : CustomPaint(painter: spec.painter),
-                ),
-              ),
-              // Alt kısımda yazı okunaklı olsun
-              const IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x00000000), Color(0x59000010)],
-                      stops: [0.45, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              if (live)
-                Positioned(
-                  top: 18 * u,
-                  right: 20 * u,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 12 * u, vertical: 5 * u),
-                    decoration: BoxDecoration(
-                      color: const Color(0x8806061E),
-                      borderRadius: BorderRadius.circular(20 * u),
-                      border: Border.all(color: const Color(0x66FF4D6D)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 11 * u,
-                          height: 11 * u,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFFF2D55),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(color: Color(0xAAFF2D55), blurRadius: 8)
-                            ],
-                          ),
-                        ),
-                        SizedBox(width: 7 * u),
-                        Text('LIVE',
-                            style: TextStyle(
-                                fontSize: 15 * u,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white)),
-                      ],
-                    ),
-                  ),
-                ),
-              Align(
-                alignment: live
-                    ? const Alignment(0, 0.80)
-                    : const Alignment(0.02, 0.66),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12 * u),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(widget.label, maxLines: 1, style: labelStyle),
-                  ),
-                ),
-              ),
-              if (!live)
-                Positioned(
-                  right: 18 * u,
-                  bottom: 16 * u,
-                  child: Container(
-                    width: 46 * u,
-                    height: 46 * u,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0x3306061E),
-                      border: Border.all(
-                          color: widget.id == 'movie'
-                              ? const Color(0xFF5AA2FF)
-                              : const Color(0xFFC084FC),
-                          width: 1.8),
-                    ),
-                    child: Icon(Icons.arrow_forward_rounded,
-                        size: 24 * u, color: Colors.white),
-                  ),
-                ),
-              Positioned.fill(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    autofocus: widget.autofocus,
-                    onFocusChange: (v) => setState(() => _f = v),
-                    onTap: widget.onTap,
-                  ),
-                ),
-              ),
-            ],
+    return LayoutBuilder(builder: (context, box) {
+      // Görseldeki köşe yuvarlaklığı (~%11 yükseklik) ile aynı
+      final h = box.maxHeight.isFinite ? box.maxHeight : 300.0;
+      final r = h * 0.11;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          // Köşeler görselin kendi alfa kanalında yuvarlak: ayrıca clip/gölge/ölçek yok.
+          RepaintBoundary(
+            child: Image.asset(
+              'assets/Gen/neon_${widget.id}.webp',
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.low,
+              errorBuilder: (_, __, ___) => _painted(u, spec),
+            ),
           ),
-        ),
-      ),
-    );
+          if (_f)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(r),
+                  border: Border.all(color: Colors.white, width: 4),
+                ),
+              ),
+            ),
+          Positioned.fill(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(r),
+                autofocus: widget.autofocus,
+                onFocusChange: (v) => setState(() => _f = v),
+                onTap: widget.onTap,
+              ),
+            ),
+          ),
+        ],
+      );
+    });
   }
 }
 
