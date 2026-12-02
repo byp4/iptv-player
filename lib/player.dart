@@ -1028,9 +1028,16 @@ class _PlayerPageState extends State<PlayerPage> {
       } catch (_) {}
       if (!mounted || _cur != c) return;
       setState(() => _resumeFrom = saved);
-      Timer(const Duration(seconds: 8), () {
-        // Kumandayla düğmeye gelindiyse kullanıcı karar verene kadar kalsın.
-        if (mounted && _resumeFrom != null && !_restartFocus.hasFocus) {
+      // Kumanda: odak doğrudan "Baştan başlat" düğmesinde başlar (Tamam = baştan başlat,
+      // başka herhangi bir tuş yazıyı kapatır ve normal çalışır).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _resumeFrom != null && !_ui && !_locked) {
+          _restartFocus.requestFocus();
+        }
+      });
+      Timer(const Duration(seconds: 10), () {
+        if (mounted && _resumeFrom != null) {
+          _root.requestFocus();
           setState(() => _resumeFrom = null);
         }
       });
@@ -1212,24 +1219,21 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
-    // Kumanda odağı "Baştan başlat" düğmesindeyse: Tamam = başlat, yön tuşu = vazgeç.
+    // Kumanda odağı "Baştan başlat" düğmesindeyse: Tamam = başlat; başka tuş = yazıyı kapat
+    // ve o tuş normal çalışsın (ok tuşlarıyla sarma, aşağı/yukarı ile menü vb.).
     if (_restartFocus.hasFocus) {
-      if (!down) return KeyEventResult.handled;
-      if (k == LogicalKeyboardKey.select ||
+      final isOk = k == LogicalKeyboardKey.select ||
           k == LogicalKeyboardKey.enter ||
           k == LogicalKeyboardKey.numpadEnter ||
-          k == LogicalKeyboardKey.space) {
-        _restartFromStart();
-      } else if (k == LogicalKeyboardKey.arrowUp ||
-          k == LogicalKeyboardKey.arrowDown ||
-          k == LogicalKeyboardKey.arrowLeft ||
-          k == LogicalKeyboardKey.arrowRight) {
-        if (mounted) setState(() => _resumeFrom = null);
-        _root.requestFocus();
-      } else {
-        return KeyEventResult.ignored;
+          k == LogicalKeyboardKey.space;
+      if (isOk && !_ui) {
+        if (down) _restartFromStart();
+        return KeyEventResult.handled;
       }
-      return KeyEventResult.handled;
+      if (!down) return KeyEventResult.handled;
+      if (mounted) setState(() => _resumeFrom = null);
+      _root.requestFocus();
+      // aşağıda normal tuş işleme sürer
     }
     if (_locked) {
       // Ses tuşları sistemde kalsın; diğer tuşlar yalnızca kilit düğmesini gösterir.
