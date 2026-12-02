@@ -68,6 +68,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private TextureRegistry textures;
     private TextureRegistry.SurfaceTextureEntry texEntry;
     private Surface texSurface;
+    private boolean texStale = false; // önceki oturum bitti: sıradaki createTexture taze doku üretir
     private Activity activity;
     private MethodChannel channel;
     private EventChannel events;
@@ -241,11 +242,26 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     break;
                 }
                 case "createTexture": {
+                    Surface oldSurface = null;
+                    TextureRegistry.SurfaceTextureEntry oldEntry = null;
+                    if (texEntry != null && texStale && textures != null) {
+                        oldSurface = texSurface;
+                        oldEntry = texEntry;
+                        texSurface = null;
+                        texEntry = null;
+                    }
+                    texStale = false;
                     if (texEntry == null && textures != null) {
                         texEntry = textures.createSurfaceTexture();
                         texSurface = new Surface(texEntry.surfaceTexture());
                     }
                     if (player != null && texSurface != null) player.setVideoSurface(texSurface);
+                    // Eski dokuyu, oynatıcı yeni yüzeye geçtikten sonra bırak.
+                    try {
+                        if (oldSurface != null) oldSurface.release();
+                        if (oldEntry != null) oldEntry.release();
+                    } catch (Throwable ignored) {
+                    }
                     result.success(texEntry == null ? null : texEntry.id());
                     break;
                 }
@@ -278,14 +294,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 case "release": {
                     releasePlayer();
                     // Flutter Texture modunda doku uygulama boyunca yaşar: kapanan filmin son karesi
-                    // bir sonraki açılışta görünmesin diye dokuyu siyaha boyar.
-                    clearTexture();
-                    main.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (player == null) clearTexture();
-                        }
-                    }, 200);
+                    // bir sonraki oturumda görünmesin diye, bir sonraki createTexture'da taze doku verilir.
+                    texStale = true;
                     result.success(null);
                     break;
                 }
@@ -453,18 +463,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 500);
-    }
-
-    // Dokunun (Flutter Texture) içindeki eski kareyi siler. Çözücü bağlıysa sessizce vazgeçer.
-    private void clearTexture() {
-        Surface sf = texSurface;
-        if (sf == null) return;
-        try {
-            android.graphics.Canvas c = sf.lockCanvas(null);
-            c.drawColor(android.graphics.Color.BLACK);
-            sf.unlockCanvasAndPost(c);
-        } catch (Throwable ignored) {
-        }
     }
 
     private void releasePlayer() {
