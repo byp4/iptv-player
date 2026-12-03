@@ -969,10 +969,10 @@ class _HomeViewState extends State<HomeView> {
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
       // Neon düzen (tasarım görseliyle birebir, kesme yok):
-      // üstte geniş Canlı TV, altta solda Filmler + sağda Diziler.
+      // üstte geniş Canlı TV, altta solda Filmler + sağda Diziler, altlarında yansıma.
       return LayoutBuilder(builder: (context, c) {
-        const wd = 1635.0, g = 21.0, gx = 13.0, topH = 444.0, botH = 436.0;
-        const hd = topH + g + botH;
+        const wd = 1635.0, g = 21.0, gx = 13.0, topH = 444.0, botH = 436.0, reflH = 70.0;
+        const hd = topH + g + botH + reflH;
         final s = math.min(c.maxWidth / wd, c.maxHeight / hd);
         return Center(
           child: SizedBox(
@@ -982,15 +982,25 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 SizedBox(height: topH * s, child: _tile('live', u, big: true, af: true)),
                 SizedBox(height: g * s),
-                SizedBox(
-                  height: botH * s,
-                  child: Row(
-                    children: [
-                      SizedBox(width: 814 * s, child: _tile('movie', u)),
-                      SizedBox(width: gx * s),
-                      SizedBox(width: 808 * s, child: _tile('series', u)),
-                    ],
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 814 * s,
+                      child: Column(children: [
+                        SizedBox(height: botH * s, child: _tile('movie', u)),
+                        const NeonReflection('movie'),
+                      ]),
+                    ),
+                    SizedBox(width: gx * s),
+                    SizedBox(
+                      width: 808 * s,
+                      child: Column(children: [
+                        SizedBox(height: botH * s, child: _tile('series', u)),
+                        const NeonReflection('series'),
+                      ]),
+                    ),
+                  ],
                 ),
               ],
             ),
