@@ -292,7 +292,7 @@ class _NeonHomeTileState extends State<NeonHomeTile> {
           RepaintBoundary(
             child: Image.asset(
               'assets/Gen/neon_${widget.id}.webp',
-              fit: BoxFit.cover,
+              fit: BoxFit.fill,
               gaplessPlayback: true,
               filterQuality: FilterQuality.low,
               errorBuilder: (_, __, ___) => _painted(u, spec),

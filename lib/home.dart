@@ -968,35 +968,45 @@ class _HomeViewState extends State<HomeView> {
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
-      // Neon düzen: üstte geniş Filmler, altta Canlı TV + Diziler
-      return Column(
-        children: [
-          Expanded(flex: 454, child: _tile('movie', u, big: true)),
-          SizedBox(height: gap),
-          Expanded(
-            flex: 415,
-            child: Row(
+      // Neon düzen (görsellerin gerçek oranlarıyla, kesme yok):
+      // üstte geniş Canlı TV, altta Filmler + Diziler ve altlarında yansıma.
+      return LayoutBuilder(builder: (context, c) {
+        const wd = 1621.0, g = 27.0, topH = 454.0, botH = 415.0, reflH = 70.0;
+        const hd = topH + g + botH + reflH;
+        final s = math.min(c.maxWidth / wd, c.maxHeight / hd);
+        return Center(
+          child: SizedBox(
+            width: wd * s,
+            height: hd * s,
+            child: Column(
               children: [
-                Expanded(
-                  flex: 776,
-                  child: Column(children: [
-                    Expanded(child: _tile('live', u, af: true)),
-                    const NeonReflection('live'),
-                  ]),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 818,
-                  child: Column(children: [
-                    Expanded(child: _tile('series', u)),
-                    const NeonReflection('series'),
-                  ]),
+                SizedBox(height: topH * s, child: _tile('live', u, big: true, af: true)),
+                SizedBox(height: g * s),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 776 * s,
+                      child: Column(children: [
+                        SizedBox(height: botH * s, child: _tile('movie', u)),
+                        const NeonReflection('movie'),
+                      ]),
+                    ),
+                    SizedBox(width: g * s),
+                    SizedBox(
+                      width: 818 * s,
+                      child: Column(children: [
+                        SizedBox(height: botH * s, child: _tile('series', u)),
+                        const NeonReflection('series'),
+                      ]),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-        ],
-      );
+        );
+      });
     }
     if (vis.length == 3) {
       return Row(
