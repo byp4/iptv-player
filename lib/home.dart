@@ -971,37 +971,35 @@ class _HomeViewState extends State<HomeView> {
       // sağda üstte Filmler, altta Diziler. Görseller bozulmasın diye oranları korunur
       // (en fazla %10 esner), grup ortalanır. Canlı TV ve Diziler altında yansıma vardır.
       return LayoutBuilder(builder: (context, c) {
-        // Geniş ekran (telefon, oran > 2.3): arka planı genişletilmiş kart görselleri.
+        // Geniş ekran (telefon, oran > 2.3): gönderilen tasarım görselindeki
+        // piksel konumlarıyla birebir düzen (koordinatlar tasarım görselindendir).
         final wide = c.maxWidth / c.maxHeight > 2.3;
-        final lw = wide ? 789.0 : 658.0, rw = wide ? 1125.0 : 917.0;
-        const g = 22.0, th = 1000.0, rh = 60.0;
-        final gw = lw + g + rw;
-        const gh = th + rh;
-        const mh = (th - g) / 2;
+        // [sol, üst, genişlik, yükseklik] — TV (düz) ve telefon (geniş) düzeni.
+        final live = wide ? [0.0, 0.0, 547.0, 588.0] : [0.0, 0.0, 658.0, 1000.0];
+        final movie = wide ? [582.0, 3.0, 653.0, 290.0] : [680.0, 0.0, 917.0, 489.0];
+        final series = wide ? [580.0, 322.0, 651.0, 274.0] : [680.0, 511.0, 917.0, 489.0];
+        final liveR = wide ? [0.0, 588.0, 547.0, 56.0] : [0.0, 1000.0, 658.0, 60.0];
+        final seriesR = wide ? [580.0, 596.0, 651.0, 53.0] : [680.0, 1000.0, 917.0, 60.0];
+        final gw = wide ? 1235.0 : 1597.0;
+        final gh = wide ? 649.0 : 1060.0;
+        final cap = wide ? 1.12 : 1.10;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
-        if (sx > sy) sx = math.min(sx, sy * 1.10);
-        if (sy > sx) sy = math.min(sy, sx * 1.10);
+        if (sx > sy) sx = math.min(sx, sy * cap);
+        if (sy > sx) sy = math.min(sy, sx * cap);
+        Widget at(List<double> r, Widget child) => Positioned(
+            left: r[0] * sx, top: r[1] * sy, width: r[2] * sx, height: r[3] * sy,
+            child: child);
         return Center(
           child: SizedBox(
             width: gw * sx,
             height: gh * sy,
             child: Stack(
               children: [
-                Positioned(
-                    left: 0, top: 0, width: lw * sx, height: th * sy,
-                    child: _tile('live', u, big: true, wide: wide)),
-                Positioned(
-                    left: 0, top: th * sy, width: lw * sx, height: rh * sy,
-                    child: NeonPicRefl('live', wide: wide)),
-                Positioned(
-                    left: (lw + g) * sx, top: 0, width: rw * sx, height: mh * sy,
-                    child: _tile('movie', u, wide: wide)),
-                Positioned(
-                    left: (lw + g) * sx, top: (mh + g) * sy, width: rw * sx, height: mh * sy,
-                    child: _tile('series', u, wide: wide)),
-                Positioned(
-                    left: (lw + g) * sx, top: th * sy, width: rw * sx, height: rh * sy,
-                    child: NeonPicRefl('series', wide: wide)),
+                at(live, _tile('live', u, big: true, wide: wide)),
+                at(liveR, NeonPicRefl('live', wide: wide)),
+                at(movie, _tile('movie', u, wide: wide)),
+                at(series, _tile('series', u, wide: wide)),
+                at(seriesR, NeonPicRefl('series', wide: wide)),
               ],
             ),
           ),
