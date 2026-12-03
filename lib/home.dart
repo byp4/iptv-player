@@ -968,11 +968,11 @@ class _HomeViewState extends State<HomeView> {
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
-      // Neon düzen (görsellerin gerçek oranlarıyla, kesme yok):
-      // üstte geniş Canlı TV, altta Filmler + Diziler ve altlarında yansıma.
+      // Neon düzen (tasarım görseliyle birebir, kesme yok):
+      // üstte geniş Canlı TV, altta solda Filmler + sağda Diziler.
       return LayoutBuilder(builder: (context, c) {
-        const wd = 1621.0, g = 27.0, topH = 454.0, botH = 415.0, reflH = 70.0;
-        const hd = topH + g + botH + reflH;
+        const wd = 1635.0, g = 21.0, gx = 13.0, topH = 444.0, botH = 436.0;
+        const hd = topH + g + botH;
         final s = math.min(c.maxWidth / wd, c.maxHeight / hd);
         return Center(
           child: SizedBox(
@@ -982,25 +982,15 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 SizedBox(height: topH * s, child: _tile('live', u, big: true, af: true)),
                 SizedBox(height: g * s),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 776 * s,
-                      child: Column(children: [
-                        SizedBox(height: botH * s, child: _tile('movie', u)),
-                        const NeonReflection('movie'),
-                      ]),
-                    ),
-                    SizedBox(width: g * s),
-                    SizedBox(
-                      width: 818 * s,
-                      child: Column(children: [
-                        SizedBox(height: botH * s, child: _tile('series', u)),
-                        const NeonReflection('series'),
-                      ]),
-                    ),
-                  ],
+                SizedBox(
+                  height: botH * s,
+                  child: Row(
+                    children: [
+                      SizedBox(width: 814 * s, child: _tile('movie', u)),
+                      SizedBox(width: gx * s),
+                      SizedBox(width: 808 * s, child: _tile('series', u)),
+                    ],
+                  ),
                 ),
               ],
             ),
