@@ -966,35 +966,39 @@ class _HomeViewState extends State<HomeView> {
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
       // Neon düzen (tasarım görseliyle aynı, düz kartlar): solda tek sütun uzun Canlı TV,
-      // sağda üstte Filmler, altta Diziler. Kartlar kullanılabilir alanı doldurur;
-      // Canlı TV ve Diziler kartlarının altında yansıma şeridi vardır.
+      // sağda üstte Filmler, altta Diziler. Görseller bozulmasın diye oranları korunur
+      // (en fazla %10 esner), grup ortalanır. Canlı TV ve Diziler altında yansıma vardır.
       return LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth, h = c.maxHeight;
-        final g = w * 0.012;
-        final rh = h * 0.05;
-        final avail = h - rh;
-        final lw = (w - g) * 373 / 930;
-        final rw = w - g - lw;
-        final mh = (avail - g) * 0.51;
-        final sh = avail - g - mh;
-        return Stack(
-          children: [
-            Positioned(
-                left: 0, top: 0, width: lw, height: avail,
-                child: _tile('live', u, big: true)),
-            Positioned(
-                left: 0, top: avail, width: lw, height: rh,
-                child: const NeonPicRefl('live')),
-            Positioned(
-                left: lw + g, top: 0, width: rw, height: mh,
-                child: _tile('movie', u)),
-            Positioned(
-                left: lw + g, top: mh + g, width: rw, height: sh,
-                child: _tile('series', u)),
-            Positioned(
-                left: lw + g, top: avail, width: rw, height: rh,
-                child: const NeonPicRefl('series')),
-          ],
+        const lw = 658.0, g = 22.0, rw = 917.0, th = 1000.0, rh = 60.0;
+        const gw = lw + g + rw, gh = th + rh;
+        const mh = (th - g) / 2;
+        var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
+        if (sx > sy) sx = math.min(sx, sy * 1.10);
+        if (sy > sx) sy = math.min(sy, sx * 1.10);
+        return Center(
+          child: SizedBox(
+            width: gw * sx,
+            height: gh * sy,
+            child: Stack(
+              children: [
+                Positioned(
+                    left: 0, top: 0, width: lw * sx, height: th * sy,
+                    child: _tile('live', u, big: true)),
+                Positioned(
+                    left: 0, top: th * sy, width: lw * sx, height: rh * sy,
+                    child: const NeonPicRefl('live')),
+                Positioned(
+                    left: (lw + g) * sx, top: 0, width: rw * sx, height: mh * sy,
+                    child: _tile('movie', u)),
+                Positioned(
+                    left: (lw + g) * sx, top: (mh + g) * sy, width: rw * sx, height: mh * sy,
+                    child: _tile('series', u)),
+                Positioned(
+                    left: (lw + g) * sx, top: th * sy, width: rw * sx, height: rh * sy,
+                    child: const NeonPicRefl('series')),
+              ],
+            ),
+          ),
         );
       });
     }
