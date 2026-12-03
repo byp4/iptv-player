@@ -217,6 +217,85 @@ class NeonReflection extends StatelessWidget {
   }
 }
 
+/// Ana ekran kartı (tasarım görselinden kesilmiş: kart + yansıma tek görselde).
+/// Odaklanınca kartın şeklini izleyen beyaz çerçeve (pic_<id>_focus.webp) çizilir.
+class NeonPicTile extends StatefulWidget {
+  final String id; // live | movie | series
+  final bool autofocus;
+  final VoidCallback onTap;
+  const NeonPicTile({
+    super.key,
+    required this.id,
+    this.autofocus = false,
+    required this.onTap,
+  });
+  @override
+  State<NeonPicTile> createState() => _NeonPicTileState();
+}
+
+class _NeonPicTileState extends State<NeonPicTile> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: Image.asset(
+            'assets/Gen/pic_${widget.id}.webp',
+            fit: BoxFit.fill,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.low,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+        ),
+        if (_f)
+          IgnorePointer(
+            child: Image.asset(
+              'assets/Gen/pic_${widget.id}_focus.webp',
+              fit: BoxFit.fill,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.low,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              focusColor: Colors.transparent,
+              autofocus: widget.autofocus,
+              onFocusChange: (v) => setState(() => _f = v),
+              onTap: widget.onTap,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ana ekran kartının altındaki yansıma şeridi (pic_<id>_refl.webp).
+class NeonPicRefl extends StatelessWidget {
+  final String id;
+  const NeonPicRefl(this.id, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Image.asset(
+        'assets/Gen/pic_${id}_refl.webp',
+        fit: BoxFit.fill,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
 class NeonHomeTile extends StatefulWidget {
   final String id; // live | movie | series
   final String label;

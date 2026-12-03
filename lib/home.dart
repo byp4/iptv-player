@@ -949,11 +949,8 @@ class _HomeViewState extends State<HomeView> {
         onTap: () => widget.go(id),
       );
     }
-    return NeonHomeTile(
+    return NeonPicTile(
       id: id,
-      label: kindName(k),
-      u: u,
-      big: big,
       autofocus: af,
       onTap: () => widget.go(id),
     );
@@ -968,41 +965,35 @@ class _HomeViewState extends State<HomeView> {
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
-      // Neon düzen: kartlar kullanılabilir alanı tamamen doldurur (ekrana sığar).
-      // Üstte geniş Canlı TV, altta solda Filmler + sağda Diziler, altlarında yansıma.
+      // Neon düzen (tasarım görseliyle aynı, düz kartlar): solda tek sütun uzun Canlı TV,
+      // sağda üstte Filmler, altta Diziler. Kartlar kullanılabilir alanı doldurur;
+      // Canlı TV ve Diziler kartlarının altında yansıma şeridi vardır.
       return LayoutBuilder(builder: (context, c) {
-        final g = c.maxWidth * 0.010;
-        final rh = c.maxHeight * 0.035;
-        final avail = c.maxHeight - g - rh;
-        final topH = avail * 0.45;
-        final botH = avail - topH;
-        return Column(
+        final w = c.maxWidth, h = c.maxHeight;
+        final g = w * 0.012;
+        final rh = h * 0.05;
+        final avail = h - rh;
+        final lw = (w - g) * 373 / 930;
+        final rw = w - g - lw;
+        final mh = (avail - g) * 0.51;
+        final sh = avail - g - mh;
+        return Stack(
           children: [
-            SizedBox(height: topH, child: _tile('live', u, big: true)),
-            SizedBox(height: g),
-            SizedBox(
-              height: botH + rh,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 814,
-                    child: Column(children: [
-                      SizedBox(height: botH, child: _tile('movie', u)),
-                      NeonReflection('movie', height: rh),
-                    ]),
-                  ),
-                  SizedBox(width: g),
-                  Expanded(
-                    flex: 808,
-                    child: Column(children: [
-                      SizedBox(height: botH, child: _tile('series', u)),
-                      NeonReflection('series', height: rh),
-                    ]),
-                  ),
-                ],
-              ),
-            ),
+            Positioned(
+                left: 0, top: 0, width: lw, height: avail,
+                child: _tile('live', u, big: true)),
+            Positioned(
+                left: 0, top: avail, width: lw, height: rh,
+                child: const NeonPicRefl('live')),
+            Positioned(
+                left: lw + g, top: 0, width: rw, height: mh,
+                child: _tile('movie', u)),
+            Positioned(
+                left: lw + g, top: mh + g, width: rw, height: sh,
+                child: _tile('series', u)),
+            Positioned(
+                left: lw + g, top: avail, width: rw, height: rh,
+                child: const NeonPicRefl('series')),
           ],
         );
       });
