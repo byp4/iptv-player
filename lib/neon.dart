@@ -222,11 +222,13 @@ class NeonReflection extends StatelessWidget {
 class NeonPicTile extends StatefulWidget {
   final String id; // live | movie | series
   final bool autofocus;
+  final bool wide; // telefon (geniş ekran) varyantı: pic_<id>_w*.webp
   final VoidCallback onTap;
   const NeonPicTile({
     super.key,
     required this.id,
     this.autofocus = false,
+    this.wide = false,
     required this.onTap,
   });
   @override
@@ -242,7 +244,7 @@ class _NeonPicTileState extends State<NeonPicTile> {
       children: [
         RepaintBoundary(
           child: Image.asset(
-            'assets/Gen/pic_${widget.id}.webp',
+            'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}.webp',
             fit: BoxFit.fill,
             gaplessPlayback: true,
             filterQuality: FilterQuality.low,
@@ -252,7 +254,7 @@ class _NeonPicTileState extends State<NeonPicTile> {
         if (_f)
           IgnorePointer(
             child: Image.asset(
-              'assets/Gen/pic_${widget.id}_focus.webp',
+              'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}_focus.webp',
               fit: BoxFit.fill,
               gaplessPlayback: true,
               filterQuality: FilterQuality.low,
@@ -281,12 +283,13 @@ class _NeonPicTileState extends State<NeonPicTile> {
 /// Ana ekran kartının altındaki yansıma şeridi (pic_<id>_refl.webp).
 class NeonPicRefl extends StatelessWidget {
   final String id;
-  const NeonPicRefl(this.id, {super.key});
+  final bool wide;
+  const NeonPicRefl(this.id, {super.key, this.wide = false});
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Image.asset(
-        'assets/Gen/pic_${id}_refl.webp',
+        'assets/Gen/pic_${id}${wide ? '_w' : ''}_refl.webp',
         fit: BoxFit.fill,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,

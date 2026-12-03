@@ -928,7 +928,8 @@ class _HomeViewState extends State<HomeView> {
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
-  Widget _tile(String id, double u, {bool big = false, bool af = false}) {
+  Widget _tile(String id, double u,
+      {bool big = false, bool af = false, bool wide = false}) {
     final Kind k = id == 'live'
         ? Kind.live
         : (id == 'movie' ? Kind.movie : Kind.series);
@@ -951,6 +952,7 @@ class _HomeViewState extends State<HomeView> {
     }
     return NeonPicTile(
       id: id,
+      wide: wide,
       autofocus: af,
       onTap: () => widget.go(id),
     );
@@ -969,8 +971,12 @@ class _HomeViewState extends State<HomeView> {
       // sağda üstte Filmler, altta Diziler. Görseller bozulmasın diye oranları korunur
       // (en fazla %10 esner), grup ortalanır. Canlı TV ve Diziler altında yansıma vardır.
       return LayoutBuilder(builder: (context, c) {
-        const lw = 658.0, g = 22.0, rw = 917.0, th = 1000.0, rh = 60.0;
-        const gw = lw + g + rw, gh = th + rh;
+        // Geniş ekran (telefon, oran > 2.3): arka planı genişletilmiş kart görselleri.
+        final wide = c.maxWidth / c.maxHeight > 2.3;
+        final lw = wide ? 789.0 : 658.0, rw = wide ? 1125.0 : 917.0;
+        const g = 22.0, th = 1000.0, rh = 60.0;
+        final gw = lw + g + rw;
+        const gh = th + rh;
         const mh = (th - g) / 2;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
         if (sx > sy) sx = math.min(sx, sy * 1.10);
@@ -983,19 +989,19 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 Positioned(
                     left: 0, top: 0, width: lw * sx, height: th * sy,
-                    child: _tile('live', u, big: true)),
+                    child: _tile('live', u, big: true, wide: wide)),
                 Positioned(
                     left: 0, top: th * sy, width: lw * sx, height: rh * sy,
-                    child: const NeonPicRefl('live')),
+                    child: NeonPicRefl('live', wide: wide)),
                 Positioned(
                     left: (lw + g) * sx, top: 0, width: rw * sx, height: mh * sy,
-                    child: _tile('movie', u)),
+                    child: _tile('movie', u, wide: wide)),
                 Positioned(
                     left: (lw + g) * sx, top: (mh + g) * sy, width: rw * sx, height: mh * sy,
-                    child: _tile('series', u)),
+                    child: _tile('series', u, wide: wide)),
                 Positioned(
                     left: (lw + g) * sx, top: th * sy, width: rw * sx, height: rh * sy,
-                    child: const NeonPicRefl('series')),
+                    child: NeonPicRefl('series', wide: wide)),
               ],
             ),
           ),
