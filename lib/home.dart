@@ -968,43 +968,42 @@ class _HomeViewState extends State<HomeView> {
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
-      // Neon düzen (tasarım görseliyle birebir, kesme yok):
-      // üstte geniş Canlı TV, altta solda Filmler + sağda Diziler, altlarında yansıma.
+      // Neon düzen: kartlar kullanılabilir alanı tamamen doldurur (ekrana sığar).
+      // Üstte geniş Canlı TV, altta solda Filmler + sağda Diziler, altlarında yansıma.
       return LayoutBuilder(builder: (context, c) {
-        const wd = 1635.0, g = 21.0, gx = 13.0, topH = 444.0, botH = 436.0, reflH = 70.0;
-        const hd = topH + g + botH + reflH;
-        final s = math.min(c.maxWidth / wd, c.maxHeight / hd);
-        return Center(
-          child: SizedBox(
-            width: wd * s,
-            height: hd * s,
-            child: Column(
-              children: [
-                SizedBox(height: topH * s, child: _tile('live', u, big: true, af: true)),
-                SizedBox(height: g * s),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 814 * s,
-                      child: Column(children: [
-                        SizedBox(height: botH * s, child: _tile('movie', u)),
-                        const NeonReflection('movie'),
-                      ]),
-                    ),
-                    SizedBox(width: gx * s),
-                    SizedBox(
-                      width: 808 * s,
-                      child: Column(children: [
-                        SizedBox(height: botH * s, child: _tile('series', u)),
-                        const NeonReflection('series'),
-                      ]),
-                    ),
-                  ],
-                ),
-              ],
+        final g = c.maxWidth * 0.010;
+        final rh = c.maxHeight * 0.035;
+        final avail = c.maxHeight - g - rh;
+        final topH = avail * 0.45;
+        final botH = avail - topH;
+        return Column(
+          children: [
+            SizedBox(height: topH, child: _tile('live', u, big: true)),
+            SizedBox(height: g),
+            SizedBox(
+              height: botH + rh,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 814,
+                    child: Column(children: [
+                      SizedBox(height: botH, child: _tile('movie', u)),
+                      NeonReflection('movie', height: rh),
+                    ]),
+                  ),
+                  SizedBox(width: g),
+                  Expanded(
+                    flex: 808,
+                    child: Column(children: [
+                      SizedBox(height: botH, child: _tile('series', u)),
+                      NeonReflection('series', height: rh),
+                    ]),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         );
       });
     }

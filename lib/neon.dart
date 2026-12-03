@@ -199,14 +199,16 @@ _TileSpec _tileSpec(String id) {
 /// Kartın altına yarı saydam, solan ayna yansıması (hazır görsel: neon_<id>_refl.webp).
 class NeonReflection extends StatelessWidget {
   final String id;
-  const NeonReflection(this.id, {super.key});
+  final double? height;
+  const NeonReflection(this.id, {super.key, this.height});
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Image.asset(
         'assets/Gen/neon_${id}_refl.webp',
         width: double.infinity,
-        fit: BoxFit.fitWidth,
+        height: height,
+        fit: height == null ? BoxFit.fitWidth : BoxFit.fill,
         filterQuality: FilterQuality.low,
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
