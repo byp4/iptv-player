@@ -975,15 +975,22 @@ class _HomeViewState extends State<HomeView> {
         // TV'ler 540+ mantıksal yüksekliktedir; onlar bu yola girmez.
         final scr = MediaQuery.of(context).size;
         final wide = scr.height < 480 && scr.width / scr.height > 1.9;
-        // [sol, üst, genişlik, yükseklik] — TV (düz) ve telefon (geniş) düzeni.
-        // Düz (karşıdan) kartlar. Telefonda kartlar alanı daha çok doldurur (daha fazla esner).
+        // [sol, üst, genişlik, yükseklik]
+        // TV düzeni (DEĞİŞMEDİ):
         const live = [0.0, 0.0, 658.0, 1000.0];
         const movie = [680.0, 0.0, 917.0, 489.0];
         const series = [680.0, 511.0, 917.0, 489.0];
         const liveR = [0.0, 1000.0, 658.0, 60.0];
         const seriesR = [680.0, 1000.0, 917.0, 60.0];
-        const gw = 1597.0, gh = 1060.0;
-        final cap = wide ? 1.35 : 1.20;
+        // Telefon (yatay, çok geniş ekran): pic_*_w görselleri, daha geniş kartlar.
+        const liveW = [0.0, 0.0, 789.0, 1000.0];
+        const movieW = [811.0, 0.0, 1123.0, 489.0];
+        const seriesW = [811.0, 511.0, 1123.0, 489.0];
+        const liveRW = [0.0, 1000.0, 789.0, 60.0];
+        const seriesRW = [811.0, 1000.0, 1123.0, 60.0];
+        final gw = wide ? 1934.0 : 1597.0;
+        const gh = 1060.0;
+        final cap = wide ? 1.5 : 1.20;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
         if (sx > sy) sx = math.min(sx, sy * cap);
         if (sy > sx) sy = math.min(sy, sx * cap);
@@ -996,11 +1003,13 @@ class _HomeViewState extends State<HomeView> {
             height: gh * sy,
             child: Stack(
               children: [
-                at(live, _tile('live', u, big: true)),
-                at(liveR, NeonPicRefl('live')),
-                at(movie, _tile('movie', u)),
-                at(series, _tile('series', u)),
-                at(seriesR, NeonPicRefl('series')),
+                at(wide ? liveW : live,
+                    _tile('live', u, big: true, wide: wide)),
+                at(wide ? liveRW : liveR, NeonPicRefl('live', wide: wide)),
+                at(wide ? movieW : movie, _tile('movie', u, wide: wide)),
+                at(wide ? seriesW : series, _tile('series', u, wide: wide)),
+                at(wide ? seriesRW : seriesR,
+                    NeonPicRefl('series', wide: wide)),
               ],
             ),
           ),
