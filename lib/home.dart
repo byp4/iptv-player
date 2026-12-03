@@ -971,18 +971,19 @@ class _HomeViewState extends State<HomeView> {
       // sağda üstte Filmler, altta Diziler. Görseller bozulmasın diye oranları korunur
       // (en fazla %10 esner), grup ortalanır. Canlı TV ve Diziler altında yansıma vardır.
       return LayoutBuilder(builder: (context, c) {
-        // Geniş ekran (telefon, oran > 2.3): gönderilen tasarım görselindeki
-        // piksel konumlarıyla birebir düzen (koordinatlar tasarım görselindendir).
-        final wide = c.maxWidth / c.maxHeight > 2.3;
+        // Telefon algısı: ekran yüksekliği küçük (mantıksal 480'in altı) ve geniş oran.
+        // TV'ler 540+ mantıksal yüksekliktedir; onlar bu yola girmez.
+        final scr = MediaQuery.of(context).size;
+        final wide = scr.height < 480 && scr.width / scr.height > 1.9;
         // [sol, üst, genişlik, yükseklik] — TV (düz) ve telefon (geniş) düzeni.
-        final live = wide ? [0.0, 0.0, 547.0, 588.0] : [0.0, 0.0, 658.0, 1000.0];
-        final movie = wide ? [582.0, 3.0, 653.0, 290.0] : [680.0, 0.0, 917.0, 489.0];
-        final series = wide ? [580.0, 322.0, 651.0, 274.0] : [680.0, 511.0, 917.0, 489.0];
-        final liveR = wide ? [0.0, 588.0, 547.0, 56.0] : [0.0, 1000.0, 658.0, 60.0];
-        final seriesR = wide ? [580.0, 596.0, 651.0, 53.0] : [680.0, 1000.0, 917.0, 60.0];
-        final gw = wide ? 1235.0 : 1597.0;
-        final gh = wide ? 649.0 : 1060.0;
-        final cap = wide ? 1.12 : 1.10;
+        // Düz (karşıdan) kartlar. Telefonda kartlar alanı daha çok doldurur (daha fazla esner).
+        const live = [0.0, 0.0, 658.0, 1000.0];
+        const movie = [680.0, 0.0, 917.0, 489.0];
+        const series = [680.0, 511.0, 917.0, 489.0];
+        const liveR = [0.0, 1000.0, 658.0, 60.0];
+        const seriesR = [680.0, 1000.0, 917.0, 60.0];
+        const gw = 1597.0, gh = 1060.0;
+        final cap = wide ? 1.35 : 1.20;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
         if (sx > sy) sx = math.min(sx, sy * cap);
         if (sy > sx) sy = math.min(sy, sx * cap);
@@ -995,11 +996,11 @@ class _HomeViewState extends State<HomeView> {
             height: gh * sy,
             child: Stack(
               children: [
-                at(live, _tile('live', u, big: true, wide: wide)),
-                at(liveR, NeonPicRefl('live', wide: wide)),
-                at(movie, _tile('movie', u, wide: wide)),
-                at(series, _tile('series', u, wide: wide)),
-                at(seriesR, NeonPicRefl('series', wide: wide)),
+                at(live, _tile('live', u, big: true)),
+                at(liveR, NeonPicRefl('live')),
+                at(movie, _tile('movie', u)),
+                at(series, _tile('series', u)),
+                at(seriesR, NeonPicRefl('series')),
               ],
             ),
           ),
