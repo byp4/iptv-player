@@ -982,13 +982,13 @@ class _HomeViewState extends State<HomeView> {
         const series = [680.0, 511.0, 917.0, 489.0];
         const liveR = [0.0, 1000.0, 658.0, 60.0];
         const seriesR = [680.0, 1000.0, 917.0, 60.0];
-        // Telefon (yatay, çok geniş ekran): pic_*_w görselleri, daha geniş kartlar.
-        const liveW = [0.0, 0.0, 789.0, 1000.0];
-        const movieW = [811.0, 0.0, 1123.0, 489.0];
-        const seriesW = [811.0, 511.0, 1123.0, 489.0];
-        const liveRW = [0.0, 1000.0, 789.0, 60.0];
-        const seriesRW = [811.0, 1000.0, 1123.0, 60.0];
-        final gw = wide ? 1934.0 : 1597.0;
+        // Telefon (yatay, çok geniş ekran): pic_*_w görselleri (TV görsellerinin sol/sağ kenardan dengeli uzatılmış hali).
+        const liveW = [0.0, 0.0, 765.0, 1000.0];
+        const movieW = [787.0, 0.0, 1064.0, 489.0];
+        const seriesW = [787.0, 511.0, 1064.0, 489.0];
+        const liveRW = [0.0, 1000.0, 765.0, 60.0];
+        const seriesRW = [787.0, 1000.0, 1064.0, 60.0];
+        final gw = wide ? 1851.0 : 1597.0;
         const gh = 1060.0;
         final cap = wide ? 1.5 : 1.20;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
