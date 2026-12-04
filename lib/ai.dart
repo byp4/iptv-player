@@ -408,6 +408,7 @@ class _AiSheetState extends State<AiSheet> {
     if (!_recPool.containsKey(key)) {
       // "Düşünüyor…" yazısı çizilsin diye arayüze bir nefes ver.
       await Future.delayed(const Duration(milliseconds: 40));
+      await app.loadAllKinds(); // film/diziler bellekte değilse SQLite'tan al
       final kk = key.split('|');
       final k = kk[0] == 'series' ? Kind.series : Kind.movie;
       final gs = kk.length > 1 && kk[1].isNotEmpty ? kk[1].split(',') : <String>[];
@@ -621,6 +622,7 @@ class _AiSheetState extends State<AiSheet> {
         for (final k in (r['keywords'] is List ? r['keywords'] as List : const []))
           '$k'.trim()
       ].where((e) => e.isNotEmpty).toList();
+      await app.loadAllKinds();
       final res = _search('${r['kind'] ?? 'any'}', kw);
       await _bump();
       final reply = '${r['reply'] ?? ''}'.trim();

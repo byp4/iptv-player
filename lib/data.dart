@@ -545,6 +545,11 @@ const _scopedKeys = [
   'my_series_'
 ];
 
+class _IntBox {
+  final int v;
+  const _IntBox(this.v);
+}
+
 class AppState extends ChangeNotifier {
   List<Account> allAccounts = [];
   String? activeId;
@@ -709,11 +714,12 @@ class AppState extends ChangeNotifier {
       ? hiddenLive
       : (k == Kind.movie ? hiddenMovie : hiddenSeries);
 
-  bool groupHidden(Channel c) {
-    final g = groupOf(c);
-    if (hiddenOf(c.kind).contains(g)) return true;
+  bool groupHiddenName(Kind k, String g) {
+    if (hiddenOf(k).contains(g)) return true;
     return b('hide_global') && g.toLowerCase().contains('global');
   }
+
+  bool groupHidden(Channel c) => groupHiddenName(c.kind, groupOf(c));
 
   Account? get active {
     final pid = profileId ?? '';
@@ -732,36 +738,187 @@ class AppState extends ChangeNotifier {
 
   String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
 
-  List<Channel> itemsOf(Kind k) => _memo(
-      'items_${k.name}',
-      () => channels.where((c) => c.kind == k && !groupHidden(c)).toList());
+  // ---- Bellek / veritabanı çift modu ----
+  // memKinds: hangi türlerin öğeleri `channels` içinde (bellekte). Açılışta yalnızca canlı
+  // yayınlar bellekte olur; film ve diziler SQLite'tan sorgulanır (sayı, kategori, sayfa).
+  Set<Kind> memKinds = {};
 
-  int count(Kind k) => itemsOf(k).length;
+  bool inMem(Kind k) => !AppDb.ok || memKinds.contains(k);
 
-  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
-        final m = <String, int>{};
-        for (final c in itemsOf(k)) {
-          final g = groupOf(c);
-          m[g] = (m[g] ?? 0) + 1;
+  String? get _acc => active?.id;
+
+  List<Channel> itemsOf(Kind k) => _memo('items_${k.name}', () {
+        if (inMem(k)) {
+          return channels.where((c) => c.kind == k && !groupHidden(c)).toList();
         }
-        final names =
-            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
-        return [for (final n in names) CatInfo(n, m[n]!)];
+        final id = _acc;
+        if (id == null) return <Channel>[];
+        return AppDb.kindItems(id, k)
+            .where((c) => !groupHidden(c))
+            .toList();
       });
 
-  List<Channel> inGroup(Kind k, String? g) => g == null
-      ? itemsOf(k)
-      : _memo('grp_${k.name}_$g',
-          () => itemsOf(k).where((c) => groupOf(c) == g).toList());
+  // Kategori (ad, sayı) listesi: bellekteyse öğelerden, değilse SQL GROUP BY ile.
+  List<CatInfo> _rawCats(Kind k) {
+    if (inMem(k)) {
+      final m = <String, int>{};
+      for (final c in channels) {
+        if (c.kind != k || groupHidden(c)) continue;
+        final g = groupOf(c);
+        m[g] = (m[g] ?? 0) + 1;
+      }
+      return [for (final e in m.entries) CatInfo(e.key, e.value)];
+    }
+    final id = _acc;
+    if (id == null) return const <CatInfo>[];
+    return [
+      for (final c in AppDb.kindStats(id, k))
+        if (!groupHiddenName(k, c.name)) c
+    ];
+  }
+
+  int count(Kind k) => _memo<_IntBox>('cnt_${k.name}', () {
+        var n = 0;
+        for (final c in _rawCats(k)) {
+          n += c.count;
+        }
+        return _IntBox(n);
+      }).v;
+
+  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
+        final raw = _rawCats(k);
+        final cnt = {for (final c in raw) c.name: c.count};
+        final names = sortStrings(
+            [for (final c in raw) c.name], s('cat_sort_${k.name}', 'default'));
+        return [for (final n in names) CatInfo(n, cnt[n]!)];
+      });
+
+  List<Channel> inGroup(Kind k, String? g) {
+    if (g == null) return itemsOf(k);
+    return _memo('grp_${k.name}_$g', () {
+      if (inMem(k)) {
+        return itemsOf(k).where((c) => groupOf(c) == g).toList();
+      }
+      final id = _acc;
+      if (id == null || groupHiddenName(k, g)) return <Channel>[];
+      return AppDb.kindItems(id, k, group: g);
+    });
+  }
 
   List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
-        final l = [...itemsOf(k)];
+        List<Channel> l;
+        if (inMem(k)) {
+          l = [...itemsOf(k)];
+        } else {
+          final id = _acc;
+          if (id == null) return <Channel>[];
+          // En yeniler SQL'den alınır (tüm tür belleğe çekilmez).
+          l = AppDb.newest(id, k, 3000)
+              .where((c) => !groupHidden(c))
+              .toList();
+        }
         if (l.isEmpty) return <Channel>[];
         l.sort((a, b) => b.added.compareTo(a.added));
         final recentItems = l.take(400).toList();
         recentItems.sort((a, b) => b.rating.compareTo(a.rating));
         return recentItems.take(15).where((c) => c.logo != null).toList();
       });
+
+  /// Adresleri kayıtlara çevirir: önce bellekteki öğeler, kalanlar SQLite'tan.
+  Map<String, Channel> findByUrls(Iterable<String> urls, {Kind? kind}) {
+    final want = urls.toSet();
+    final found = <String, Channel>{};
+    if (want.isEmpty) return found;
+    for (final c in channels) {
+      if (kind != null && c.kind != kind) continue;
+      if (want.contains(c.url)) {
+        found[c.url] = c;
+        if (found.length == want.length) return found;
+      }
+    }
+    final id = _acc;
+    if (id != null && AppDb.ok) {
+      final rest = want.where((u) => !found.containsKey(u));
+      for (final c in AppDb.byUrls(id, rest, kind: kind)) {
+        found.putIfAbsent(c.url, () => c);
+      }
+    }
+    return found;
+  }
+
+  /// Favoriler (tür verilirse yalnızca o tür).
+  List<Channel> favItems({Kind? kind}) {
+    final m = findByUrls(favorites, kind: kind);
+    return m.values.toList();
+  }
+
+  /// Son izlenenler, en yeni başta.
+  List<Channel> recentItems() {
+    final m = findByUrls(recent);
+    return [
+      for (final u in recent)
+        if (m[u] != null) m[u]!
+    ];
+  }
+
+  /// Arama: bellekteki türlerde bellekten, diğerlerinde SQLite'tan (katlanmış ad üzerinden).
+  List<Channel> searchAll(String q, {int limit = 300}) {
+    final out = <Channel>[];
+    for (final c in channels) {
+      if (foldedName(c).contains(q)) {
+        out.add(c);
+        if (out.length >= limit) return out;
+      }
+    }
+    final id = _acc;
+    if (id != null && AppDb.ok) {
+      final dbKinds = [
+        for (final k in Kind.values)
+          if (!memKinds.contains(k)) k
+      ];
+      if (dbKinds.isNotEmpty) {
+        out.addAll(AppDb.search(id, q, dbKinds, limit - out.length));
+      }
+    }
+    return out;
+  }
+
+  /// Kategori adları (ayarlardaki seçici için).
+  List<String> groupNames(Kind? k) {
+    final seen = <String>{};
+    for (final c in channels) {
+      if (k != null && c.kind != k) continue;
+      seen.add(groupOf(c));
+    }
+    final id = _acc;
+    if (id != null && AppDb.ok) {
+      final kinds = k != null ? [k] : Kind.values;
+      for (final kk in kinds) {
+        if (!memKinds.contains(kk)) seen.addAll(AppDb.groupNames(id, kk));
+      }
+    }
+    return seen.toList();
+  }
+
+  /// Bellekte olmayan türleri de belleğe alır (yalnızca AI gibi tüm listeyi gezen özellikler için).
+  Future<void> loadAllKinds() async {
+    final a = active;
+    if (a == null || !AppDb.ok) return;
+    final miss = [
+      for (final k in Kind.values)
+        if (!memKinds.contains(k)) k.index
+    ];
+    if (miss.isEmpty) return;
+    try {
+      final g = await compute(
+          dbLoadChannels, <Object?>[AppDb.path, a.id, miss]);
+      if (active?.id != a.id) return;
+      channels = [...channels, ...g.list];
+      memKinds = {...Kind.values};
+      _invalidate();
+      notifyListeners();
+    } catch (_) {}
+  }
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -852,8 +1009,8 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Listeyi SQLite'a yazar (ayrı isolate, tek işlem). Bittiğinde bellekteki bölüm
-  /// haritası boşaltılır: bölümler artık [episodesOf] ile veritabanından okunur.
+  /// Listeyi SQLite'a yazar (ayrı isolate, tek işlem). Başarılıysa bellek boşaltılır:
+  /// bölümler ve film/diziler artık SQLite'tan sorgulanır, bellekte yalnızca canlı kalır.
   Future<void> _writeCache(Account a, List<Channel> grouped,
       Map<String, List<Channel>> eps) async {
     if (!AppDb.ok) return;
@@ -865,7 +1022,12 @@ class AppState extends ChangeNotifier {
         eps,
         DateTime.now().millisecondsSinceEpoch
       ]);
-      if (activeId == a.id && identical(mSeriesEps, eps)) mSeriesEps = {};
+      if (activeId != a.id) return;
+      if (identical(mSeriesEps, eps)) mSeriesEps = {};
+      channels = channels.where((c) => c.kind == Kind.live).toList();
+      memKinds = {Kind.live};
+      _invalidate();
+      notifyListeners();
     } catch (_) {}
   }
 
@@ -1188,33 +1350,30 @@ class AppState extends ChangeNotifier {
           }
           mSeriesEps = {};
           channels = q.list;
+          memKinds = {Kind.live};
           _invalidate();
           qMs = sw.elapsedMilliseconds;
           loadTiming =
               'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
           notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
         }
-        // 2) Film + dizi (bölümler hariç; bölümler istenince okunur).
-        final r = await compute(dbLoadChannels, <Object?>[
-          AppDb.path,
-          a.id,
-          [Kind.movie.index, Kind.series.index]
-        ]);
-        if (my != _token) return;
-        g = GroupedList([...q.list, ...r.list], <String, List<Channel>>{});
-        g.tParse = q.tParse + r.tParse;
+        // Film ve diziler belleğe ALINMAZ: sayı/kategori/sayfa SQLite'tan sorgulanır.
+        g = GroupedList(q.list, <String, List<Channel>>{});
+        g.tParse = q.tParse;
         g.fromV3 = true;
       } else {
         final lf = await _legacyCacheFile(a);
         g = await compute(loadCacheAndGroup, lf.path);
         if (my != _token) return;
       }
-      if (g.list.isEmpty) throw Exception('boş');
+      // SQLite'ta kayıt varsa (yalnızca film/dizi içeren hesaplar dahil) boş canlı liste hata değildir.
+      if (legacy && g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
       channels = g.list;
+      memKinds = legacy ? {...Kind.values} : {Kind.live};
       _invalidate();
       loadTiming =
-          '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • veritabanı okuma ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+          '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${legacy ? 'taşıma • ' : 'bellekte yalnızca canlı • '}${g.list.length} içerik • veritabanı okuma ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
         // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
@@ -1260,6 +1419,7 @@ class AppState extends ChangeNotifier {
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;
+      memKinds = {...Kind.values};
       _invalidate();
       notifyListeners();
       _loadInfo(a, force: true);
@@ -1321,6 +1481,7 @@ class AppState extends ChangeNotifier {
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;
+      memKinds = {...Kind.values};
       _invalidate();
       progress = 1;
       _loadInfo(a, force: true);
@@ -1531,14 +1692,7 @@ class AppState extends ChangeNotifier {
   List<Channel> myListItems(Kind k) {
     final urls = k == Kind.series ? mySeries : myMovies;
     if (urls.isEmpty) return const [];
-    final want = urls.toSet();
-    final found = <String, Channel>{};
-    for (final c in channels) {
-      if (c.kind == k && want.contains(c.url)) {
-        found[c.url] = c;
-        if (found.length == want.length) break;
-      }
-    }
+    final found = findByUrls(urls, kind: k);
     return [
       for (final u in urls)
         if (found[u] != null) found[u]!
@@ -1662,11 +1816,8 @@ class AppState extends ChangeNotifier {
     if (k == null) {
       recent = [];
     } else {
-      final urls = <String>{};
-      for (final c in channels) {
-        if (c.kind == k) urls.add(c.url);
-      }
-      recent = recent.where((u) => !urls.contains(u)).toList();
+      final m = findByUrls(recent, kind: k); // yalnızca bu türdekiler
+      recent = recent.where((u) => !m.containsKey(u)).toList();
     }
     notifyListeners();
     final a = active;

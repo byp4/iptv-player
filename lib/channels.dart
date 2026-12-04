@@ -16,13 +16,9 @@ class ChannelsPage extends StatelessWidget {
           builder: (context, _) {
             List<Channel> l;
             if (special == 'fav') {
-              l = app.channels.where((c) => app.isFav(c.url)).toList();
+              l = app.favItems();
             } else {
-              final idx = {
-                for (int i = 0; i < app.recent.length; i++) app.recent[i]: i
-              };
-              l = app.channels.where((c) => idx.containsKey(c.url)).toList();
-              l.sort((a, b) => idx[a.url]!.compareTo(idx[b.url]!));
+              l = app.recentItems();
             }
             if (l.isEmpty) {
               return Center(
@@ -108,10 +104,7 @@ class _SearchPageState extends State<SearchPage> {
                   child: Text('En az 2 harf yaz',
                       style: TextStyle(color: Colors.white54)));
             }
-            final l = app.channels
-                .where((c) => foldedName(c).contains(_q))
-                .take(300)
-                .toList();
+            final l = app.searchAll(_q, limit: 300);
             if (l.isEmpty) {
               return const Center(
                   child:

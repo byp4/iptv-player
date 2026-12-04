@@ -575,12 +575,7 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   }
 
   List<String> _loadGroups() {
-    final seen = <String>{};
-    final l = <String>[];
-    for (final c in app.channels) {
-      if (widget.kind != null && c.kind != widget.kind) continue;
-      if (seen.add(groupOf(c))) l.add(groupOf(c));
-    }
+    final l = app.groupNames(widget.kind);
     l.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return l;
   }

@@ -16,7 +16,7 @@ part of 'main.dart';
 //  Ana isolate yalnızca küçük, indeksli sorgular çalıştırır.
 // ======================================================================
 
-const int _kDbVersion = 1;
+const int _kDbVersion = 2;
 
 const List<String> _kSchema = [
   '''CREATE TABLE IF NOT EXISTS channels(
@@ -31,9 +31,11 @@ const List<String> _kSchema = [
     rating REAL NOT NULL,
     added INTEGER NOT NULL,
     tvg TEXT NOT NULL,
-    ep TEXT NOT NULL
+    ep TEXT NOT NULL,
+    fname TEXT NOT NULL DEFAULT ''
   )''',
   'CREATE INDEX IF NOT EXISTS ix_ch_main ON channels(acc, ep, kind, ord)',
+  'CREATE INDEX IF NOT EXISTS ix_ch_grp ON channels(acc, ep, kind, grp)',
   'CREATE INDEX IF NOT EXISTS ix_ch_url ON channels(acc, url)',
   '''CREATE TABLE IF NOT EXISTS ch_meta(
     acc TEXT PRIMARY KEY,
@@ -166,6 +168,12 @@ class AppDb {
     if (v >= _kDbVersion) return;
     db.execute('BEGIN');
     try {
+      if (v == 1) {
+        // v1 -> v2: channels tablosuna arama sütunu (fname) eklendi. Bu yalnızca önbellek
+        // olduğundan eski satırlar silinir; liste bir sonraki açılışta bir kez yeniden iner.
+        db.execute('DROP TABLE IF EXISTS channels');
+        db.execute('DELETE FROM ch_meta');
+      }
       for (final s in _kSchema) {
         db.execute(s);
       }
@@ -217,6 +225,123 @@ class AppDb {
     }
   }
 
+  // ---- Sorgu yardımcıları (ana isolate, küçük/indeksli sorgular). Hepsi hata yutar. ----
+
+  /// Kategori adı -> (öğe sayısı), ilk görünüş sırasıyla. Boş grup 'Diğer' olur.
+  static List<CatInfo> kindStats(String acc, Kind k) {
+    final d = _db;
+    if (d == null) return const <CatInfo>[];
+    try {
+      final rs = d.select(
+          "SELECT CASE WHEN grp = '' THEN 'Diğer' ELSE grp END AS g, "
+          'COUNT(*) AS n, MIN(ord) AS o FROM channels '
+          "WHERE acc = ? AND ep = '' AND kind = ? GROUP BY g ORDER BY o",
+          [acc, k.index]);
+      return [
+        for (final r in rs.rows) CatInfo(r[0] as String, (r[1] as num).toInt())
+      ];
+    } catch (_) {
+      return const <CatInfo>[];
+    }
+  }
+
+  /// Bir türün öğeleri; group verilirse yalnızca o kategori (liste sırasıyla).
+  static List<Channel> kindItems(String acc, Kind k, {String? group, int? limit}) {
+    final d = _db;
+    if (d == null) return const <Channel>[];
+    try {
+      final w = StringBuffer("acc = ? AND ep = '' AND kind = ?");
+      final p = <Object?>[acc, k.index];
+      if (group != null) {
+        if (group == 'Diğer') {
+          w.write(" AND (grp = '' OR grp = 'Diğer')");
+        } else {
+          w.write(' AND grp = ?');
+          p.add(group);
+        }
+      }
+      final rs = d.select(
+          'SELECT $_kChCols FROM channels WHERE $w ORDER BY ord'
+          '${limit != null ? ' LIMIT $limit' : ''}',
+          p);
+      return [for (final r in rs.rows) _chOfRow(r)];
+    } catch (_) {
+      return const <Channel>[];
+    }
+  }
+
+  /// En yeni eklenen [limit] öğe (tüm tür okunmaz).
+  static List<Channel> newest(String acc, Kind k, int limit) {
+    final d = _db;
+    if (d == null) return const <Channel>[];
+    try {
+      final rs = d.select(
+          'SELECT $_kChCols FROM channels '
+          "WHERE acc = ? AND ep = '' AND kind = ? ORDER BY added DESC LIMIT $limit",
+          [acc, k.index]);
+      return [for (final r in rs.rows) _chOfRow(r)];
+    } catch (_) {
+      return const <Channel>[];
+    }
+  }
+
+  /// Verilen adreslerin kayıtları (tür, sıra) düzeninde. Büyük listeler parça parça sorulur.
+  static List<Channel> byUrls(String acc, Iterable<String> urls, {Kind? kind}) {
+    final d = _db;
+    if (d == null) return const <Channel>[];
+    final all = urls.toList();
+    final out = <Channel>[];
+    try {
+      for (var i = 0; i < all.length; i += 400) {
+        final part = all.sublist(i, i + 400 > all.length ? all.length : i + 400);
+        final ph = List.filled(part.length, '?').join(',');
+        final rs = d.select(
+            'SELECT $_kChCols FROM channels '
+            "WHERE acc = ? AND ep = '' AND url IN ($ph)"
+            '${kind != null ? ' AND kind = ${kind.index}' : ''} '
+            'ORDER BY kind, ord',
+            [acc, ...part]);
+        for (final r in rs.rows) {
+          out.add(_chOfRow(r));
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  /// Katlanmış ada göre arama (yalnızca verilen türlerde). q zaten foldTr'den geçmiş olmalı.
+  static List<Channel> search(String acc, String q, List<Kind> kinds, int limit) {
+    final d = _db;
+    if (d == null || kinds.isEmpty) return const <Channel>[];
+    try {
+      final ks = kinds.map((e) => e.index).join(',');
+      final rs = d.select(
+          'SELECT $_kChCols FROM channels '
+          "WHERE acc = ? AND ep = '' AND kind IN ($ks) AND instr(fname, ?) > 0 "
+          'ORDER BY kind, ord LIMIT $limit',
+          [acc, q]);
+      return [for (final r in rs.rows) _chOfRow(r)];
+    } catch (_) {
+      return const <Channel>[];
+    }
+  }
+
+  /// Kategori adları (boş = 'Diğer'); kind null ise tüm türler.
+  static List<String> groupNames(String acc, Kind? k) {
+    final d = _db;
+    if (d == null) return const <String>[];
+    try {
+      final rs = d.select(
+          "SELECT DISTINCT CASE WHEN grp = '' THEN 'Diğer' ELSE grp END "
+          "FROM channels WHERE acc = ? AND ep = ''"
+          '${k != null ? ' AND kind = ${k.index}' : ''}',
+          [acc]);
+      return [for (final r in rs.rows) r[0] as String];
+    } catch (_) {
+      return const <String>[];
+    }
+  }
+
   /// Tüm EPG verisini siler (fabrika ayarına dönüşte).
   static void clearEpg() {
     exec('DELETE FROM epg_prog');
@@ -245,20 +370,20 @@ int dbSaveChannels(List<Object?> args) {
       db.execute('DELETE FROM channels WHERE acc = ?', [acc]);
       final ins = db.prepare(
           'INSERT INTO channels(acc, ord, name, url, logo, grp, kind, cid, '
-          'rating, added, tvg, ep) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+          'rating, added, tvg, ep, fname) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
       var ord = 0;
       try {
         for (final c in list) {
           ins.execute([
             acc, ord++, c.name, c.url, c.logo, c.group, c.kind.index, c.id,
-            c.rating, c.added, c.tvgId, '' //
+            c.rating, c.added, c.tvgId, '', foldTr(c.name) //
           ]);
         }
         for (final e in eps.entries) {
           for (final c in e.value) {
             ins.execute([
               acc, ord++, c.name, c.url, c.logo, c.group, c.kind.index, c.id,
-              c.rating, c.added, c.tvgId, e.key //
+              c.rating, c.added, c.tvgId, e.key, '' //
             ]);
           }
         }
