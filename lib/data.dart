@@ -742,6 +742,7 @@ class AppState extends ChangeNotifier {
   // memKinds: hangi türlerin öğeleri `channels` içinde (bellekte). Açılışta yalnızca canlı
   // yayınlar bellekte olur; film ve diziler SQLite'tan sorgulanır (sayı, kategori, sayfa).
   Set<Kind> memKinds = {};
+  bool dbWriting = false; // liste SQLite'a yazılırken true (EPG içe aktarma bekler)
 
   bool inMem(Kind k) => !AppDb.ok || memKinds.contains(k);
 
@@ -759,7 +760,10 @@ class AppState extends ChangeNotifier {
       });
 
   // Kategori (ad, sayı) listesi: bellekteyse öğelerden, değilse SQL GROUP BY ile.
-  List<CatInfo> _rawCats(Kind k) {
+  List<CatInfo> _rawCats(Kind k) =>
+      _memo('raw_${k.name}', () => _rawCatsCalc(k));
+
+  List<CatInfo> _rawCatsCalc(Kind k) {
     if (inMem(k)) {
       final m = <String, int>{};
       for (final c in channels) {
@@ -1014,6 +1018,7 @@ class AppState extends ChangeNotifier {
   Future<void> _writeCache(Account a, List<Channel> grouped,
       Map<String, List<Channel>> eps) async {
     if (!AppDb.ok) return;
+    dbWriting = true;
     try {
       await compute(dbSaveChannels, <Object?>[
         AppDb.path,
@@ -1028,7 +1033,11 @@ class AppState extends ChangeNotifier {
       memKinds = {Kind.live};
       _invalidate();
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      AppDb.lastError = 'liste yazma: $e';
+    } finally {
+      dbWriting = false;
+    }
   }
 
   /// Bir dizinin bölümleri: bellekte (yeni indirilen) varsa oradan, yoksa SQLite'tan.
@@ -1442,7 +1451,7 @@ class AppState extends ChangeNotifier {
     progress = 0.02;
     progressLabel = 'Hazırlanıyor…';
     for (final k in Kind.values) {
-      final n = channels.where((c) => c.kind == k).length;
+      final n = count(k);
       if (n > 0) prevCount[k] = n;
     }
     stageFrac.clear();

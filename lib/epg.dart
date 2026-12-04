@@ -224,9 +224,12 @@ Future<int> epgImportFile(List<Object> args) async {
       await for (final chunk in text) {
         buf = buf.isEmpty ? chunk : buf + chunk;
         var pos = 0;
+        // Konumlar önbelleğe alınır: bulunamayan etiket için tamponun tamamını her
+        // programda yeniden taramak (O(n²)) içe aktarmayı dakikalarca uzatıyordu.
+        var cs = -2, ps = -2; // -2: hesaplanmadı, -1: bu tamponda yok
         while (true) {
-          final cs = buf.indexOf('<channel ', pos);
-          final ps = buf.indexOf('<programme ', pos);
+          if (cs != -1 && cs < pos) cs = buf.indexOf('<channel ', pos);
+          if (ps != -1 && ps < pos) ps = buf.indexOf('<programme ', pos);
           if (cs < 0 && ps < 0) {
             final lt = buf.lastIndexOf('<');
             pos = lt >= pos ? lt : buf.length; // yarım kalmış etiketi sakla
@@ -363,6 +366,8 @@ class EpgService {
   static DateTime? _xmltvAt;
   static int _gen = 0;
   static bool _importing = false;
+  static String status = ''; // teşhis: Ayarlar'da gösterilir
+  static int _warmTries = 0;
   static Future<void>? _loading;
 
   static String _srcOf(String url) =>
@@ -723,17 +728,20 @@ class EpgService {
       if (res.statusCode != 200) return;
       final sink = tmp.openWrite();
       var total = 0;
+      status = 'indiriliyor…';
       try {
-        await for (final chunk
-            in res.stream.timeout(const Duration(seconds: 45))) {
+        // addStream: diske yazma yavaşsa ağ okuması beklenir (RAM'de birikme olmaz).
+        await sink.addStream(
+            res.stream.timeout(const Duration(seconds: 45)).map((chunk) {
           total += chunk.length;
           if (total > 250 * 1024 * 1024) throw Exception('EPG çok büyük');
-          sink.add(chunk);
-        }
+          return chunk;
+        }));
       } finally {
         await sink.close();
       }
-      await compute(epgImportFile, <Object>[
+      status = 'işleniyor… (${(total / 1048576).toStringAsFixed(1)} MB)';
+      final n = await compute(epgImportFile, <Object>[
         AppDb.path,
         _srcOf(url),
         gen,
@@ -743,6 +751,11 @@ class EpgService {
       _xmltvUrl = url;
       _xmltvAt = DateTime.now();
       _gen = gen;
+      status = 'hazır: $n program';
+    } catch (e) {
+      status = 'hata: $e';
+      AppDb.lastError = 'EPG: $e';
+      rethrow;
     } finally {
       _importing = false;
       client.close();
@@ -754,6 +767,13 @@ class EpgService {
 
   /// Liste açılır açılmaz rehberi arkada hazırlar (veritabanından bağlar ya da indirir).
   static Future<void> warmUp() async {
+    // Liste indirilirken / veritabanına yazılırken ağır EPG işini bekletir (takılmayı önler).
+    if ((app.loading || app.softLoading || app.dbWriting) && _warmTries++ < 30) {
+      status = 'liste hazırlanıyor, EPG bekliyor…';
+      Future.delayed(const Duration(seconds: 8), warmUp);
+      return;
+    }
+    _warmTries = 0;
     try {
       final manual = app.s('epg_url').trim();
       String? url = manual.isNotEmpty ? manual : null;

@@ -16,7 +16,7 @@ part of 'main.dart';
 //  Ana isolate yalnızca küçük, indeksli sorgular çalıştırır.
 // ======================================================================
 
-const int _kDbVersion = 2;
+const int _kDbVersion = 3;
 
 const List<String> _kSchema = [
   '''CREATE TABLE IF NOT EXISTS channels(
@@ -36,6 +36,16 @@ const List<String> _kSchema = [
   )''',
   'CREATE INDEX IF NOT EXISTS ix_ch_main ON channels(acc, ep, kind, ord)',
   'CREATE INDEX IF NOT EXISTS ix_ch_grp ON channels(acc, ep, kind, grp)',
+  'CREATE INDEX IF NOT EXISTS ix_ch_added ON channels(acc, ep, kind, added DESC)',
+  // Kategori sayıları kaydedilirken hazırlanır: açılışta 100 bin satırı taramak gerekmez.
+  '''CREATE TABLE IF NOT EXISTS ch_groups(
+    acc TEXT NOT NULL,
+    kind INTEGER NOT NULL,
+    grp TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    o INTEGER NOT NULL,
+    PRIMARY KEY(acc, kind, grp)
+  ) WITHOUT ROWID''',
   'CREATE INDEX IF NOT EXISTS ix_ch_url ON channels(acc, url)',
   '''CREATE TABLE IF NOT EXISTS ch_meta(
     acc TEXT PRIMARY KEY,
@@ -79,6 +89,17 @@ const List<String> _kSchema = [
   )''',
 ];
 
+const String _kGroupsFill =
+    "INSERT INTO ch_groups(acc, kind, grp, n, o) "
+    "SELECT acc, kind, CASE WHEN grp = '' THEN 'Diğer' ELSE grp END AS g, "
+    "COUNT(*), MIN(ord) FROM channels WHERE ep = '' GROUP BY acc, kind, g";
+
+const String _kGroupsFillOne =
+    "INSERT INTO ch_groups(acc, kind, grp, n, o) "
+    "SELECT acc, kind, CASE WHEN grp = '' THEN 'Diğer' ELSE grp END AS g, "
+    "COUNT(*), MIN(ord) FROM channels WHERE acc = ? AND ep = '' "
+    "GROUP BY acc, kind, g";
+
 class ChMeta {
   final int ts; // yazıldığı an (ms)
   final int n; // üst düzey öğe sayısı
@@ -102,6 +123,7 @@ Channel _chOfRow(List<Object?> r) => Channel(
 
 class AppDb {
   static String path = '';
+  static String lastError = ''; // teşhis için (Ayarlar > Hakkında)
   static sq.Database? _db;
 
   static bool get ok => _db != null;
@@ -124,7 +146,8 @@ class AppDb {
     }
     try {
       _db = openAt(path, migrate: true);
-    } catch (_) {
+    } catch (e) {
+      lastError = 'açılış: $e';
       // Bozuk dosya: veritabanı yalnızca önbellek olduğu için silip yeniden kur.
       try {
         _db?.dispose();
@@ -176,6 +199,11 @@ class AppDb {
       }
       for (final s in _kSchema) {
         db.execute(s);
+      }
+      if (v >= 1 && v < 3) {
+        // v2 -> v3: kategori özet tablosunu mevcut satırlardan üret (liste yeniden inmez).
+        db.execute('DELETE FROM ch_groups');
+        db.execute(_kGroupsFill, []);
       }
       db.execute('PRAGMA user_version = $_kDbVersion');
       db.execute('COMMIT');
@@ -232,6 +260,15 @@ class AppDb {
     final d = _db;
     if (d == null) return const <CatInfo>[];
     try {
+      final fast = d.select(
+          'SELECT grp, n FROM ch_groups WHERE acc = ? AND kind = ? ORDER BY o',
+          [acc, k.index]);
+      if (fast.isNotEmpty) {
+        return [
+          for (final r in fast.rows)
+            CatInfo(r[0] as String, (r[1] as num).toInt())
+        ];
+      }
       final rs = d.select(
           "SELECT CASE WHEN grp = '' THEN 'Diğer' ELSE grp END AS g, "
           'COUNT(*) AS n, MIN(ord) AS o FROM channels '
@@ -342,6 +379,28 @@ class AppDb {
     }
   }
 
+  /// Ayarlar'daki teşhis satırı.
+  static String diag() {
+    final d = _db;
+    if (d == null) {
+      return 'Veritabanı AÇILAMADI${lastError.isEmpty ? '' : ': $lastError'}';
+    }
+    try {
+      int one(String sql) => (d.select(sql).rows.first[0] as num).toInt();
+      var size = 0;
+      for (final s in const ['', '-wal']) {
+        final f = File('$path$s');
+        if (f.existsSync()) size += f.lengthSync();
+      }
+      return 'Veritabanı tamam • kanal satırı ${one('SELECT COUNT(*) FROM channels')}'
+          ' • EPG program ${one('SELECT COUNT(*) FROM epg_prog')}'
+          ' • dosya ${(size / 1048576).toStringAsFixed(1)} MB'
+          '${lastError.isEmpty ? '' : '\nSon hata: $lastError'}';
+    } catch (e) {
+      return 'Veritabanı okunamadı: $e';
+    }
+  }
+
   /// Tüm EPG verisini siler (fabrika ayarına dönüşte).
   static void clearEpg() {
     exec('DELETE FROM epg_prog');
@@ -368,6 +427,7 @@ int dbSaveChannels(List<Object?> args) {
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute('DELETE FROM channels WHERE acc = ?', [acc]);
+      db.execute('DELETE FROM ch_groups WHERE acc = ?', [acc]);
       final ins = db.prepare(
           'INSERT INTO channels(acc, ord, name, url, logo, grp, kind, cid, '
           'rating, added, tvg, ep, fname) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -390,6 +450,7 @@ int dbSaveChannels(List<Object?> args) {
       } finally {
         ins.dispose();
       }
+      db.execute(_kGroupsFillOne, [acc]);
       db.execute('INSERT OR REPLACE INTO ch_meta(acc, ts, n) VALUES(?,?,?)',
           [acc, ts, list.length]);
       db.execute('COMMIT');

@@ -416,6 +416,9 @@ class _SettingsViewState extends State<SettingsView> {
                   ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
                   : app.loadTiming,
               onTap: () {}),
+          _row(Icons.storage, 'Veritabanı / EPG durumu',
+              sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
+              onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
               trailing: _pill(res), onTap: () {}),
           _row(Icons.workspace_premium, 'Premium',
