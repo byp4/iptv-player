@@ -16,6 +16,8 @@ dependencies:
   path_provider: ^2.1.4
   qr_flutter: ^4.1.0
   crypto: ^3.0.3
+  sqlite3: ^2.9.0
+  sqlite3_flutter_libs: ^0.5.23
   android_id: ^0.4.0
   media_kit: ^1.1.11
   media_kit_video: ^1.2.5
