@@ -33,10 +33,12 @@ String _unesc(String s) => s
     .replaceAll('&apos;', "'")
     .replaceAll('&#39;', "'");
 
+final RegExp _xmlTimeRe =
+    RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?');
+final RegExp _langRe = RegExp(r'lang="([^"]*)"');
+
 int? _xmlTime(String s) {
-  final m = RegExp(
-          r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?')
-      .firstMatch(s.trim());
+  final m = _xmlTimeRe.firstMatch(s.trim());
   if (m == null) return null;
   var t = DateTime.utc(
     int.parse(m.group(1)!),
@@ -122,7 +124,7 @@ String _epgKey(String displayName, String id) {
 List<String> _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
   String val(RegExpMatch m) => _unesc(m.group(2) ?? m.group(3) ?? '').trim();
   String lang(RegExpMatch m) =>
-      (RegExp(r'lang="([^"]*)"').firstMatch(m.group(1) ?? '')?.group(1) ?? '')
+      (_langRe.firstMatch(m.group(1) ?? '')?.group(1) ?? '')
           .toLowerCase();
   for (final p in prefs) {
     for (final m in ms) {
@@ -149,97 +151,191 @@ List<String> _xmlPick(List<RegExpMatch> ms, List<String> prefs, bool strict) {
   return ['', ''];
 }
 
-// XMLTV dosyasını ayrıştırır. Yalnızca yakın zamandaki programları tutar.
-// args: [bytes, uygulama dili]. Başlık/açıklama, kanalın ülkesinin diline göre seçilir.
-Map<String, List<List<Object>>> parseXmltv(List<Object> args) {
-  final bytes = args[0] as Uint8List;
-  final appLang = args[1] as String;
-  final cachePath = args.length > 2 ? args[2] as String : '';
-  final srcUrl = args.length > 3 ? args[3] as String : '';
-  List<int> raw = bytes;
-  if (raw.length > 2 && raw[0] == 0x1f && raw[1] == 0x8b) {
-    raw = gzip.decode(raw);
-  }
-  final text = utf8.decode(raw, allowMalformed: true);
-  final idToKey = <String, String>{};
-  for (final m in RegExp(
-          r'<channel\s+id="([^"]*)"[^>]*>\s*<display-name[^>]*>([^<]*)</display-name>')
-      .allMatches(text)) {
-    idToKey[m.group(1)!] = _epgKey(_unesc(m.group(2)!), m.group(1)!);
-  }
-  final now = DateTime.now().millisecondsSinceEpoch;
-  final from = now - 3 * 3600 * 1000;
-  final to = now + 36 * 3600 * 1000;
-  final out = <String, List<List<Object>>>{};
-  final seen = <String>{};
-  final attrRe = RegExp(r'(\w+)="([^"]*)"');
-  final titleRe = RegExp(
-      r'<title([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</title>',
-      dotAll: true);
-  final descRe = RegExp(
-      r'<desc([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</desc>',
-      dotAll: true);
-  for (final m in RegExp(r'<programme\s+([^>]*)>(.*?)</programme>',
-          dotAll: true)
-      .allMatches(text)) {
-    final attrs = {
-      for (final a in attrRe.allMatches(m.group(1)!)) a.group(1)!: a.group(2)!
-    };
-    final s = _xmlTime(attrs['start'] ?? '');
-    final e = _xmlTime(attrs['stop'] ?? '');
-    if (s == null || e == null || e < from || s > to) continue;
-    final chId = attrs['channel'] ?? '';
-    final key = idToKey[chId] ?? _epgKey(chId, chId);
-    final cc = key.substring(0, key.indexOf('|'));
-    final chLang = _epgCcLang[cc];
-    final prefs = <String>[if (chLang != null) chLang, appLang];
-    final body = m.group(2) ?? '';
-    final tp = _xmlPick(titleRe.allMatches(body).toList(), prefs, false);
-    final title = tp[0];
-    if (epgJunkTitle(title)) continue; // boş / anlamsız başlık görünmesin
-    final dupKey = !seen.add('$key|$s|$e'); // aynı kanal+saat tekrarı
-    final dupId = !seen.add('id:$chId|$s|$e');
-    if (dupKey && dupId) continue;
-    final desc =
-        _xmlPick(descRe.allMatches(body).toList(), prefs, chLang != null)[0];
-    final row = <Object>[title, s, e, desc, tp[1]];
-    if (!dupKey) (out[key] ??= <List<Object>>[]).add(row);
-    if (!dupId && chId.isNotEmpty) (out['id:$chId'] ??= <List<Object>>[]).add(row);
-  }
-  // Ayrıştırılmış rehberi diske yaz: uygulama kapanıp açılınca yeniden indirilmesin.
-  if (cachePath.isNotEmpty) {
-    try {
-      final tmp = File('$cachePath.tmp');
-      tmp.writeAsStringSync(
-          '${jsonEncode({'u': srcUrl, 'at': DateTime.now().millisecondsSinceEpoch, 'l': appLang, 'v': 2})}\n${jsonEncode(out)}');
-      tmp.renameSync(cachePath);
-    } catch (_) {}
-  }
-  return out;
-}
+// ---- XMLTV akış (stream) ayrıştırıcı -> SQLite ----
+// Dosya diskten parça parça okunur (gzip ise akarken açılır); bellekte yalnızca küçük bir
+// tampon tutulur. Pencere dışı programlar gövdesine bakılmadan atlanır. Sonuç doğrudan
+// veritabanına yazılır; ana isolate'a hiçbir şey kopyalanmaz.
+final RegExp _reStart = RegExp(r'\sstart="([^"]*)"');
+final RegExp _reStop = RegExp(r'\sstop="([^"]*)"');
+final RegExp _reChanAttr = RegExp(r'\schannel="([^"]*)"');
+final RegExp _reIdAttr = RegExp(r'\sid="([^"]*)"');
+final RegExp _reDisp = RegExp(
+    r'<display-name[^>]*>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</display-name>',
+    dotAll: true);
+final RegExp _reTitle = RegExp(
+    r'<title([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</title>',
+    dotAll: true);
+final RegExp _reDesc = RegExp(
+    r'<desc([^>]*)>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</desc>',
+    dotAll: true);
 
-/// Diskteki ayrıştırılmış rehberi okur. args: [yol, adres, dil]. Uyuşmazsa null.
-Map<String, Object>? readXmltvCache(List<Object> args) {
+/// args: [dbYolu, src, gen, uygulamaDili, dosyaYolu]. Saklanan program sayısını döner.
+Future<int> epgImportFile(List<Object> args) async {
+  final dbPath = args[0] as String;
+  final src = args[1] as String;
+  final gen = args[2] as int;
+  final appLang = args[3] as String;
+  final filePath = args[4] as String;
+
+  final db = AppDb.openAt(dbPath);
   try {
-    final f = File(args[0] as String);
-    if (!f.existsSync()) return null;
-    final text = f.readAsStringSync();
-    final nl = text.indexOf('\n');
-    if (nl < 0) return null;
-    final head = jsonDecode(text.substring(0, nl)) as Map<String, dynamic>;
-    if (head['u'] != args[1] || head['l'] != args[2] || head['v'] != 2) {
-      return null; // eski sürüm önbelleği kanal kimliği içermez
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final from = nowMs - 3 * 3600 * 1000;
+    final to = nowMs + 36 * 3600 * 1000;
+
+    final f = File(filePath);
+    final raf = await f.open();
+    final magic = await raf.read(2);
+    await raf.close();
+    final isGz = magic.length == 2 && magic[0] == 0x1f && magic[1] == 0x8b;
+    Stream<List<int>> bytes = f.openRead();
+    if (isGz) bytes = bytes.transform(gzip.decoder);
+    final text = bytes.transform(const Utf8Decoder(allowMalformed: true));
+
+    final insCh = db.prepare('INSERT OR REPLACE INTO epg_chan'
+        '(src, gen, cid, ckey, cc, nname) VALUES(?,?,?,?,?,?)');
+    final insPr = db.prepare('INSERT OR IGNORE INTO epg_prog'
+        '(src, gen, cid, st, en, title, descr, lang) VALUES(?,?,?,?,?,?,?,?)');
+
+    var pending = 0;
+    var total = 0;
+    void bump() {
+      if (++pending >= 3000) {
+        db.execute('COMMIT');
+        db.execute('BEGIN IMMEDIATE');
+        pending = 0;
+      }
     }
-    final raw = jsonDecode(text.substring(nl + 1)) as Map<String, dynamic>;
-    final out = <String, List<List<Object>>>{};
-    raw.forEach((k, v) {
-      out[k] = [
-        for (final r in (v as List)) (r as List).cast<Object>().toList()
-      ];
-    });
-    return <String, Object>{'at': (head['at'] as num).toInt(), 'data': out};
-  } catch (_) {
-    return null;
+
+    final idToKey = <String, String>{};
+
+    void addChannel(String id, String display) {
+      final key = _epgKey(display, id);
+      final bar = key.indexOf('|');
+      idToKey[id] = key;
+      insCh.execute(
+          [src, gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
+      bump();
+    }
+
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      var buf = '';
+      await for (final chunk in text) {
+        buf = buf.isEmpty ? chunk : buf + chunk;
+        var pos = 0;
+        while (true) {
+          final cs = buf.indexOf('<channel ', pos);
+          final ps = buf.indexOf('<programme ', pos);
+          if (cs < 0 && ps < 0) {
+            final lt = buf.lastIndexOf('<');
+            pos = lt >= pos ? lt : buf.length; // yarım kalmış etiketi sakla
+            break;
+          }
+          final isProg = cs < 0 || (ps >= 0 && ps < cs);
+          final s = isProg ? ps : cs;
+          final oe = buf.indexOf('>', s);
+          if (oe < 0) {
+            pos = s;
+            break;
+          }
+          final selfClosed = buf.codeUnitAt(oe - 1) == 0x2F; // '/>'
+          int bodyEnd;
+          int end;
+          if (selfClosed) {
+            bodyEnd = oe;
+            end = oe + 1;
+          } else {
+            final tag = isProg ? '</programme>' : '</channel>';
+            final ce = buf.indexOf(tag, oe);
+            if (ce < 0) {
+              pos = s;
+              break; // kapanış henüz gelmedi
+            }
+            bodyEnd = ce;
+            end = ce + tag.length;
+          }
+          final open = buf.substring(s, oe);
+          if (!isProg) {
+            final id = _reIdAttr.firstMatch(open)?.group(1) ?? '';
+            if (id.isNotEmpty) {
+              var dn = '';
+              if (!selfClosed) {
+                final m = _reDisp.firstMatch(buf.substring(oe, bodyEnd));
+                dn = _unesc(m?.group(1) ?? m?.group(2) ?? '').trim();
+              }
+              addChannel(id, dn.isEmpty ? id : dn);
+            }
+            pos = end;
+            continue;
+          }
+          // ---- program
+          final st = _xmlTime(_reStart.firstMatch(open)?.group(1) ?? '');
+          final en = _xmlTime(_reStop.firstMatch(open)?.group(1) ?? '');
+          pos = end;
+          if (selfClosed || st == null || en == null || en < from || st > to) {
+            continue; // pencere dışı: gövde hiç ayrıştırılmaz
+          }
+          final chId = _reChanAttr.firstMatch(open)?.group(1) ?? '';
+          if (chId.isEmpty) continue;
+          var key = idToKey[chId];
+          if (key == null) {
+            addChannel(chId, chId); // bildirilmemiş kanal: kimlikten türet
+            key = idToKey[chId]!;
+          }
+          final cc = key.substring(0, key.indexOf('|'));
+          final chLang = _epgCcLang[cc];
+          final prefs = <String>[if (chLang != null) chLang, appLang];
+          final body = buf.substring(oe + 1, bodyEnd);
+          final tp = _xmlPick(_reTitle.allMatches(body).toList(), prefs, false);
+          if (epgJunkTitle(tp[0])) continue;
+          var desc = _xmlPick(
+              _reDesc.allMatches(body).toList(), prefs, chLang != null)[0];
+          if (desc.length > 500) desc = desc.substring(0, 500);
+          insPr.execute([src, gen, chId, st, en, tp[0], desc, tp[1]]);
+          total++;
+          bump();
+        }
+        buf = pos >= buf.length ? '' : (pos > 0 ? buf.substring(pos) : buf);
+        if (buf.length > 8 * 1024 * 1024) buf = ''; // bozuk/dev tek parça: vazgeç
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      try {
+        db.execute('ROLLBACK');
+      } catch (_) {}
+      rethrow;
+    } finally {
+      insCh.dispose();
+      insPr.dispose();
+    }
+
+    // Yeni sürümü yayına al, eskisini ve fazlalıkları temizle (tek işlem).
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute(
+          'INSERT OR REPLACE INTO epg_src(src, gen, ts, lang, n) VALUES(?,?,?,?,?)',
+          [src, gen, nowMs, appLang, total]);
+      db.execute('DELETE FROM epg_prog WHERE src = ? AND gen <> ?', [src, gen]);
+      db.execute('DELETE FROM epg_chan WHERE src = ? AND gen <> ?', [src, gen]);
+      const keep = 'SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3';
+      db.execute('DELETE FROM epg_prog WHERE src NOT IN ($keep)');
+      db.execute('DELETE FROM epg_chan WHERE src NOT IN ($keep)');
+      db.execute('DELETE FROM epg_src WHERE src NOT IN ($keep)');
+      db.execute('DELETE FROM epg_prog WHERE en < ?', [from]);
+      db.execute('COMMIT');
+    } catch (_) {
+      try {
+        db.execute('ROLLBACK');
+      } catch (_) {}
+      rethrow;
+    }
+    try {
+      db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (_) {}
+    return total;
+  } finally {
+    db.dispose();
   }
 }
 
@@ -262,96 +358,71 @@ Map<String, String> parseXtEpgIds(Uint8List bytes) {
 class EpgService {
   static final Map<String, List<Programme>> _cache = {};
   static final Map<String, DateTime> _cacheAt = {};
-  static Map<String, List<List<Object>>>? _xmltv;
+  // XMLTV artık bellekte tutulmaz: yalnızca hangi kaynağın / sürümün geçerli olduğu bilinir.
   static String? _xmltvUrl;
   static DateTime? _xmltvAt;
+  static int _gen = 0;
+  static bool _importing = false;
   static Future<void>? _loading;
+
+  static String _srcOf(String url) =>
+      sha256.convert(utf8.encode(url)).toString().substring(0, 16);
 
   static void reset() {
     _badHosts.clear();
     _cache.clear();
     _cacheAt.clear();
-    _xmltv = null;
-    _xmltvUrl = null;
+    _xmltvUrl = null; // sonraki istekte veritabanından yeniden bağlanır (indirme yok)
     _xmltvAt = null;
+    _gen = 0;
     _xtIds = null;
     _xtIdsFor = null;
     _inflight.clear();
-    _chLoaded = true; // diskteki eski kanal kayıtları geri yüklenmesin
-    _saveT?.cancel();
-    _deleteChFile();
+    AppDb.exec('DELETE FROM epg_short');
   }
 
-  // ---- Diskte saklanan kanal bazlı program listesi (Xtream gibi tek tek sorulan kaynaklar için)
-  static bool _chLoaded = false;
-  static Timer? _saveT;
-
-  static Future<File> _chFile() async {
-    final d = await getApplicationSupportDirectory();
-    return File('${d.path}/epg_ch.json');
-  }
-
-  static Future<void> _deleteChFile() async {
+  // ---- Kanal bazlı kısa EPG önbelleği (Xtream / Stalker): epg_short tablosu
+  static List<Programme>? _readShort(String url) {
+    final db = AppDb.db;
+    if (db == null) return null;
     try {
-      final f = await _chFile();
-      if (await f.exists()) await f.delete();
-    } catch (_) {}
+      final rs = db.select('SELECT ts, data FROM epg_short WHERE url = ?', [url]);
+      if (rs.isEmpty) return null;
+      final at =
+          DateTime.fromMillisecondsSinceEpoch((rs.first['ts'] as num).toInt());
+      final j = jsonDecode(rs.first['data'] as String) as List;
+      final list = <Programme>[
+        for (final r in j)
+          Programme(
+              r[0] as String,
+              DateTime.fromMillisecondsSinceEpoch((r[1] as num).toInt()),
+              DateTime.fromMillisecondsSinceEpoch((r[2] as num).toInt()),
+              r[3] as String)
+      ];
+      if (!_usable(list, at)) return null;
+      _cache[url] = list;
+      _cacheAt[url] = at;
+      return list;
+    } catch (_) {
+      return null;
+    }
   }
 
-  static Future<void> _loadCh() async {
-    if (_chLoaded) return;
-    _chLoaded = true;
-    try {
-      final f = await _chFile();
-      if (!await f.exists()) return;
-      final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
-      final now = DateTime.now();
-      m.forEach((url, v) {
-        final at = DateTime.fromMillisecondsSinceEpoch((v['at'] as num).toInt());
-        if (now.difference(at).inMinutes >= 45) return;
-        final list = <Programme>[
-          for (final r in (v['p'] as List))
-            Programme(
-                r[0] as String,
-                DateTime.fromMillisecondsSinceEpoch((r[1] as num).toInt()),
-                DateTime.fromMillisecondsSinceEpoch((r[2] as num).toInt()),
-                r[3] as String)
-        ];
-        _cache.putIfAbsent(url, () => list);
-        _cacheAt.putIfAbsent(url, () => at);
-      });
-    } catch (_) {}
-  }
-
-  static void _scheduleSave() {
-    _saveT?.cancel();
-    _saveT = Timer(const Duration(seconds: 8), () async {
-      try {
-        final keys = _cache.keys
-            .where((k) => (_cache[k]?.isNotEmpty ?? false) && _cacheAt[k] != null)
-            .toList()
-          ..sort((a, b) => _cacheAt[b]!.compareTo(_cacheAt[a]!));
-        final out = <String, Object>{};
-        for (final k in keys.take(300)) {
-          out[k] = {
-            'at': _cacheAt[k]!.millisecondsSinceEpoch,
-            'p': [
-              for (final p in _cache[k]!)
-                [
-                  p.title,
-                  p.start.millisecondsSinceEpoch,
-                  p.stop.millisecondsSinceEpoch,
-                  p.desc.length > 400 ? p.desc.substring(0, 400) : p.desc
-                ]
-            ],
-          };
-        }
-        final f = await _chFile();
-        final tmp = File('${f.path}.tmp');
-        await tmp.writeAsString(jsonEncode(out));
-        await tmp.rename(f.path);
-      } catch (_) {}
-    });
+  static void _writeShort(String url, List<Programme> l, DateTime at) {
+    if (_importing) return; // içe aktarma sürerken yazma kilidini bekleyip UI'ı takma
+    AppDb.exec('INSERT OR REPLACE INTO epg_short(url, ts, data) VALUES(?,?,?)', [
+      url,
+      at.millisecondsSinceEpoch,
+      jsonEncode([
+        for (final p in l)
+          [
+            p.title,
+            p.start.millisecondsSinceEpoch,
+            p.stop.millisecondsSinceEpoch,
+            p.desc.length > 400 ? p.desc.substring(0, 400) : p.desc
+          ]
+      ])
+    ]);
   }
 
   // Kayıt hâlâ kullanılabilir mi? Şu an yayında bir program içermeli ve çok eski olmamalı.
@@ -366,12 +437,13 @@ class EpgService {
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
   static Future<List<Programme>> forChannel(Channel c) {
-    if (!_chLoaded) return _loadCh().then((_) => forChannel(c));
     final hit = _cache[c.url];
     final at = _cacheAt[c.url];
     if (hit != null && at != null && _usable(hit, at)) {
       return Future.value(hit);
     }
+    final d = _readShort(c.url);
+    if (d != null) return Future.value(d);
     // Aynı kanal için satır ve sağ panel aynı isteği paylaşır.
     return _inflight[c.url] ??= _forChannelNet(c).whenComplete(() {
       _inflight.remove(c.url);
@@ -385,13 +457,31 @@ class EpgService {
     } catch (_) {}
     out.removeWhere((p) => epgJunkTitle(p.title));
     out.sort((a, b) => a.start.compareTo(b.start));
+    final now = DateTime.now();
     _cache[c.url] = out;
-    _cacheAt[c.url] = DateTime.now();
-    if (out.isNotEmpty) _scheduleSave();
+    _cacheAt[c.url] = now;
+    if (out.isNotEmpty) _writeShort(c.url, out, now);
     return out;
   }
 
+  // Rehber veritabanında hazırsa ağa hiç çıkmadan oradan cevapla.
+  static Future<List<Programme>> _fromDbFirst(Channel c) async {
+    if (!AppDb.ok) return [];
+    final manual = app.s('epg_url').trim();
+    final url = manual.isNotEmpty ? manual : _autoXmltvUrl(c);
+    if (url == null) return [];
+    if (_xmltvUrl != url || _gen == 0) {
+      if (!_attach(url)) return [];
+    }
+    return _queryProgs(c, url);
+  }
+
   static Future<List<Programme>> _fetch(Channel c) async {
+    // Rehber veritabanında hazırsa önce oradan (ağsız, anında).
+    try {
+      final l = await _fromDbFirst(c);
+      if (l.isNotEmpty) return l;
+    } catch (_) {}
     final a = app.active;
     if (a != null && a.type == 'xtream') {
       final id = RegExp(r'/(\d+)(?:\.\w+)?(?:\?.*)?$').firstMatch(c.url)?.group(1);
@@ -403,7 +493,7 @@ class EpgService {
         } catch (_) {}
         // Panelin kendi kanal kimliği (epg_channel_id) ile XMLTV'den ara.
         try {
-          final l = await _xtreamViaXmltvId(a, id);
+          final l = await _xtreamViaXmltvId(a, id, c.tvgId);
           if (l.isNotEmpty) return l;
         } catch (_) {}
       }
@@ -528,32 +618,20 @@ class EpgService {
     _xtIdsFor = key;
   }
 
-  static Future<List<Programme>> _xtreamViaXmltvId(Account a, String id) async {
-    _xtIdsLoading ??= _loadXtIds(a).whenComplete(() => _xtIdsLoading = null);
-    await _xtIdsLoading;
-    final epgId = _xtIds?[id] ?? '';
+  static Future<List<Programme>> _xtreamViaXmltvId(
+      Account a, String id, String hint) async {
+    var epgId = hint.trim();
+    if (epgId.isEmpty || epgId == 'null') {
+      // Liste kaydında epg kimliği yoksa panelden bir kez (get_live_streams) öğren.
+      _xtIdsLoading ??= _loadXtIds(a).whenComplete(() => _xtIdsLoading = null);
+      await _xtIdsLoading;
+      epgId = _xtIds?[id] ?? '';
+    }
     if (epgId.isEmpty) return [];
     final url =
         '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
-    final stale = _xmltv == null ||
-        _xmltvUrl != url ||
-        _xmltvAt == null ||
-        DateTime.now().difference(_xmltvAt!).inHours >= 6;
-    if (stale) {
-      _loading ??= _loadXmltv(url).whenComplete(() => _loading = null);
-      await _loading;
-    }
-    final l = _xmltv?['id:$epgId'];
-    if (l == null) return [];
-    return [
-      for (final r in l)
-        Programme(
-          r[0] as String,
-          DateTime.fromMillisecondsSinceEpoch(r[1] as int),
-          DateTime.fromMillisecondsSinceEpoch(r[2] as int),
-          r.length > 3 ? r[3] as String : '',
-        )
-    ];
+    await _ensureXmltv(url);
+    return _progsByCid(url, epgId);
   }
 
   static Future<List<Programme>> _stalker(Channel c) async {
@@ -587,13 +665,8 @@ class EpgService {
     return out;
   }
 
-  static Future<File> _xmltvFile() async {
-    final d = await getApplicationSupportDirectory();
-    return File('${d.path}/epg_xmltv.json');
-  }
-
   static bool _bgBusy = false;
-  // Oynatıcı açıkken büyük XMLTV indirme/ayrıştırma yapılmaz (kasmayı önler).
+  // Oynatıcı açıkken büyük XMLTV indirme/içe aktarma yapılmaz (kasmayı önler).
   static bool playerActive = false;
 
   // Eldeki (bayat) veriyle hemen cevap verip yenisini arkada indirir.
@@ -603,53 +676,83 @@ class EpgService {
     _downloadXmltv(url).catchError((_) {}).whenComplete(() => _bgBusy = false);
   }
 
-  static Future<void> _loadXmltv(String url) async {
-    // Bellekte aynı adresin verisi var ama bayat: onu kullan, yenisi arkada insin.
-    if (_xmltv != null &&
-        _xmltvUrl == url &&
-        _xmltvAt != null &&
-        DateTime.now().difference(_xmltvAt!).inHours < 24) {
-      _refreshXmltv(url);
-      return;
-    }
-    // Diskteki kopya: uygulama yeniden açıldığında tekrar indirme / ayrıştırma yok.
+  // Veritabanındaki kaynağı belleğe "bağlar" (yalnızca küçük bir SELECT). Veri yoksa false.
+  static bool _attach(String url) {
+    final db = AppDb.db;
+    if (db == null) return false;
     try {
-      final f = await _xmltvFile();
-      if (await f.exists()) {
-        final r = await compute(
-            readXmltvCache, <Object>[f.path, url, isEn ? 'en' : 'tr']);
-        if (r != null) {
-          final at = DateTime.fromMillisecondsSinceEpoch(r['at'] as int);
-          if (DateTime.now().difference(at).inHours < 24) {
-            _xmltv = r['data'] as Map<String, List<List<Object>>>;
-            _xmltvUrl = url;
-            _xmltvAt = at;
-            if (DateTime.now().difference(at).inHours >= 3) _refreshXmltv(url);
-            return;
-          }
-        }
+      final rs = db.select(
+          'SELECT gen, ts, lang FROM epg_src WHERE src = ?', [_srcOf(url)]);
+      if (rs.isEmpty) return false;
+      if (rs.first['lang'] != (isEn ? 'en' : 'tr')) return false;
+      _gen = (rs.first['gen'] as num).toInt();
+      _xmltvAt =
+          DateTime.fromMillisecondsSinceEpoch((rs.first['ts'] as num).toInt());
+      _xmltvUrl = url;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _loadXmltv(String url) async {
+    // Veritabanında taze kopya varsa AÇILIŞTA ayrıştırma / indirme yok.
+    if (_attach(url)) {
+      final age = DateTime.now().difference(_xmltvAt!);
+      if (age.inHours < 24) {
+        if (age.inHours >= 3) _refreshXmltv(url);
+        return;
       }
-    } catch (_) {}
+    }
     if (playerActive) return;
     await _downloadXmltv(url);
   }
 
+  // Dosyaya akıtarak indirir (RAM'e almaz), sonra ayrı isolate'ta veritabanına işler.
   static Future<void> _downloadXmltv(String url) async {
-    final res =
-        await http.get(Uri.parse(url)).timeout(const Duration(seconds: 150));
-    if (res.statusCode != 200) return;
-    if (res.bodyBytes.length > 90 * 1024 * 1024) return;
-    String path = '';
+    if (!AppDb.ok) return;
+    final dir = await getApplicationSupportDirectory();
+    final gen = DateTime.now().millisecondsSinceEpoch;
+    final tmp = File('${dir.path}/epg_dl_$gen.tmp');
+    final client = http.Client();
+    _importing = true;
     try {
-      path = (await _xmltvFile()).path;
-    } catch (_) {}
-    _xmltv = await compute(parseXmltv,
-        <Object>[res.bodyBytes, isEn ? 'en' : 'tr', path, url]);
-    _xmltvUrl = url;
-    _xmltvAt = DateTime.now();
+      final res = await client
+          .send(http.Request('GET', Uri.parse(url)))
+          .timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) return;
+      final sink = tmp.openWrite();
+      var total = 0;
+      try {
+        await for (final chunk
+            in res.stream.timeout(const Duration(seconds: 45))) {
+          total += chunk.length;
+          if (total > 250 * 1024 * 1024) throw Exception('EPG çok büyük');
+          sink.add(chunk);
+        }
+      } finally {
+        await sink.close();
+      }
+      await compute(epgImportFile, <Object>[
+        AppDb.path,
+        _srcOf(url),
+        gen,
+        isEn ? 'en' : 'tr',
+        tmp.path
+      ]);
+      _xmltvUrl = url;
+      _xmltvAt = DateTime.now();
+      _gen = gen;
+    } finally {
+      _importing = false;
+      client.close();
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+    }
   }
 
-  /// Liste açılır açılmaz rehberi arkada hazırlar (diskten ya da indirerek).
+  /// Liste açılır açılmaz rehberi arkada hazırlar (veritabanından bağlar ya da indirir).
   static Future<void> warmUp() async {
     try {
       final manual = app.s('epg_url').trim();
@@ -666,65 +769,112 @@ class EpgService {
         }
       }
       if (url == null) return;
-      final u = url;
-      _loading ??= _loadXmltv(u).whenComplete(() => _loading = null);
-      await _loading;
+      await _ensureXmltv(url);
     } catch (_) {}
   }
 
-  static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
-    final stale = _xmltv == null ||
-        _xmltvUrl != url ||
+  static Future<void> _ensureXmltv(String url) async {
+    final stale = _xmltvUrl != url ||
         _xmltvAt == null ||
         DateTime.now().difference(_xmltvAt!).inHours >= 6;
     if (stale) {
       _loading ??= _loadXmltv(url).whenComplete(() => _loading = null);
       await _loading;
     }
-    final x = _xmltv;
-    if (x == null) return [];
+  }
+
+  static List<Programme> _rows(Iterable<List<Object?>> rows) => [
+        for (final r in rows)
+          Programme(
+            r[0] as String,
+            DateTime.fromMillisecondsSinceEpoch((r[1] as num).toInt()),
+            DateTime.fromMillisecondsSinceEpoch((r[2] as num).toInt()),
+            r[3] as String,
+          )
+      ];
+
+  static int get _from =>
+      DateTime.now().millisecondsSinceEpoch - 3 * 3600 * 1000;
+
+  // XMLTV kanal kimliğiyle (tvg-id / epg_channel_id) doğrudan sorgu.
+  static List<Programme> _progsByCid(String url, String cid) {
+    final db = AppDb.db;
+    if (db == null || _xmltvUrl != url || _gen == 0) return [];
+    try {
+      final rs = db.select(
+          'SELECT title, st, en, descr FROM epg_prog '
+          'WHERE src = ? AND gen = ? AND cid = ? AND en > ? ORDER BY st',
+          [_srcOf(url), _gen, cid, _from]);
+      return _rows(rs.rows);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // Kanal için programları veritabanından bulur: önce tvg-id, sonra ülke+ad eşleşmesi.
+  static List<Programme> _queryProgs(Channel c, String url) {
+    final db = AppDb.db;
+    if (db == null || _xmltvUrl != url || _gen == 0) return [];
+    if (c.tvgId.isNotEmpty) {
+      final l = _progsByCid(url, c.tvgId);
+      if (l.isNotEmpty) return l;
+    }
     final n = normName(c.name);
+    if (n.isEmpty) return [];
     final cc = epgCcOfChannel(c);
-    List<List<Object>>? l = x['$cc|$n'];
-    if (l == null && cc.isNotEmpty) l = x['|$n']; // XMLTV'de ülke eki yok
-    if (l == null && cc.isEmpty) {
-      // Kanalın ülkesi bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
-      final prefer = isEn ? 'en' : 'tr';
-      List<List<Object>>? only;
-      var cnt = 0;
-      for (final k in x.keys) {
-        if (k.endsWith('|$n')) {
-          only = x[k];
-          cnt++;
+    final src = _srcOf(url);
+    try {
+      List<String> cids(String sql, List<Object?> p) =>
+          [for (final r in db.select(sql, p).rows) r[0] as String];
+      const base = 'SELECT cid FROM epg_chan WHERE src = ? AND gen = ? AND ';
+      var ids = cids('${base}ckey = ?', [src, _gen, '$cc|$n']);
+      if (ids.isEmpty && cc.isNotEmpty) {
+        ids = cids('${base}ckey = ?', [src, _gen, '|$n']); // XMLTV'de ülke eki yok
+      }
+      if (ids.isEmpty && cc.isEmpty) {
+        // Ülke bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
+        final rs = db.select(
+            'SELECT cid, ckey FROM epg_chan WHERE src = ? AND gen = ? AND nname = ?',
+            [src, _gen, n]);
+        final keys = {for (final r in rs.rows) r[1] as String};
+        if (keys.length == 1) {
+          ids = [for (final r in rs.rows) r[0] as String];
+        } else if (keys.length > 1) {
+          final want = '${isEn ? 'en' : 'tr'}|$n';
+          ids = [
+            for (final r in rs.rows)
+              if (r[1] == want) r[0] as String
+          ];
         }
       }
-      if (cnt == 1) {
-        l = only;
-      } else if (cnt > 1) {
-        l = x['$prefer|$n'];
+      if (ids.isEmpty) return [];
+      final ph = List.filled(ids.length, '?').join(',');
+      final rs = db.select(
+          'SELECT title, st, en, descr, lang FROM epg_prog '
+          'WHERE src = ? AND gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
+          [src, _gen, ...ids, _from]);
+      // Kanalın dili belliyse başlığı açıkça başka dilde işaretli programları ele;
+      // aynı saatte birden çok kimlikten gelen kopyaları teke indir.
+      final chLang = _epgCcLang[cc];
+      final seen = <String>{};
+      final out = <Programme>[];
+      for (final r in rs.rows) {
+        final lang = (r[4] as String).toLowerCase();
+        if (chLang != null && lang.isNotEmpty && !lang.startsWith(chLang)) {
+          continue;
+        }
+        if (!seen.add('${r[1]}|${r[2]}')) continue;
+        out.add(_rows([r]).first);
       }
+      return out;
+    } catch (_) {
+      return [];
     }
-    if (l == null) return [];
-    // Kanalın dili belliyse, başlığı açıkça başka dilde işaretli programları ele.
-    final chLang = _epgCcLang[cc];
-    if (chLang != null) {
-      l = [
-        for (final r in l)
-          if (r.length < 5 ||
-              (r[4] as String).isEmpty ||
-              (r[4] as String).toLowerCase().startsWith(chLang))
-            r
-      ];
-    }
-    return [
-      for (final r in l)
-        Programme(
-          r[0] as String,
-          DateTime.fromMillisecondsSinceEpoch(r[1] as int),
-          DateTime.fromMillisecondsSinceEpoch(r[2] as int),
-          r.length > 3 ? r[3] as String : '',
-        )
-    ];
+  }
+
+  static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
+    await _ensureXmltv(url);
+    return _queryProgs(c, url);
   }
 }
 

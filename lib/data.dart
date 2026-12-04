@@ -167,8 +167,9 @@ class Channel {
   final String id;
   final double rating;
   final int added;
+  final String tvgId; // M3U tvg-id / Xtream epg_channel_id (EPG eşleşmesi için)
   Channel(this.name, this.url, this.logo, this.group, this.kind,
-      {this.id = '', this.rating = 0, this.added = 0});
+      {this.id = '', this.rating = 0, this.added = 0, this.tvgId = ''});
 }
 
 class CatInfo {
@@ -190,8 +191,10 @@ Kind detectKind(String url) {
   return Kind.live;
 }
 
+final Map<String, RegExp> _attrRe = {};
+
 String? _attr(String line, String key) {
-  final m = RegExp('$key="([^"]*)"').firstMatch(line);
+  final m = (_attrRe[key] ??= RegExp('$key="([^"]*)"')).firstMatch(line);
   final v = m?.group(1);
   return (v == null || v.isEmpty) ? null : v;
 }
@@ -200,6 +203,7 @@ List<Channel> parseM3u(String text) {
   final result = <Channel>[];
   String? name;
   String? logo;
+  String? tvg;
   String group = '';
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
@@ -213,12 +217,15 @@ List<Channel> parseM3u(String text) {
       name = comma >= 0 ? line.substring(comma + 1).trim() : 'Kanal';
       if (name.isEmpty) name = 'Kanal';
       logo = _attr(line, 'tvg-logo');
+      tvg = _attr(line, 'tvg-id');
       group = _attr(line, 'group-title') ?? '';
     } else if (!line.startsWith('#')) {
       if (name != null) {
-        result.add(Channel(name, line, logo, group, detectKind(line)));
+        result.add(Channel(name, line, logo, group, detectKind(line),
+            tvgId: tvg ?? ''));
         name = null;
         logo = null;
+        tvg = null;
         group = '';
       }
     }
@@ -337,141 +344,8 @@ List<Channel> decodeChannelsBytes(Uint8List b) {
 GroupedList decodeAndGroup(Uint8List b) =>
     groupSeriesEpisodes(decodeChannelsBytes(b));
 
-// Önbellek biçimi v2: satır satır (sekmeyle ayrılmış). Dosya parça parça okunur, tüm liste
-// bir kerede bellekte tutulmaz; zayıf cihazlarda (TV kutuları) JSON'a göre çok daha hızlıdır.
-String _tsvSafe(String x) => (x.contains('\t') || x.contains('\n') || x.contains('\r'))
-    ? x.replaceAll(RegExp(r'[\t\r\n]'), ' ')
-    : x;
-
-/// args: [dosya yolu, List<Channel>]. Önce geçici dosyaya yazar, sonra yerine taşır.
-Future<void> writeCacheTsv(List<Object?> args) async {
-  final path = args[0] as String;
-  final list = args[1] as List<Channel>;
-  final tmp = File('$path.tmp');
-  final sink = tmp.openWrite();
-  sink.write('#v2\n');
-  final sb = StringBuffer();
-  var n = 0;
-  for (final c in list) {
-    sb
-      ..write(_tsvSafe(c.name))
-      ..write('\t')
-      ..write(_tsvSafe(c.url))
-      ..write('\t')
-      ..write(_tsvSafe(c.logo ?? ''))
-      ..write('\t')
-      ..write(_tsvSafe(c.group))
-      ..write('\t')
-      ..write(c.kind.index)
-      ..write('\t')
-      ..write(_tsvSafe(c.id))
-      ..write('\t')
-      ..write(c.rating)
-      ..write('\t')
-      ..write(c.added)
-      ..write('\n');
-    if (++n % 2000 == 0) {
-      sink.write(sb.toString());
-      sb.clear();
-    }
-  }
-  sink.write(sb.toString());
-  await sink.flush();
-  await sink.close();
-  await tmp.rename(path);
-}
-
-/// Önbellek v3: GRUPLU liste + dizi bölümleri (9. sütun = dizi anahtarı). Açılışta gruplama gerekmez.
-/// args: [dosya yolu, List<Channel> gruplu liste, Map<String,List<Channel>> bölümler]
-Future<void> writeCacheV3(List<Object?> args) async {
-  final path = args[0] as String;
-  final list = args[1] as List<Channel>;
-  final eps = args[2] as Map<String, List<Channel>>;
-  final tmp = File('$path.tmp');
-  final sink = tmp.openWrite();
-  sink.write('#v3\n');
-  final sb = StringBuffer();
-  var n = 0;
-  void row(Channel c, String ek) {
-    sb
-      ..write(_tsvSafe(c.name))
-      ..write('\t')
-      ..write(_tsvSafe(c.url))
-      ..write('\t')
-      ..write(_tsvSafe(c.logo ?? ''))
-      ..write('\t')
-      ..write(_tsvSafe(c.group))
-      ..write('\t')
-      ..write(c.kind.index)
-      ..write('\t')
-      ..write(_tsvSafe(c.id))
-      ..write('\t')
-      ..write(c.rating)
-      ..write('\t')
-      ..write(c.added)
-      ..write('\t')
-      ..write(_tsvSafe(ek))
-      ..write('\n');
-    if (++n % 2000 == 0) {
-      sink.write(sb.toString());
-      sb.clear();
-    }
-  }
-
-  for (final c in list) {
-    row(c, '');
-  }
-  for (final e in eps.entries) {
-    for (final c in e.value) {
-      row(c, e.key);
-    }
-  }
-  sink.write(sb.toString());
-  await sink.flush();
-  await sink.close();
-  await tmp.rename(path);
-}
-
-/// Hızlı açılış için YALNIZCA canlı yayınları içeren küçük önbellek (v3 biçimi, bölümsüz).
-/// args: [dosya yolu, List<Channel> gruplu liste]
-Future<void> writeCacheLive(List<Object?> args) async {
-  final path = args[0] as String;
-  final list = args[1] as List<Channel>;
-  final tmp = File('$path.tmp');
-  final sink = tmp.openWrite();
-  sink.write('#v3\n');
-  final sb = StringBuffer();
-  var n = 0;
-  for (final c in list) {
-    if (c.kind != Kind.live) continue;
-    sb
-      ..write(_tsvSafe(c.name))
-      ..write('\t')
-      ..write(_tsvSafe(c.url))
-      ..write('\t')
-      ..write(_tsvSafe(c.logo ?? ''))
-      ..write('\t')
-      ..write(_tsvSafe(c.group))
-      ..write('\t')
-      ..write(c.kind.index)
-      ..write('\t')
-      ..write(_tsvSafe(c.id))
-      ..write('\t')
-      ..write(c.rating)
-      ..write('\t')
-      ..write(c.added)
-      ..write('\t')
-      ..write('\n');
-    if (++n % 2000 == 0) {
-      sink.write(sb.toString());
-      sb.clear();
-    }
-  }
-  sink.write(sb.toString());
-  await sink.flush();
-  await sink.close();
-  await tmp.rename(path);
-}
+// (Eski dosya önbelleği yazıcıları kaldırıldı: artık SQLite kullanılıyor, bkz. db.dart.
+// Aşağıdaki okuyucu yalnızca eski kurulumlardan tek seferlik taşıma içindir.)
 
 /// Önbellek dosyasını okur. v3 ise gruplama yapmadan döner; eski biçimler (JSON/v2) okunup gruplanır.
 Future<GroupedList> loadCacheAndGroup(String path) async {
@@ -963,35 +837,58 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<File> _cacheFile(Account a) async {
+  // Eski (dosya tabanlı) önbellek: yalnızca tek seferlik SQLite'a taşıma için.
+  Future<File> _legacyCacheFile(Account a) async {
     final d = await getApplicationSupportDirectory();
     return File('${d.path}/ch_${a.id}.json');
   }
 
-  Future<void> _writeCache(Account a, List<Channel> grouped,
-      Map<String, List<Channel>> eps) async {
+  Future<void> _dropLegacy(Account a) async {
     try {
-      final f = await _cacheFile(a);
-      // Önce küçük canlı-yayın önbelleği (açılışta ilk o okunur), sonra tam önbellek.
-      try {
-        await compute(writeCacheLive, <Object?>['${f.path}.live', grouped]);
-      } catch (_) {}
-      await compute(writeCacheV3, <Object?>[f.path, grouped, eps]);
-      final p = await SharedPreferences.getInstance();
-      await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
-    } catch (_) {}
-  }
-
-  Future<void> _deleteCache(Account a) async {
-    try {
-      final f = await _cacheFile(a);
+      final f = await _legacyCacheFile(a);
       if (await f.exists()) await f.delete();
       final lf = File('${f.path}.live');
       if (await lf.exists()) await lf.delete();
     } catch (_) {}
+  }
+
+  /// Listeyi SQLite'a yazar (ayrı isolate, tek işlem). Bittiğinde bellekteki bölüm
+  /// haritası boşaltılır: bölümler artık [episodesOf] ile veritabanından okunur.
+  Future<void> _writeCache(Account a, List<Channel> grouped,
+      Map<String, List<Channel>> eps) async {
+    if (!AppDb.ok) return;
+    try {
+      await compute(dbSaveChannels, <Object?>[
+        AppDb.path,
+        a.id,
+        grouped,
+        eps,
+        DateTime.now().millisecondsSinceEpoch
+      ]);
+      if (activeId == a.id && identical(mSeriesEps, eps)) mSeriesEps = {};
+    } catch (_) {}
+  }
+
+  /// Bir dizinin bölümleri: bellekte (yeni indirilen) varsa oradan, yoksa SQLite'tan.
+  List<Channel> episodesOf(String key) {
+    final m = mSeriesEps[key];
+    if (m != null) return m;
+    final a = active;
+    if (a == null) return const <Channel>[];
+    return AppDb.episodes(a.id, key);
+  }
+
+  Future<void> _deleteCache(Account a) async {
+    try {
+      if (AppDb.ok) {
+        await compute(dbDeleteAccount, <Object?>[AppDb.path, a.id]);
+      }
+    } catch (_) {}
+    await _dropLegacy(a);
     final p = await SharedPreferences.getInstance();
     await p.remove('ct_${a.id}');
     await p.remove('exp_${a.id}');
+    await p.remove('expt_${a.id}');
     expiries.remove(a.id);
   }
 
@@ -1099,6 +996,7 @@ class AppState extends ChangeNotifier {
       await _deleteCache(a);
     }
     await p.clear();
+    AppDb.clearEpg();
     await p.setString('device_mac', deviceMac);
     allAccounts = [];
     activeId = null;
@@ -1251,60 +1149,72 @@ class AppState extends ChangeNotifier {
     softLoading = true;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
-    final f = await _cacheFile(a);
-    if (!await f.exists()) {
-      softLoading = false;
-      await load(); // ilk kez / önbellek yok: tam yükleme
-      return;
+    final meta = AppDb.chMeta(a.id);
+    // SQLite'ta liste yoksa eski dosya önbelleğine bak (tek seferlik taşıma).
+    var legacy = false;
+    if (meta == null) {
+      final lf = await _legacyCacheFile(a);
+      if (!await lf.exists()) {
+        softLoading = false;
+        await load(); // ilk kez / önbellek yok: tam yükleme
+        return;
+      }
+      legacy = true;
     }
-    final ct = p.getInt('ct_${a.id}') ?? 0;
+    final ct = meta?.ts ?? (p.getInt('ct_${a.id}') ?? 0);
     final ttl = _ttlMs();
     final age = DateTime.now().millisecondsSinceEpoch - ct;
     final fresh = ttl == null || (ttl > 0 && age < ttl);
     // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
-    var migrated = true;
     int? qMs; // canlı listenin açıldığı an (ms)
-    var hadLive = true; // hızlı canlı önbelleği var mı (eski kurulumlarda yok)
     softLoading = true;
     error = null;
     notifyListeners();
     try {
       final sw = Stopwatch()..start();
       await _loadScoped(a);
-      // Tam önbellek (canlı + film + dizi) arka planda okunmaya başlar...
-      final fullF = compute(loadCacheAndGroup, f.path);
-      fullF.ignore(); // hata aşağıda await edilince yakalanır
-      // ...bu arada küçük canlı-yayın önbelleği varsa liste HEMEN açılır.
-      final lf = File('${f.path}.live');
-      hadLive = await lf.exists();
-      if (hadLive) {
-        try {
-          final q = await compute(loadCacheAndGroup, lf.path);
-          if (my != _token) return;
-          if (q.list.isNotEmpty) {
-            if (a.type == 'stalker') {
-              try {
-                await StalkerProxy.start(StalkerClient(a.portal, a.mac));
-              } catch (_) {}
-            }
-            channels = q.list;
-            _invalidate();
-            qMs = sw.elapsedMilliseconds;
-            loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
-            notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
+      GroupedList g;
+      if (!legacy) {
+        // 1) Canlı yayınlar SQLite'tan okunur ve liste HEMEN açılır.
+        final q = await compute(
+            dbLoadChannels, <Object?>[AppDb.path, a.id, [Kind.live.index]]);
+        if (my != _token) return;
+        if (q.list.isNotEmpty) {
+          if (a.type == 'stalker') {
+            try {
+              await StalkerProxy.start(StalkerClient(a.portal, a.mac));
+            } catch (_) {}
           }
-        } catch (_) {}
+          mSeriesEps = {};
+          channels = q.list;
+          _invalidate();
+          qMs = sw.elapsedMilliseconds;
+          loadTiming =
+              'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
+          notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
+        }
+        // 2) Film + dizi (bölümler hariç; bölümler istenince okunur).
+        final r = await compute(dbLoadChannels, <Object?>[
+          AppDb.path,
+          a.id,
+          [Kind.movie.index, Kind.series.index]
+        ]);
+        if (my != _token) return;
+        g = GroupedList([...q.list, ...r.list], <String, List<Channel>>{});
+        g.tParse = q.tParse + r.tParse;
+        g.fromV3 = true;
+      } else {
+        final lf = await _legacyCacheFile(a);
+        g = await compute(loadCacheAndGroup, lf.path);
+        if (my != _token) return;
       }
-      final g = await fullF;
-      if (my != _token) return;
       if (g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
       channels = g.list;
-      migrated = g.fromV3;
       _invalidate();
-      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
-          ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
+      loadTiming =
+          '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • veritabanı okuma ${(g.tParse / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
         // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
@@ -1323,9 +1233,10 @@ class AppState extends ChangeNotifier {
     Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     if (!fresh) {
       _refreshQuiet(a, my);
-    } else if (!migrated || !hadLive) {
-      // Eski biçimli önbelleği (veya canlı-hızlı önbelleği olmayanı) bir kereliğine yeniden yaz: sonraki açılışlar hızlı olur.
-      _writeCache(a, channels, mSeriesEps);
+    } else if (legacy) {
+      // Eski dosya önbelleğini bir kereliğine SQLite'a taşı, sonra dosyaları sil.
+      await _writeCache(a, channels, mSeriesEps);
+      if (AppDb.chMeta(a.id) != null) await _dropLegacy(a);
     }
   }
 
@@ -1351,9 +1262,10 @@ class AppState extends ChangeNotifier {
       channels = grouped;
       _invalidate();
       notifyListeners();
-      _loadInfo(a);
+      _loadInfo(a, force: true);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
+      _dropLegacy(a);
     } catch (_) {
       // Arka plan yenilemesi başarısız olursa eski liste kullanılmaya devam eder.
     }
@@ -1411,7 +1323,8 @@ class AppState extends ChangeNotifier {
       channels = grouped;
       _invalidate();
       progress = 1;
-      _loadInfo(a);
+      _loadInfo(a, force: true);
+      _dropLegacy(a);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
     } catch (e) {
@@ -1475,10 +1388,20 @@ class AppState extends ChangeNotifier {
     if (activeId == a.id) expiry = v;
     final p = await SharedPreferences.getInstance();
     await p.setString('exp_${a.id}', v);
+    await p.setInt('expt_${a.id}', DateTime.now().millisecondsSinceEpoch);
     notifyListeners();
   }
 
-  Future<void> _loadInfo(Account a) async {
+  // Hesap bilgisi (bitiş tarihi) her açılışta ağdan sorulmaz: son başarılı sorgu
+  // 6 saatten yeniyse atlanır. Ağdan liste yenilenirken force: true ile zorlanır.
+  Future<void> _loadInfo(Account a, {bool force = false}) async {
+    if (!force && expiries.containsKey(a.id)) {
+      try {
+        final sp = await SharedPreferences.getInstance();
+        final t = sp.getInt('expt_${a.id}') ?? 0;
+        if (DateTime.now().millisecondsSinceEpoch - t < 6 * 3600 * 1000) return;
+      } catch (_) {}
+    }
     if (a.type == 'stalker') {
       try {
         final cur = StalkerProxy.client;

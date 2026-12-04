@@ -11,7 +11,8 @@ import 'dart:io'
         File,
         HandshakeException,
         SocketException,
-        gzip;
+        gzip,
+        Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -30,7 +31,10 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart' as sq;
+import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 
+part 'db.dart';
 part 'data.dart';
 part 'xtream.dart';
 part 'ui.dart';
@@ -70,6 +74,7 @@ void main() async {
     DeviceOrientation.landscapeRight,
   ]);
 
+  await AppDb.init(); // SQLite: kanal listesi + EPG (açılışta ayrıştırma yok)
   await loadSavedTheme();
   app.init();
   lic.init();
