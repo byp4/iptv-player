@@ -182,6 +182,19 @@ Future<int> epgImportFile(List<Object> args) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final from = nowMs - 3 * 3600 * 1000;
     final to = nowMs + 36 * 3600 * 1000;
+    // Ucuz ön eleme: başlangıç günü pencerenin ±1 gün dışındaysa program hiç ayrıştırılmaz
+    // (XMLTV çoğunlukla 7+ günlük veri taşır; programların çoğu burada elenir).
+    String ymd(int ms) {
+      final d = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+      return '${d.year.toString().padLeft(4, '0')}'
+          '${d.month.toString().padLeft(2, '0')}'
+          '${d.day.toString().padLeft(2, '0')}';
+    }
+
+    final dayFrom = ymd(from - 24 * 3600 * 1000);
+    final dayTo = ymd(to + 24 * 3600 * 1000);
+    // Zayıf (≤4 çekirdek) TV kutularında arayüze daha çok pay bırak.
+    final rest = Platform.numberOfProcessors <= 4 ? 2 : 1;
 
     final f = File(filePath);
     final raf = await f.open();
@@ -245,6 +258,16 @@ Future<int> epgImportFile(List<Object> args) async {
             pos = s;
             break;
           }
+          if (isProg) {
+            final i = buf.indexOf(' start="', s);
+            if (i >= 0 && i < oe && i + 16 <= buf.length) {
+              final sd = buf.substring(i + 8, i + 16);
+              if (sd.compareTo(dayFrom) < 0 || sd.compareTo(dayTo) > 0) {
+                pos = oe + 1; // gövdeyi taramadan sonraki etikete geç
+                continue;
+              }
+            }
+          }
           final selfClosed = buf.codeUnitAt(oe - 1) == 0x2F; // '/>'
           int bodyEnd;
           int end;
@@ -304,10 +327,10 @@ Future<int> epgImportFile(List<Object> args) async {
         }
         buf = pos >= buf.length ? '' : (pos > 0 ? buf.substring(pos) : buf);
         if (buf.length > 8 * 1024 * 1024) buf = ''; // bozuk/dev tek parça: vazgeç
-        // Zayıf cihazlarda (TV kutuları) arayüzü boğmamak için %50 görev döngüsü:
-        // her parçanın işlenme süresi kadar (en çok 40 ms) dinlen.
-        final us = sw.elapsedMicroseconds;
-        await Future.delayed(Duration(microseconds: us > 40000 ? 40000 : us));
+        // Arayüzü boğmamak için görev döngüsü: her parçanın işlenme süresinin
+        // 1× (güçlü cihaz) / 2× (≤4 çekirdek) kadarı (en çok 60 ms) dinlen.
+        final us = sw.elapsedMicroseconds * rest;
+        await Future.delayed(Duration(microseconds: us > 60000 ? 60000 : us));
       }
       db.execute('COMMIT');
     } catch (_) {
@@ -736,6 +759,7 @@ class EpgService {
       final sink = tmp.openWrite();
       var total = 0;
       status = 'indiriliyor…';
+      final swDl = Stopwatch()..start();
       try {
         // addStream: diske yazma yavaşsa ağ okuması beklenir (RAM'de birikme olmaz).
         await sink.addStream(
@@ -747,7 +771,9 @@ class EpgService {
       } finally {
         await sink.close();
       }
-      status = 'işleniyor… (${(total / 1048576).toStringAsFixed(1)} MB)';
+      final dlSec = swDl.elapsed.inSeconds;
+      status = 'işleniyor… (${(total / 1048576).toStringAsFixed(1)} MB, indirme $dlSec sn)';
+      final swImp = Stopwatch()..start();
       final n = await compute(epgImportFile, <Object>[
         AppDb.path,
         _srcOf(url),
@@ -758,7 +784,8 @@ class EpgService {
       _xmltvUrl = url;
       _xmltvAt = DateTime.now();
       _gen = gen;
-      status = 'hazır: $n program';
+      status =
+          'hazır: $n program • indirme $dlSec sn (${(total / 1048576).toStringAsFixed(1)} MB) • işleme ${swImp.elapsed.inSeconds} sn';
     } catch (e) {
       status = 'hata: $e';
       AppDb.lastError = 'EPG: $e';
@@ -796,6 +823,16 @@ class EpgService {
         }
       }
       if (url == null) return;
+      // Veritabanında hazır kopya yoksa indirme/işleme listenin ilk açılışıyla yarışmasın:
+      // biraz bekle (kullanıcı bu sırada rehbere girerse istek zaten kendisi başlatır).
+      if (_xmltvUrl != url && !_attach(url)) {
+        status = '25 sn sonra başlayacak…';
+        await Future.delayed(const Duration(seconds: 25));
+        if (playerActive) {
+          status = 'oynatıcı açık, sonra denenecek';
+          return;
+        }
+      }
       await _ensureXmltv(url);
     } catch (_) {}
   }
