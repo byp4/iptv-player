@@ -130,10 +130,19 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    EpgService.ready.addListener(_onEpgReady);
+  }
+
+  // Rehber veritabanına yeni veri girdi: üzerinde durulan kanalın ayrıntısını tazele.
+  void _onEpgReady() {
+    final c = _shown;
+    if (!mounted || c == null) return;
+    setState(() => _panelF = EpgService.forChannel(c));
   }
 
   @override
   void dispose() {
+    EpgService.ready.removeListener(_onEpgReady);
     WidgetsBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _tPanel?.cancel();
     _infoT?.cancel();
@@ -1073,6 +1082,7 @@ class _GuideRowState extends State<_GuideRow> {
   void initState() {
     super.initState();
     Future.delayed(const Duration(milliseconds: 250), _load);
+    EpgService.ready.addListener(_onEpgReady);
     widget.focusUrl.addListener(_checkFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkFocus());
   }
@@ -1090,8 +1100,16 @@ class _GuideRowState extends State<_GuideRow> {
     if (!_dead && mounted) setState(() => _eps = l);
   }
 
+  // Rehber (XMLTV) veritabanına yazıldı: bilgisi boş kalmış satırlar yeniden sorulur.
+  void _onEpgReady() {
+    if (_dead || !mounted) return;
+    final e = _eps;
+    if (e != null && e.isEmpty) _load();
+  }
+
   @override
   void dispose() {
+    EpgService.ready.removeListener(_onEpgReady);
     _dead = true;
     widget.focusUrl.removeListener(_checkFocus);
     _fn.dispose();

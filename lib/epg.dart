@@ -397,6 +397,8 @@ class EpgService {
   static int _gen = 0;
   static bool _importing = false;
   static String status = ''; // teşhis: Ayarlar'da gösterilir
+  // Her başarılı XMLTV içe aktarmasından sonra artar; ekrandaki satırlar dinleyip yenilenir.
+  static final ValueNotifier<int> ready = ValueNotifier<int>(0);
   static int _warmTries = 0;
   static Future<void>? _loading;
 
@@ -665,7 +667,7 @@ class EpgService {
     if (epgId.isEmpty) return [];
     final url =
         '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
-    await _ensureXmltv(url);
+    await _ensureXmltv(url, wait: false);
     return _progsByCid(url, epgId);
   }
 
@@ -754,7 +756,7 @@ class EpgService {
     try {
       final res = await client
           .send(http.Request('GET', Uri.parse(url)))
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 240)); // bazı paneller dosyayı istek anında üretir
       if (res.statusCode != 200) return;
       final sink = tmp.openWrite();
       var total = 0;
@@ -763,7 +765,7 @@ class EpgService {
       try {
         // addStream: diske yazma yavaşsa ağ okuması beklenir (RAM'de birikme olmaz).
         await sink.addStream(
-            res.stream.timeout(const Duration(seconds: 45)).map((chunk) {
+            res.stream.timeout(const Duration(seconds: 120)).map((chunk) {
           total += chunk.length;
           if (total > 250 * 1024 * 1024) throw Exception('EPG çok büyük');
           return chunk;
@@ -784,6 +786,10 @@ class EpgService {
       _xmltvUrl = url;
       _xmltvAt = DateTime.now();
       _gen = gen;
+      // Yükleme sırasında "bilgi yok" diye önbelleğe düşen kanalları temizle ve ekranı uyar.
+      _cache.removeWhere((k, v) => v.isEmpty);
+      _cacheAt.removeWhere((k, v) => !_cache.containsKey(k));
+      ready.value++;
       status =
           'hazır: $n program • indirme $dlSec sn (${(total / 1048576).toStringAsFixed(1)} MB) • işleme ${swImp.elapsed.inSeconds} sn';
     } catch (e) {
@@ -837,13 +843,17 @@ class EpgService {
     } catch (_) {}
   }
 
-  static Future<void> _ensureXmltv(String url) async {
+  // wait=false: kanal satırları indirmeyi BEKLEMEZ (dakikalarca slot tutmasın); veri varsa
+  // anında okunur, yoksa boş döner ve içe aktarma bitince ready bildirimiyle yenilenir.
+  static Future<void> _ensureXmltv(String url, {bool wait = true}) async {
     final stale = _xmltvUrl != url ||
         _xmltvAt == null ||
         DateTime.now().difference(_xmltvAt!).inHours >= 6;
     if (stale) {
-      _loading ??= _loadXmltv(url).whenComplete(() => _loading = null);
-      await _loading;
+      _loading ??= _loadXmltv(url)
+          .catchError((_) {})
+          .whenComplete(() => _loading = null);
+      if (wait) await _loading;
     }
   }
 
@@ -932,7 +942,7 @@ class EpgService {
   }
 
   static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
-    await _ensureXmltv(url);
+    await _ensureXmltv(url, wait: false);
     return _queryProgs(c, url);
   }
 }
