@@ -193,9 +193,9 @@ Future<int> epgImportFile(List<Object> args) async {
     final text = bytes.transform(const Utf8Decoder(allowMalformed: true));
 
     final insCh = db.prepare('INSERT OR REPLACE INTO epg_chan'
-        '(src, gen, cid, ckey, cc, nname) VALUES(?,?,?,?,?,?)');
+        '(gen, cid, ckey, cc, nname) VALUES(?,?,?,?,?)');
     final insPr = db.prepare('INSERT OR IGNORE INTO epg_prog'
-        '(src, gen, cid, st, en, title, descr, lang) VALUES(?,?,?,?,?,?,?,?)');
+        '(gen, cid, st, en, title, descr, lang) VALUES(?,?,?,?,?,?,?)');
 
     var pending = 0;
     var total = 0;
@@ -214,14 +214,17 @@ Future<int> epgImportFile(List<Object> args) async {
       final bar = key.indexOf('|');
       idToKey[id] = key;
       insCh.execute(
-          [src, gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
+          [gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
       bump();
     }
 
     db.execute('BEGIN IMMEDIATE');
     try {
       var buf = '';
+      final sw = Stopwatch();
       await for (final chunk in text) {
+        sw.reset();
+        sw.start();
         buf = buf.isEmpty ? chunk : buf + chunk;
         var pos = 0;
         // Konumlar önbelleğe alınır: bulunamayan etiket için tamponun tamamını her
@@ -295,12 +298,16 @@ Future<int> epgImportFile(List<Object> args) async {
           var desc = _xmlPick(
               _reDesc.allMatches(body).toList(), prefs, chLang != null)[0];
           if (desc.length > 500) desc = desc.substring(0, 500);
-          insPr.execute([src, gen, chId, st, en, tp[0], desc, tp[1]]);
+          insPr.execute([gen, chId, st, en, tp[0], desc, tp[1]]);
           total++;
           bump();
         }
         buf = pos >= buf.length ? '' : (pos > 0 ? buf.substring(pos) : buf);
         if (buf.length > 8 * 1024 * 1024) buf = ''; // bozuk/dev tek parça: vazgeç
+        // Zayıf cihazlarda (TV kutuları) arayüzü boğmamak için %50 görev döngüsü:
+        // her parçanın işlenme süresi kadar (en çok 40 ms) dinlen.
+        final us = sw.elapsedMicroseconds;
+        await Future.delayed(Duration(microseconds: us > 40000 ? 40000 : us));
       }
       db.execute('COMMIT');
     } catch (_) {
@@ -313,19 +320,19 @@ Future<int> epgImportFile(List<Object> args) async {
       insPr.dispose();
     }
 
-    // Yeni sürümü yayına al, eskisini ve fazlalıkları temizle (tek işlem).
+    // Yeni sürümü yayına al, eskisini ve yetim kayıtları temizle (tek işlem).
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute(
           'INSERT OR REPLACE INTO epg_src(src, gen, ts, lang, n) VALUES(?,?,?,?,?)',
           [src, gen, nowMs, appLang, total]);
-      db.execute('DELETE FROM epg_prog WHERE src = ? AND gen <> ?', [src, gen]);
-      db.execute('DELETE FROM epg_chan WHERE src = ? AND gen <> ?', [src, gen]);
-      const keep = 'SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3';
-      db.execute('DELETE FROM epg_prog WHERE src NOT IN ($keep)');
-      db.execute('DELETE FROM epg_chan WHERE src NOT IN ($keep)');
-      db.execute('DELETE FROM epg_src WHERE src NOT IN ($keep)');
-      db.execute('DELETE FROM epg_prog WHERE en < ?', [from]);
+      db.execute(
+          'DELETE FROM epg_src WHERE src NOT IN '
+          '(SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3)');
+      db.execute(
+          'DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
+      db.execute(
+          'DELETE FROM epg_chan WHERE gen NOT IN (SELECT gen FROM epg_src)');
       db.execute('COMMIT');
     } catch (_) {
       try {
@@ -498,7 +505,7 @@ class EpgService {
         } catch (_) {}
         // Panelin kendi kanal kimliği (epg_channel_id) ile XMLTV'den ara.
         try {
-          final l = await _xtreamViaXmltvId(a, id, c.tvgId);
+          final l = await _xtreamViaXmltvId(a, id, '');
           if (l.isNotEmpty) return l;
         } catch (_) {}
       }
@@ -768,7 +775,7 @@ class EpgService {
   /// Liste açılır açılmaz rehberi arkada hazırlar (veritabanından bağlar ya da indirir).
   static Future<void> warmUp() async {
     // Liste indirilirken / veritabanına yazılırken ağır EPG işini bekletir (takılmayı önler).
-    if ((app.loading || app.softLoading || app.dbWriting) && _warmTries++ < 30) {
+    if ((app.loading || app.softLoading) && _warmTries++ < 30) {
       status = 'liste hazırlanıyor, EPG bekliyor…';
       Future.delayed(const Duration(seconds: 8), warmUp);
       return;
@@ -823,8 +830,8 @@ class EpgService {
     try {
       final rs = db.select(
           'SELECT title, st, en, descr FROM epg_prog '
-          'WHERE src = ? AND gen = ? AND cid = ? AND en > ? ORDER BY st',
-          [_srcOf(url), _gen, cid, _from]);
+          'WHERE gen = ? AND cid = ? AND en > ? ORDER BY st',
+          [_gen, cid, _from]);
       return _rows(rs.rows);
     } catch (_) {
       return [];
@@ -835,27 +842,22 @@ class EpgService {
   static List<Programme> _queryProgs(Channel c, String url) {
     final db = AppDb.db;
     if (db == null || _xmltvUrl != url || _gen == 0) return [];
-    if (c.tvgId.isNotEmpty) {
-      final l = _progsByCid(url, c.tvgId);
-      if (l.isNotEmpty) return l;
-    }
     final n = normName(c.name);
     if (n.isEmpty) return [];
     final cc = epgCcOfChannel(c);
-    final src = _srcOf(url);
     try {
       List<String> cids(String sql, List<Object?> p) =>
           [for (final r in db.select(sql, p).rows) r[0] as String];
-      const base = 'SELECT cid FROM epg_chan WHERE src = ? AND gen = ? AND ';
-      var ids = cids('${base}ckey = ?', [src, _gen, '$cc|$n']);
+      const base = 'SELECT cid FROM epg_chan WHERE gen = ? AND ';
+      var ids = cids('${base}ckey = ?', [_gen, '$cc|$n']);
       if (ids.isEmpty && cc.isNotEmpty) {
-        ids = cids('${base}ckey = ?', [src, _gen, '|$n']); // XMLTV'de ülke eki yok
+        ids = cids('${base}ckey = ?', [_gen, '|$n']); // XMLTV'de ülke eki yok
       }
       if (ids.isEmpty && cc.isEmpty) {
         // Ülke bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
         final rs = db.select(
-            'SELECT cid, ckey FROM epg_chan WHERE src = ? AND gen = ? AND nname = ?',
-            [src, _gen, n]);
+            'SELECT cid, ckey FROM epg_chan WHERE gen = ? AND nname = ?',
+            [_gen, n]);
         final keys = {for (final r in rs.rows) r[1] as String};
         if (keys.length == 1) {
           ids = [for (final r in rs.rows) r[0] as String];
@@ -871,8 +873,8 @@ class EpgService {
       final ph = List.filled(ids.length, '?').join(',');
       final rs = db.select(
           'SELECT title, st, en, descr, lang FROM epg_prog '
-          'WHERE src = ? AND gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
-          [src, _gen, ...ids, _from]);
+          'WHERE gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
+          [_gen, ...ids, _from]);
       // Kanalın dili belliyse başlığı açıkça başka dilde işaretli programları ele;
       // aynı saatte birden çok kimlikten gelen kopyaları teke indir.
       final chLang = _epgCcLang[cc];

@@ -1391,7 +1391,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
 
   // M3U / düz listeden gruplanmış diziler: bölümler bellekte hazır.
   void _loadLocal() {
-    final src = app.episodesOf(widget.item.url);
+    final src = app.mSeriesEps[widget.item.url] ?? const <Channel>[];
     final map = <String, List<Channel>>{};
     for (final c in src) {
       final e = parseEpisodeName(c.name);
@@ -1425,7 +1425,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   Future<void> _loadLocalInfo() async {
     final a = app.active;
     if (a == null || a.type != 'm3u') return;
-    final eps = app.episodesOf(widget.item.url);
+    final eps = app.mSeriesEps[widget.item.url];
     if (eps == null || eps.isEmpty) return;
     final m = RegExp(r'^(https?://[^/]+)/series/([^/]+)/([^/]+)/\d+')
         .firstMatch(eps.first.url.trim());

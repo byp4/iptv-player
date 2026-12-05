@@ -537,7 +537,9 @@ class _ItemsPageState extends State<ItemsPage> {
   List<Channel> _base() {
     if (widget.trend) return app.trend(widget.kind);
     if (widget.special == 'fav') {
-      return app.favItems(kind: widget.kind);
+      return app.channels
+          .where((c) => c.kind == widget.kind && app.isFav(c.url))
+          .toList();
     }
     return app.inGroup(widget.kind, widget.group);
   }

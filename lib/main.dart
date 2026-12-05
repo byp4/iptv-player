@@ -12,7 +12,8 @@ import 'dart:io'
         HandshakeException,
         SocketException,
         gzip,
-        Platform;
+        Platform,
+        Directory;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -74,7 +75,7 @@ void main() async {
     DeviceOrientation.landscapeRight,
   ]);
 
-  await AppDb.init(); // SQLite: kanal listesi + EPG (açılışta ayrıştırma yok)
+  await AppDb.init(); // yalnızca EPG için SQLite
   await loadSavedTheme();
   app.init();
   lic.init();

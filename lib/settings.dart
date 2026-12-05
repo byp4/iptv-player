@@ -416,7 +416,7 @@ class _SettingsViewState extends State<SettingsView> {
                   ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
                   : app.loadTiming,
               onTap: () {}),
-          _row(Icons.storage, 'Veritabanı / EPG durumu',
+          _row(Icons.storage, 'EPG durumu',
               sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
               onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
@@ -578,7 +578,12 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   }
 
   List<String> _loadGroups() {
-    final l = app.groupNames(widget.kind);
+    final seen = <String>{};
+    final l = <String>[];
+    for (final c in app.channels) {
+      if (widget.kind != null && c.kind != widget.kind) continue;
+      if (seen.add(groupOf(c))) l.add(groupOf(c));
+    }
     l.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return l;
   }

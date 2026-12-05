@@ -12,11 +12,6 @@ double _listRate(Map e) {
   final f = _numOf(e['rating_5based']);
   return f > 0 ? f * 2 : 0;
 }
-String _epgIdOf(Map e) {
-  final v = '${e['epg_channel_id'] ?? ''}'.trim();
-  return v == 'null' ? '' : v;
-}
-
 int _intOf(dynamic v) => int.tryParse('${v ?? ''}') ?? 0;
 
 // Ayrı isolate'ta çalışır: JSON'u çözer ve Channel listesine çevirir.
@@ -40,9 +35,7 @@ List<Channel> parseXtreamItems(Map<String, dynamic> a) {
       final ic = '${e['stream_icon'] ?? ''}';
       out.add(Channel(name, '$base/live/$user/$pass/$id.$ext',
           ic.startsWith('http') ? ic : null, group, Kind.live,
-          id: id,
-          added: _intOf(e['added']),
-          tvgId: _epgIdOf(e)));
+          id: id, added: _intOf(e['added'])));
     } else if (kind == 'movie') {
       final id = '${e['stream_id']}';
       final cext = '${e['container_extension'] ?? 'mp4'}';

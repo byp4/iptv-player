@@ -167,9 +167,8 @@ class Channel {
   final String id;
   final double rating;
   final int added;
-  final String tvgId; // M3U tvg-id / Xtream epg_channel_id (EPG eşleşmesi için)
   Channel(this.name, this.url, this.logo, this.group, this.kind,
-      {this.id = '', this.rating = 0, this.added = 0, this.tvgId = ''});
+      {this.id = '', this.rating = 0, this.added = 0});
 }
 
 class CatInfo {
@@ -191,10 +190,8 @@ Kind detectKind(String url) {
   return Kind.live;
 }
 
-final Map<String, RegExp> _attrRe = {};
-
 String? _attr(String line, String key) {
-  final m = (_attrRe[key] ??= RegExp('$key="([^"]*)"')).firstMatch(line);
+  final m = RegExp('$key="([^"]*)"').firstMatch(line);
   final v = m?.group(1);
   return (v == null || v.isEmpty) ? null : v;
 }
@@ -203,7 +200,6 @@ List<Channel> parseM3u(String text) {
   final result = <Channel>[];
   String? name;
   String? logo;
-  String? tvg;
   String group = '';
   for (final raw in const LineSplitter().convert(text)) {
     final line = raw.trim();
@@ -217,15 +213,12 @@ List<Channel> parseM3u(String text) {
       name = comma >= 0 ? line.substring(comma + 1).trim() : 'Kanal';
       if (name.isEmpty) name = 'Kanal';
       logo = _attr(line, 'tvg-logo');
-      tvg = _attr(line, 'tvg-id');
       group = _attr(line, 'group-title') ?? '';
     } else if (!line.startsWith('#')) {
       if (name != null) {
-        result.add(Channel(name, line, logo, group, detectKind(line),
-            tvgId: tvg ?? ''));
+        result.add(Channel(name, line, logo, group, detectKind(line)));
         name = null;
         logo = null;
-        tvg = null;
         group = '';
       }
     }
@@ -344,8 +337,141 @@ List<Channel> decodeChannelsBytes(Uint8List b) {
 GroupedList decodeAndGroup(Uint8List b) =>
     groupSeriesEpisodes(decodeChannelsBytes(b));
 
-// (Eski dosya önbelleği yazıcıları kaldırıldı: artık SQLite kullanılıyor, bkz. db.dart.
-// Aşağıdaki okuyucu yalnızca eski kurulumlardan tek seferlik taşıma içindir.)
+// Önbellek biçimi v2: satır satır (sekmeyle ayrılmış). Dosya parça parça okunur, tüm liste
+// bir kerede bellekte tutulmaz; zayıf cihazlarda (TV kutuları) JSON'a göre çok daha hızlıdır.
+String _tsvSafe(String x) => (x.contains('\t') || x.contains('\n') || x.contains('\r'))
+    ? x.replaceAll(RegExp(r'[\t\r\n]'), ' ')
+    : x;
+
+/// args: [dosya yolu, List<Channel>]. Önce geçici dosyaya yazar, sonra yerine taşır.
+Future<void> writeCacheTsv(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v2\n');
+  final sb = StringBuffer();
+  var n = 0;
+  for (final c in list) {
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
+/// Önbellek v3: GRUPLU liste + dizi bölümleri (9. sütun = dizi anahtarı). Açılışta gruplama gerekmez.
+/// args: [dosya yolu, List<Channel> gruplu liste, Map<String,List<Channel>> bölümler]
+Future<void> writeCacheV3(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final eps = args[2] as Map<String, List<Channel>>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v3\n');
+  final sb = StringBuffer();
+  var n = 0;
+  void row(Channel c, String ek) {
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\t')
+      ..write(_tsvSafe(ek))
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+
+  for (final c in list) {
+    row(c, '');
+  }
+  for (final e in eps.entries) {
+    for (final c in e.value) {
+      row(c, e.key);
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
+/// Hızlı açılış için YALNIZCA canlı yayınları içeren küçük önbellek (v3 biçimi, bölümsüz).
+/// args: [dosya yolu, List<Channel> gruplu liste]
+Future<void> writeCacheLive(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v3\n');
+  final sb = StringBuffer();
+  var n = 0;
+  for (final c in list) {
+    if (c.kind != Kind.live) continue;
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\t')
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
 
 /// Önbellek dosyasını okur. v3 ise gruplama yapmadan döner; eski biçimler (JSON/v2) okunup gruplanır.
 Future<GroupedList> loadCacheAndGroup(String path) async {
@@ -545,11 +671,6 @@ const _scopedKeys = [
   'my_series_'
 ];
 
-class _IntBox {
-  final int v;
-  const _IntBox(this.v);
-}
-
 class AppState extends ChangeNotifier {
   List<Account> allAccounts = [];
   String? activeId;
@@ -714,12 +835,11 @@ class AppState extends ChangeNotifier {
       ? hiddenLive
       : (k == Kind.movie ? hiddenMovie : hiddenSeries);
 
-  bool groupHiddenName(Kind k, String g) {
-    if (hiddenOf(k).contains(g)) return true;
+  bool groupHidden(Channel c) {
+    final g = groupOf(c);
+    if (hiddenOf(c.kind).contains(g)) return true;
     return b('hide_global') && g.toLowerCase().contains('global');
   }
-
-  bool groupHidden(Channel c) => groupHiddenName(c.kind, groupOf(c));
 
   Account? get active {
     final pid = profileId ?? '';
@@ -738,191 +858,36 @@ class AppState extends ChangeNotifier {
 
   String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
 
-  // ---- Bellek / veritabanı çift modu ----
-  // memKinds: hangi türlerin öğeleri `channels` içinde (bellekte). Açılışta yalnızca canlı
-  // yayınlar bellekte olur; film ve diziler SQLite'tan sorgulanır (sayı, kategori, sayfa).
-  Set<Kind> memKinds = {};
-  bool dbWriting = false; // liste SQLite'a yazılırken true (EPG içe aktarma bekler)
+  List<Channel> itemsOf(Kind k) => _memo(
+      'items_${k.name}',
+      () => channels.where((c) => c.kind == k && !groupHidden(c)).toList());
 
-  bool inMem(Kind k) => !AppDb.ok || memKinds.contains(k);
-
-  String? get _acc => active?.id;
-
-  List<Channel> itemsOf(Kind k) => _memo('items_${k.name}', () {
-        if (inMem(k)) {
-          return channels.where((c) => c.kind == k && !groupHidden(c)).toList();
-        }
-        final id = _acc;
-        if (id == null) return <Channel>[];
-        return AppDb.kindItems(id, k)
-            .where((c) => !groupHidden(c))
-            .toList();
-      });
-
-  // Kategori (ad, sayı) listesi: bellekteyse öğelerden, değilse SQL GROUP BY ile.
-  List<CatInfo> _rawCats(Kind k) =>
-      _memo('raw_${k.name}', () => _rawCatsCalc(k));
-
-  List<CatInfo> _rawCatsCalc(Kind k) {
-    if (inMem(k)) {
-      final m = <String, int>{};
-      for (final c in channels) {
-        if (c.kind != k || groupHidden(c)) continue;
-        final g = groupOf(c);
-        m[g] = (m[g] ?? 0) + 1;
-      }
-      return [for (final e in m.entries) CatInfo(e.key, e.value)];
-    }
-    final id = _acc;
-    if (id == null) return const <CatInfo>[];
-    return [
-      for (final c in AppDb.kindStats(id, k))
-        if (!groupHiddenName(k, c.name)) c
-    ];
-  }
-
-  int count(Kind k) => _memo<_IntBox>('cnt_${k.name}', () {
-        var n = 0;
-        for (final c in _rawCats(k)) {
-          n += c.count;
-        }
-        return _IntBox(n);
-      }).v;
+  int count(Kind k) => itemsOf(k).length;
 
   List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
-        final raw = _rawCats(k);
-        final cnt = {for (final c in raw) c.name: c.count};
-        final names = sortStrings(
-            [for (final c in raw) c.name], s('cat_sort_${k.name}', 'default'));
-        return [for (final n in names) CatInfo(n, cnt[n]!)];
+        final m = <String, int>{};
+        for (final c in itemsOf(k)) {
+          final g = groupOf(c);
+          m[g] = (m[g] ?? 0) + 1;
+        }
+        final names =
+            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        return [for (final n in names) CatInfo(n, m[n]!)];
       });
 
-  List<Channel> inGroup(Kind k, String? g) {
-    if (g == null) return itemsOf(k);
-    return _memo('grp_${k.name}_$g', () {
-      if (inMem(k)) {
-        return itemsOf(k).where((c) => groupOf(c) == g).toList();
-      }
-      final id = _acc;
-      if (id == null || groupHiddenName(k, g)) return <Channel>[];
-      return AppDb.kindItems(id, k, group: g);
-    });
-  }
+  List<Channel> inGroup(Kind k, String? g) => g == null
+      ? itemsOf(k)
+      : _memo('grp_${k.name}_$g',
+          () => itemsOf(k).where((c) => groupOf(c) == g).toList());
 
   List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
-        List<Channel> l;
-        if (inMem(k)) {
-          l = [...itemsOf(k)];
-        } else {
-          final id = _acc;
-          if (id == null) return <Channel>[];
-          // En yeniler SQL'den alınır (tüm tür belleğe çekilmez).
-          l = AppDb.newest(id, k, 3000)
-              .where((c) => !groupHidden(c))
-              .toList();
-        }
+        final l = [...itemsOf(k)];
         if (l.isEmpty) return <Channel>[];
         l.sort((a, b) => b.added.compareTo(a.added));
         final recentItems = l.take(400).toList();
         recentItems.sort((a, b) => b.rating.compareTo(a.rating));
         return recentItems.take(15).where((c) => c.logo != null).toList();
       });
-
-  /// Adresleri kayıtlara çevirir: önce bellekteki öğeler, kalanlar SQLite'tan.
-  Map<String, Channel> findByUrls(Iterable<String> urls, {Kind? kind}) {
-    final want = urls.toSet();
-    final found = <String, Channel>{};
-    if (want.isEmpty) return found;
-    for (final c in channels) {
-      if (kind != null && c.kind != kind) continue;
-      if (want.contains(c.url)) {
-        found[c.url] = c;
-        if (found.length == want.length) return found;
-      }
-    }
-    final id = _acc;
-    if (id != null && AppDb.ok) {
-      final rest = want.where((u) => !found.containsKey(u));
-      for (final c in AppDb.byUrls(id, rest, kind: kind)) {
-        found.putIfAbsent(c.url, () => c);
-      }
-    }
-    return found;
-  }
-
-  /// Favoriler (tür verilirse yalnızca o tür).
-  List<Channel> favItems({Kind? kind}) {
-    final m = findByUrls(favorites, kind: kind);
-    return m.values.toList();
-  }
-
-  /// Son izlenenler, en yeni başta.
-  List<Channel> recentItems() {
-    final m = findByUrls(recent);
-    return [
-      for (final u in recent)
-        if (m[u] != null) m[u]!
-    ];
-  }
-
-  /// Arama: bellekteki türlerde bellekten, diğerlerinde SQLite'tan (katlanmış ad üzerinden).
-  List<Channel> searchAll(String q, {int limit = 300}) {
-    final out = <Channel>[];
-    for (final c in channels) {
-      if (foldedName(c).contains(q)) {
-        out.add(c);
-        if (out.length >= limit) return out;
-      }
-    }
-    final id = _acc;
-    if (id != null && AppDb.ok) {
-      final dbKinds = [
-        for (final k in Kind.values)
-          if (!memKinds.contains(k)) k
-      ];
-      if (dbKinds.isNotEmpty) {
-        out.addAll(AppDb.search(id, q, dbKinds, limit - out.length));
-      }
-    }
-    return out;
-  }
-
-  /// Kategori adları (ayarlardaki seçici için).
-  List<String> groupNames(Kind? k) {
-    final seen = <String>{};
-    for (final c in channels) {
-      if (k != null && c.kind != k) continue;
-      seen.add(groupOf(c));
-    }
-    final id = _acc;
-    if (id != null && AppDb.ok) {
-      final kinds = k != null ? [k] : Kind.values;
-      for (final kk in kinds) {
-        if (!memKinds.contains(kk)) seen.addAll(AppDb.groupNames(id, kk));
-      }
-    }
-    return seen.toList();
-  }
-
-  /// Bellekte olmayan türleri de belleğe alır (yalnızca AI gibi tüm listeyi gezen özellikler için).
-  Future<void> loadAllKinds() async {
-    final a = active;
-    if (a == null || !AppDb.ok) return;
-    final miss = [
-      for (final k in Kind.values)
-        if (!memKinds.contains(k)) k.index
-    ];
-    if (miss.isEmpty) return;
-    try {
-      final g = await compute(
-          dbLoadChannels, <Object?>[AppDb.path, a.id, miss]);
-      if (active?.id != a.id) return;
-      channels = [...channels, ...g.list];
-      memKinds = {...Kind.values};
-      _invalidate();
-      notifyListeners();
-    } catch (_) {}
-  }
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -998,68 +963,35 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // Eski (dosya tabanlı) önbellek: yalnızca tek seferlik SQLite'a taşıma için.
-  Future<File> _legacyCacheFile(Account a) async {
+  Future<File> _cacheFile(Account a) async {
     final d = await getApplicationSupportDirectory();
     return File('${d.path}/ch_${a.id}.json');
   }
 
-  Future<void> _dropLegacy(Account a) async {
-    try {
-      final f = await _legacyCacheFile(a);
-      if (await f.exists()) await f.delete();
-      final lf = File('${f.path}.live');
-      if (await lf.exists()) await lf.delete();
-    } catch (_) {}
-  }
-
-  /// Listeyi SQLite'a yazar (ayrı isolate, tek işlem). Başarılıysa bellek boşaltılır:
-  /// bölümler ve film/diziler artık SQLite'tan sorgulanır, bellekte yalnızca canlı kalır.
   Future<void> _writeCache(Account a, List<Channel> grouped,
       Map<String, List<Channel>> eps) async {
-    if (!AppDb.ok) return;
-    dbWriting = true;
     try {
-      await compute(dbSaveChannels, <Object?>[
-        AppDb.path,
-        a.id,
-        grouped,
-        eps,
-        DateTime.now().millisecondsSinceEpoch
-      ]);
-      if (activeId != a.id) return;
-      if (identical(mSeriesEps, eps)) mSeriesEps = {};
-      channels = channels.where((c) => c.kind == Kind.live).toList();
-      memKinds = {Kind.live};
-      _invalidate();
-      notifyListeners();
-    } catch (e) {
-      AppDb.lastError = 'liste yazma: $e';
-    } finally {
-      dbWriting = false;
-    }
-  }
-
-  /// Bir dizinin bölümleri: bellekte (yeni indirilen) varsa oradan, yoksa SQLite'tan.
-  List<Channel> episodesOf(String key) {
-    final m = mSeriesEps[key];
-    if (m != null) return m;
-    final a = active;
-    if (a == null) return const <Channel>[];
-    return AppDb.episodes(a.id, key);
+      final f = await _cacheFile(a);
+      // Önce küçük canlı-yayın önbelleği (açılışta ilk o okunur), sonra tam önbellek.
+      try {
+        await compute(writeCacheLive, <Object?>['${f.path}.live', grouped]);
+      } catch (_) {}
+      await compute(writeCacheV3, <Object?>[f.path, grouped, eps]);
+      final p = await SharedPreferences.getInstance();
+      await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {}
   }
 
   Future<void> _deleteCache(Account a) async {
     try {
-      if (AppDb.ok) {
-        await compute(dbDeleteAccount, <Object?>[AppDb.path, a.id]);
-      }
+      final f = await _cacheFile(a);
+      if (await f.exists()) await f.delete();
+      final lf = File('${f.path}.live');
+      if (await lf.exists()) await lf.delete();
     } catch (_) {}
-    await _dropLegacy(a);
     final p = await SharedPreferences.getInstance();
     await p.remove('ct_${a.id}');
     await p.remove('exp_${a.id}');
-    await p.remove('expt_${a.id}');
     expiries.remove(a.id);
   }
 
@@ -1320,69 +1252,60 @@ class AppState extends ChangeNotifier {
     softLoading = true;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
-    final meta = AppDb.chMeta(a.id);
-    // SQLite'ta liste yoksa eski dosya önbelleğine bak (tek seferlik taşıma).
-    var legacy = false;
-    if (meta == null) {
-      final lf = await _legacyCacheFile(a);
-      if (!await lf.exists()) {
-        softLoading = false;
-        await load(); // ilk kez / önbellek yok: tam yükleme
-        return;
-      }
-      legacy = true;
+    final f = await _cacheFile(a);
+    if (!await f.exists()) {
+      softLoading = false;
+      await load(); // ilk kez / önbellek yok: tam yükleme
+      return;
     }
-    final ct = meta?.ts ?? (p.getInt('ct_${a.id}') ?? 0);
+    final ct = p.getInt('ct_${a.id}') ?? 0;
     final ttl = _ttlMs();
     final age = DateTime.now().millisecondsSinceEpoch - ct;
     final fresh = ttl == null || (ttl > 0 && age < ttl);
     // Önbellek eski olsa bile liste ANINDA açılır; yenisi arka planda iner.
     final my = ++_token;
+    var migrated = true;
     int? qMs; // canlı listenin açıldığı an (ms)
+    var hadLive = true; // hızlı canlı önbelleği var mı (eski kurulumlarda yok)
     softLoading = true;
     error = null;
     notifyListeners();
     try {
       final sw = Stopwatch()..start();
       await _loadScoped(a);
-      GroupedList g;
-      if (!legacy) {
-        // 1) Canlı yayınlar SQLite'tan okunur ve liste HEMEN açılır.
-        final q = await compute(
-            dbLoadChannels, <Object?>[AppDb.path, a.id, [Kind.live.index]]);
-        if (my != _token) return;
-        if (q.list.isNotEmpty) {
-          if (a.type == 'stalker') {
-            try {
-              await StalkerProxy.start(StalkerClient(a.portal, a.mac));
-            } catch (_) {}
+      // Tam önbellek (canlı + film + dizi) arka planda okunmaya başlar...
+      final fullF = compute(loadCacheAndGroup, f.path);
+      fullF.ignore(); // hata aşağıda await edilince yakalanır
+      // ...bu arada küçük canlı-yayın önbelleği varsa liste HEMEN açılır.
+      final lf = File('${f.path}.live');
+      hadLive = await lf.exists();
+      if (hadLive) {
+        try {
+          final q = await compute(loadCacheAndGroup, lf.path);
+          if (my != _token) return;
+          if (q.list.isNotEmpty) {
+            if (a.type == 'stalker') {
+              try {
+                await StalkerProxy.start(StalkerClient(a.portal, a.mac));
+              } catch (_) {}
+            }
+            channels = q.list;
+            _invalidate();
+            qMs = sw.elapsedMilliseconds;
+            loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
+            notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
           }
-          mSeriesEps = {};
-          channels = q.list;
-          memKinds = {Kind.live};
-          _invalidate();
-          qMs = sw.elapsedMilliseconds;
-          loadTiming =
-              'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
-          notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
-        }
-        // Film ve diziler belleğe ALINMAZ: sayı/kategori/sayfa SQLite'tan sorgulanır.
-        g = GroupedList(q.list, <String, List<Channel>>{});
-        g.tParse = q.tParse;
-        g.fromV3 = true;
-      } else {
-        final lf = await _legacyCacheFile(a);
-        g = await compute(loadCacheAndGroup, lf.path);
-        if (my != _token) return;
+        } catch (_) {}
       }
-      // SQLite'ta kayıt varsa (yalnızca film/dizi içeren hesaplar dahil) boş canlı liste hata değildir.
-      if (legacy && g.list.isEmpty) throw Exception('boş');
+      final g = await fullF;
+      if (my != _token) return;
+      if (g.list.isEmpty) throw Exception('boş');
       mSeriesEps = g.eps;
       channels = g.list;
-      memKinds = legacy ? {...Kind.values} : {Kind.live};
+      migrated = g.fromV3;
       _invalidate();
-      loadTiming =
-          '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${legacy ? 'taşıma • ' : 'bellekte yalnızca canlı • '}${g.list.length} içerik • veritabanı okuma ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+          ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
           ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
       if (a.type == 'stalker') {
         // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
@@ -1401,10 +1324,9 @@ class AppState extends ChangeNotifier {
     Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     if (!fresh) {
       _refreshQuiet(a, my);
-    } else if (legacy) {
-      // Eski dosya önbelleğini bir kereliğine SQLite'a taşı, sonra dosyaları sil.
-      await _writeCache(a, channels, mSeriesEps);
-      if (AppDb.chMeta(a.id) != null) await _dropLegacy(a);
+    } else if (!migrated || !hadLive) {
+      // Eski biçimli önbelleği (veya canlı-hızlı önbelleği olmayanı) bir kereliğine yeniden yaz: sonraki açılışlar hızlı olur.
+      _writeCache(a, channels, mSeriesEps);
     }
   }
 
@@ -1428,13 +1350,11 @@ class AppState extends ChangeNotifier {
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;
-      memKinds = {...Kind.values};
       _invalidate();
       notifyListeners();
-      _loadInfo(a, force: true);
+      _loadInfo(a);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
-      _dropLegacy(a);
     } catch (_) {
       // Arka plan yenilemesi başarısız olursa eski liste kullanılmaya devam eder.
     }
@@ -1451,7 +1371,7 @@ class AppState extends ChangeNotifier {
     progress = 0.02;
     progressLabel = 'Hazırlanıyor…';
     for (final k in Kind.values) {
-      final n = count(k);
+      final n = channels.where((c) => c.kind == k).length;
       if (n > 0) prevCount[k] = n;
     }
     stageFrac.clear();
@@ -1490,11 +1410,9 @@ class AppState extends ChangeNotifier {
       final grouped = await _grouped(list);
       if (my != _token) return;
       channels = grouped;
-      memKinds = {...Kind.values};
       _invalidate();
       progress = 1;
-      _loadInfo(a, force: true);
-      _dropLegacy(a);
+      _loadInfo(a);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
     } catch (e) {
@@ -1558,20 +1476,10 @@ class AppState extends ChangeNotifier {
     if (activeId == a.id) expiry = v;
     final p = await SharedPreferences.getInstance();
     await p.setString('exp_${a.id}', v);
-    await p.setInt('expt_${a.id}', DateTime.now().millisecondsSinceEpoch);
     notifyListeners();
   }
 
-  // Hesap bilgisi (bitiş tarihi) her açılışta ağdan sorulmaz: son başarılı sorgu
-  // 6 saatten yeniyse atlanır. Ağdan liste yenilenirken force: true ile zorlanır.
-  Future<void> _loadInfo(Account a, {bool force = false}) async {
-    if (!force && expiries.containsKey(a.id)) {
-      try {
-        final sp = await SharedPreferences.getInstance();
-        final t = sp.getInt('expt_${a.id}') ?? 0;
-        if (DateTime.now().millisecondsSinceEpoch - t < 6 * 3600 * 1000) return;
-      } catch (_) {}
-    }
+  Future<void> _loadInfo(Account a) async {
     if (a.type == 'stalker') {
       try {
         final cur = StalkerProxy.client;
@@ -1701,7 +1609,14 @@ class AppState extends ChangeNotifier {
   List<Channel> myListItems(Kind k) {
     final urls = k == Kind.series ? mySeries : myMovies;
     if (urls.isEmpty) return const [];
-    final found = findByUrls(urls, kind: k);
+    final want = urls.toSet();
+    final found = <String, Channel>{};
+    for (final c in channels) {
+      if (c.kind == k && want.contains(c.url)) {
+        found[c.url] = c;
+        if (found.length == want.length) break;
+      }
+    }
     return [
       for (final u in urls)
         if (found[u] != null) found[u]!
@@ -1825,8 +1740,11 @@ class AppState extends ChangeNotifier {
     if (k == null) {
       recent = [];
     } else {
-      final m = findByUrls(recent, kind: k); // yalnızca bu türdekiler
-      recent = recent.where((u) => !m.containsKey(u)).toList();
+      final urls = <String>{};
+      for (final c in channels) {
+        if (c.kind == k) urls.add(c.url);
+      }
+      recent = recent.where((u) => !urls.contains(u)).toList();
     }
     notifyListeners();
     final a = active;
