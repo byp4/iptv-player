@@ -65,6 +65,11 @@ Future<void> checkForUpdate({bool manual = false, BuildContext? context}) async 
   }
 }
 
+class _UpdFail implements Exception {
+  final String msg;
+  _UpdFail(this.msg);
+}
+
 enum _UpdPhase { idle, downloading, installing, error }
 
 class _UpdateDialog extends StatefulWidget {
@@ -125,7 +130,13 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     _client = client;
     File? f;
     try {
-      final dir = await getTemporaryDirectory();
+      Directory dir;
+      try {
+        dir = (await getExternalStorageDirectory()) ??
+            await getTemporaryDirectory();
+      } catch (_) {
+        dir = await getTemporaryDirectory();
+      }
       f = File('${dir.path}/akincilar_update.apk');
       if (await f.exists()) await f.delete();
       final resp = await client
@@ -155,8 +166,27 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         await sink.close();
       }
       if (_cancelled) throw Exception('cancelled');
-      if (total > 0 && got < total) {
-        throw Exception('short');
+      if (total > 0 && got != total) {
+        throw _UpdFail(
+            'İndirme eksik kaldı (${_mb(got)} / ${_mb(total)} MB). Tekrar dene.');
+      }
+      final len = await f.length();
+      if (len != got) {
+        throw _UpdFail(
+            'Dosya diske tam yazılamadı (${_mb(len)} / ${_mb(got)} MB). TV\'de boş yer olmayabilir.');
+      }
+      if (got < 1048576) {
+        throw _UpdFail(
+            'İndirilen dosya APK değil (${got} bayt). Sunucudaki adresi kontrol et.');
+      }
+      final head = await f.openRead(0, 4).expand((e) => e).toList();
+      if (head.length < 4 ||
+          head[0] != 0x50 ||
+          head[1] != 0x4B ||
+          head[2] != 0x03 ||
+          head[3] != 0x04) {
+        throw _UpdFail(
+            'İndirilen dosya geçerli bir APK değil. Sunucudaki adresi kontrol et.');
       }
       _safeSet(() {
         _received = got;
@@ -164,7 +194,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       });
       _apkPath = f.path;
       await _install(f.path);
-    } catch (_) {
+    } catch (e) {
       try {
         if (f != null && await f.exists() && _apkPath == null) await f.delete();
       } catch (_) {}
@@ -173,7 +203,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       } else {
         _safeSet(() {
           _phase = _UpdPhase.error;
-          _err = 'İndirme başarısız. İnternetini kontrol edip tekrar dene.';
+          _err = e is _UpdFail
+              ? e.msg
+              : 'İndirme başarısız. İnternetini kontrol edip tekrar dene.';
         });
       }
     } finally {
@@ -207,7 +239,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       }
       _safeSet(() {
         _phase = _UpdPhase.error;
-        _err = 'Kurulum başlatılamadı. Tekrar dene.';
+        _err = 'Kurulum başlatılamadı (${r.type.name}: ${r.message}). Tekrar dene.';
       });
     } catch (_) {
       _safeSet(() {
