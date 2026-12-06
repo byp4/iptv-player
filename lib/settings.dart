@@ -35,6 +35,13 @@ const kVsurfOpts = {
   'texture': 'TextureView',
   'flutter': 'Flutter Texture (varsayılan, metin altyazı)',
 };
+const kEpgOpts = {
+  '6': 'Her 6 saatte',
+  '12': 'Her 12 saatte',
+  '24': 'Günde bir (önerilen)',
+  '48': '2 günde bir',
+  '0': 'Yalnızca elle'
+};
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
@@ -172,6 +179,16 @@ class _SettingsViewState extends State<SettingsView> {
         onTap: onTap);
   }
 
+  Widget _sectionHead(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 20, 8, 6),
+        child: Text(t,
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: Color(0xFFB9B5DD))),
+      );
+
   Widget _switch(IconData icon, String title, String sub, String key) {
     return _switchRow(
         icon, title, sub, app.b(key), () => app.setB(key, !app.b(key)));
@@ -245,6 +262,8 @@ class _SettingsViewState extends State<SettingsView> {
               'Son kullanılan profili otomatik yükle', 'skip_profile'),
           _switch(Icons.movie_filter, 'Açılış animasyonunu kapat',
               'Uygulama açılırken logo animasyonunu oynatma', 'no_intro'),
+          _switch(Icons.volume_off, 'Açılış sesini kapat',
+              'Açılış animasyonundaki "ta-dum" sesini çalma', 'no_intro_sound'),
           _row(Icons.switch_account, 'Profil değiştir',
               sub: 'Şu an: ${app.profile?.name ?? '-'}',
               onTap: () => app.logoutProfile()),
@@ -262,6 +281,26 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.sensors, 'Canlı yayın formatı',
               'Xtream için TS veya HLS (M3U8)', 'live_format', kFormatOpts, 'ts',
               reload: true),
+          _sectionHead('EPG (Program Rehberi)'),
+          _choice(context, Icons.event_repeat, 'EPG yenileme sıklığı',
+              'Rehber verisi ne sıklıkla yeniden indirilsin', 'epg_hours',
+              kEpgOpts, '24'),
+          _row(Icons.refresh, "EPG'yi şimdi yenile",
+              sub: EpgService.status.isEmpty
+                  ? 'Rehber verisini şimdi indir'
+                  : EpgService.status, onTap: () {
+            final r = EpgService.refreshNow();
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(r == null
+                    ? 'EPG arka planda yenileniyor…'
+                    : (r == 'busy'
+                        ? 'EPG zaten güncelleniyor'
+                        : 'EPG kaynağı bulunamadı'))));
+          }),
+          _row(Icons.link, 'EPG kaynağı (XMLTV)',
+              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
+              onTap: () => epgSourceDialog(context)),
+          _sectionHead('Liste'),
           _switch(Icons.visibility_off, 'Global kategorileri gizle',
               "Adında 'global' geçen kategorileri gizle", 'hide_global'),
           for (final e in [
@@ -325,9 +364,6 @@ class _SettingsViewState extends State<SettingsView> {
               'vsurf', kVsurfOpts, 'flutter'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
-          _row(Icons.link, 'EPG kaynağı (XMLTV)',
-              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
-              onTap: () => epgSourceDialog(context)),
         ];
       case 4:
         return [

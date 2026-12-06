@@ -181,7 +181,8 @@ Future<int> epgImportFile(List<Object> args) async {
   try {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final from = nowMs - 3 * 3600 * 1000;
-    final to = nowMs + 36 * 3600 * 1000;
+    final windowH = args.length > 5 ? args[5] as int : 36; // saklanacak ileri pencere
+    final to = nowMs + windowH * 3600 * 1000;
     // Ucuz ön eleme: başlangıç günü pencerenin ±1 gün dışındaysa program hiç ayrıştırılmaz
     // (XMLTV çoğunlukla 7+ günlük veri taşır; programların çoğu burada elenir).
     String ymd(int ms) {
@@ -732,17 +733,54 @@ class EpgService {
     }
   }
 
+  // Kullanıcının seçtiği yenileme sıklığı (saat). 0 = yalnızca elle. Ayarlar > IPTV > EPG.
+  static int get _intervalH => int.tryParse(app.s('epg_hours', '24')) ?? 24;
+
+  // Saklanacak ileri pencere (saat): sıklık uzadıkça veri bitmesin diye büyür.
+  static int _windowFor(int h) => h == 0 ? 84 : math.max(36, h + 12);
+
   static Future<void> _loadXmltv(String url) async {
-    // Veritabanında taze kopya varsa AÇILIŞTA ayrıştırma / indirme yok.
+    // Veritabanında kopya varsa AÇILIŞTA ayrıştırma / indirme yok.
     if (_attach(url)) {
       final age = DateTime.now().difference(_xmltvAt!);
-      if (age.inHours < 24) {
-        if (age.inHours >= 3) _refreshXmltv(url);
+      final h = _intervalH;
+      if (h == 0) return; // yalnızca elle: otomatik yenileme yapılmaz
+      if (age.inHours < h) return; // taze
+      // Süre doldu: eldeki veri hâlâ kullanılabiliyorsa onunla devam, yenisi arkada iner.
+      if (age.inHours < _windowFor(h) - 3) {
+        _refreshXmltv(url);
         return;
       }
     }
     if (playerActive) return;
     await _downloadXmltv(url);
+  }
+
+  // Şu an kullanılacak XMLTV adresi: elle girilen, yoksa liste/hesaptan bulunan.
+  static String? _currentUrl() {
+    final manual = app.s('epg_url').trim();
+    if (manual.isNotEmpty) return manual;
+    var n = 0;
+    for (final c in app.channels) {
+      final u = _autoXmltvUrl(c);
+      if (u != null) return u;
+      if (++n > 60) break;
+    }
+    return null;
+  }
+
+  static bool _manualRun = false;
+
+  /// Ayarlar > "EPG'yi şimdi yenile": hemen indirir (arka planda). null = başladı,
+  /// 'busy' = zaten sürüyor, 'nourl' = kaynak bulunamadı.
+  static String? refreshNow() {
+    if (_manualRun || _importing) return 'busy';
+    final url = _currentUrl();
+    if (url == null) return 'nourl';
+    _manualRun = true;
+    status = 'başlatılıyor…';
+    _downloadXmltv(url).catchError((_) {}).whenComplete(() => _manualRun = false);
+    return null;
   }
 
   // Dosyaya akıtarak indirir (RAM'e almaz), sonra ayrı isolate'ta veritabanına işler.
@@ -781,7 +819,8 @@ class EpgService {
         _srcOf(url),
         gen,
         isEn ? 'en' : 'tr',
-        tmp.path
+        tmp.path,
+        _windowFor(_intervalH)
       ]);
       _xmltvUrl = url;
       _xmltvAt = DateTime.now();
@@ -815,19 +854,7 @@ class EpgService {
     }
     _warmTries = 0;
     try {
-      final manual = app.s('epg_url').trim();
-      String? url = manual.isNotEmpty ? manual : null;
-      if (url == null) {
-        var n = 0;
-        for (final c in app.channels) {
-          final u = _autoXmltvUrl(c);
-          if (u != null) {
-            url = u;
-            break;
-          }
-          if (++n > 60) break;
-        }
-      }
+      final url = _currentUrl();
       if (url == null) return;
       // Veritabanında hazır kopya yoksa indirme/işleme listenin ilk açılışıyla yarışmasın:
       // biraz bekle (kullanıcı bu sırada rehbere girerse istek zaten kendisi başlatır).
