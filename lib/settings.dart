@@ -243,6 +243,8 @@ class _SettingsViewState extends State<SettingsView> {
         return [
           _switch(Icons.account_circle, 'Profil seçimini atla',
               'Son kullanılan profili otomatik yükle', 'skip_profile'),
+          _switch(Icons.movie_filter, 'Açılış animasyonunu kapat',
+              'Uygulama açılırken logo animasyonunu oynatma', 'no_intro'),
           _row(Icons.switch_account, 'Profil değiştir',
               sub: 'Şu an: ${app.profile?.name ?? '-'}',
               onTap: () => app.logoutProfile()),

@@ -483,10 +483,18 @@ class _ProfilePickerState extends State<ProfilePicker> {
             listenable: app,
             builder: (context, _) {
               final empty = app.profiles.isEmpty;
-              return Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
+              // İçerik hangi ekran boyutunda olursa olsun SIĞAR: gerekirse bütün blok
+              // (yazı, avatarlar, düğme) orantılı küçülür; kaydırmaya gerek kalmaz.
+              return LayoutBuilder(
+                builder: (context, box) => Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth: math.max(320.0, box.maxWidth - 40)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
@@ -557,6 +565,9 @@ class _ProfilePickerState extends State<ProfilePicker> {
                           onTap: () => setState(() => _manage = !_manage),
                         ),
                     ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -722,18 +733,23 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           label: widget.edit == null ? 'Oluştur' : 'Kaydet',
           onTap: _save,
         ),
-        const SizedBox(height: 6),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('İptal',
-              style: TextStyle(fontSize: 16, color: Colors.white70)),
+        const SizedBox(height: 2),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('İptal',
+                  style: TextStyle(fontSize: 16, color: Colors.white70)),
+            ),
+            if (widget.edit != null)
+              TextButton(
+                onPressed: _delete,
+                child: const Text('Profili sil',
+                    style: TextStyle(color: Colors.redAccent)),
+              ),
+          ],
         ),
-        if (widget.edit != null)
-          TextButton(
-            onPressed: _delete,
-            child: const Text('Profili sil',
-                style: TextStyle(color: Colors.redAccent)),
-          ),
       ],
     );
   }
@@ -853,18 +869,25 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   children: [
                     Expanded(
                       flex: 4,
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(20),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 380),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _head(small ? 96 : 140),
-                                const SizedBox(height: 14),
-                                _buttons(),
-                              ],
+                      child: LayoutBuilder(
+                        builder: (context, lb) => Center(
+                          // Sol kolon da ekrana sığar (gerekirse orantılı küçülür).
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxWidth: math.min(380.0, lb.maxWidth - 32)),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _head(small ? 96 : 128),
+                                    const SizedBox(height: 12),
+                                    _buttons(),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),

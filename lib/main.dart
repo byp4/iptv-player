@@ -76,6 +76,10 @@ void main() async {
   ]);
 
   await AppDb.init(); // yalnızca EPG için SQLite
+  try {
+    final sp = await SharedPreferences.getInstance();
+    gIntroOff = sp.getString('s_no_intro') == '1';
+  } catch (_) {}
   await loadSavedTheme();
   app.init();
   lic.init();
@@ -120,44 +124,164 @@ class IptvApp extends StatelessWidget {
   }
 }
 
+/// Ayarlardan "Açılış animasyonunu kapat" seçildiyse true (main'de okunur).
+bool gIntroOff = false;
+
 class Root extends StatefulWidget {
   const Root({super.key});
   @override
   State<Root> createState() => _RootState();
 }
 
-class _RootState extends State<Root> {
-  bool _splash = true;
+class _RootState extends State<Root> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2800));
+  bool _intro = !gIntroOff;
+  bool _gate = gIntroOff; // giriş ekranı, animasyonun yarısında arkada kurulur
+  bool _skipping = false;
 
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _splash = false);
+    if (!_intro) return;
+    _c.addListener(() {
+      if (!_gate && _c.value >= 0.55) setState(() => _gate = true);
     });
+    _c.addStatusListener((s) {
+      if (s == AnimationStatus.completed) _finish();
+    });
+    // Odak sistemine karışmadan: animasyon sırasında herhangi bir tuş onu hızlandırır.
+    ServicesBinding.instance.keyboard.addHandler(_onKey);
+    _c.forward();
+  }
+
+  bool _onKey(KeyEvent e) {
+    if (!_intro) return false;
+    if (e is KeyDownEvent) _skip();
+    return true; // alttaki ekrana ulaşmasın
+  }
+
+  void _skip() {
+    if (!_intro || _skipping) return;
+    _skipping = true;
+    _c.animateTo(1.0,
+        duration: const Duration(milliseconds: 280), curve: Curves.easeIn);
+  }
+
+  void _finish() {
+    ServicesBinding.instance.keyboard.removeHandler(_onKey);
+    if (mounted) {
+      setState(() {
+        _intro = false;
+        _gate = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    ServicesBinding.instance.keyboard.removeHandler(_onKey);
+    _c.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return _splash ? const _Splash() : const ProfileGate();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_gate) const ProfileGate() else const ColoredBox(color: Colors.black),
+        if (_intro)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _skip,
+              child: _IntroLayer(anim: _c),
+            ),
+          ),
+      ],
+    );
   }
 }
 
-class _Splash extends StatelessWidget {
-  const _Splash();
+/// Netflix tarzı açılış: karanlıkta logo belirir, üzerinden altın bir ışık geçer, sonra
+/// kamera logonun içine doğru zoom yapar ve giriş ekranı açılır. Yalnızca bir görsel +
+/// dönüşüm kullanır (bulanıklık yok): zayıf TV kutularında da akıcı kalır.
+class _IntroLayer extends StatelessWidget {
+  final Animation<double> anim;
+  const _IntroLayer({required this.anim});
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Center(
-        child: Image.asset(
-          'assets/gen/logo.png',
-          width: 220,
-          height: 220,
-          errorBuilder: (_, __, ___) =>
-              const Icon(Icons.live_tv, size: 96, color: Color(0xFFFFC107)),
-        ),
-      ),
+    final side = math.min(MediaQuery.sizeOf(context).shortestSide * 0.60, 300.0);
+    final logo = Image.asset(
+      'assets/gen/logo.png',
+      width: side,
+      height: side,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, __, ___) =>
+          const Icon(Icons.live_tv, size: 96, color: Color(0xFFFFC107)),
+    );
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (context, _) {
+        final t = anim.value;
+        // 0.00-0.30 belirme | 0.30-0.58 ışık süpürmesi | 0.58-1.00 yakınlaşıp kaybolma
+        final appear =
+            Curves.easeOutCubic.transform((t / 0.30).clamp(0.0, 1.0));
+        final zoom =
+            Curves.easeInCubic.transform(((t - 0.58) / 0.42).clamp(0.0, 1.0));
+        final sweep = ((t - 0.30) / 0.28).clamp(0.0, 1.0);
+        final bg = 1.0 - ((t - 0.78) / 0.22).clamp(0.0, 1.0); // arka plan açılır
+        final logoA = appear * (1.0 - ((t - 0.74) / 0.26).clamp(0.0, 1.0));
+        final scale = (0.82 + 0.18 * appear) * (1 + 9 * zoom);
+        Widget face = logo;
+        if (t >= 0.30 && t < 0.60) {
+          // Işık süpürmesi (yalnızca ölçek ~1 iken: büyük katman ayırmayı önler).
+          face = ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (r) => LinearGradient(
+              begin: Alignment(-2.0 + 4.0 * sweep, -0.4),
+              end: Alignment(-1.0 + 4.0 * sweep, 0.4),
+              colors: const [
+                Color(0x00FFFFFF),
+                Color(0xB3FFF3C4),
+                Color(0x00FFFFFF)
+              ],
+              stops: const [0.0, 0.5, 1.0],
+            ).createShader(r),
+            child: logo,
+          );
+        }
+        return ColoredBox(
+          color: Colors.black.withAlpha((255 * bg).round()),
+          child: Center(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Logonun arkasında yumuşak altın hâle.
+                Opacity(
+                  opacity: (appear * 0.6 * (1 - zoom)).clamp(0.0, 1.0),
+                  child: Container(
+                    width: side * 1.9,
+                    height: side * 1.9,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [Color(0x66FFC107), Color(0x00FFC107)],
+                      ),
+                    ),
+                  ),
+                ),
+                Opacity(
+                  opacity: logoA.clamp(0.0, 1.0),
+                  child: Transform.scale(scale: scale, child: face),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

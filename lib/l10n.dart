@@ -401,6 +401,8 @@ const Map<String, String> _kEn = {
   "Profilleri yönet": "Manage profiles",
   "Kim izliyor?": "Who's watching?",
   "Hoş geldiniz": "Welcome",
+  "Açılış animasyonunu kapat": "Turn off intro animation",
+  "Uygulama açılırken logo animasyonunu oynatma": "Don't play the logo animation when the app starts",
   "Profil ekle": "Add profile",
   "Bitti": "Done",
   "Bir isim yaz": "Enter a name",
