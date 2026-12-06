@@ -400,6 +400,7 @@ const Map<String, String> _kEn = {
   "Profil oluştur": "Create profile",
   "Profilleri yönet": "Manage profiles",
   "Kim izliyor?": "Who's watching?",
+  "Hoş geldiniz": "Welcome",
   "Profil ekle": "Add profile",
   "Bitti": "Done",
   "Bir isim yaz": "Enter a name",
