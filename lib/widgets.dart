@@ -1,21 +1,13 @@
 part of 'main.dart';
 
-// Ekran arka planı: Neon temasında neon zemin; Cam temasında yalnızca [glass] verilen
-// (açık cam görünümlü) ekranlarda pastel cam zemin + açık tema kapsamı; diğerlerinde siyah.
-// scope=false: yalnızca zemin çizilir, açık kapsam çağıran tarafından parça parça verilir.
+// Tüm ekranların arka planı siyah.
 class Bg extends StatelessWidget {
   final Widget child;
-  final bool glass;
-  final bool scope;
-  const Bg({super.key, required this.child, this.glass = false, this.scope = true});
+  const Bg({super.key, required this.child});
   @override
-  Widget build(BuildContext context) {
-    if (isNeon) return NeonBackdrop(child: child);
-    if (isGlass && glass) {
-      return GlassBackdrop(child: scope ? GlassScope(child: child) : child);
-    }
-    return ColoredBox(color: Colors.black, child: child);
-  }
+  Widget build(BuildContext context) => isNeon
+      ? NeonBackdrop(child: child)
+      : ColoredBox(color: Colors.black, child: child);
 }
 
 class FocusCard extends StatefulWidget {
@@ -44,25 +36,17 @@ class _FocusCardState extends State<FocusCard> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
-    final g = glassOn(context); // açık cam bölgesinde mi?
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       decoration: BoxDecoration(
-        color: g
-            ? null
-            : (isNeon
-                ? (_f ? const Color(0xFF1B2170) : const Color(0xFF10143F))
-                : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A))),
-        gradient: g
-            ? glassFill(a: _f ? 235 : 150, b: _f ? 205 : 105)
-            : null,
+        color: isNeon
+            ? (_f ? const Color(0xFF1B2170) : const Color(0xFF10143F))
+            : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A)),
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
             color: _f
-                ? (g ? kGlassBlue2 : kAccent)
-                : (g
-                    ? Colors.white.withAlpha(190)
-                    : (isNeon ? const Color(0x553D4FFF) : kBorder)),
+                ? kAccent
+                : (isNeon ? const Color(0x553D4FFF) : kBorder),
             width: _f ? 3 : 1.2),
       ),
       child: Material(
@@ -159,19 +143,12 @@ class _FocusIconBtnState extends State<FocusIconBtn> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
-    final g = glassOn(context);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       decoration: BoxDecoration(
-        color: g
-            ? Colors.white.withAlpha(_f ? 235 : 150)
-            : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A)),
+        color: _f ? const Color(0xFF24242D) : const Color(0xFF14141A),
         shape: BoxShape.circle,
-        border: Border.all(
-            color: _f
-                ? (g ? kGlassBlue2 : kAccent)
-                : (g ? Colors.white.withAlpha(190) : kBorder),
-            width: _f ? 3 : 1),
+        border: Border.all(color: _f ? kAccent : kBorder, width: _f ? 3 : 1),
       ),
       child: Material(
         color: Colors.transparent,
@@ -184,9 +161,7 @@ class _FocusIconBtnState extends State<FocusIconBtn> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Icon(widget.icon,
-                color: widget.danger && _f
-                    ? Colors.redAccent
-                    : (g ? kGlassInk : Colors.white)),
+                color: widget.danger && _f ? Colors.redAccent : Colors.white),
           ),
         ),
       ),
@@ -218,7 +193,6 @@ class _FocusTileState extends State<FocusTile> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
-    final g = glassOn(context);
     return AnimatedScale(
       scale: _f ? 1.03 : 1.0,
       duration: const Duration(milliseconds: 150),
@@ -228,11 +202,9 @@ class _FocusTileState extends State<FocusTile> {
           borderRadius: BorderRadius.circular(widget.radius),
           border: Border.all(
               color: _f
-                  ? (g ? kGlassBlue2 : kAccent)
-                  : (g
-                      ? Colors.white.withAlpha(190)
-                      : (isNeon ? const Color(0x553D4FFF) : Colors.transparent)),
-              width: _f ? 3 : (g ? 1.4 : 3)),
+                  ? kAccent
+                  : (isNeon ? const Color(0x553D4FFF) : Colors.transparent),
+              width: 3),
         ),
         child: Material(
           color: Colors.transparent,

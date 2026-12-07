@@ -31,7 +31,6 @@ class AccountsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar('Oynatma Listeleri'),
@@ -106,10 +105,10 @@ class AccountsPage extends StatelessWidget {
                                                   mainAxisSize:
                                                       MainAxisSize.min,
                                                   children: [
-                                                    Icon(
+                                                    const Icon(
                                                         Icons.people_alt_outlined,
                                                         size: 15,
-                                                        color: gic(context, Colors.white54)),
+                                                        color: Colors.white54),
                                                     const SizedBox(width: 4),
                                                     Text(
                                                         'Bağlantı: ${app.connOf(a)}',
@@ -356,7 +355,6 @@ class _AccountEditPageState extends State<AccountEditPage> {
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar(

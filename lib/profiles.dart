@@ -141,61 +141,6 @@ Widget avatarView(int i, double size, {String name = ''}) {
   );
 }
 
-// ------------------------------------------------------------ CAM (LIGHT GLASS)
-// Bulanıklık (BackdropFilter) KULLANILMAZ: eski TV kutularında GPU'yu yorar. Cam görünümü
-// yarı saydam degrade + ince çizgi + yumuşak parıltıyla verilir.
-const Color _kGlow = Color(0xFF38E8FF); // seçili / odaktaki öğenin neon rengi
-const Color _kCoral = Color(0xFFFF5A4F);
-const Color _kViolet = Color(0xFF8B6CFF);
-
-BoxDecoration _glass({double radius = 22, int fill = 26, int line = 40}) =>
-    BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withAlpha(fill + 14),
-          Colors.white.withAlpha(fill - 12)
-        ],
-      ),
-      border: Border.all(color: Colors.white.withAlpha(line)),
-    );
-
-/// Avatarın arka plansız hâli (yalnızca simge / harf).
-Widget avatarGlyph(int i, double size, {String name = ''}) {
-  if (i < 0 || i >= kAvatars.length) {
-    final t = name.trim();
-    final letter =
-        t.isEmpty ? '?' : String.fromCharCode(t.runes.first).toUpperCase();
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Center(
-        child: Text(letter,
-            style: TextStyle(
-                fontSize: size * 0.8,
-                fontWeight: FontWeight.bold,
-                color: Colors.white)),
-      ),
-    );
-  }
-  return Image.asset(
-    'assets/avatars/$i.png',
-    width: size,
-    height: size,
-    cacheWidth: (size * 3).round(),
-    fit: BoxFit.contain,
-    errorBuilder: (_, __, ___) => SizedBox(
-      width: size,
-      height: size,
-      child: FittedBox(
-        child: Text(kAvatars[i].emoji, style: TextStyle(fontSize: size * 0.8)),
-      ),
-    ),
-  );
-}
-
 class AvatarTile extends StatefulWidget {
   final int avatar;
   final Widget? face;
@@ -205,7 +150,6 @@ class AvatarTile extends StatefulWidget {
   final bool autofocus;
   final bool selected;
   final IconData? badge;
-  final bool dimIdle; // odakta olmayan avatarı hafif kısar (profil seçim ekranı)
   const AvatarTile({
     super.key,
     this.avatar = 0,
@@ -216,7 +160,6 @@ class AvatarTile extends StatefulWidget {
     this.autofocus = false,
     this.selected = false,
     this.badge,
-    this.dimIdle = false,
   });
   @override
   State<AvatarTile> createState() => _AvatarTileState();
@@ -227,59 +170,38 @@ class _AvatarTileState extends State<AvatarTile> {
   @override
   Widget build(BuildContext context) {
     final on = _f || widget.selected;
-    final hasLabel = widget.label.isNotEmpty;
-    final r = widget.size * 0.22;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         autofocus: widget.autofocus,
-        borderRadius: BorderRadius.circular(26),
-        focusColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        highlightColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
         onFocusChange: (v) => setState(() => _f = v),
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: EdgeInsets.all(hasLabel ? 8 : 4),
-          decoration: hasLabel && _f
-              ? _glass(radius: 26, fill: 40, line: 70)
-              : BoxDecoration(borderRadius: BorderRadius.circular(26)),
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: _f && widget.label.isNotEmpty
+                ? const Color(0x24FFFFFF)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(r + 5),
+                  borderRadius: BorderRadius.circular(widget.size * 0.22 + 5),
                   border: Border.all(
-                      color: on ? _kGlow : Colors.transparent, width: 2.5),
-                  boxShadow: on
-                      ? [
-                          BoxShadow(
-                              color: _kGlow.withAlpha(110),
-                              blurRadius: 20,
-                              spreadRadius: 1)
-                        ]
-                      : const [],
+                      color: on ? Colors.white : Colors.transparent, width: 3),
                 ),
                 child: Stack(
                   children: [
                     widget.face ??
                         avatarView(widget.avatar, widget.size,
                             name: widget.label),
-                    if (widget.dimIdle && !on)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withAlpha(95),
-                              borderRadius: BorderRadius.circular(r),
-                            ),
-                          ),
-                        ),
-                      ),
                     if (widget.badge != null)
                       Positioned(
                         right: 4,
@@ -294,7 +216,7 @@ class _AvatarTileState extends State<AvatarTile> {
                   ],
                 ),
               ),
-              if (hasLabel) ...[
+              if (widget.label.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 SizedBox(
                   width: widget.size + 10,
@@ -305,118 +227,11 @@ class _AvatarTileState extends State<AvatarTile> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 16,
-                        fontWeight: on ? FontWeight.w600 : FontWeight.w400,
                         color: on ? Colors.white : Colors.white70),
                   ),
                 ),
               ],
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Parıltılı kapsül düğme ("Profilleri yönet").
-class _GlowPill extends StatefulWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _GlowPill({required this.label, required this.onTap});
-  @override
-  State<_GlowPill> createState() => _GlowPillState();
-}
-
-class _GlowPillState extends State<_GlowPill> {
-  bool _f = false;
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        focusColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        onFocusChange: (v) => setState(() => _f = v),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(40),
-            color: Colors.white.withAlpha(glassOn(context)
-                ? (_f ? 230 : 140)
-                : (_f ? 40 : 14)),
-            border: Border.all(
-                color: _f
-                    ? (glassOn(context) ? kGlassBlue2 : Colors.white)
-                    : (glassOn(context)
-                        ? Colors.white.withAlpha(220)
-                        : const Color(0xFF9B7BFF)),
-                width: 2),
-            boxShadow: [
-              BoxShadow(
-                  color: _kViolet.withAlpha(_f ? 170 : 90),
-                  blurRadius: _f ? 26 : 16)
-            ],
-          ),
-          child: Text(widget.label,
-              style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white)),
-        ),
-      ),
-    );
-  }
-}
-
-/// Mercan renkli ana düğme ("Kaydet" / "Oluştur").
-class _CoralButton extends StatefulWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _CoralButton({required this.label, required this.onTap});
-  @override
-  State<_CoralButton> createState() => _CoralButtonState();
-}
-
-class _CoralButtonState extends State<_CoralButton> {
-  bool _f = false;
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        focusColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        onFocusChange: (v) => setState(() => _f = v),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
-            gradient: const LinearGradient(
-                colors: [Color(0xFFFF6B5A), Color(0xFFFF4A55)]),
-            border: Border.all(
-                color: _f ? Colors.white : Colors.transparent, width: 3),
-            boxShadow: [
-              BoxShadow(
-                  color: _kCoral.withAlpha(_f ? 190 : 120),
-                  blurRadius: _f ? 30 : 22,
-                  offset: const Offset(0, 6))
-            ],
-          ),
-          child: OnAccent(
-            child: Text(widget.label,
-                style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white)),
           ),
         ),
       ),
@@ -441,7 +256,6 @@ class _ProfileGateState extends State<ProfileGate> {
       listenable: Listenable.merge([app, lic]),
       builder: (context, _) {
         const spinner = Bg(
-          glass: true,
           child: Scaffold(
             backgroundColor: Colors.transparent,
             body: Center(child: CircularProgressIndicator()),
@@ -486,7 +300,6 @@ class _ProfilePickerState extends State<ProfilePicker> {
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -494,47 +307,20 @@ class _ProfilePickerState extends State<ProfilePicker> {
             listenable: app,
             builder: (context, _) {
               final empty = app.profiles.isEmpty;
-              // İçerik hangi ekran boyutunda olursa olsun SIĞAR: gerekirse bütün blok
-              // (yazı, avatarlar, düğme) orantılı küçülür; kaydırmaya gerek kalmaz.
-              return LayoutBuilder(
-                builder: (context, box) => Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                          maxWidth: math.max(320.0, box.maxWidth - 40)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'Hoş geldiniz',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 1.6,
-                          color: Colors.white.withAlpha(190),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
                       Text(
                         empty
                             ? 'Profil oluştur'
                             : (_manage ? 'Profilleri yönet' : 'Kim izliyor?'),
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w700,
-                          shadows: glassOn(context)
-                              ? null
-                              : [
-                                  Shadow(
-                                      color: _kGlow.withAlpha(90),
-                                      blurRadius: 18),
-                                ],
-                        ),
+                        style: const TextStyle(
+                            fontSize: 34, fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 36),
                       Wrap(
                         alignment: WrapAlignment.center,
                         spacing: 16,
@@ -545,7 +331,6 @@ class _ProfilePickerState extends State<ProfilePicker> {
                               avatar: app.profiles[i].avatar,
                               label: app.profiles[i].name,
                               autofocus: i == 0,
-                              dimIdle: true,
                               badge: _manage ? Icons.edit : null,
                               onTap: () {
                                 final p = app.profiles[i];
@@ -563,28 +348,32 @@ class _ProfilePickerState extends State<ProfilePicker> {
                               face: Container(
                                 width: 96,
                                 height: 96,
-                                decoration:
-                                    _glass(radius: 21, fill: 22, line: 46),
-                                child: Icon(Icons.add,
-                                    size: 44,
-                                    color: glassOn(context)
-                                        ? kGlassInk
-                                        : Colors.white),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1E1E26),
+                                  borderRadius: BorderRadius.circular(21),
+                                  border: Border.all(color: kBorder),
+                                ),
+                                child: const Icon(Icons.add, size: 44),
                               ),
                               onTap: () => _push(const ProfileEditPage()),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 30),
+                      const SizedBox(height: 40),
                       if (!empty)
-                        _GlowPill(
-                          label: _manage ? 'Bitti' : 'Profilleri yönet',
-                          onTap: () => setState(() => _manage = !_manage),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF8E7BFF),
+                            side: const BorderSide(color: Colors.white, width: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 26, vertical: 16),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => setState(() => _manage = !_manage),
+                          child: Text(_manage ? 'Bitti' : 'Profilleri yönet',
+                              style: const TextStyle(fontSize: 19)),
                         ),
                     ],
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               );
@@ -608,15 +397,7 @@ class ProfileEditPage extends StatefulWidget {
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late int _av = widget.edit?.avatar ?? -1;
   late final _name = TextEditingController(text: widget.edit?.name ?? '');
-  final ScrollController _sc = ScrollController();
   String? _err;
-
-  @override
-  void dispose() {
-    _sc.dispose();
-    _name.dispose();
-    super.dispose();
-  }
 
   Future<void> _save() async {
     final n = _name.text.trim();
@@ -659,78 +440,30 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     Navigator.pop(context);
   }
 
-  // Büyük önizleme: mor-pembe cam kare + parlayan mercan halka.
-  Widget _preview(double s, String name) {
-    final ring = s * 0.80;
-    return Container(
-      width: s,
-      height: s,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(s * 0.22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF9B2FD6), Color(0xFFD13A6E)],
-        ),
-        border: Border.all(color: Colors.white.withAlpha(50)),
-        boxShadow: [
-          BoxShadow(color: _kCoral.withAlpha(90), blurRadius: 26),
-        ],
-      ),
-      child: Container(
-        width: ring,
-        height: ring,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: _kCoral, width: 3),
-          boxShadow: [
-            BoxShadow(color: _kCoral.withAlpha(150), blurRadius: 14),
-          ],
-        ),
-        child: avatarGlyph(_av, s * 0.46, name: name),
-      ),
-    );
-  }
-
   Widget _head(double previewSize) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(widget.edit == null ? 'Profil Ekle' : 'Profili Düzenle',
             style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _name,
-          builder: (_, v, __) => _preview(previewSize, v.text),
+          builder: (_, v, __) => avatarView(_av, previewSize, name: v.text),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
         TextField(
           controller: _name,
           maxLength: 16,
-          style: const TextStyle(fontSize: 17),
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             hintText: 'Profil adı',
             counterText: '',
             filled: true,
-            fillColor: Colors.white.withAlpha(glassOn(context) ? 150 : 22),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+            fillColor: Color(0xFF1E1E24),
+            contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 18),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                  color: Colors.white.withAlpha(glassOn(context) ? 220 : 55)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                  color: Colors.white.withAlpha(glassOn(context) ? 220 : 55)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                  color: glassOn(context) ? kGlassBlue2 : _kGlow, width: 1.6),
+              borderRadius: BorderRadius.all(Radius.circular(12)),
+              borderSide: BorderSide.none,
             ),
           ),
         ),
@@ -747,171 +480,119 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Widget _buttons() {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _CoralButton(
-          label: widget.edit == null ? 'Oluştur' : 'Kaydet',
-          onTap: _save,
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFE50914),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(54),
+          ).copyWith(
+            // Kumandayla üstüne gelince beyaz çerçeve.
+            side: WidgetStateProperty.resolveWith((st) =>
+                st.contains(WidgetState.focused)
+                    ? const BorderSide(color: Colors.white, width: 3)
+                    : null),
+          ),
+          onPressed: _save,
+          child: Text(widget.edit == null ? 'Oluştur' : 'Kaydet',
+              style: const TextStyle(fontSize: 18)),
         ),
-        const SizedBox(height: 2),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('İptal',
-                  style: TextStyle(fontSize: 16, color: Colors.white70)),
-            ),
-            if (widget.edit != null)
-              TextButton(
-                onPressed: _delete,
-                child: const Text('Profili sil',
-                    style: TextStyle(color: Colors.redAccent)),
-              ),
-          ],
+        const SizedBox(height: 10),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(54)),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('İptal', style: TextStyle(fontSize: 18)),
         ),
+        if (widget.edit != null)
+          TextButton(
+            onPressed: _delete,
+            child: const Text('Profili sil',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
       ],
     );
   }
 
-  Widget _glowLine() => Container(
-        height: 2,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-              colors: [Colors.transparent, _kCoral, Colors.transparent]),
-          boxShadow: [BoxShadow(color: _kCoral.withAlpha(150), blurRadius: 10)],
-        ),
-      );
-
-  // Avatarlar: kategori başlıkları altında, panel genişliğine göre AŞAĞI doğru satırlanır
-  // (Wrap). Yatay kaydırma yok; panel içinde dikey kaydırma çubuğu var. Kumanda ok
-  // tuşlarıyla gezilir, odaklanan avatar kendiliğinden görünür alana kayar.
-  Widget _panel({required bool scroll}) {
-    final content = Column(
+  Widget _rows() {
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (int c = 0; c < kAvatarCats.length; c++) ...[
           Padding(
-            padding: EdgeInsets.fromLTRB(6, c == 0 ? 2 : 14, 6, 8),
+            padding: const EdgeInsets.fromLTRB(6, 14, 6, 6),
             child: Text(kAvatarCats[c],
                 style: const TextStyle(
-                    fontSize: 15,
-                    color: Color(0xFFB9B5DD),
+                    fontSize: 17,
+                    color: Colors.white54,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.6)),
+                    letterSpacing: 1)),
           ),
-          Wrap(
-            spacing: 2,
-            runSpacing: 2,
-            children: [
-              if (c == 0)
-                AvatarTile(
-                  size: 64,
-                  selected: _av == -1,
-                  autofocus: _av == -1,
-                  face: Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    decoration: _glass(radius: 14, fill: 30, line: 55),
-                    child: const Text('Aa',
-                        style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white70)),
+          SizedBox(
+            height: 96,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                if (c == 0)
+                  AvatarTile(
+                    size: 64,
+                    selected: _av == -1,
+                    face: Container(
+                      width: 64,
+                      height: 64,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E1E24),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text('Aa',
+                          style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white70)),
+                    ),
+                    onTap: () => setState(() => _av = -1),
                   ),
-                  onTap: () => setState(() => _av = -1),
-                ),
-              for (final i in avatarIndexes(c))
-                AvatarTile(
-                  avatar: i,
-                  size: 64,
-                  selected: _av == i,
-                  autofocus: _av == i,
-                  onTap: () => setState(() => _av = i),
-                ),
-            ],
+                for (final i in avatarIndexes(c))
+                  AvatarTile(
+                    avatar: i,
+                    size: 64,
+                    selected: _av == i,
+                    onTap: () => setState(() => _av = i),
+                  ),
+              ],
+            ),
           ),
         ],
       ],
-    );
-    final body = scroll
-        ? Scrollbar(
-            controller: _sc,
-            thumbVisibility: true,
-            thickness: 5,
-            radius: const Radius.circular(3),
-            child: SingleChildScrollView(
-              controller: _sc,
-              padding: const EdgeInsets.fromLTRB(16, 12, 22, 20),
-              child: SizedBox(width: double.infinity, child: content),
-            ),
-          )
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: content,
-          );
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: glassOn(context)
-              ? [Colors.white.withAlpha(165), Colors.white.withAlpha(105)]
-              : [Colors.white.withAlpha(34), Colors.white.withAlpha(16)],
-        ),
-        border: Border.all(
-            color: Colors.white.withAlpha(glassOn(context) ? 210 : 48)),
-        boxShadow: [BoxShadow(color: _kViolet.withAlpha(70), blurRadius: 32)],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Stack(
-          children: [
-            scroll ? Positioned.fill(child: body) : body,
-            Positioned(top: 0, left: 30, right: 30, child: _glowLine()),
-            Positioned(bottom: 0, left: 30, right: 30, child: _glowLine()),
-          ],
-        ),
-      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) {
               if (box.maxWidth >= 700) {
-                final small = box.maxHeight < 460; // yatay telefon: önizleme küçülür
                 return Row(
                   children: [
                     Expanded(
                       flex: 4,
-                      child: LayoutBuilder(
-                        builder: (context, lb) => Center(
-                          // Sol kolon da ekrana sığar (gerekirse orantılı küçülür).
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                  maxWidth: math.min(380.0, lb.maxWidth - 32)),
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _head(small ? 96 : 128),
-                                    const SizedBox(height: 12),
-                                    _buttons(),
-                                  ],
-                                ),
-                              ),
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _head(140),
+                                const SizedBox(height: 18),
+                                _buttons(),
+                              ],
                             ),
                           ),
                         ),
@@ -919,9 +600,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     ),
                     Expanded(
                       flex: 6,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 16, 24, 16),
-                        child: _panel(scroll: true),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(8, 16, 16, 16),
+                        child: _rows(),
                       ),
                     ),
                   ],
@@ -936,8 +617,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                       child: _head(120),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  _panel(scroll: false),
+                  _rows(),
                   const SizedBox(height: 16),
                   Center(
                     child: ConstrainedBox(

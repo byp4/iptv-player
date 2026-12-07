@@ -26,15 +26,6 @@ class _ShellState extends State<Shell> {
         _Tab('settings', 'Ayarlar', Icons.settings_outlined),
       ];
 
-  // Cam temada: ana sayfa ve ayarlar açık cam; koyu ekranlar (canlı rehber, film, dizi,
-  // listem) beyaz yazıları okunur kalsın diye koyu cam adada gösterilir.
-  Widget _wrap(String id, Widget w) {
-    if (!isGlass) return w;
-    return (id == 'home' || id == 'settings')
-        ? GlassScope(child: w)
-        : GlassIsland(child: w);
-  }
-
   Widget _body(String id, List<_Tab> tabs) {
     switch (id) {
       case 'live':
@@ -74,10 +65,8 @@ class _ShellState extends State<Shell> {
         setState(() => _tab = 0);
       },
       child: Bg(
-        glass: true,
-        scope: false, // açık kapsam parça parça verilir (başlık, menü, ana sayfa, ayarlar)
         child: Scaffold(
-          backgroundColor: (isNeon || isGlass) ? Colors.transparent : Colors.black,
+          backgroundColor: isNeon ? Colors.transparent : Colors.black,
           body: SafeArea(
             child: ListenableBuilder(
               listenable: app,
@@ -99,11 +88,9 @@ class _ShellState extends State<Shell> {
                           children: [
                             if (id != 'settings' && !guide) const AppHeader(),
                             Expanded(
-                              child: _wrap(
-                                  id,
-                                  guide
-                                      ? const LiveGuideView(key: ValueKey('liveguide'))
-                                      : body),
+                              child: guide
+                                  ? const LiveGuideView(key: ValueKey('liveguide'))
+                                  : body,
                             ),
                           ],
                         );
@@ -236,9 +223,7 @@ class _ClockState extends State<_Clock> {
           fontSize: widget.size,
           fontWeight: FontWeight.w600,
           color: const Color(0xFFE6E6EA),
-          shadows: glassOn(context)
-              ? null
-              : const [Shadow(blurRadius: 4, color: Colors.black87)]),
+          shadows: const [Shadow(blurRadius: 4, color: Colors.black87)]),
     );
   }
 }
@@ -457,118 +442,8 @@ class AppHeader extends StatelessWidget {
     // const olarak oluşturulduğu için kendi başına dinler: isim/avatar güncel kalır.
     return ListenableBuilder(
       listenable: app,
-      builder: (context, _) => isNeon
-          ? _buildNeon(context)
-          : (isGlass ? _buildGlass(context) : _buildClassic(context)),
-    );
-  }
-
-  Widget _buildGlass(BuildContext context) {
-    final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
-    final bh = 40 * u;
-    return GlassScope(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
-        child: Row(
-          children: [
-            const Spacer(),
-            if (!app.b('hide_clock'))
-              Padding(
-                padding: EdgeInsets.only(right: 12 * u),
-                child: _Clock(size: 17 * u),
-              ),
-            SizedBox(
-              height: bh,
-              child: GlassChip(
-                onTap: () => showAccountsMenu(context),
-                radius: bh / 2,
-                padding: EdgeInsets.symmetric(horizontal: 14 * u),
-                child: Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.circle, size: 10 * u, color: kGlassInk),
-                      SizedBox(width: 7 * u),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: 80 * u),
-                        child: Text(app.active?.name ?? 'Liste',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15 * u)),
-                      ),
-                      Icon(Icons.keyboard_arrow_down, size: 18 * u),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(width: 8 * u),
-            SizedBox(
-              width: bh,
-              height: bh,
-              child: GlassChip(
-                onTap: () => showProfileMenu(context),
-                radius: 14 * u,
-                padding: EdgeInsets.all(3 * u),
-                child: Center(
-                  child: avatarView(app.profile?.avatar ?? -1, 28 * u,
-                      name: app.profile?.name ?? ''),
-                ),
-              ),
-            ),
-            SizedBox(width: 8 * u),
-            SizedBox(
-              width: bh,
-              height: bh,
-              child: GlassChip(
-                onTap: () => showAiSheet(context),
-                radius: 14 * u,
-                padding: EdgeInsets.all(3 * u),
-                child: Center(
-                  child: Icon(Icons.auto_awesome, size: 22 * u, color: kGlassInk),
-                ),
-              ),
-            ),
-            SizedBox(width: 8 * u),
-            ListenableBuilder(
-              listenable: lic,
-              builder: (context, _) {
-                final pro = lic.premium;
-                // Premium: mavi cam, Deneme: sarı (3 gün ve altında kırmızı).
-                final low = !pro && lic.trialDaysLeft <= 3;
-                final Gradient fill = pro
-                    ? kGlassBlue
-                    : (low
-                        ? const LinearGradient(
-                            colors: [Color(0xFFFF6B6B), Color(0xFFE5484D)])
-                        : const LinearGradient(
-                            colors: [Color(0xFFFFD54F), Color(0xFFFFC107)]));
-                final fg = (pro || low) ? Colors.white : const Color(0xFF1A1400);
-                return SizedBox(
-                  height: bh,
-                  child: GlassChip(
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const PremiumScreen())),
-                    radius: bh / 2,
-                    fill: fill,
-                    padding: EdgeInsets.symmetric(horizontal: 18 * u),
-                    child: Center(
-                      child: OnAccent(
-                        child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
-                            style: TextStyle(
-                                color: fg,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14 * u,
-                                letterSpacing: pro ? 1.5 : 0.5)),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+      builder: (context, _) =>
+          isNeon ? _buildNeon(context) : _buildClassic(context),
     );
   }
 
@@ -820,45 +695,9 @@ class SideMenu extends StatelessWidget {
   const SideMenu(
       {super.key, required this.tabs, required this.index, required this.onTap});
 
-  // Cam tema: tasarım görselindeki gibi yüksek, yarı saydam cam kapsül; tüm öğeler etiketli,
-  // seçili olan mavi degrade kare.
-  Widget _glass(BuildContext context, double u) {
-    return GlassScope(
-      child: Container(
-        width: 96 * u,
-        margin: EdgeInsets.fromLTRB(8 * u, 4 * u, 4 * u, 12 * u),
-        padding: EdgeInsets.symmetric(horizontal: 6 * u, vertical: 8 * u),
-        decoration: BoxDecoration(
-          gradient: glassFill(a: 185, b: 110),
-          borderRadius: BorderRadius.circular(34 * u),
-          border: Border.all(color: Colors.white.withAlpha(215), width: 1.5),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x2A5B6BA8), blurRadius: 22, offset: Offset(0, 8)),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (int i = 0; i < tabs.length; i++)
-              Expanded(
-                child: _SideItem(
-                  tab: tabs[i],
-                  selected: i == index,
-                  u: u,
-                  onTap: () => onTap(i),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
-    if (isGlass) return _glass(context, u);
     return Container(
       width: 72 * u,
       decoration: isNeon
@@ -905,70 +744,9 @@ class _SideItem extends StatefulWidget {
 
 class _SideItemState extends State<_SideItem> {
   bool _f = false;
-  Widget _buildGlass(double u) {
-    final sel = widget.selected;
-    final label = Text(widget.tab.label,
-        maxLines: 1,
-        style: TextStyle(
-            fontSize: 12 * u,
-            fontWeight: sel ? FontWeight.w700 : FontWeight.w600,
-            color: Colors.white)); // açık bölgede koyu mürekkebe eşlenir
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: 3 * u),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        decoration: BoxDecoration(
-          gradient: sel ? kGlassBlue : null,
-          borderRadius: BorderRadius.circular(22 * u),
-          border: Border.all(
-              color: _f ? (sel ? Colors.white : kGlassBlue2) : Colors.transparent,
-              width: 2.4),
-          boxShadow: sel
-              ? const [
-                  BoxShadow(
-                      color: Color(0x662F6BFF),
-                      blurRadius: 16,
-                      offset: Offset(0, 5))
-                ]
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(22 * u),
-            focusColor: Colors.transparent,
-            hoverColor: Colors.transparent,
-            highlightColor: Colors.transparent,
-            onFocusChange: (v) => setState(() => _f = v),
-            onTap: widget.onTap,
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4 * u, vertical: 4 * u),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(widget.tab.icon,
-                          size: 26 * u,
-                          color: sel ? Colors.white : kGlassInk.withAlpha(225)),
-                      SizedBox(height: 4 * u),
-                      sel ? OnAccent(child: label) : label,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final u = widget.u;
-    if (isGlass) return _buildGlass(u);
     return Padding(
       padding: EdgeInsets.only(bottom: 4 * u),
       child: AnimatedContainer(
@@ -1155,14 +933,6 @@ class _HomeViewState extends State<HomeView> {
     final Kind k = id == 'live'
         ? Kind.live
         : (id == 'movie' ? Kind.movie : Kind.series);
-    if (isGlass) {
-      return GlassPicTile(
-        id: id,
-        autofocus: af,
-        fit: big ? BoxFit.cover : BoxFit.cover,
-        onTap: () => widget.go(id),
-      );
-    }
     if (!isNeon) {
       return _HomeTile(
         u: u,
@@ -1196,42 +966,6 @@ class _HomeViewState extends State<HomeView> {
     ];
     if (vis.isEmpty) return const SizedBox.shrink();
     final gap = 18 * u;
-    if (vis.length == 3 && isGlass) {
-      // Cam düzen (tasarım görseliyle aynı): solda uzun Canlı TV, sağda Filmler ve Diziler.
-      // Kart görselleri tasarımdan kesildiği için oranları korunur (en fazla %12 esner).
-      return LayoutBuilder(builder: (context, c) {
-        const gw = 1427.0, gh = 706.0;
-        const live = [0.0, 0.0, 733.0, 705.0];
-        const movie = [765.0, 1.0, 662.0, 331.0];
-        const series = [765.0, 375.0, 662.0, 331.0];
-        const cap = 1.12;
-        var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
-        if (sx > sy) {
-          sx = math.min(sx, sy * cap);
-        } else {
-          sy = math.min(sy, sx * cap);
-        }
-        Widget at(List<double> r, Widget child) => Positioned(
-            left: r[0] * sx,
-            top: r[1] * sy,
-            width: r[2] * sx,
-            height: r[3] * sy,
-            child: child);
-        return Center(
-          child: SizedBox(
-            width: gw * sx,
-            height: gh * sy,
-            child: Stack(
-              children: [
-                at(live, GlassPicTile(id: 'live', autofocus: true, onTap: () => widget.go('live'))),
-                at(movie, GlassPicTile(id: 'movie', onTap: () => widget.go('movie'))),
-                at(series, GlassPicTile(id: 'series', onTap: () => widget.go('series'))),
-              ],
-            ),
-          ),
-        );
-      });
-    }
     if (vis.length == 3 && isNeon) {
       // Neon düzen (tasarım görseliyle aynı, düz kartlar): solda tek sütun uzun Canlı TV,
       // sağda üstte Filmler, altta Diziler. Görseller bozulmasın diye oranları korunur

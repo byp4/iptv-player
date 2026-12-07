@@ -35,13 +35,6 @@ const kVsurfOpts = {
   'texture': 'TextureView',
   'flutter': 'Flutter Texture (varsayılan, metin altyazı)',
 };
-const kEpgOpts = {
-  '6': 'Her 6 saatte',
-  '12': 'Her 12 saatte',
-  '24': 'Günde bir (önerilen)',
-  '48': '2 günde bir',
-  '0': 'Yalnızca elle'
-};
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
@@ -60,12 +53,10 @@ LinearGradient get _gSel => isNeon
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
-    : (isGlass ? kGlassBlue : LinearGradient(colors: [kAccent, kAccent]));
+    : LinearGradient(colors: [kAccent, kAccent]);
 LinearGradient get _gUnsel => isNeon
     ? kNeonGlass
-    : (isGlass
-        ? glassFill(a: 150, b: 105)
-        : const LinearGradient(colors: [kCard, kCard]));
+    : const LinearGradient(colors: [kCard, kCard]);
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -120,10 +111,7 @@ class _SettingsViewState extends State<SettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon,
-                color: isNeon
-                    ? kNeonLilac
-                    : (isGlass ? kGlassBlue2 : Colors.white70)),
+            Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -153,14 +141,10 @@ class _SettingsViewState extends State<SettingsView> {
       constraints: const BoxConstraints(maxWidth: 170),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: isNeon
-            ? const Color(0x335B5BFF)
-            : (isGlass ? Colors.white.withAlpha(150) : kSoft),
+        color: isNeon ? const Color(0x335B5BFF) : kSoft,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-            color: isNeon
-                ? const Color(0x887C6CFF)
-                : (isGlass ? Colors.white.withAlpha(220) : kBorder)),
+            color: isNeon ? const Color(0x887C6CFF) : kBorder),
       ),
       child: Text(t,
           maxLines: 1,
@@ -187,16 +171,6 @@ class _SettingsViewState extends State<SettingsView> {
                 child: Switch(value: value, onChanged: (_) {}))),
         onTap: onTap);
   }
-
-  Widget _sectionHead(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 20, 8, 6),
-        child: Text(t,
-            style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: Color(0xFFB9B5DD))),
-      );
 
   Widget _switch(IconData icon, String title, String sub, String key) {
     return _switchRow(
@@ -269,10 +243,6 @@ class _SettingsViewState extends State<SettingsView> {
         return [
           _switch(Icons.account_circle, 'Profil seçimini atla',
               'Son kullanılan profili otomatik yükle', 'skip_profile'),
-          _switch(Icons.movie_filter, 'Açılış animasyonunu kapat',
-              'Uygulama açılırken logo animasyonunu oynatma', 'no_intro'),
-          _switch(Icons.volume_off, 'Açılış sesini kapat',
-              'Açılış animasyonundaki "ta-dum" sesini çalma', 'no_intro_sound'),
           _row(Icons.switch_account, 'Profil değiştir',
               sub: 'Şu an: ${app.profile?.name ?? '-'}',
               onTap: () => app.logoutProfile()),
@@ -290,26 +260,6 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.sensors, 'Canlı yayın formatı',
               'Xtream için TS veya HLS (M3U8)', 'live_format', kFormatOpts, 'ts',
               reload: true),
-          _sectionHead('EPG (Program Rehberi)'),
-          _choice(context, Icons.event_repeat, 'EPG yenileme sıklığı',
-              'Rehber verisi ne sıklıkla yeniden indirilsin', 'epg_hours',
-              kEpgOpts, '24'),
-          _row(Icons.refresh, "EPG'yi şimdi yenile",
-              sub: EpgService.status.isEmpty
-                  ? 'Rehber verisini şimdi indir'
-                  : EpgService.status, onTap: () {
-            final r = EpgService.refreshNow();
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(r == null
-                    ? 'EPG arka planda yenileniyor…'
-                    : (r == 'busy'
-                        ? 'EPG zaten güncelleniyor'
-                        : 'EPG kaynağı bulunamadı'))));
-          }),
-          _row(Icons.link, 'EPG kaynağı (XMLTV)',
-              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
-              onTap: () => epgSourceDialog(context)),
-          _sectionHead('Liste'),
           _switch(Icons.visibility_off, 'Global kategorileri gizle',
               "Adında 'global' geçen kategorileri gizle", 'hide_global'),
           for (final e in [
@@ -373,6 +323,9 @@ class _SettingsViewState extends State<SettingsView> {
               'vsurf', kVsurfOpts, 'flutter'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
+          _row(Icons.link, 'EPG kaynağı (XMLTV)',
+              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
+              onTap: () => epgSourceDialog(context)),
         ];
       case 4:
         return [
@@ -399,16 +352,25 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 6:
         return [
-          // Tüm temalar tek listede seçilebilir; dokunulan tema anında uygulanır.
-          _sectionHead('Tema'),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [for (final t in kThemes) _ThemeTile(t: t)],
-            ),
-          ),
+          _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
+              sub: isNeon
+                  ? 'Neon (varsayılan) • dokununca Standart olur'
+                  : 'Standart (eski görünüm) • dokununca Neon olur',
+              trailing: _pill(isNeon ? 'Neon' : 'Standart'),
+              onTap: () => setUiStyle(!isNeon)),
+          if (!isNeon)
+            _row(Icons.palette_outlined, 'Tema rengi',
+                sub: curTheme.name,
+                trailing: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: curTheme.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white54, width: 1.5),
+                  ),
+                ),
+                onTap: () => themePicker(context)),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),
@@ -530,17 +492,13 @@ class _SettingsViewState extends State<SettingsView> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 12),
                           child: Center(
-                            child: () {
-                              final t = Text(_names[i],
-                                  style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: i == _tab
-                                          ? kOnAccent
-                                          : Colors.white));
-                              // Cam temada seçili sekme mavi: yazısı beyaz kalsın.
-                              return (i == _tab && isGlass) ? OnAccent(child: t) : t;
-                            }(),
+                            child: Text(_names[i],
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: i == _tab
+                                        ? kOnAccent
+                                        : Colors.white)),
                           ),
                         ),
                       )),
@@ -633,7 +591,6 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -722,7 +679,6 @@ class ParentalPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Bg(
-      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar('Ebeveyn kontrolü'),
@@ -837,7 +793,8 @@ class _ThemePickerDialog extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      for (final t in kThemes) _ThemeTile(t: t),
+                      for (final t in kThemes)
+                  if (t.id != 'neon') _ThemeTile(t: t),
                     ],
                   ),
                 ),
@@ -864,26 +821,13 @@ class _ThemeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sel = curTheme.id == t.id;
-    final g = glassOn(context);
     final on = t.accent.computeLuminance() > 0.45 ? Colors.black : Colors.white;
-    // Neon ve Cam temalarının önizleme küresi degrade.
-    final Gradient? grad = t.id == 'neon'
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
-        : (t.id == 'glass'
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFD9DDF8), Color(0xFF8EC5FF), Color(0xFFB79CFF)])
-            : null);
     return SizedBox(
       width: 108,
       child: FocusCard(
         radius: 18,
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        onTap: () => selectTheme(t.id),
+        onTap: () => setTheme(t.id),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -891,19 +835,13 @@ class _ThemeTile extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: grad == null ? t.accent : null,
-                gradient: grad,
+                color: t.accent,
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: sel
-                        ? (g ? kGlassBlue2 : Colors.white)
-                        : (g ? Colors.white : Colors.white24),
+                    color: sel ? Colors.white : Colors.white24,
                     width: sel ? 3 : 1.5),
               ),
-              child: sel
-                  ? Icon(Icons.check_rounded,
-                      color: t.id == 'glass' ? kGlassInk : on, size: 26)
-                  : null,
+              child: sel ? Icon(Icons.check_rounded, color: on, size: 26) : null,
             ),
             const SizedBox(height: 8),
             Text(t.name,
