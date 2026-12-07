@@ -36,6 +36,7 @@ import 'package:sqlite3/sqlite3.dart' as sq;
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 
 part 'db.dart';
+part 'glass.dart';
 part 'data.dart';
 part 'xtream.dart';
 part 'ui.dart';
@@ -243,7 +244,7 @@ class _RootState extends State<Root> with SingleTickerProviderStateMixin {
           )
         else
           // Logo, uygulamanın kendi arka planı üzerinde belirir (siyah kutu yok).
-          const Bg(child: SizedBox.expand()),
+          const Bg(glass: true, scope: false, child: SizedBox.expand()),
         if (_intro)
           Positioned.fill(
             child: GestureDetector(

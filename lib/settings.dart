@@ -60,10 +60,12 @@ LinearGradient get _gSel => isNeon
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
-    : LinearGradient(colors: [kAccent, kAccent]);
+    : (isGlass ? kGlassBlue : LinearGradient(colors: [kAccent, kAccent]));
 LinearGradient get _gUnsel => isNeon
     ? kNeonGlass
-    : const LinearGradient(colors: [kCard, kCard]);
+    : (isGlass
+        ? glassFill(a: 150, b: 105)
+        : const LinearGradient(colors: [kCard, kCard]));
 
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key});
@@ -118,7 +120,10 @@ class _SettingsViewState extends State<SettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
+            Icon(icon,
+                color: isNeon
+                    ? kNeonLilac
+                    : (isGlass ? kGlassBlue2 : Colors.white70)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -148,10 +153,14 @@ class _SettingsViewState extends State<SettingsView> {
       constraints: const BoxConstraints(maxWidth: 170),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: isNeon ? const Color(0x335B5BFF) : kSoft,
+        color: isNeon
+            ? const Color(0x335B5BFF)
+            : (isGlass ? Colors.white.withAlpha(150) : kSoft),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-            color: isNeon ? const Color(0x887C6CFF) : kBorder),
+            color: isNeon
+                ? const Color(0x887C6CFF)
+                : (isGlass ? Colors.white.withAlpha(220) : kBorder)),
       ),
       child: Text(t,
           maxLines: 1,
@@ -530,13 +539,17 @@ class _SettingsViewState extends State<SettingsView> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 12),
                           child: Center(
-                            child: Text(_names[i],
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: i == _tab
-                                        ? kOnAccent
-                                        : Colors.white)),
+                            child: () {
+                              final t = Text(_names[i],
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: i == _tab
+                                          ? kOnAccent
+                                          : Colors.white));
+                              // Cam temada seçili sekme mavi: yazısı beyaz kalsın.
+                              return (i == _tab && isGlass) ? OnAccent(child: t) : t;
+                            }(),
                           ),
                         ),
                       )),
@@ -629,6 +642,7 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
   @override
   Widget build(BuildContext context) {
     return Bg(
+      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -717,6 +731,7 @@ class ParentalPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Bg(
+      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: transparentBar('Ebeveyn kontrolü'),

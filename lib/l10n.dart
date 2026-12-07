@@ -37,9 +37,14 @@ class Text extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     _watchLang(context);
+    var st = style;
+    // Cam (açık) temada beyazımsı yazı renkleri koyu mürekkebe eşlenir (OnAccent hariç).
+    if (st?.color != null && glassOn(context)) {
+      st = st!.copyWith(color: glassInk(st.color!));
+    }
     return fm.Text(
         tr(data),
-        style: style,
+        style: st,
         textAlign: textAlign,
         overflow: overflow,
         maxLines: maxLines,
@@ -401,6 +406,7 @@ const Map<String, String> _kEn = {
   "Profilleri yönet": "Manage profiles",
   "Kim izliyor?": "Who's watching?",
   "Hoş geldiniz": "Welcome",
+  "Cam (Açık)": "Glass (Light)",
   "Açılış animasyonunu kapat": "Turn off intro animation",
   "Açılış sesini kapat": "Turn off intro sound",
   "Açılış animasyonundaki \"ta-dum\" sesini çalma": "Don't play the \"ta-dum\" sound in the intro animation",

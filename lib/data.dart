@@ -20,6 +20,7 @@ class AppTheme {
 
 const kThemes = <AppTheme>[
   AppTheme('neon', 'Neon', Color(0xFF8E7CFF), 245, 0.55),
+  AppTheme('glass', 'Cam (Açık)', Color(0xFF2F6BFF), 222, 0.35),
   AppTheme('mono', 'Siyah-Beyaz', Color(0xFFFFFFFF), 0, 0),
   AppTheme('blue', 'Mavi', Color(0xFF3D8BFF), 215, 0.45),
   AppTheme('purple', 'Mor', Color(0xFF8B7BFF), 250, 0.40),
@@ -58,7 +59,18 @@ Color get kSheet => _tint(0.08);
 Future<void> loadSavedTheme() async {
   try {
     final sp = await SharedPreferences.getInstance();
-    final id = sp.getString('ui_theme') ?? 'neon';
+    var id = sp.getString('ui_theme') ?? 'neon';
+    // Bir kereliğine: Standart stilin eski varsayılanı (Siyah-Beyaz) yeni Cam temasına geçer.
+    if (sp.getBool('glass_migrated') != true) {
+      await sp.setBool('glass_migrated', true);
+      if (id == 'mono') {
+        id = 'glass';
+        await sp.setString('ui_theme', id);
+      }
+      if (sp.getString('ui_theme_classic') == 'mono') {
+        await sp.setString('ui_theme_classic', 'glass');
+      }
+    }
     _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
   } catch (_) {}
 }
@@ -73,8 +85,8 @@ Future<void> setUiStyle(bool neon) async {
       }
       await setTheme('neon');
     } else {
-      final back = sp.getString('ui_theme_classic') ?? 'mono';
-      await setTheme(back == 'neon' ? 'mono' : back);
+      final back = sp.getString('ui_theme_classic') ?? 'glass';
+      await setTheme(back == 'neon' ? 'glass' : back);
     }
   } catch (_) {}
 }

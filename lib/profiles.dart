@@ -345,9 +345,16 @@ class _GlowPillState extends State<_GlowPill> {
           padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(40),
-            color: Colors.white.withAlpha(_f ? 40 : 14),
+            color: Colors.white.withAlpha(glassOn(context)
+                ? (_f ? 230 : 140)
+                : (_f ? 40 : 14)),
             border: Border.all(
-                color: _f ? Colors.white : const Color(0xFF9B7BFF), width: 2),
+                color: _f
+                    ? (glassOn(context) ? kGlassBlue2 : Colors.white)
+                    : (glassOn(context)
+                        ? Colors.white.withAlpha(220)
+                        : const Color(0xFF9B7BFF)),
+                width: 2),
             boxShadow: [
               BoxShadow(
                   color: _kViolet.withAlpha(_f ? 170 : 90),
@@ -404,11 +411,13 @@ class _CoralButtonState extends State<_CoralButton> {
                   offset: const Offset(0, 6))
             ],
           ),
-          child: Text(widget.label,
-              style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white)),
+          child: OnAccent(
+            child: Text(widget.label,
+                style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white)),
+          ),
         ),
       ),
     );
@@ -432,6 +441,7 @@ class _ProfileGateState extends State<ProfileGate> {
       listenable: Listenable.merge([app, lic]),
       builder: (context, _) {
         const spinner = Bg(
+          glass: true,
           child: Scaffold(
             backgroundColor: Colors.transparent,
             body: Center(child: CircularProgressIndicator()),
@@ -476,6 +486,7 @@ class _ProfilePickerState extends State<ProfilePicker> {
   @override
   Widget build(BuildContext context) {
     return Bg(
+      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -514,10 +525,13 @@ class _ProfilePickerState extends State<ProfilePicker> {
                         style: TextStyle(
                           fontSize: 34,
                           fontWeight: FontWeight.w700,
-                          shadows: [
-                            Shadow(
-                                color: _kGlow.withAlpha(90), blurRadius: 18),
-                          ],
+                          shadows: glassOn(context)
+                              ? null
+                              : [
+                                  Shadow(
+                                      color: _kGlow.withAlpha(90),
+                                      blurRadius: 18),
+                                ],
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -551,8 +565,11 @@ class _ProfilePickerState extends State<ProfilePicker> {
                                 height: 96,
                                 decoration:
                                     _glass(radius: 21, fill: 22, line: 46),
-                                child: const Icon(Icons.add,
-                                    size: 44, color: Colors.white),
+                                child: Icon(Icons.add,
+                                    size: 44,
+                                    color: glassOn(context)
+                                        ? kGlassInk
+                                        : Colors.white),
                               ),
                               onTap: () => _push(const ProfileEditPage()),
                             ),
@@ -697,20 +714,23 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             hintText: 'Profil adı',
             counterText: '',
             filled: true,
-            fillColor: Colors.white.withAlpha(22),
+            fillColor: Colors.white.withAlpha(glassOn(context) ? 150 : 22),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.white.withAlpha(55)),
+              borderSide: BorderSide(
+                  color: Colors.white.withAlpha(glassOn(context) ? 220 : 55)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.white.withAlpha(55)),
+              borderSide: BorderSide(
+                  color: Colors.white.withAlpha(glassOn(context) ? 220 : 55)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: _kGlow, width: 1.6),
+              borderSide: BorderSide(
+                  color: glassOn(context) ? kGlassBlue2 : _kGlow, width: 1.6),
             ),
           ),
         ),
@@ -837,9 +857,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white.withAlpha(34), Colors.white.withAlpha(16)],
+          colors: glassOn(context)
+              ? [Colors.white.withAlpha(165), Colors.white.withAlpha(105)]
+              : [Colors.white.withAlpha(34), Colors.white.withAlpha(16)],
         ),
-        border: Border.all(color: Colors.white.withAlpha(48)),
+        border: Border.all(
+            color: Colors.white.withAlpha(glassOn(context) ? 210 : 48)),
         boxShadow: [BoxShadow(color: _kViolet.withAlpha(70), blurRadius: 32)],
       ),
       child: ClipRRect(
@@ -858,6 +881,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   @override
   Widget build(BuildContext context) {
     return Bg(
+      glass: true,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
