@@ -406,6 +406,7 @@ const Map<String, String> _kEn = {
   "Profilleri yönet": "Manage profiles",
   "Kim izliyor?": "Who's watching?",
   "Hoş geldiniz": "Welcome",
+  "Tema": "Theme",
   "Cam (Açık)": "Glass (Light)",
   "Açılış animasyonunu kapat": "Turn off intro animation",
   "Açılış sesini kapat": "Turn off intro sound",

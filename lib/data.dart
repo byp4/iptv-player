@@ -100,6 +100,22 @@ void _rebuildAll() {
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
+/// Ayarlar > Arayüz'deki tema listesi: dokunulan tema anında uygulanır ve kaydedilir.
+/// Neon'a geçerken o an kullanılan klasik tema, Standart'a dönüş için hatırlanır.
+Future<void> selectTheme(String id) async {
+  try {
+    final sp = await SharedPreferences.getInstance();
+    if (id == 'neon') {
+      if (_curTheme.id != 'neon') {
+        await sp.setString('ui_theme_classic', _curTheme.id);
+      }
+    } else {
+      await sp.setString('ui_theme_classic', id);
+    }
+  } catch (_) {}
+  await setTheme(id);
+}
+
 Future<void> setTheme(String id) async {
   _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
   themeTick.value++;

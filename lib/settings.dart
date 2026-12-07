@@ -399,25 +399,16 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 6:
         return [
-          _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
-              sub: isNeon
-                  ? 'Neon (varsayılan) • dokununca Standart olur'
-                  : 'Standart (eski görünüm) • dokununca Neon olur',
-              trailing: _pill(isNeon ? 'Neon' : 'Standart'),
-              onTap: () => setUiStyle(!isNeon)),
-          if (!isNeon)
-            _row(Icons.palette_outlined, 'Tema rengi',
-                sub: curTheme.name,
-                trailing: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: curTheme.accent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white54, width: 1.5),
-                  ),
-                ),
-                onTap: () => themePicker(context)),
+          // Tüm temalar tek listede seçilebilir; dokunulan tema anında uygulanır.
+          _sectionHead('Tema'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [for (final t in kThemes) _ThemeTile(t: t)],
+            ),
+          ),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),
@@ -846,8 +837,7 @@ class _ThemePickerDialog extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      for (final t in kThemes)
-                  if (t.id != 'neon') _ThemeTile(t: t),
+                      for (final t in kThemes) _ThemeTile(t: t),
                     ],
                   ),
                 ),
@@ -874,13 +864,26 @@ class _ThemeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sel = curTheme.id == t.id;
+    final g = glassOn(context);
     final on = t.accent.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+    // Neon ve Cam temalarının önizleme küresi degrade.
+    final Gradient? grad = t.id == 'neon'
+        ? const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
+        : (t.id == 'glass'
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFD9DDF8), Color(0xFF8EC5FF), Color(0xFFB79CFF)])
+            : null);
     return SizedBox(
       width: 108,
       child: FocusCard(
         radius: 18,
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        onTap: () => setTheme(t.id),
+        onTap: () => selectTheme(t.id),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -888,13 +891,19 @@ class _ThemeTile extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: t.accent,
+                color: grad == null ? t.accent : null,
+                gradient: grad,
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: sel ? Colors.white : Colors.white24,
+                    color: sel
+                        ? (g ? kGlassBlue2 : Colors.white)
+                        : (g ? Colors.white : Colors.white24),
                     width: sel ? 3 : 1.5),
               ),
-              child: sel ? Icon(Icons.check_rounded, color: on, size: 26) : null,
+              child: sel
+                  ? Icon(Icons.check_rounded,
+                      color: t.id == 'glass' ? kGlassInk : on, size: 26)
+                  : null,
             ),
             const SizedBox(height: 8),
             Text(t.name,

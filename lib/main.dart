@@ -139,33 +139,41 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1800));
+      vsync: this, duration: const Duration(milliseconds: 1900));
   late final Animation<double> _gateFade = CurvedAnimation(
-      parent: _c, curve: const Interval(0.68, 1.0, curve: Curves.easeOut));
+      parent: _c, curve: const Interval(0.82, 1.0, curve: Curves.easeOut));
   bool _intro = !gIntroOff;
   bool _gate = gIntroOff; // giriş ekranı, animasyonun ortasında arkada kurulur
   bool _skipping = false;
   Player? _snd; // "ta-dum" sesi (media_kit ile, kısa bir dosya)
   bool _sndReady = false;
-  bool _sndPlayed = false;
 
   @override
   void initState() {
     super.initState();
     if (!_intro) return;
     _c.addListener(() {
-      if (!_gate && _c.value >= 0.45) setState(() => _gate = true);
-      _maybePlay();
+      if (!_gate && _c.value >= 0.5) setState(() => _gate = true);
     });
     _c.addStatusListener((s) {
       if (s == AnimationStatus.completed) _finish();
     });
     // Odak sistemine karışmadan: animasyon sırasında herhangi bir tuş onu hızlandırır.
     ServicesBinding.instance.keyboard.addHandler(_onKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  // Ses hazır olunca animasyon ve ses AYNI ANDA başlar (vuruş-görüntü eşleşmesi için).
+  // Ses hazırlanamazsa ya da geç kalırsa animasyon sessiz başlar.
+  Future<void> _start() async {
     if (!gIntroSoundOff) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _prepareSound());
+      try {
+        await _prepareSound().timeout(const Duration(milliseconds: 700));
+      } catch (_) {}
     }
+    if (!mounted || !_intro || _skipping) return;
     _c.forward();
+    if (_sndReady) _snd?.play();
   }
 
   Future<void> _prepareSound() async {
@@ -180,17 +188,8 @@ class _RootState extends State<Root> with SingleTickerProviderStateMixin {
         return;
       }
       _sndReady = true;
-      _maybePlay();
     } catch (_) {
       _snd = null;
-    }
-  }
-
-  // "dum" vuruşu, logonun içine zoom başlarken denk gelsin diye ~%22'de başlar.
-  void _maybePlay() {
-    if (_sndReady && !_sndPlayed && !_skipping && _c.value >= 0.22) {
-      _sndPlayed = true;
-      _snd?.play();
     }
   }
 
@@ -232,21 +231,22 @@ class _RootState extends State<Root> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    // Anahtarlar: animasyon bitince alttaki ekran yeniden kurulmasın (durum korunur).
     return Stack(
       fit: StackFit.expand,
       children: [
+        if (_intro) const ColoredBox(key: ValueKey('blk'), color: Colors.black),
         if (_gate)
           FadeTransition(
+            key: const ValueKey('gate'),
             opacity: _intro
                 ? _gateFade
                 : const AlwaysStoppedAnimation<double>(1.0),
             child: const ProfileGate(),
-          )
-        else
-          // Logo, uygulamanın kendi arka planı üzerinde belirir (siyah kutu yok).
-          const Bg(glass: true, scope: false, child: SizedBox.expand()),
+          ),
         if (_intro)
           Positioned.fill(
+            key: const ValueKey('intro'),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _skip,
@@ -258,12 +258,31 @@ class _RootState extends State<Root> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Netflix tarzı açılış: logo uygulamanın arka planında belirir, üzerinden altın bir ışık
-/// geçer, sonra kamera logonun içine zoom yapar ve giriş ekranı açılır. Yalnızca şeffaf
-/// bir görsel + dönüşüm kullanır (bulanıklık yok): zayıf TV kutularında da akıcı kalır.
+/// Açılış animasyonu (siyah ekranda): parlayan bir nokta büyür, altın bir şok halkası
+/// logoyu daire şeklinde açığa çıkarır, üzerinden ışık geçer, yıldız parıltıları
+/// yanıp söner ve logo sönerek giriş ekranına bırakır. Yalnızca basit çizimler kullanır
+/// (bulanıklık yok): zayıf TV kutularında da akıcı kalır.
 class _IntroLayer extends StatelessWidget {
   final Animation<double> anim;
   const _IntroLayer({required this.anim});
+
+  // [açı, yarıçap oranı, faz, boyut]
+  static const _sparks = <List<double>>[
+    [0.2, 0.52, 0.0, 9],
+    [0.9, 0.60, 0.3, 6],
+    [1.5, 0.48, 0.6, 8],
+    [2.1, 0.62, 0.1, 5],
+    [2.7, 0.50, 0.8, 9],
+    [3.3, 0.58, 0.45, 6],
+    [3.9, 0.46, 0.2, 7],
+    [4.5, 0.62, 0.7, 5],
+    [5.1, 0.54, 0.35, 8],
+    [5.7, 0.47, 0.9, 6],
+    [0.55, 0.30, 0.5, 5],
+    [2.4, 0.28, 0.15, 5],
+    [4.2, 0.32, 0.65, 6],
+    [5.9, 0.26, 0.05, 5],
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -280,17 +299,20 @@ class _IntroLayer extends StatelessWidget {
       animation: anim,
       builder: (context, _) {
         final t = anim.value;
-        // 0.00-0.25 belirme | 0.25-0.52 ışık süpürmesi | 0.52-1.00 yakınlaşıp kaybolma
-        final appear =
-            Curves.easeOutCubic.transform((t / 0.25).clamp(0.0, 1.0));
-        final zoom =
-            Curves.easeInCubic.transform(((t - 0.52) / 0.48).clamp(0.0, 1.0));
-        final sweep = ((t - 0.25) / 0.27).clamp(0.0, 1.0);
-        final logoA = appear * (1.0 - ((t - 0.70) / 0.30).clamp(0.0, 1.0));
-        final scale = (0.82 + 0.18 * appear) * (1 + 9 * zoom);
+        // 0.00-0.26 parlayan nokta | 0.26-0.52 daire açılır (ta-DUM) | 0.52-0.76 ışık
+        // süpürmesi + parıltılar | 0.84-1.00 sönme
+        final dot = Curves.easeOut.transform((t / 0.26).clamp(0.0, 1.0));
+        final rv = ((t - 0.26) / 0.26).clamp(0.0, 1.0);
+        final reveal = Curves.easeOutCubic.transform(rv);
+        final pop = Curves.easeOutBack.transform(rv);
+        final sweep = ((t - 0.52) / 0.24).clamp(0.0, 1.0);
+        final out = Curves.easeIn.transform(((t - 0.84) / 0.16).clamp(0.0, 1.0));
+        final fade = 1.0 - out;
+        final scale = (0.86 + 0.14 * pop) * (1 + 0.08 * out);
+        final spark = (((t - 0.46) / 0.10).clamp(0.0, 1.0)) * fade;
+
         Widget face = logo;
-        if (t >= 0.25 && t < 0.55) {
-          // Işık süpürmesi (yalnızca ölçek ~1 iken: büyük katman ayırmayı önler).
+        if (t >= 0.52 && t < 0.78) {
           face = ShaderMask(
             blendMode: BlendMode.srcATop,
             shaderCallback: (r) => LinearGradient(
@@ -306,32 +328,157 @@ class _IntroLayer extends StatelessWidget {
             child: logo,
           );
         }
+        final clipped = reveal < 1.0
+            ? ClipPath(
+                clipper: _CircleReveal(reveal * side * 0.75),
+                clipBehavior: Clip.antiAlias,
+                child: face,
+              )
+            : face;
+
         return Center(
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Logonun arkasında yumuşak altın hâle.
-              Opacity(
-                opacity: (appear * 0.6 * (1 - zoom)).clamp(0.0, 1.0),
-                child: Container(
-                  width: side * 1.9,
-                  height: side * 1.9,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [Color(0x66FFC107), Color(0x00FFC107)],
+          child: SizedBox(
+            width: side * 1.9,
+            height: side * 1.9,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                // Yumuşak altın hâle.
+                Opacity(
+                  opacity: ((dot * 0.45 + reveal * 0.35) * fade).clamp(0.0, 1.0),
+                  child: Container(
+                    width: side * 1.9,
+                    height: side * 1.9,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [Color(0x66FFC107), Color(0x00FFC107)],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Opacity(
-                opacity: logoA.clamp(0.0, 1.0),
-                child: Transform.scale(scale: scale, child: face),
-              ),
-            ],
+                // Başlangıçtaki parlayan nokta.
+                if (reveal < 0.6)
+                  Opacity(
+                    opacity: (1.0 - reveal / 0.6).clamp(0.0, 1.0),
+                    child: Container(
+                      width: 6 + 16 * dot,
+                      height: 6 + 16 * dot,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFFFFF3C4),
+                        boxShadow: [
+                          BoxShadow(
+                              color: const Color(0xFFFFC107).withAlpha(200),
+                              blurRadius: 10 + 22 * dot),
+                        ],
+                      ),
+                    ),
+                  ),
+                // Logo + şok halkası (birlikte ölçeklenir).
+                Opacity(
+                  opacity: fade.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: scale,
+                    child: SizedBox(
+                      width: side,
+                      height: side,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          clipped,
+                          if (reveal > 0.0 && reveal < 1.0)
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _RingPainter(
+                                    reveal * side * 0.75, 1.0 - reveal),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // Yıldız parıltıları.
+                if (spark > 0.0)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _SparklePainter(t, spark, side, _sparks),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
     );
   }
+}
+
+class _CircleReveal extends CustomClipper<Path> {
+  final double r;
+  _CircleReveal(this.r);
+  @override
+  Path getClip(Size s) =>
+      Path()..addOval(Rect.fromCircle(center: s.center(Offset.zero), radius: r));
+  @override
+  bool shouldReclip(_CircleReveal o) => o.r != r;
+}
+
+class _RingPainter extends CustomPainter {
+  final double r;
+  final double a; // 0..1
+  _RingPainter(this.r, this.a);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final p = Paint()..style = PaintingStyle.stroke;
+    p
+      ..strokeWidth = 12
+      ..color = const Color(0xFFFFC107).withAlpha((80 * a).round());
+    canvas.drawCircle(c, r, p);
+    p
+      ..strokeWidth = 3
+      ..color = const Color(0xFFFFF3C4).withAlpha((235 * a).round());
+    canvas.drawCircle(c, r, p);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.r != r || o.a != a;
+}
+
+class _SparklePainter extends CustomPainter {
+  final double t;
+  final double a; // genel görünürlük 0..1
+  final double side;
+  final List<List<double>> sparks;
+  _SparklePainter(this.t, this.a, this.side, this.sparks);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final k0 = side / 300.0;
+    for (final s in sparks) {
+      final ph = (t * 3.0 + s[2]) % 1.0;
+      final tw = math.pow(math.sin(math.pi * ph), 2).toDouble();
+      final alpha = (255 * a * tw).round().clamp(0, 255);
+      if (alpha < 8) continue;
+      final x = c.dx + math.cos(s[0]) * s[1] * side;
+      final y = c.dy + math.sin(s[0]) * s[1] * side;
+      final k = s[3] * k0 * (0.6 + 0.4 * tw);
+      final path = Path()
+        ..moveTo(x, y - k)
+        ..quadraticBezierTo(x, y, x + k, y)
+        ..quadraticBezierTo(x, y, x, y + k)
+        ..quadraticBezierTo(x, y, x - k, y)
+        ..quadraticBezierTo(x, y, x, y - k)
+        ..close();
+      canvas.drawPath(path, Paint()..color = const Color(0xFFFFF3C4).withAlpha(alpha));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter o) => o.t != t || o.a != a;
 }
