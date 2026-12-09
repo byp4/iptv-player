@@ -16,6 +16,11 @@ const kVodOrange = Color(0xFFFF6A1F);
 const kVodRed = Color(0xFFE8502F);
 const kVodSlate = Color(0xFF10171C);
 
+// Kategori paneli: solda neon rengi, sağa doğru siyaha akar; siyah kısım bulanık.
+// Bulanıklık TV kutusunu yorarsa kVodBlurSigma = 0 yapın (blur kapanır).
+const kVodNeon = Color(0xFF2F6BFF);
+const double kVodBlurSigma = 16;
+
 double _vu(BuildContext c) =>
     (MediaQuery.sizeOf(c).height / 540).clamp(0.6, 2.4).toDouble();
 
@@ -506,20 +511,22 @@ class _VodCatRow extends StatefulWidget {
   final String label;
   final bool selected;
   final bool raw;
-  final bool autofocus;
-  final FocusNode? focusNode;
+  final bool dim;
+  final FocusNode focusNode;
   final VoidCallback onFocus;
   final VoidCallback onTap;
   final VoidCallback? onRight;
+  final void Function(int d) onMove;
   const _VodCatRow({
     super.key,
     required this.label,
     required this.selected,
+    required this.focusNode,
     required this.onFocus,
     required this.onTap,
+    required this.onMove,
     this.raw = false,
-    this.autofocus = false,
-    this.focusNode,
+    this.dim = false,
     this.onRight,
   });
   @override
@@ -534,14 +541,29 @@ class _VodCatRowState extends State<_VodCatRow> {
     final sel = widget.selected;
     final st = TextStyle(
         fontSize: 14 * u,
-        fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-        color: sel ? Colors.black : Colors.white);
+        fontWeight: (_f || sel) ? FontWeight.w700 : FontWeight.w500,
+        color: _f
+            ? Colors.black
+            : (widget.dim ? Colors.white70 : Colors.white));
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (n, e) {
+        final k = e.logicalKey;
+        // Yukarı/aşağı: odak yürütmesi burada elle yapılır (liste tembel olduğu için
+        // otomatik odak geçişi görünmeyen satırlara/yanlış yere atlıyordu).
+        if (e is KeyDownEvent || e is KeyRepeatEvent) {
+          if (k == LogicalKeyboardKey.arrowDown) {
+            widget.onMove(1);
+            return KeyEventResult.handled;
+          }
+          if (k == LogicalKeyboardKey.arrowUp) {
+            widget.onMove(-1);
+            return KeyEventResult.handled;
+          }
+        }
         if (e is KeyDownEvent &&
-            e.logicalKey == LogicalKeyboardKey.arrowRight &&
+            k == LogicalKeyboardKey.arrowRight &&
             widget.onRight != null) {
           widget.onRight!();
           return KeyEventResult.handled;
@@ -553,12 +575,11 @@ class _VodCatRowState extends State<_VodCatRow> {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            autofocus: widget.autofocus,
             focusNode: widget.focusNode,
             borderRadius: BorderRadius.circular(8 * u),
             focusColor: Colors.transparent,
             onFocusChange: (v) {
-              setState(() => _f = v);
+              if (mounted) setState(() => _f = v);
               if (v) widget.onFocus();
             },
             onTap: widget.onTap,
@@ -567,9 +588,9 @@ class _VodCatRowState extends State<_VodCatRow> {
               alignment: Alignment.centerLeft,
               padding: EdgeInsets.symmetric(horizontal: 12 * u),
               decoration: BoxDecoration(
-                color: sel
+                color: _f
                     ? Colors.white
-                    : (_f ? const Color(0x33FFFFFF) : Colors.transparent),
+                    : (sel ? const Color(0x40FFFFFF) : Colors.transparent),
                 borderRadius: BorderRadius.circular(8 * u),
               ),
               child: widget.raw
@@ -583,6 +604,16 @@ class _VodCatRowState extends State<_VodCatRow> {
       ),
     );
   }
+}
+
+class _CatEntry {
+  final String label;
+  final String key;
+  final bool raw;
+  final bool action;
+  final VoidCallback? run;
+  const _CatEntry(this.label, this.key,
+      {this.raw = false, this.action = false, this.run});
 }
 
 class VodBrowseView extends StatefulWidget {
@@ -607,7 +638,15 @@ class _VodBrowseViewState extends State<VodBrowseView> {
   double _rowH = 200;
   final TextEditingController _sc = TextEditingController();
   final ScrollController _scroll = ScrollController();
-  final FocusNode _catNode = FocusNode(debugLabel: 'vodCat');
+  final Map<String, FocusNode> _catNodes = {};
+  final ScrollController _catScroll = ScrollController();
+  List<_CatEntry> _catEntries = const [];
+  double _catExt = 37;
+  double _catPad = 10;
+  double _catViewH = 400;
+
+  FocusNode _nodeFor(String key) =>
+      _catNodes.putIfAbsent(key, () => FocusNode(debugLabel: 'cat_$key'));
   final FocusNode _posterNode = FocusNode(debugLabel: 'vodPoster');
   bool _wasFull = false;
   String _ck = '';
@@ -630,9 +669,13 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     _infoT?.cancel();
     _qT?.cancel();
     _selT?.cancel();
+    _saveT?.cancel();
     _sc.dispose();
     _scroll.dispose();
-    _catNode.dispose();
+    for (final n in _catNodes.values) {
+      n.dispose();
+    }
+    _catScroll.dispose();
     _posterNode.dispose();
     if (_hero != null) metaUnfocus(_hero!);
     super.dispose();
@@ -648,7 +691,7 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       if (f) {
         if (_posterNode.context != null) _posterNode.requestFocus();
       } else {
-        if (_catNode.context != null) _catNode.requestFocus();
+        _focusCatCur();
       }
     });
   }
@@ -726,13 +769,65 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       _heroInfo = {};
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    app.setS('vodcat_${widget.kind.name}', key);
+    _saveCatQuiet(key);
+  }
+
+  // app.setS tüm uygulamayı yeniden çizdirir ve diske yazar: gezinirken çok yavaştı.
+  // Burada sadece değer saklanır, yeniden çizim yok.
+  Timer? _saveT;
+  void _saveCatQuiet(String key) {
+    final k = 'vodcat_${widget.kind.name}';
+    app._s[k] = key;
+    _saveT?.cancel();
+    _saveT = Timer(const Duration(milliseconds: 700), () {
+      SharedPreferences.getInstance().then((p) => p.setString('s_$k', key));
+    });
+  }
+
+  void _ensureCatVisible(int i, {bool center = false}) {
+    if (!_catScroll.hasClients) return;
+    final top = _catPad + i * _catExt;
+    final bottom = top + _catExt;
+    final off = _catScroll.offset;
+    final max = _catScroll.position.maxScrollExtent;
+    double? to;
+    if (center) {
+      to = top - (_catViewH - _catExt) / 2;
+    } else if (top < off + _catExt * 0.2) {
+      to = top - _catExt * 0.5;
+    } else if (bottom > off + _catViewH - _catExt * 0.2) {
+      to = bottom - _catViewH + _catExt * 0.5;
+    }
+    if (to != null) _catScroll.jumpTo(to.clamp(0.0, max).toDouble());
+  }
+
+  void _focusCatIndex(int i) {
+    if (i < 0 || i >= _catEntries.length) return;
+    final n = _nodeFor(_catEntries[i].key);
+    _ensureCatVisible(i);
+    n.requestFocus();
+    // Satır henüz oluşmadıysa bir sonraki karede tekrar dene.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !n.hasFocus && n.context != null) n.requestFocus();
+    });
+  }
+
+  void _focusCatCur() {
+    final cur = _cur();
+    final i = _catEntries.indexWhere((e) => e.key == cur);
+    if (i < 0) return;
+    _ensureCatVisible(i, center: true);
+    final n = _nodeFor(cur);
+    n.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !n.hasFocus) n.requestFocus();
+    });
   }
 
   // Kategori satırına odak gelince, kısa bir beklemeden sonra o kategori açılır.
   void _previewCat(String key) {
     _selT?.cancel();
-    _selT = Timer(const Duration(milliseconds: 220), () {
+    _selT = Timer(const Duration(milliseconds: 300), () {
       if (mounted && key != _cur()) _setCat(key);
     });
   }
@@ -806,64 +901,113 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     final cont = app.continueItems(k);
     final trend = app.trend(k);
 
-    Widget cat(String label, String key, {bool raw = false}) {
-      final sel = key == cur;
-      return _VodCatRow(
-        key: ValueKey('cat_$key'),
-        label: label,
-        raw: raw,
-        selected: sel,
-        focusNode: sel ? _catNode : null,
-        onFocus: () => _previewCat(key),
-        onTap: () {
-          _selT?.cancel();
-          _setCat(key);
-          vodFull.value = true;
-        },
-        onRight: () {
-          _selT?.cancel();
-          _setCat(key);
-          vodFull.value = true;
-        },
-      );
+    void enter(String key) {
+      _selT?.cancel();
+      _setCat(key);
+      vodFull.value = true;
     }
 
-    Widget action(String label, VoidCallback f) => _VodCatRow(
-          key: ValueKey('act_$label'),
-          label: label,
-          selected: false,
-          onFocus: () => _selT?.cancel(),
-          onTap: f,
+    final es = <_CatEntry>[
+      if (cont.isNotEmpty) const _CatEntry('Kaldığın Yerden Devam Et', '__cont'),
+      const _CatEntry('Favoriler', '__fav'),
+      if (trend.isNotEmpty)
+        _CatEntry(k == Kind.movie ? 'Trend Filmler' : 'Trend Diziler', '__trend'),
+      const _CatEntry('Tümü', '__all'),
+      for (final c in cats) _CatEntry(c.name, c.name, raw: true),
+      _CatEntry('Sırala', 'act_sort',
+          action: true, run: () => showSortSheet(context, k)),
+      _CatEntry('Kategorileri gizle / göster', 'act_hide',
+          action: true,
+          run: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => CategoryPickerPage(
+                      title: 'Kategorileri gizle', kind: k)))),
+      _CatEntry('Listeyi yenile', 'act_reload',
+          action: true, run: () => app.load()),
+    ];
+    _catEntries = es;
+    _catExt = 37 * u;
+    _catPad = 10 * u;
+
+    final neon = isNeon ? kVodNeon : kAccent;
+    const black = Color(0xFF000000);
+
+    Widget blurStrip(double l, double r, double sigma) => Positioned(
+          left: w * l,
+          width: w * (r - l),
+          top: 0,
+          bottom: 0,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+              child: const SizedBox.expand(),
+            ),
+          ),
         );
 
-    return Container(
+    return SizedBox(
       width: w,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xCC0B1013), Color(0x990B1013)],
-        ),
-      ),
-      child: ListView(
-        padding: EdgeInsets.symmetric(vertical: 10 * u),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          if (cont.isNotEmpty) cat('Kaldığın Yerden Devam Et', '__cont'),
-          cat('Favoriler', '__fav'),
-          if (trend.isNotEmpty)
-            cat(k == Kind.movie ? 'Trend Filmler' : 'Trend Diziler', '__trend'),
-          cat('Tümü', '__all'),
-          for (final c in cats) cat(c.name, c.name, raw: true),
-          Divider(color: Colors.white24, height: 16 * u),
-          action('Sırala', () => showSortSheet(context, k)),
-          action(
-              'Kategorileri gizle / göster',
-              () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => CategoryPickerPage(
-                          title: 'Kategorileri gizle', kind: k)))),
-          action('Listeyi yenile', () => app.load()),
+          // Zemin: solda neon rengi -> sağda siyah
+          RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (kVodBlurSigma > 0) ...[
+                  blurStrip(0.30, 0.62, kVodBlurSigma * 0.35),
+                  blurStrip(0.62, 1.0, kVodBlurSigma),
+                ],
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        neon.withAlpha(0xF0),
+                        Color.lerp(neon, black, 0.55)!.withAlpha(0xE6),
+                        black.withAlpha(0xCC),
+                        black.withAlpha(0xB0),
+                      ],
+                      stops: const [0.0, 0.38, 0.72, 1.0],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          LayoutBuilder(builder: (context, box) {
+            _catViewH = box.maxHeight;
+            return ListView.builder(
+              controller: _catScroll,
+              itemExtent: _catExt,
+              padding: EdgeInsets.symmetric(vertical: _catPad),
+              itemCount: es.length,
+              itemBuilder: (context, i) {
+                final e = es[i];
+                return _VodCatRow(
+                  key: ValueKey('cat_${e.key}'),
+                  label: e.label,
+                  raw: e.raw,
+                  dim: e.action,
+                  selected: !e.action && e.key == cur,
+                  focusNode: _nodeFor(e.key),
+                  onFocus: () {
+                    if (e.action) {
+                      _selT?.cancel();
+                    } else {
+                      _previewCat(e.key);
+                    }
+                  },
+                  onTap: e.action ? e.run! : () => enter(e.key),
+                  onRight: e.action ? null : () => enter(e.key),
+                  onMove: (d) => _focusCatIndex(i + d),
+                );
+              },
+            );
+          }),
         ],
       ),
     );
