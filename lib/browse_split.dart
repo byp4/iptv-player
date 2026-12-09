@@ -615,7 +615,7 @@ class _HeroLayerState extends State<_HeroLayer> {
 
   Widget _kv(String k, String v, double fs) => Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Text.rich(
+        child: fm.Text.rich(
           TextSpan(children: [
             TextSpan(
                 text: '$k:  ',
