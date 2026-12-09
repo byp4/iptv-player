@@ -563,7 +563,13 @@ class _VodCatRowState extends State<_VodCatRow> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
+    final u = _vu(context);
     final sel = widget.selected;
+    final hl = _f; // beyaz hap odakla birlikte anında hareket eder
+    final st = TextStyle(
+        fontSize: 14 * u,
+        fontWeight: (hl || sel) ? FontWeight.w700 : FontWeight.w500,
+        color: hl ? Colors.black : Colors.white);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -590,57 +596,33 @@ class _VodCatRowState extends State<_VodCatRow> {
         return KeyEventResult.ignored;
       },
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: 44,
-          decoration: BoxDecoration(
-            color: sel ? _gdSel : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-                color: _f ? _gdAmber : Colors.transparent, width: _f ? 2.5 : 0),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              focusNode: widget.focusNode,
-              borderRadius: BorderRadius.circular(14),
-              focusColor: Colors.transparent,
-              onFocusChange: (v) {
-                if (mounted) setState(() => _f = v);
-                if (v) widget.onFocus();
-              },
-              onTap: widget.onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 3,
-                      height: 20,
-                      color: sel ? _gdAmber : Colors.transparent,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: widget.raw
-                          ? fm.Text(widget.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: widget.dim ? Colors.white70 : null))
-                          : Text(widget.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: widget.dim ? Colors.white70 : null)),
-                    ),
-                  ],
-                ),
+        padding: EdgeInsets.symmetric(horizontal: 8 * u, vertical: 1.5 * u),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            focusNode: widget.focusNode,
+            borderRadius: BorderRadius.circular(8 * u),
+            focusColor: Colors.transparent,
+            onFocusChange: (v) {
+              if (mounted) setState(() => _f = v);
+              if (v) widget.onFocus();
+            },
+            onTap: widget.onTap,
+            child: Container(
+              height: 34 * u,
+              alignment: Alignment.centerLeft,
+              padding: EdgeInsets.symmetric(horizontal: 12 * u),
+              decoration: BoxDecoration(
+                color: hl
+                    ? Colors.white
+                    : (sel ? const Color(0x33FFFFFF) : Colors.transparent),
+                borderRadius: BorderRadius.circular(8 * u),
               ),
+              child: widget.raw
+                  ? fm.Text(widget.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: st)
+                  : Text(widget.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: st),
             ),
           ),
         ),
@@ -1019,20 +1001,29 @@ class _VodBrowseViewState extends State<VodBrowseView> {
           action: true, run: () => app.load()),
     ];
     _catEntries = es;
-    _catExt = 48; // 44 satır + 4 boşluk = 48 (Canlı TV kategorileriyle aynı ölçü)
-    _catPad = 4;
+    _catExt = 37 * u;
+    _catPad = 10 * u;
 
     return SizedBox(
       width: w,
       child: Stack(
         fit: StackFit.expand,
         children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xCC0B1013), Color(0x990B1013)],
+              ),
+            ),
+          ),
           LayoutBuilder(builder: (context, box) {
             _catViewH = box.maxHeight;
             return ListView.builder(
               controller: _catScroll,
               itemExtent: _catExt,
-              padding: EdgeInsets.fromLTRB(6, _catPad, 6, 12),
+              padding: EdgeInsets.symmetric(vertical: _catPad),
               itemCount: es.length,
               itemBuilder: (context, i) {
                 final e = es[i];
@@ -1099,10 +1090,9 @@ class _VodBrowseViewState extends State<VodBrowseView> {
             if (mounted) _startInfo(h);
           });
         }
-        // Canlı TV rehberiyle aynı yerleşim: [yan menü][kategori sütunu][içerik kartı].
-        final catW = math.min(W < 900 ? 150.0 : 210.0, W * 0.2);
-        final panelW = full ? 0.0 : catW;
-        final gapR = full ? 0.0 : 8.0, gapV = full ? 0.0 : 6.0;
+        // TiviMate yerleşimi: banner tam ekran; kategori sütunu üstünde; sağ tuşla tam ekran.
+        final panelW = full ? 0.0 : W * 0.27;
+        const gapR = 0.0, gapV = 0.0;
         final iw = W - panelW - gapR;
         final ih = H - 2 * gapV;
         final avail = iw;
@@ -1122,12 +1112,12 @@ class _VodBrowseViewState extends State<VodBrowseView> {
           fit: StackFit.expand,
           children: [
             Positioned(
-              left: panelW,
+              left: 0,
               top: gapV,
               bottom: gapV,
               right: gapR,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(full ? 0 : 18),
+                borderRadius: BorderRadius.zero,
                 child: ColoredBox(
                   color: kVodSlate,
                   child: Stack(
@@ -1140,14 +1130,14 @@ class _VodBrowseViewState extends State<VodBrowseView> {
                 const SizedBox.expand(),
               if (hero != null)
                 Positioned(
-                  left: 16 * u,
+                  left: panelW + 16 * u,
                   top: 36 * u,
                   width: full ? iw * 0.38 : avail * 0.62,
                   child: VodInfoBlock(item: hero, info: _heroInfo),
                 ),
               // Kategori başlığı + sıra sayacı
               Positioned(
-                left: padX + 4 * u,
+                left: panelW + padX + 4 * u,
                 right: padX + 4 * u,
                 top: ih * 0.468,
                 height: 26 * u,
@@ -1173,7 +1163,7 @@ class _VodBrowseViewState extends State<VodBrowseView> {
               ),
               // Afiş ızgarası
               Positioned(
-                left: 0,
+                left: panelW,
                 right: 0,
                 top: ih * 0.515,
                 bottom: 0,
