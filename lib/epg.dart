@@ -423,7 +423,7 @@ class EpgService {
     final db = AppDb.db;
     if (db == null) return null;
     try {
-      final rs = db.select('SELECT ts, data FROM epg_short WHERE url = ?', [url]);
+      final rs = db.select('SELECT ts, data FROM epg_short WHERE url = ?', ['$url#v2']);
       if (rs.isEmpty) return null;
       final at =
           DateTime.fromMillisecondsSinceEpoch((rs.first['ts'] as num).toInt());
@@ -448,7 +448,7 @@ class EpgService {
   static void _writeShort(String url, List<Programme> l, DateTime at) {
     if (_importing) return; // içe aktarma sürerken yazma kilidini bekleyip UI'ı takma
     AppDb.exec('INSERT OR REPLACE INTO epg_short(url, ts, data) VALUES(?,?,?)', [
-      url,
+      '$url#v2', // v2: eski (saat kaymalı / yanlış düzeltilmiş) önbellek kayıtları yok sayılır
       at.millisecondsSinceEpoch,
       jsonEncode([
         for (final p in l)
