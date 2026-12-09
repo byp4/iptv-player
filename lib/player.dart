@@ -1199,7 +1199,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_live)
         _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
-      _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
+      if (_live)
+        _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
         app.toggleFav(ch.url);
         _poke();
         setState(() {});

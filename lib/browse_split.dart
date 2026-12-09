@@ -15,7 +15,7 @@ part of 'main.dart';
 //     │ oyuncular, yönetmen, açıklama                        │
 //     │ [afiş][afiş][afiş][afiş] ...  (aşağı kaydırılır)      │
 //     └──────────────────────────────────────────────────────┘
-//     Afişe OK → Oynat / Fragman / Listem / Favori düğmeleri.
+//     Afişe OK → Oynat / Fragman / Listem / Detay düğmeleri.
 //     Geri: önce düğmeleri kapatır, sonra kategori moduna döner (menüler geri gelir).
 //
 // Bilgi kaynağı: TMDB (Türkçe, anahtar girildiyse) > panel > Cinemeta (cinemeta.dart).
@@ -318,6 +318,8 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
           }
 
           // ---- İÇERİK modu: büyük arka plan + bilgi üstte, afişler altta.
+          // Güvenli alan kapalı: görsel durum çubuğunun altına uzanır, yazılar içeride kalır.
+          final pad = MediaQuery.of(context).padding;
           final topH = (box.maxHeight * 0.42).clamp(150.0, 340.0).toDouble();
           final shown = _selected ?? _hover ?? (items.isNotEmpty ? items.first : null);
           return Stack(
@@ -331,10 +333,12 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
                     item: shown,
                     locked: _selected != null,
                     topH: topH,
+                    pad: pad,
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.fromLTRB(16, topH, 16, 8),
+                padding: EdgeInsets.fromLTRB(
+                    16 + pad.left, topH + pad.top, 16 + pad.right, 8 + pad.bottom),
                 child: _gridPane(items, full: true),
               ),
             ],
@@ -588,13 +592,18 @@ class _CatTileState extends State<_CatTile> {
 }
 
 // İçerik modunun arka planı: odaktaki filmin büyük görseli + bilgi.
-// locked = afişe basıldı: aksiyon düğmeleri (Oynat / Fragman / Listem / Favori) görünür.
+// locked = afişe basıldı: aksiyon düğmeleri (Oynat / Fragman / Listem / Detay) görünür.
 class _HeroLayer extends StatefulWidget {
   final Channel item;
   final bool locked;
   final double topH;
+  final EdgeInsets pad;
   const _HeroLayer(
-      {super.key, required this.item, required this.locked, required this.topH});
+      {super.key,
+      required this.item,
+      required this.locked,
+      required this.topH,
+      this.pad = EdgeInsets.zero});
   @override
   State<_HeroLayer> createState() => _HeroLayerState();
 }
@@ -734,12 +743,12 @@ class _HeroLayerState extends State<_HeroLayer> {
         Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
-            height: widget.topH,
+            height: widget.topH + widget.pad.top,
             child: FractionallySizedBox(
               widthFactor: widget.locked ? 0.92 : 0.62,
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(24, 14 * u, 8, 4),
+                padding: EdgeInsets.fromLTRB(24 + widget.pad.left, 14 * u + widget.pad.top, 8, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

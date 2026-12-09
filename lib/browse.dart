@@ -24,11 +24,13 @@ Widget itemTile(BuildContext context, List<Channel> list, int i) {
     subtitle: c.group.isEmpty
         ? null
         : Text(c.group, maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: IconButton(
-      icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
-          color: fav ? Colors.redAccent : null),
-      onPressed: () => app.toggleFav(c.url),
-    ),
+    trailing: c.kind != Kind.live
+        ? null
+        : IconButton(
+            icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
+                color: fav ? Colors.redAccent : null),
+            onPressed: () => app.toggleFav(c.url),
+          ),
     onTap: () => openItem(context, list, i),
   );
 }
@@ -155,7 +157,8 @@ class CategoriesView extends StatelessWidget {
             child: Text('Tüm Kategoriler',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           ),
-          IconButton(
+          if (kind == Kind.live)
+            IconButton(
             icon: const Icon(Icons.favorite, color: Color(0xFFFF3B5C), size: 24),
             onPressed: () => _push(
                 context, ItemsPage(kind: kind, special: 'fav', title: 'Favoriler')),

@@ -74,7 +74,15 @@ class _ShellState extends State<Shell> {
       child: Bg(
         child: Scaffold(
           backgroundColor: isNeon ? Colors.transparent : Colors.black,
-          body: SafeArea(
+          // İçerik modunda (film/dizi) görsel durum çubuğunun ve kenarların altına da uzanır.
+          body: ValueListenableBuilder<bool>(
+            valueListenable: browseFull,
+            builder: (context, edge, child) => SafeArea(
+                top: !edge,
+                left: !edge,
+                right: !edge,
+                bottom: !edge,
+                child: child!),
             child: ListenableBuilder(
               listenable: app,
               builder: (context, _) {
