@@ -1411,8 +1411,9 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     try {
       await _fetchInner();
     } catch (_) {}
-    withExtraInfo(widget.item, _info).then((m) {
-      if (mounted && !identical(m, _info)) setState(() => _info = m);
+    withExtraInfo(widget.item, _info).catchError((_) => _info).then((m) {
+      _vodInfo[_ageKey(widget.item)] = m;
+      if (mounted) setState(() => _info = m);
     });
   }
 

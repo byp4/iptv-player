@@ -34,6 +34,11 @@ Route<T> vodRoute<T>(WidgetBuilder b) => PageRouteBuilder<T>(
 
 final Map<String, Map<String, dynamic>> _vodInfo = {};
 
+// Tüm kaynaklar (panel + IMDb/Cinemeta) tamamlandı mı? Tamamlanmadan afiş yedek
+// görseli gösterilmez: önce yarım afiş, sonra tam arka plan gelme sorunu biter.
+bool vodSettled(Channel c) =>
+    c.kind == Kind.live || _vodInfo.containsKey(_ageKey(c));
+
 Map<String, dynamic> vodInfoSync(Channel c) {
   if (c.kind == Kind.live) return <String, dynamic>{};
   final k = _ageKey(c);
@@ -63,6 +68,7 @@ Future<void> vodLoadInfo(Channel c, void Function(Map<String, dynamic>) cb,
   } catch (_) {}
   if (_vodInfo.length > 600) _vodInfo.remove(_vodInfo.keys.first);
   _vodInfo[k] = info;
+  cb(info); // son durum: yedek görsel artık gösterilebilir
 }
 
 String vodBackdropUrl(Map<String, dynamic> info) {
@@ -112,8 +118,13 @@ class VodBackdrop extends StatelessWidget {
   final Channel item;
   final Map<String, dynamic> info;
   final bool detail;
+  final bool settled;
   const VodBackdrop(
-      {super.key, required this.item, required this.info, this.detail = false});
+      {super.key,
+      required this.item,
+      required this.info,
+      this.detail = false,
+      this.settled = true});
 
   @override
   Widget build(BuildContext context) {
@@ -128,9 +139,11 @@ class VodBackdrop extends StatelessWidget {
             alignment: Alignment.centerRight,
             frameBuilder: _fadeFrame,
             errorBuilder: (_, __, ___) => _vodPosterFallback(poster))
-        : KeyedSubtree(
-            key: ValueKey('p${poster ?? ''}'),
-            child: _vodPosterFallback(poster));
+        : (!settled
+            ? const ColoredBox(key: ValueKey('wait'), color: kVodSlate)
+            : KeyedSubtree(
+                key: ValueKey('p${poster ?? ''}'),
+                child: _vodPosterFallback(poster)));
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -298,13 +311,15 @@ class VodPoster extends StatefulWidget {
   final Channel item;
   final VoidCallback onTap;
   final VoidCallback onFocus;
-  final bool autofocus;
+  final FocusNode? focusNode;
+  final VoidCallback? onLeftEdge; // satırın ilk afişinde SOL tuşu: kategorilere dön
   const VodPoster({
     super.key,
     required this.item,
     required this.onTap,
     required this.onFocus,
-    this.autofocus = false,
+    this.focusNode,
+    this.onLeftEdge,
   });
   @override
   State<VodPoster> createState() => _VodPosterState();
@@ -356,72 +371,86 @@ class _VodPosterState extends State<VodPoster> {
     final c = widget.item;
     final rate = c.rating > 0 ? c.rating : _rate;
     final r = BorderRadius.circular(11 * u);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        autofocus: widget.autofocus,
-        borderRadius: r,
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        focusColor: Colors.transparent,
-        onFocusChange: (v) {
-          setState(() => _f = v);
-          if (v) widget.onFocus();
-        },
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          decoration: BoxDecoration(
-            borderRadius: r,
-            border: Border.all(
-                color: _f ? kVodRed : Colors.transparent, width: 2.5 * u),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8.5 * u),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      posterImg(c.logo),
-                      if (rate > 0)
-                        Positioned(
-                          left: 5 * u,
-                          bottom: 5 * u,
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 5 * u, vertical: 2 * u),
-                            decoration: BoxDecoration(
-                              color: kVodRed,
-                              borderRadius: BorderRadius.circular(4 * u),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (n, e) {
+        if (e is KeyDownEvent &&
+            e.logicalKey == LogicalKeyboardKey.arrowLeft &&
+            widget.onLeftEdge != null) {
+          widget.onLeftEdge!();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          focusNode: widget.focusNode,
+          borderRadius: r,
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          onFocusChange: (v) {
+            setState(() => _f = v);
+            if (v) widget.onFocus();
+          },
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 90),
+            decoration: BoxDecoration(
+              borderRadius: r,
+              border: Border.all(
+                  color: _f ? Colors.white : Colors.transparent,
+                  width: 2.5 * u),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8.5 * u),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        posterImg(c.logo),
+                        if (rate > 0)
+                          Positioned(
+                            left: 5 * u,
+                            bottom: 5 * u,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 5 * u, vertical: 2 * u),
+                              decoration: BoxDecoration(
+                                color: kVodRed,
+                                borderRadius: BorderRadius.circular(4 * u),
+                              ),
+                              child: fm.Text(rate.toStringAsFixed(1),
+                                  style: TextStyle(
+                                      fontSize: 10.5 * u,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white)),
                             ),
-                            child: fm.Text(rate.toStringAsFixed(1),
-                                style: TextStyle(
-                                    fontSize: 10.5 * u,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white)),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                Container(
-                  height: 26 * u,
-                  width: double.infinity,
-                  alignment: Alignment.centerLeft,
-                  padding: EdgeInsets.symmetric(horizontal: 6 * u),
-                  color: _f ? kVodRed : const Color(0xFF2A3036),
-                  child: fm.Text(c.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 11.5 * u,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white)),
-                ),
-              ],
+                  Container(
+                    height: 26 * u,
+                    width: double.infinity,
+                    alignment: Alignment.centerLeft,
+                    padding: EdgeInsets.symmetric(horizontal: 6 * u),
+                    color: _f ? Colors.white : const Color(0xFF2A3036),
+                    child: fm.Text(c.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11.5 * u,
+                            fontWeight: FontWeight.w500,
+                            color: _f ? Colors.black : Colors.white)),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -465,6 +494,96 @@ class _VodIconState extends State<_VodIcon> {
 }
 
 // ======================================================= FİLM / DİZİ LİSTESİ
+//
+//  İki durum vardır (global [vodFull]):
+//   * Kategori paneli açık: solda yan menü + kategori listesi, sağda üst bilgi ve afişler.
+//   * Tam ekran: kategori listesi ve yan menü gizlenir. Kategoriden SAĞ tuşla girilir,
+//     ilk sütundaki afişte SOL tuş (ya da Geri) kategorilere döndürür.
+
+final ValueNotifier<bool> vodFull = ValueNotifier<bool>(false);
+
+class _VodCatRow extends StatefulWidget {
+  final String label;
+  final bool selected;
+  final bool raw;
+  final bool autofocus;
+  final FocusNode? focusNode;
+  final VoidCallback onFocus;
+  final VoidCallback onTap;
+  final VoidCallback? onRight;
+  const _VodCatRow({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onFocus,
+    required this.onTap,
+    this.raw = false,
+    this.autofocus = false,
+    this.focusNode,
+    this.onRight,
+  });
+  @override
+  State<_VodCatRow> createState() => _VodCatRowState();
+}
+
+class _VodCatRowState extends State<_VodCatRow> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final u = _vu(context);
+    final sel = widget.selected;
+    final st = TextStyle(
+        fontSize: 14 * u,
+        fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+        color: sel ? Colors.black : Colors.white);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (n, e) {
+        if (e is KeyDownEvent &&
+            e.logicalKey == LogicalKeyboardKey.arrowRight &&
+            widget.onRight != null) {
+          widget.onRight!();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8 * u, vertical: 1.5 * u),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            autofocus: widget.autofocus,
+            focusNode: widget.focusNode,
+            borderRadius: BorderRadius.circular(8 * u),
+            focusColor: Colors.transparent,
+            onFocusChange: (v) {
+              setState(() => _f = v);
+              if (v) widget.onFocus();
+            },
+            onTap: widget.onTap,
+            child: Container(
+              height: 34 * u,
+              alignment: Alignment.centerLeft,
+              padding: EdgeInsets.symmetric(horizontal: 12 * u),
+              decoration: BoxDecoration(
+                color: sel
+                    ? Colors.white
+                    : (_f ? const Color(0x33FFFFFF) : Colors.transparent),
+                borderRadius: BorderRadius.circular(8 * u),
+              ),
+              child: widget.raw
+                  ? fm.Text(widget.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: st)
+                  : Text(widget.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: st),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class VodBrowseView extends StatefulWidget {
   final Kind kind;
@@ -481,23 +600,57 @@ class _VodBrowseViewState extends State<VodBrowseView> {
   String _infoUrl = '';
   Timer? _infoT;
   Timer? _qT;
+  Timer? _selT;
   bool _searching = false;
   String _q = '';
   int _cols = 7;
   double _rowH = 200;
   final TextEditingController _sc = TextEditingController();
   final ScrollController _scroll = ScrollController();
+  final FocusNode _catNode = FocusNode(debugLabel: 'vodCat');
+  final FocusNode _posterNode = FocusNode(debugLabel: 'vodPoster');
+  bool _wasFull = false;
   String _ck = '';
   List<Channel> _cl = const [];
 
+  bool get _full => vodFull.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasFull = false;
+    Future.microtask(() => vodFull.value = false);
+    vodFull.addListener(_onFullChanged);
+  }
+
   @override
   void dispose() {
+    vodFull.removeListener(_onFullChanged);
+    Future.microtask(() => vodFull.value = false);
     _infoT?.cancel();
     _qT?.cancel();
+    _selT?.cancel();
     _sc.dispose();
     _scroll.dispose();
+    _catNode.dispose();
+    _posterNode.dispose();
     if (_hero != null) metaUnfocus(_hero!);
     super.dispose();
+  }
+
+  void _onFullChanged() {
+    final f = vodFull.value;
+    if (f == _wasFull) return;
+    _wasFull = f;
+    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (f) {
+        if (_posterNode.context != null) _posterNode.requestFocus();
+      } else {
+        if (_catNode.context != null) _catNode.requestFocus();
+      }
+    });
   }
 
   String _cur() {
@@ -564,6 +717,7 @@ class _VodBrowseViewState extends State<VodBrowseView> {
   }
 
   void _setCat(String key) {
+    if (key == _cur() && _hero == null && _fi == 0) return;
     setState(() {
       _cat = key;
       _hero = null;
@@ -571,7 +725,16 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       _infoUrl = '';
       _heroInfo = {};
     });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     app.setS('vodcat_${widget.kind.name}', key);
+  }
+
+  // Kategori satırına odak gelince, kısa bir beklemeden sonra o kategori açılır.
+  void _previewCat(String key) {
+    _selT?.cancel();
+    _selT = Timer(const Duration(milliseconds: 220), () {
+      if (mounted && key != _cur()) _setCat(key);
+    });
   }
 
   void _onQ(String v) {
@@ -599,8 +762,6 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     });
   }
 
-  // Odak bir afişe gelince: üst bilgi hemen o filmin adıyla değişir, ayrıntılar
-  // kısa bir beklemeden sonra (hızlı gezinmede istek birikmesin) yüklenir.
   void _onFocus(List<Channel> items, int i) {
     if (!mounted || i >= items.length) return;
     final row = i ~/ _cols;
@@ -614,7 +775,6 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       _scroll.animateTo(t.toDouble(),
           duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
     });
-    // Yakındaki filmlerin panel bilgisini ve arka planını önceden hazırla.
     for (var j = 1; j <= 3 && i + j < items.length; j++) {
       final c = items[i + j];
       _panelInfo(c).then((m) {
@@ -639,106 +799,85 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     });
   }
 
-  Future<void> _openMenu(BuildContext context) {
+  Widget _catPanel(BuildContext context, double u, double w) {
     final k = widget.kind;
     final cats = app.categories(k);
     final cur = _cur();
     final cont = app.continueItems(k);
     final trend = app.trend(k);
-    final w = MediaQuery.sizeOf(context).width;
-    Widget row(BuildContext ctx, String label, int? n, String key,
-        {bool raw = false}) {
+
+    Widget cat(String label, String key, {bool raw = false}) {
       final sel = key == cur;
-      return ListTile(
-        autofocus: sel,
+      return _VodCatRow(
+        key: ValueKey('cat_$key'),
+        label: label,
+        raw: raw,
         selected: sel,
-        selectedColor: kVodOrange,
-        focusColor: const Color(0x33FFFFFF),
-        dense: true,
-        title: raw
-            ? fm.Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)
-            : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: n == null ? null : fm.Text(kfmt(n)),
+        focusNode: sel ? _catNode : null,
+        onFocus: () => _previewCat(key),
         onTap: () {
-          Navigator.pop(ctx);
+          _selT?.cancel();
           _setCat(key);
+          vodFull.value = true;
+        },
+        onRight: () {
+          _selT?.cancel();
+          _setCat(key);
+          vodFull.value = true;
         },
       );
     }
 
-    return showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'kapat',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 140),
-      pageBuilder: (ctx, _, __) => Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: const Color(0xF2101820),
-          child: SizedBox(
-            width: (w * 0.36).clamp(260.0, 460.0).toDouble(),
-            height: double.infinity,
-            child: SafeArea(
-              child: ListView(
-                children: [
-                  if (cont.isNotEmpty)
-                    row(ctx, 'Kaldığın Yerden Devam Et', cont.length, '__cont'),
-                  row(ctx, 'Favoriler', null, '__fav'),
-                  if (trend.isNotEmpty)
-                    row(ctx, k == Kind.movie ? 'Trend Filmler' : 'Trend Diziler',
-                        trend.length, '__trend'),
-                  row(ctx, 'Tümü', app.count(k), '__all'),
-                  for (final c in cats) row(ctx, c.name, c.count, c.name, raw: true),
-                  const Divider(color: Colors.white24),
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.sort),
-                    title: const Text('Sırala'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      showSortSheet(context, k);
-                    },
-                  ),
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.visibility_off_outlined),
-                    title: const Text('Kategorileri gizle / göster'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => CategoryPickerPage(
-                                  title: 'Kategorileri gizle', kind: k)));
-                    },
-                  ),
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.refresh),
-                    title: const Text('Listeyi yenile'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      app.load();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
+    Widget action(String label, VoidCallback f) => _VodCatRow(
+          key: ValueKey('act_$label'),
+          label: label,
+          selected: false,
+          onFocus: () => _selT?.cancel(),
+          onTap: f,
+        );
+
+    return Container(
+      width: w,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xCC0B1013), Color(0x990B1013)],
         ),
+      ),
+      child: ListView(
+        padding: EdgeInsets.symmetric(vertical: 10 * u),
+        children: [
+          if (cont.isNotEmpty) cat('Kaldığın Yerden Devam Et', '__cont'),
+          cat('Favoriler', '__fav'),
+          if (trend.isNotEmpty)
+            cat(k == Kind.movie ? 'Trend Filmler' : 'Trend Diziler', '__trend'),
+          cat('Tümü', '__all'),
+          for (final c in cats) cat(c.name, c.name, raw: true),
+          Divider(color: Colors.white24, height: 16 * u),
+          action('Sırala', () => showSortSheet(context, k)),
+          action(
+              'Kategorileri gizle / göster',
+              () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => CategoryPickerPage(
+                          title: 'Kategorileri gizle', kind: k)))),
+          action('Listeyi yenile', () => app.load()),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return LayoutBuilder(builder: (context, box) => ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        final size = MediaQuery.sizeOf(context);
+        final totalW = MediaQuery.sizeOf(context).width;
         final u = _vu(context);
-        final W = size.width, H = size.height;
+        final W = box.maxWidth, H = box.maxHeight;
+        final full = _full;
         final items = _items();
         if (app.count(widget.kind) == 0) {
           return ColoredBox(
@@ -767,9 +906,15 @@ class _VodBrowseViewState extends State<VodBrowseView> {
             if (mounted) _startInfo(h);
           });
         }
-        _cols = (W / (130 * u)).round().clamp(5, 9);
+        final panelW = full ? 0.0 : W * 0.27;
+        final avail = W - panelW;
         final padX = 12 * u, gap = 10 * u;
-        final cw = (W - 2 * padX - (_cols - 1) * gap) / _cols;
+        // Afiş boyutu iki durumda da aynı; panel açıkken sığan sütun sayısı azalır.
+        final base = (totalW / (130 * u)).round().clamp(5, 9);
+        final cw = (totalW - 2 * padX - (base - 1) * gap) / base;
+        _cols = (((avail - 2 * padX + gap) / (cw + gap)) + 0.001)
+            .floor()
+            .clamp(2, 12);
         final rowH = cw * 1.5 + 26 * u + 14 * u;
         _rowH = rowH;
         final rows = (items.length / _cols).ceil();
@@ -781,17 +926,107 @@ class _VodBrowseViewState extends State<VodBrowseView> {
             fit: StackFit.expand,
             children: [
               if (hero != null)
-                VodBackdrop(item: hero, info: _heroInfo)
+                VodBackdrop(
+                    item: hero, info: _heroInfo, settled: vodSettled(hero))
               else
                 const SizedBox.expand(),
               if (hero != null)
                 Positioned(
-                  left: 16 * u,
+                  left: panelW + 16 * u,
                   top: 36 * u,
-                  width: W * 0.38,
+                  width: full ? W * 0.38 : avail * 0.62,
                   child: VodInfoBlock(item: hero, info: _heroInfo),
                 ),
-              // Üst sağ: arama + kategori menüsü
+              // Kategori başlığı + sıra sayacı
+              Positioned(
+                left: panelW + padX + 4 * u,
+                right: padX + 4 * u,
+                top: H * 0.468,
+                height: 26 * u,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: fm.Text(_title(cat),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 13.5 * u,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white)),
+                    ),
+                    if (items.isNotEmpty)
+                      fm.Text('${_fi + 1} / ${items.length}',
+                          style: TextStyle(
+                              fontSize: 15 * u,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                  ],
+                ),
+              ),
+              // Afiş ızgarası
+              Positioned(
+                left: panelW,
+                right: 0,
+                top: H * 0.515,
+                bottom: 0,
+                child: items.isEmpty
+                    ? Center(
+                        child: Text(
+                            (app.softLoading || app.loading)
+                                ? 'Liste yükleniyor…'
+                                : 'İçerik bulunamadı',
+                            style: const TextStyle(color: Colors.white54)))
+                    : ListView.builder(
+                        key: ValueKey(
+                            '$cat|$_q|${app.s('sort_${widget.kind.name}')}|$_cols'),
+                        controller: _scroll,
+                        itemExtent: rowH,
+                        cacheExtent: rowH * 2,
+                        padding: EdgeInsets.symmetric(horizontal: padX),
+                        itemCount: rows + 1,
+                        itemBuilder: (context, r) {
+                          if (r >= rows) return const SizedBox.shrink();
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var c = 0; c < _cols; c++) ...[
+                                if (c > 0) SizedBox(width: gap),
+                                SizedBox(
+                                  width: cw,
+                                  height: rowH - 14 * u,
+                                  child: (r * _cols + c) < items.length
+                                      ? VodPoster(
+                                          key: ValueKey(items[r * _cols + c].url),
+                                          item: items[r * _cols + c],
+                                          focusNode: (r * _cols + c) == _fi
+                                              ? _posterNode
+                                              : null,
+                                          onLeftEdge: c == 0
+                                              ? () => vodFull.value = false
+                                              : null,
+                                          onFocus: () =>
+                                              _onFocus(items, r * _cols + c),
+                                          onTap: () => openItem(
+                                              context, items, r * _cols + c),
+                                        )
+                                      : null,
+                                ),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+              ),
+              // Kategori paneli (tam ekranda gizli)
+              if (!full)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: panelW,
+                  child: _catPanel(context, u, panelW),
+                ),
+              // Üst sağ: arama (+ tam ekranda kategorilere dön)
               Positioned(
                 top: 10 * u,
                 right: 14 * u,
@@ -825,93 +1060,20 @@ class _VodBrowseViewState extends State<VodBrowseView> {
                         onTap: _searching
                             ? _closeSearch
                             : () => setState(() => _searching = true)),
-                    SizedBox(width: 4 * u),
-                    _VodIcon(icon: Icons.menu_open, onTap: () => _openMenu(context)),
+                    if (full) ...[
+                      SizedBox(width: 4 * u),
+                      _VodIcon(
+                          icon: Icons.menu_open,
+                          onTap: () => vodFull.value = false),
+                    ],
                   ],
                 ),
-              ),
-              // Kategori başlığı + sıra sayacı
-              Positioned(
-                left: padX + 4 * u,
-                right: padX + 4 * u,
-                top: H * 0.468,
-                height: 26 * u,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: fm.Text(_title(cat),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13.5 * u,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white)),
-                    ),
-                    if (items.isNotEmpty)
-                      fm.Text('${_fi + 1} / ${items.length}',
-                          style: TextStyle(
-                              fontSize: 15 * u,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white)),
-                  ],
-                ),
-              ),
-              // Afiş ızgarası: odaktaki satır üstte, bir sonraki satır aşağıdan görünür.
-              Positioned(
-                left: 0,
-                right: 0,
-                top: H * 0.515,
-                bottom: 0,
-                child: items.isEmpty
-                    ? Center(
-                        child: Text(
-                            (app.softLoading || app.loading)
-                                ? 'Liste yükleniyor…'
-                                : 'İçerik bulunamadı',
-                            style: const TextStyle(color: Colors.white54)))
-                    : ListView.builder(
-                        key: ValueKey('$cat|$_q|${app.s('sort_${widget.kind.name}')}'),
-                        controller: _scroll,
-                        itemExtent: rowH,
-                        cacheExtent: rowH * 2,
-                        padding: EdgeInsets.symmetric(horizontal: padX),
-                        itemCount: rows + 1,
-                        itemBuilder: (context, r) {
-                          if (r >= rows) return const SizedBox.shrink();
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var c = 0; c < _cols; c++) ...[
-                                if (c > 0) SizedBox(width: gap),
-                                SizedBox(
-                                  width: cw,
-                                  height: rowH - 14 * u,
-                                  child: (r * _cols + c) < items.length
-                                      ? VodPoster(
-                                          key: ValueKey(items[r * _cols + c].url),
-                                          item: items[r * _cols + c],
-                                          autofocus: r == 0 &&
-                                              c == 0 &&
-                                              !_searching &&
-                                              _q.isEmpty,
-                                          onFocus: () =>
-                                              _onFocus(items, r * _cols + c),
-                                          onTap: () => openItem(
-                                              context, items, r * _cols + c),
-                                        )
-                                      : null,
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
               ),
             ],
           ),
         );
       },
-    );
+    ));
   }
 }
 
@@ -946,11 +1108,14 @@ class _VodBtnState extends State<VodBtn> {
       duration: const Duration(milliseconds: 100),
       decoration: BoxDecoration(
         color: p
-            ? (_f ? const Color(0xFFFF8142) : kVodOrange)
+            ? Colors.white
             : (_f ? const Color(0xE6A3AEB9) : const Color(0x998592A0)),
         borderRadius: r,
         border: Border.all(
-            color: _f ? Colors.white : Colors.transparent, width: 2.2 * u),
+            color: _f
+                ? (p ? const Color(0xFF8A9096) : Colors.white)
+                : Colors.transparent,
+            width: 2.2 * u),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -965,13 +1130,14 @@ class _VodBtnState extends State<VodBtn> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(widget.icon, size: 17 * u, color: Colors.white),
+                Icon(widget.icon,
+                    size: 17 * u, color: p ? Colors.black : Colors.white),
                 SizedBox(width: 6 * u),
                 Text(widget.label,
                     style: TextStyle(
                         fontSize: 12.5 * u,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white)),
+                        color: p ? Colors.black : Colors.white)),
               ],
             ),
           ),
@@ -1101,7 +1267,11 @@ class _VodDetailScaffoldState extends State<VodDetailScaffold> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          VodBackdrop(item: widget.item, info: widget.info, detail: true),
+          VodBackdrop(
+              item: widget.item,
+              info: widget.info,
+              detail: true,
+              settled: vodSettled(widget.item)),
           // Aşağı kaydırınca arka plan yavaşça kararır (altındaki bölümler okunsun).
           IgnorePointer(
             child: AnimatedBuilder(
@@ -1118,7 +1288,7 @@ class _VodDetailScaffoldState extends State<VodDetailScaffold> {
             padding: EdgeInsets.zero,
             children: [
               SizedBox(
-                height: H,
+                height: H * 0.655,
                 child: Stack(
                   children: [
                     Positioned(
@@ -1127,20 +1297,18 @@ class _VodDetailScaffoldState extends State<VodDetailScaffold> {
                       width: W * 0.38,
                       child: VodInfoBlock(item: widget.item, info: widget.info),
                     ),
-                    Positioned(
-                      left: 16 * u,
-                      right: 16 * u,
-                      top: H * 0.655,
-                      child: ListenableBuilder(
-                        listenable: app,
-                        builder: (context, _) => Wrap(
-                          spacing: 10 * u,
-                          runSpacing: 8 * u,
-                          children: widget.buttons(context),
-                        ),
-                      ),
-                    ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16 * u),
+                child: ListenableBuilder(
+                  listenable: app,
+                  builder: (context, _) => Wrap(
+                    spacing: 10 * u,
+                    runSpacing: 8 * u,
+                    children: widget.buttons(context),
+                  ),
                 ),
               ),
               Padding(
