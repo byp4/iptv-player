@@ -1103,8 +1103,7 @@ class _GuideRowState extends State<_GuideRow> {
   // Rehber (XMLTV) veritabanına yazıldı: bilgisi boş kalmış satırlar yeniden sorulur.
   void _onEpgReady() {
     if (_dead || !mounted) return;
-    final e = _eps;
-    if (e != null && e.isEmpty) _load();
+    if (_eps != null) _load(); // veri/saat düzeltmesi değişmiş olabilir
   }
 
   @override
