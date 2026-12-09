@@ -63,6 +63,9 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   FocusNode? _selNode;
   FocusNode _gridFirst = FocusNode();
   bool _full = false; // içerik modu: menüler gizli
+  final ScrollController _gridCtl = ScrollController();
+  int _cols = 6;
+  double _rowExtent = 300;
   final Map<String, FocusNode> _catNodes = {};
 
   String _ck = '';
@@ -83,6 +86,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     if (splitBack == _onBack) splitBack = null;
     Future.microtask(() => browseFull.value = false);
     _gridFirst.dispose();
+    _gridCtl.dispose();
     for (final n in _catNodes.values) {
       n.dispose();
     }
@@ -152,6 +156,21 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     setState(() {
       _selected = c;
       _hover = c;
+    });
+  }
+
+  // Odaklanan satırı tam olarak üste hizalar: üstteki satırların adları hero'ya taşmaz.
+  void _snapRow(int i) {
+    if (!_full) return;
+    final row = i ~/ _cols;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_gridCtl.hasClients) return;
+      final max = _gridCtl.position.maxScrollExtent;
+      final to = (row * _rowExtent).clamp(0.0, max).toDouble();
+      if ((_gridCtl.offset - to).abs() > 1) {
+        _gridCtl.animateTo(to,
+            duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
+      }
     });
   }
 
@@ -347,13 +366,6 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             IconButton(
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              icon: const Icon(Icons.favorite, color: Color(0xFFFF3B5C), size: 21),
-              onPressed: () =>
-                  _push(ItemsPage(kind: kind, special: 'fav', title: 'Favoriler')),
-            ),
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.search, size: 21),
               onPressed: () => _push(ItemsPage(kind: kind, searchFirst: true)),
             ),
@@ -425,12 +437,15 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     final contMode = _sel == '__cont';
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final cols = math.min(full ? 10 : 8, math.max(3, (w / 150).floor()));
+      final cols = full ? 6 : math.min(8, math.max(3, (w / 150).floor()));
       const gap = 12.0;
       final cellW = (w - 8 - gap * (cols - 1)) / cols;
       final aspect = cellW / (cellW * 1.5 + 44);
+      _cols = cols;
+      _rowExtent = cellW * 1.5 + 44 + 12;
       final grid = GridView.builder(
         key: ValueKey('grid$_sel$full'),
+        controller: full ? _gridCtl : null,
         addAutomaticKeepAlives: false,
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -449,7 +464,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             progress: contMode ? app.progressFrac(c.url) : null,
             focusNode: i == 0 ? _gridFirst : null,
             onKey: (i % cols == 0) ? _gridLeft : null,
-            onFocus: () => _onItemFocus(c),
+            onFocus: () {
+              _onItemFocus(c);
+              _snapRow(i);
+            },
             onTap: () {
               if (!full) {
                 // Kategori modunda afişe dokunmak içerik moduna geçirir.
@@ -471,7 +489,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         },
       );
       // Kategori modunda afişler yalnızca önizleme: odak kategori listesinde kalır.
-      return full ? grid : ExcludeFocus(child: grid);
+      return full ? ClipRect(child: grid) : ExcludeFocus(child: grid);
     });
   }
 }
@@ -652,7 +670,11 @@ class _HeroLayerState extends State<_HeroLayer> {
           ),
           _trailerChip({'youtube_trailer': cm?.trailer ?? ''}, it),
           _myListBtn(it),
-          _favChip(it),
+          _DChip(
+            label: 'Detay',
+            icon: Icons.info_outline,
+            onTap: () => openItem(context, [it], 0),
+          ),
         ]);
       },
     );
@@ -714,7 +736,7 @@ class _HeroLayerState extends State<_HeroLayer> {
           child: SizedBox(
             height: widget.topH,
             child: FractionallySizedBox(
-              widthFactor: 0.62,
+              widthFactor: widget.locked ? 0.92 : 0.62,
               alignment: Alignment.topLeft,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(24, 14 * u, 8, 4),
