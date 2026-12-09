@@ -136,7 +136,7 @@ class ProBadge extends StatelessWidget {
   }
 }
 
-Widget posterImg(String? url, {int cacheWidth = 240}) {
+Widget posterImg(String? url) {
   final ph = Container(
     color: const Color(0xFF1B1B25),
     child: const Center(
@@ -146,7 +146,7 @@ Widget posterImg(String? url, {int cacheWidth = 240}) {
   return Image.network(
     url,
     fit: BoxFit.cover,
-    cacheWidth: cacheWidth, // küçük doku = daha az GPU/bellek
+    cacheWidth: 240, // ızgara afişi ekranda ~125 dp; küçük doku = daha az GPU/bellek
     filterQuality: FilterQuality.low,
     gaplessPlayback: true,
     errorBuilder: (_, __, ___) => ph,
@@ -160,11 +160,6 @@ class PosterCard extends StatefulWidget {
   final int? rank;
   final bool showTitle;
   final double? progress; // 0-1: "devam et" kartlarında alt çubuk
-  final FocusNode? focusNode;
-  final VoidCallback? onFocus; // odak bu karta gelince (kumanda ile gezerken)
-  final KeyEventResult Function(FocusNode, KeyEvent)? onKey;
-  final bool autofocus;
-  final int cacheWidth; // afiş doku genişliği (büyük afişler için artırılır)
   const PosterCard({
     super.key,
     required this.item,
@@ -172,11 +167,6 @@ class PosterCard extends StatefulWidget {
     this.rank,
     this.showTitle = true,
     this.progress,
-    this.focusNode,
-    this.onFocus,
-    this.onKey,
-    this.autofocus = false,
-    this.cacheWidth = 240,
   });
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -184,43 +174,43 @@ class PosterCard extends StatefulWidget {
 
 class _PosterCardState extends State<PosterCard> {
   bool _f = false;
-  int _rtries = 0; // Cinemeta aramasını yeniden deneme sayacı
-  double _rate = 0; // Cinemeta IMDb puanı
-  String? _poster; // Cinemeta afişi (yoksa listedeki afiş)
+  int _rtries = 0; // puan aramasını yeniden deneme sayacı
+  double _rate = 0; // listede puan yoksa panelden gelen puan (M3U vb.)
 
   @override
   void initState() {
     super.initState();
-    _loadMeta();
+    _loadRate();
   }
 
   @override
   void didUpdateWidget(PosterCard old) {
     super.didUpdateWidget(old);
-    if (old.item.url != widget.item.url) _loadMeta();
+    if (old.item.url != widget.item.url) _loadRate();
   }
 
-  // Afiş ve puan tek kaynaktan (Cinemeta) gelir. İstek yalnızca ekranda görünen
-  // (oluşturulmuş) kartlar için, kart hâlâ ekrandaysa yapılır: hızlı kaydırmada istek birikmez.
-  void _loadMeta() {
+  // Afişte yalnızca puan (★) gösterilir. Yaş sınıflandırması / içerik simgeleri sadece
+  // detay sayfasında, kullanıcı filme tıklayınca çekilir.
+  // Puan isteği yalnızca ekranda görünen (oluşturulmuş) kartlar için, kısa bir
+  // beklemeden sonra ve kart hâlâ ekrandaysa yapılır: hızlı kaydırmada istek birikmez.
+  void _loadRate() {
     final c = widget.item;
     _rate = ratingCached(c);
-    _poster = cmPosterCached(c);
-    if (c.kind == Kind.live) return;
-    if (cmKnown(c) && cmCached(c) != null) return;
-    if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
-    Future.delayed(const Duration(milliseconds: 60), () {
+    if (_rate > 0 || c.kind == Kind.live) return;
+    // Diziler beklemeden başlar (puan çoğu zaman listede yoktur); filmler 100 ms bekler.
+    Future.delayed(Duration(milliseconds: c.kind == Kind.series ? 0 : 100), () {
       if (!mounted || widget.item.url != c.url) return;
-      cmLite(c, alive: () => mounted && widget.item.url == c.url).then((m) {
+      ratingFor(c,
+              imdb: true, // listede/panelde puan yoksa IMDb'den (M3U, Xtream, Stalker)
+              bg: true,
+              alive: () => mounted && widget.item.url == c.url)
+          .then((v) {
         if (!mounted || widget.item.url != c.url) return;
-        if (m != null) {
-          setState(() {
-            if (m.rating > 0) _rate = m.rating;
-            if (m.poster.isNotEmpty) _poster = m.poster;
-          });
-        } else if (!cmKnown(c) && _rtries++ < 1) {
-          Future.delayed(const Duration(seconds: 8), () {
-            if (mounted && widget.item.url == c.url) _loadMeta();
+        if (v > 0) {
+          setState(() => _rate = v);
+        } else if (_rtries++ < 1) {
+          Future.delayed(const Duration(seconds: 20), () {
+            if (mounted && widget.item.url == c.url) _loadRate();
           });
         }
       });
@@ -230,21 +220,12 @@ class _PosterCardState extends State<PosterCard> {
   @override
   Widget build(BuildContext context) {
     final c = widget.item;
-    final rate = _rate > 0 ? _rate : (c.rating < 10 ? c.rating : 0.0);
+    final rate = c.rating > 0 ? c.rating : _rate;
     return Material(
       color: Colors.transparent,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: widget.onKey,
-        child: InkWell(
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        onFocusChange: (v) {
-          setState(() => _f = v);
-          if (v) widget.onFocus?.call();
-        },
+        onFocusChange: (v) => setState(() => _f = v),
         onTap: widget.onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,8 +243,7 @@ class _PosterCardState extends State<PosterCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      posterImg(_poster == null ? c.logo : cmPoster(_poster!, 'medium'),
-                          cacheWidth: widget.cacheWidth),
+                      posterImg(c.logo),
                       if (widget.rank != null)
                         Positioned(
                           left: 8,
@@ -328,7 +308,7 @@ class _PosterCardState extends State<PosterCard> {
               ),
           ],
         ),
-      )),
+      ),
     );
   }
 }

@@ -284,7 +284,7 @@ class _DHero extends StatelessWidget {
 
 
 
-// Detay sayfası açılınca Cinemeta puanını arar; bulunca sayfa yenilenir.
+// Detay sayfası açılınca yaş bilgisini (panel/Wikidata) arar; bulunca sayfa yenilenir.
 extension _AgeKick on State {
   void ageKick(Channel it) {
     // Detay sayfası açılınca (kullanıcı filme tıkladı) yaş + simgeler + puan çekilir.
@@ -445,7 +445,83 @@ String ageCached(Channel c) {
   return _ageFromTitle(c);
 }
 
-// Sağlayıcı dışı kaynaklar (Wikidata / IMDb) kaldırıldı: tek meta kaynağı Cinemeta (cinemeta.dart).
+Future<void> _ageSlot() async {
+  if (_ageRunning < 3) {
+    _ageRunning++;
+    return;
+  }
+  final w = Completer<void>();
+  _ageWaiters.add(w);
+  await w.future;
+}
+
+void _ageRelease() {
+  if (_ageWaiters.isNotEmpty) {
+    _ageWaiters.removeAt(0).complete();
+  } else {
+    _ageRunning--;
+  }
+}
+
+// Afiş kartları için: yaş sınırını getirir. Sıra: önbellek > addaki işaret >
+// panel (Xtream) > Wikidata (anahtarsız, M3U için de çalışır). Bilgi yoksa ''.
+Future<String> ageFor(Channel c) {
+  if (c.kind == Kind.live) return Future.value('');
+  final key = _ageKey(c);
+  return _agePending.putIfAbsent(key, () async {
+    await _ageLoad();
+    final hit = _ageCache[key];
+    if (hit != null) return hit.isNotEmpty ? hit : _ageFromTitle(c);
+    final t = _ageFromTitle(c);
+    if (t.isNotEmpty) return t;
+    final a = app.active;
+    var age = '';
+    var failed = false;
+    final prio = _isFocus(c);
+    if (!prio) await _ageSlot();
+    if (!prio && _isStale(c)) {
+      _ageRelease(); // kullanıcı başka filme geçti: istek atma, kaydetme
+      return '';
+    }
+    try {
+      // 1) Panelin kendi bilgisi (yalnızca Xtream / Xtream biçimli link)
+      if (a != null) {
+        try {
+          age = _ageFromInfo(await _panelInfo(c, high: true)); // puanla ortak, tek istek
+        } catch (_) {
+          failed = true;
+        }
+      }
+      // 2) Panelde yoksa: IMDb sayfası (M3U için de çalışır, anahtarsız)
+      if (age.isEmpty) {
+        final m = await _metaOf(c);
+        age = m.age.startsWith('~') ? '' : m.age; // tahmin kullanılmaz
+        if (m.failed) failed = true;
+      }
+      // 3) Hâlâ yoksa: Wikidata (API anahtarı gerekmez)
+      if (age.isEmpty) {
+        try {
+          age = await _wikidataAge(c);
+        } catch (_) {
+          failed = true;
+        }
+      }
+    } finally {
+      if (!prio) _ageRelease();
+    }
+    // Geçici hata varsa boş sonuç kaydedilmez; bir dahaki sefere tekrar denenir.
+    if (!age.startsWith('~') && (age.isNotEmpty || !failed)) _ageStore(c, age);
+    return age;
+  }).whenComplete(() {
+    _agePending.remove(key); // blok gövde: Future döndürmesin (kendini beklemesin)
+  });
+}
+
+// ---- Wikidata'dan yaş sınırı (anahtarsız) ---------------------------------------
+// Film/dizi adı temizlenir, Wikidata'da aranır; adı birebir tutan kayıtlardan
+// "MPAA film rating" (P1657) veya "FSK" (P1981) değeri okunur. Eşleşme emin
+// değilse hiçbir şey gösterilmez (yanlış yaş yazmaktansa boş bırakır).
+final Map<String, String> _wdLabel = {};
 
 List<String> _splitTitle(String raw) {
   var t = raw.split(' • ').first;
@@ -472,6 +548,118 @@ List<String> _splitTitle(String raw) {
 
 String _normT(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+Future<Map<String, dynamic>> _wdGet(Map<String, String> q) async {
+  final u = Uri.https('www.wikidata.org', '/w/api.php',
+      {...q, 'format': 'json', 'origin': '*'});
+  final r = await http.get(u, headers: {
+    'User-Agent': 'AkincilarIPTV/1.0 (iptv player)'
+  }).timeout(const Duration(seconds: 10));
+  if (r.statusCode != 200) throw Exception('wikidata ${r.statusCode}');
+  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  return j is Map ? j.cast<String, dynamic>() : <String, dynamic>{};
+}
+
+List<String> _wdClaimIds(Map ent, String prop) {
+  final claims = ent['claims'];
+  if (claims is! Map) return const [];
+  final l = claims[prop];
+  if (l is! List) return const [];
+  final out = <String>[];
+  for (final c in l) {
+    try {
+      final v = c['mainsnak']['datavalue']['value'];
+      if (v is Map && v['id'] != null) out.add('${v['id']}');
+    } catch (_) {}
+  }
+  return out;
+}
+
+String _ageFromRatingLabel(String label) {
+  final up = label.toUpperCase();
+  final fsk = RegExp(r'FSK\D*(\d{1,2})').firstMatch(up);
+  if (fsk != null) return trAge(fsk.group(1)!);
+  final m = RegExp(r'\b(NC-17|TV-MA|TV-14|TV-PG|TV-Y7|TV-Y|TV-G|PG-13|PG|G|R)\b')
+      .firstMatch(up);
+  return m == null ? '' : trAge(m.group(1)!);
+}
+
+Future<String> _wikidataAge(Channel c) async {
+  final sp = _splitTitle(c.name);
+  final title = sp[0], year = sp[1];
+  if (title.length < 2) return '';
+  final want = _normT(title);
+  if (want.isEmpty) return '';
+  final cands = <String, String>{}; // Q-kimliği -> açıklama
+  for (final lang in const ['tr', 'en']) {
+    final j = await _wdGet({
+      'action': 'wbsearchentities',
+      'search': title,
+      'language': lang,
+      'uselang': lang,
+      'type': 'item',
+      'limit': '8',
+    });
+    final l = j['search'];
+    if (l is! List) continue;
+    for (final e in l) {
+      if (e is! Map) continue;
+      final m = e['match'];
+      final names = [
+        '${e['label'] ?? ''}',
+        if (m is Map) '${m['text'] ?? ''}',
+      ];
+      if (names.any((n) => _normT(n) == want)) {
+        cands.putIfAbsent('${e['id']}', () => '${e['description'] ?? ''}'.toLowerCase());
+      }
+    }
+  }
+  if (cands.isEmpty) return '';
+  final isSeries = c.kind == Kind.series;
+  final ids = cands.keys.toList();
+  int score(String id) {
+    final d = cands[id] ?? '';
+    var sc = 0;
+    if (year.isNotEmpty && d.contains(year)) sc += 2;
+    final looksSeries = d.contains('series') || d.contains('dizi');
+    if (isSeries == looksSeries) sc += 1;
+    return sc;
+  }
+
+  ids.sort((a, b) => score(b).compareTo(score(a)));
+  final ents = await _wdGet({
+    'action': 'wbgetentities',
+    'ids': ids.take(8).join('|'),
+    'props': 'claims',
+  });
+  final emap = ents['entities'];
+  if (emap is! Map) return '';
+  for (final id in ids) {
+    final ent = emap[id];
+    if (ent is! Map) continue;
+    final r = [..._wdClaimIds(ent, 'P1657'), ..._wdClaimIds(ent, 'P1981')];
+    for (final rid in r) {
+      var label = _wdLabel[rid];
+      if (label == null) {
+        final lj = await _wdGet({
+          'action': 'wbgetentities',
+          'ids': rid,
+          'props': 'labels',
+          'languages': 'en',
+        });
+        try {
+          label = '${lj['entities'][rid]['labels']['en']['value']}';
+        } catch (_) {
+          label = '';
+        }
+        _wdLabel[rid] = label;
+      }
+      final age = _ageFromRatingLabel(label);
+      if (age.isNotEmpty) return age;
+    }
+  }
+  return '';
+}
 
 // Türkiye işaretine benzer yuvarlak yaş rozeti (afiş ve detay için).
 Widget ageBadge(String age, {double size = 11, bool dark = true}) {
@@ -575,7 +763,6 @@ class _DChip extends StatefulWidget {
   final bool primary;
   final bool autofocus;
   final Color? iconColor;
-  final FocusNode? focusNode;
   const _DChip({
     required this.label,
     required this.icon,
@@ -583,7 +770,6 @@ class _DChip extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.iconColor,
-    this.focusNode,
   });
   @override
   State<_DChip> createState() => _DChipState();
@@ -608,7 +794,6 @@ class _DChipState extends State<_DChip> {
         color: Colors.transparent,
         child: InkWell(
           autofocus: widget.autofocus,
-          focusNode: widget.focusNode,
           borderRadius: BorderRadius.circular(18),
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
