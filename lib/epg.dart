@@ -671,22 +671,12 @@ class EpgService {
     return _progsByCid(url, epgId);
   }
 
-  static Future<List<Programme>> _stalker(Channel c) async {
-    final cl = StalkerProxy.client;
-    if (cl == null || cl._api == null) return [];
-    final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
-    final ids = RegExp(r'\d+').allMatches(cmd).toList();
-    if (ids.isEmpty) return [];
-    final js = await cl._call(cl._api!, {
-      'type': 'itv',
-      'action': 'get_short_epg',
-      'ch_id': ids.last.group(0)!,
-      'size': '10',
-    });
+  // Stalker yanıtındaki program listesini ayrıştırır (get_short_epg / get_simple_data_table).
+  static List<Programme> _stalkerParse(dynamic js) {
     final list =
         js is List ? js : (js is Map && js['data'] is List ? js['data'] : null);
-    if (list is! List) return [];
     final out = <Programme>[];
+    if (list is! List) return out;
     for (final e in list) {
       if (e is! Map) continue;
       final s = int.tryParse('${e['start_timestamp'] ?? e['start']}');
@@ -698,6 +688,53 @@ class EpgService {
         DateTime.fromMillisecondsSinceEpoch(t * 1000),
         '${e['descr'] ?? e['description'] ?? ''}',
       ));
+    }
+    return out;
+  }
+
+  static Future<List<Programme>> _stalker(Channel c) async {
+    final cl = StalkerProxy.client;
+    if (cl == null || cl._api == null) return [];
+    final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
+    final ids = RegExp(r'\d+').allMatches(cmd).toList();
+    if (ids.isEmpty) return [];
+    final chId = ids.last.group(0)!;
+    final out = _stalkerParse(await cl._call(cl._api!, {
+      'type': 'itv',
+      'action': 'get_short_epg',
+      'ch_id': chId,
+      'size': '10',
+    }));
+    final now = DateTime.now();
+    bool hasCur() =>
+        out.any((p) => !p.start.isAfter(now) && p.stop.isAfter(now));
+    // Bazı portallar get_short_epg'de YALNIZCA sıradaki programları döndürür; şu an
+    // yayındaki program eksik kalınca rehber satırı "Bilgi Yok" görünür. Günlük
+    // program tablosundan şu anki programı tamamla.
+    if (!hasCur()) {
+      try {
+        String d2(int n) => n.toString().padLeft(2, '0');
+        final seen = {for (final p in out) p.start.millisecondsSinceEpoch};
+        for (final day in [now, now.subtract(const Duration(days: 1))]) {
+          final ds = '${day.year}-${d2(day.month)}-${d2(day.day)}';
+          for (var pg = 1; pg <= 6; pg++) {
+            final l = _stalkerParse(await cl._call(cl._api!, {
+              'type': 'epg',
+              'action': 'get_simple_data_table',
+              'ch_id': chId,
+              'date': ds,
+              'p': '$pg',
+            }));
+            if (l.isEmpty) break;
+            for (final p in l) {
+              if (seen.add(p.start.millisecondsSinceEpoch)) out.add(p);
+            }
+            if (hasCur()) break;
+          }
+          if (hasCur()) break;
+        }
+      } catch (_) {}
+      out.removeWhere((p) => p.stop.isBefore(now.subtract(const Duration(hours: 3))));
     }
     return out;
   }
