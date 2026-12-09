@@ -31,9 +31,9 @@ class _ShellState extends State<Shell> {
       case 'live':
         return const CategoriesView(key: ValueKey('live'), kind: Kind.live);
       case 'movie':
-        return const CategoriesView(key: ValueKey('movie'), kind: Kind.movie);
+        return const SplitBrowseGate(key: ValueKey('movie'), kind: Kind.movie);
       case 'series':
-        return const CategoriesView(key: ValueKey('series'), kind: Kind.series);
+        return const SplitBrowseGate(key: ValueKey('series'), kind: Kind.series);
       case 'mylist':
         return const MyListView(key: ValueKey('mylist'));
       case 'settings':
@@ -62,6 +62,9 @@ class _ShellState extends State<Shell> {
           app.cancelLoad();
           return;
         }
+        // Film/dizi ekranında açık aksiyon paneli varsa Geri önce onu kapatır.
+        final sb = splitBack;
+        if (sb != null && sb()) return;
         setState(() => _tab = 0);
       },
       child: Bg(

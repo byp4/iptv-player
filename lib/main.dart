@@ -48,6 +48,8 @@ part 'browse.dart';
 part 'channels.dart';
 part 'detail.dart';
 part 'meta.dart';
+part 'cinemeta.dart';
+part 'browse_split.dart';
 part 'ai.dart';
 part 'refresh.dart';
 part 'accounts.dart';
