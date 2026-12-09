@@ -493,6 +493,23 @@ class EpgService {
     ];
   }
 
+  // Kaynakta bazı programların bitişi yanlış gelir (ör. 19:00-02:00 haber, içinde 20:00'de
+  // başlayan dizi var). Sonraki program başlayınca öncekini orada bitir; aynı başlangıçlı
+  // kopyalardan yalnızca en kısa olanı tut. Böylece rehber satırı yanlış programı göstermez.
+  static List<Programme> _fixOverlaps(List<Programme> l) {
+    if (l.length < 2) return l;
+    final out = <Programme>[];
+    for (final p in l) {
+      if (out.isNotEmpty && out.last.start == p.start) continue; // sıralı: ilki en kısa
+      if (out.isNotEmpty && p.start.isBefore(out.last.stop)) {
+        final q = out.removeLast();
+        out.add(Programme(q.title, q.start, p.start, q.desc));
+      }
+      out.add(p);
+    }
+    return out;
+  }
+
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
   static Future<List<Programme>> forChannel(Channel c) {
@@ -515,7 +532,11 @@ class EpgService {
       out = await _fetch(c);
     } catch (_) {}
     out.removeWhere((p) => epgJunkTitle(p.title));
-    out.sort((a, b) => a.start.compareTo(b.start));
+    out.sort((a, b) {
+      final k = a.start.compareTo(b.start);
+      return k != 0 ? k : a.stop.compareTo(b.stop);
+    });
+    out = _fixOverlaps(out);
     final now = DateTime.now();
     _cache[c.url] = out;
     _cacheAt[c.url] = now;
