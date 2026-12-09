@@ -391,6 +391,12 @@ class _SettingsViewState extends State<SettingsView> {
                   ? 'Eklenmemiş. aistudio.google.com/apikey adresinden ücretsiz alabilirsin'
                   : 'Kayıtlı (…${k.length > 4 ? k.substring(k.length - 4) : k})',
               onTap: () => askGeminiKey(context)),
+          _row(Icons.movie_filter_outlined, 'TMDB API anahtarı',
+              sub: app.s('tmdb_key').isEmpty
+                  ? 'Türkçe film/dizi açıklaması için. themoviedb.org > Ayarlar > API (ücretsiz)'
+                  : 'Kayıtlı (…${app.s('tmdb_key').length > 4 ? app.s('tmdb_key').substring(app.s('tmdb_key').length - 4) : app.s('tmdb_key')})',
+              onTap: () => _textDialog(
+                  context, 'TMDB API anahtarı (v3)', 'tmdb_key', '')),
           _row(Icons.smart_toy_outlined, 'Model',
               sub: 'Varsayılan: gemini-flash-latest',
               trailing: _pill(app.s('gemini_model', kGeminiModel)),

@@ -337,25 +337,239 @@ Future<CmMeta?> cmLite(Channel c,
   });
 }
 
+// ---- TMDB (Türkçe) -----------------------------------------------------------------
+// Kaynak sırası (açıklama / oyuncu / yönetmen / afiş / arka plan için):
+//   1) TMDB tr-TR  (kullanıcı ücretsiz API anahtarı girdiyse; en iyi Türkçe içerik)
+//   2) Panelin (Xtream) kendi bilgisi (çoğu panel zaten TMDB'den doldurur)
+//   3) Cinemeta (İngilizce; anahtar gerekmez, yedek)
+String _tmdbKey() => app.s('tmdb_key').trim();
+
+Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
+  final uri = Uri.https('api.themoviedb.org', '/3/$path', {
+    'api_key': _tmdbKey(),
+    'language': 'tr-TR',
+    ...q,
+  });
+  final r = await http
+      .get(uri, headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
+  if (r.statusCode != 200) return null;
+  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  return j is Map ? j : null;
+}
+
+Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
+    Map<String, dynamic> panel) async {
+  if (_tmdbKey().isEmpty) return null;
+  final isTv = c.kind == Kind.series;
+  final kind = isTv ? 'tv' : 'movie';
+  final sp = _splitTitle(c.name);
+  final yr = int.tryParse(sp[1]) ?? 0;
+  const append = {
+    'append_to_response': 'credits,videos',
+    'include_video_language': 'tr,en,null',
+  };
+  Map? d;
+  // a) panel TMDB kimliği verdiyse doğrudan
+  final tid = RegExp(r'^\d+$').firstMatch(_ms(panel, ['tmdb_id', 'tmdb']));
+  if (tid != null) d = await _tmdbGet('$kind/${tid.group(0)}', append);
+  // b) IMDb kimliği (Cinemeta ya da panel)
+  if (d == null) {
+    final imdb = (base != null && base.id.startsWith('tt'))
+        ? base.id
+        : (RegExp(r'tt\d{6,}').firstMatch(_ms(panel, ['imdb_id', 'imdb']))?.group(0) ?? '');
+    if (imdb.isNotEmpty) {
+      final f = await _tmdbGet('find/$imdb', {'external_source': 'imdb_id'});
+      final res = f == null ? null : f[isTv ? 'tv_results' : 'movie_results'];
+      if (res is List && res.isNotEmpty && res.first is Map) {
+        d = await _tmdbGet('$kind/${(res.first as Map)['id']}', append);
+      }
+    }
+  }
+  // c) ad ile arama (Türkçe ad, özgün ad, alt başlıksız ad)
+  if (d == null) {
+    final names = <String>[];
+    void add(String n) {
+      final t = n.trim();
+      if (t.length >= 2 && !names.any((x) => _normT(x) == _normT(t))) names.add(t);
+    }
+
+    add(_ms(panel, ['o_name', 'original_name', 'originalname']));
+    add(sp[0]);
+    add(sp[0].split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+    for (final n in names.take(3)) {
+      final q = <String, String>{'query': n};
+      if (yr > 0) q[isTv ? 'first_air_date_year' : 'year'] = '$yr';
+      var f = await _tmdbGet('search/$kind', q);
+      var res = f == null ? null : f['results'];
+      if ((res is! List || res.isEmpty) && yr > 0) {
+        f = await _tmdbGet('search/$kind', {'query': n});
+        res = f == null ? null : f['results'];
+      }
+      if (res is List && res.isNotEmpty && res.first is Map) {
+        final m = res.first as Map;
+        final rd = '${m[isTv ? 'first_air_date' : 'release_date'] ?? ''}';
+        final y = int.tryParse(rd.length >= 4 ? rd.substring(0, 4) : '') ?? 0;
+        if (yr > 0 && y > 0 && (y - yr).abs() > 1) continue;
+        d = await _tmdbGet('$kind/${m['id']}', append);
+        if (d != null) break;
+      }
+    }
+  }
+  if (d == null) return null;
+
+  String s(dynamic v) => v == null ? '' : '$v'.trim();
+  final credits = d['credits'];
+  final cast = <String>[];
+  final dirs = <String>[];
+  if (credits is Map) {
+    final cl = credits['cast'];
+    if (cl is List) {
+      for (final e in cl.take(12)) {
+        if (e is Map && s(e['name']).isNotEmpty) cast.add(s(e['name']));
+      }
+    }
+    final cr = credits['crew'];
+    if (cr is List && !isTv) {
+      for (final e in cr) {
+        if (e is Map && e['job'] == 'Director' && s(e['name']).isNotEmpty) {
+          dirs.add(s(e['name']));
+        }
+      }
+    }
+  }
+  if (isTv) {
+    final cb = d['created_by'];
+    if (cb is List) {
+      for (final e in cb) {
+        if (e is Map && s(e['name']).isNotEmpty) dirs.add(s(e['name']));
+      }
+    }
+  }
+  var trailer = '';
+  final vids = d['videos'];
+  final vr = vids is Map ? vids['results'] : null;
+  if (vr is List) {
+    Map? best;
+    for (final v in vr) {
+      if (v is! Map || v['site'] != 'YouTube') continue;
+      if (v['type'] == 'Trailer') {
+        if (best == null || v['iso_639_1'] == 'tr') best = v;
+        if (v['iso_639_1'] == 'tr') break;
+      }
+    }
+    best ??= vr.firstWhere((v) => v is Map && v['site'] == 'YouTube',
+        orElse: () => null) as Map?;
+    if (best != null) trailer = s(best['key']);
+  }
+  final genres = <String>[];
+  final gl = d['genres'];
+  if (gl is List) {
+    for (final g in gl.take(4)) {
+      if (g is Map && s(g['name']).isNotEmpty) genres.add(s(g['name']));
+    }
+  }
+  var rt = '';
+  if (!isTv) {
+    final r = int.tryParse(s(d['runtime'])) ?? 0;
+    if (r > 0) rt = '$r min';
+  } else {
+    final e = d['episode_run_time'];
+    if (e is List && e.isNotEmpty) rt = '${e.first} min';
+  }
+  final dt = s(d[isTv ? 'first_air_date' : 'release_date']);
+  final pp = s(d['poster_path']);
+  final bp = s(d['backdrop_path']);
+  final va = double.tryParse(s(d['vote_average'])) ?? 0;
+  final votes = int.tryParse(s(d['vote_count'])) ?? 0;
+  return CmMeta(
+    id: base?.id ?? '',
+    name: s(d[isTv ? 'name' : 'title']),
+    year: dt.length >= 4 ? dt.substring(0, 4) : '',
+    poster: pp.isEmpty ? '' : 'https://image.tmdb.org/t/p/w500$pp',
+    background: bp.isEmpty ? '' : 'https://image.tmdb.org/t/p/w1280$bp',
+    rating: (votes >= 20 && va > 0 && va < 10) ? va : 0,
+    desc: s(d['overview']),
+    runtime: rt,
+    genres: genres,
+    cast: cast,
+    director: dirs.take(3).toList(),
+    trailer: trailer,
+    full: true,
+  );
+}
+
+// Panel (Xtream) bilgisinden CmMeta (Türkçe açıklama genelde buradan gelir).
+CmMeta? _panelAsMeta(Map<String, dynamic> p) {
+  if (p.isEmpty) return null;
+  String bd() {
+    final b = p['backdrop_path'];
+    final v = b is List ? (b.isEmpty ? '' : '${b.first}') : (b == null ? '' : '$b');
+    return v.startsWith('http') ? v : '';
+  }
+
+  List<String> split(String v) => [
+        for (final e in v.split(RegExp(r'\s*,\s*')))
+          if (e.trim().isNotEmpty) e.trim()
+      ];
+  final rt = _ms(p, ['duration', 'episode_run_time']);
+  return CmMeta(
+    desc: _ms(p, ['plot', 'description']),
+    background: bd(),
+    poster: _ms(p, ['movie_image', 'cover_big', 'cover']),
+    rating: _rateFromInfo(p),
+    runtime: RegExp(r'^\d+$').hasMatch(rt) ? '$rt min' : '',
+    genres: split(_ms(p, ['genre'])).take(4).toList(),
+    cast: split(_ms(p, ['cast', 'actors'])).take(12).toList(),
+    director: split(_ms(p, ['director'])).take(3).toList(),
+    trailer: _ms(p, ['youtube_trailer']),
+    full: true,
+  );
+}
+
 // Tam kayıt: oyuncu, yönetmen, fragman, tam açıklama.
+// Öncelik: TMDB (tr) > panel > Cinemeta; her alan sırayla boşluk doldurulur.
+// Not: Türkçe açıklama için TMDB/panel, afiş-puan-arka plan için Cinemeta güçlüdür;
+// bu yüzden açıklama ve kişi listeleri Türkçe kaynaktan, görseller/puan en iyi bulunandan gelir.
 Future<CmMeta?> cmFull(Channel c) async {
   if (c.kind == Kind.live) return null;
   final key = _metaKey(c);
   final hit = _cmFullCache[key];
   if (hit != null) return hit;
-  final lite = await cmLite(c, high: true);
-  if (lite == null || lite.id.isEmpty) return lite;
-  if (lite.full) return lite;
   return _cmFullPending.putIfAbsent(key, () async {
+    CmMeta? cm;
     try {
-      final m = await _cmMetaById(_cmType(c), lite.id);
-      if (m != null) {
-        final merged = m.fillFrom(lite);
-        _cmFullCache[key] = merged;
-        return merged;
+      final lite = await cmLite(c, high: true);
+      cm = lite;
+      if (lite != null && lite.id.isNotEmpty && !lite.full) {
+        final f = await _cmMetaById(_cmType(c), lite.id);
+        if (f != null) cm = f.fillFrom(lite);
       }
     } catch (_) {}
-    return lite;
+    Map<String, dynamic> panel = {};
+    try {
+      panel = await _panelInfo(c, high: true);
+    } catch (_) {}
+    CmMeta? tm;
+    try {
+      tm = await _tmdbFind(c, cm, panel);
+    } catch (_) {}
+    final pm = _panelAsMeta(panel);
+    CmMeta? out;
+    for (final x in [tm, pm, cm]) {
+      if (x == null) continue;
+      out = out == null ? x : out.fillFrom(x);
+    }
+    // Cinemeta IMDb puanı varsa TMDB puanına tercih edilir.
+    if (out != null && cm != null && cm.rating > 0) {
+      out = CmMeta(
+        id: out.id, name: out.name, year: out.year, poster: out.poster,
+        background: out.background, rating: cm.rating, desc: out.desc,
+        runtime: out.runtime, genres: out.genres, cast: out.cast,
+        director: out.director, trailer: out.trailer, full: true,
+      );
+    }
+    if (out != null) _cmFullCache[key] = out;
+    return out ?? cm;
   }).whenComplete(() {
     _cmFullPending.remove(key);
   });

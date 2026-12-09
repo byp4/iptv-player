@@ -7,6 +7,10 @@ class _Tab {
   _Tab(this.id, this.label, this.icon);
 }
 
+// Film/Dizi ekranı içerik moduna geçince (kategoriye basılınca) kenar menüsü ve
+// üst bar gizlenir; Geri ile tekrar gelir (TiviMate düzeni).
+final ValueNotifier<bool> browseFull = ValueNotifier<bool>(false);
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -87,9 +91,12 @@ class _ShellState extends State<Shell> {
                         final side =
                             isWide(box.maxWidth) || box.maxWidth > box.maxHeight;
                         final guide = id == 'live' && side;
+                        // Film/Dizi (geniş ekran): üst bar yok, kategoriler en yukarıdan başlar.
+                        final browse = side && (id == 'movie' || id == 'series');
                         final content = Column(
                           children: [
-                            if (id != 'settings' && !guide) const AppHeader(),
+                            if (id != 'settings' && !guide && !browse)
+                              const AppHeader(),
                             Expanded(
                               child: guide
                                   ? const LiveGuideView(key: ValueKey('liveguide'))
@@ -98,15 +105,19 @@ class _ShellState extends State<Shell> {
                           ],
                         );
                         if (side) {
-                          return Row(
-                            children: [
-                              SideMenu(
-                                tabs: tabs,
-                                index: _tab,
-                                onTap: (i) => setState(() => _tab = i),
-                              ),
-                              Expanded(child: content),
-                            ],
+                          return ValueListenableBuilder<bool>(
+                            valueListenable: browseFull,
+                            builder: (context, full, _) => Row(
+                              children: [
+                                if (!(browse && full))
+                                  SideMenu(
+                                    tabs: tabs,
+                                    index: _tab,
+                                    onTap: (i) => setState(() => _tab = i),
+                                  ),
+                                Expanded(child: content),
+                              ],
+                            ),
                           );
                         }
                         return Column(

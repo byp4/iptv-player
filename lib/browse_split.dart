@@ -1,19 +1,24 @@
 part of 'main.dart';
 
 // =============================================================================
-// Film / Dizi ekranı (TV ve yatay telefon düzeni)
+// Film / Dizi ekranı (TV ve yatay telefon düzeni)  —  TiviMate düzeni
 //
-//   ┌───────────────────────────────────────────────────────────┐
-//   │  TREND (büyük afişler)  — bir afişe odaklanınca/yaklaşınca │
-//   │  yerini büyük afiş + puan + tür + açıklama paneli alır     │
-//   ├──────────────┬────────────────────────────────────────────┤
-//   │ Kategoriler  │  Seçili kategorinin afişleri (ızgara)       │
-//   └──────────────┴────────────────────────────────────────────┘
+//  1) KATEGORİ modu (menüler görünür)
+//     ┌──────┬──────────────┬──────────────────────────────┐
+//     │ Menü │ Kategoriler  │ Seçili kategorinin afişleri   │  (en yukarıdan başlar)
+//     └──────┴──────────────┴──────────────────────────────┘
+//     Kategoriye OK / Sağ → İÇERİK moduna geçer.
 //
-// Odak (hover): üstte büyük afiş + bilgi (Cinemeta).
-// Tıklama     : afiş sabit kalır, altında Oynat / Fragman / İzleme Listesi / Favori.
-// Geri        : aksiyon panelini kapatır, odak tıklanan afişe döner.
-// Tüm afiş ve bilgiler yalnızca Cinemeta'dan gelir (cinemeta.dart).
+//  2) İÇERİK modu (menü, üst bar ve kategori listesi gizli)
+//     ┌──────────────────────────────────────────────────────┐
+//     │ Odaktaki filmin büyük arka planı + ad, puan, tür,    │
+//     │ oyuncular, yönetmen, açıklama                        │
+//     │ [afiş][afiş][afiş][afiş] ...  (aşağı kaydırılır)      │
+//     └──────────────────────────────────────────────────────┘
+//     Afişe OK → Oynat / Fragman / Listem / Favori düğmeleri.
+//     Geri: önce düğmeleri kapatır, sonra kategori moduna döner (menüler geri gelir).
+//
+// Bilgi kaynağı: TMDB (Türkçe, anahtar girildiyse) > panel > Cinemeta (cinemeta.dart).
 // =============================================================================
 
 // Geri tuşu: açık aksiyon paneli varsa önce onu kapatır (Shell çağırır).
@@ -57,6 +62,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   Channel? _selected;
   FocusNode? _selNode;
   FocusNode _gridFirst = FocusNode();
+  bool _full = false; // içerik modu: menüler gizli
   final Map<String, FocusNode> _catNodes = {};
 
   String _ck = '';
@@ -67,6 +73,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     super.initState();
     splitBack = _onBack;
     _cmLoad();
+    Future.microtask(() => browseFull.value = false);
   }
 
   @override
@@ -74,6 +81,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     _catT?.cancel();
     _hoverT?.cancel();
     if (splitBack == _onBack) splitBack = null;
+    Future.microtask(() => browseFull.value = false);
     _gridFirst.dispose();
     for (final n in _catNodes.values) {
       n.dispose();
@@ -82,8 +90,41 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   }
 
   // ---- durum ------------------------------------------------------------------
+  void _enterFull() {
+    _flushCat();
+    if (_full) return;
+    setState(() {
+      _full = true;
+      _selected = null;
+      _hover = null;
+    });
+    browseFull.value = true;
+    _focusGrid();
+  }
+
+  void _exitFull() {
+    if (!_full) return;
+    setState(() {
+      _full = false;
+      _selected = null;
+      _hover = null;
+    });
+    browseFull.value = false;
+    // Menüler geri geldi: odak seçili kategoriye döner.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final t = _catNodes[_sel];
+      if (mounted && t != null && t.context != null) t.requestFocus();
+    });
+  }
+
   bool _onBack() {
-    if (_selected == null) return false;
+    if (_selected == null) {
+      if (_full) {
+        _exitFull();
+        return true;
+      }
+      return false;
+    }
     final n = _selNode;
     _selNode = null;
     setState(() => _selected = null);
@@ -167,6 +208,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
 
   KeyEventResult _gridLeft(FocusNode n, KeyEvent e) {
     if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      if (_full) {
+        _exitFull();
+        return KeyEventResult.handled;
+      }
       final t = _catNodes[_sel];
       if (t != null && t.context != null) {
         t.requestFocus();
@@ -227,7 +272,6 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         }
         final cats = app.categories(widget.kind);
         final cont = app.continueItems(widget.kind);
-        final trend = app.trend(widget.kind);
         // Seçili kategori gizlendi / devam listesi boşaldı ise "Tümü"ne dön.
         if (_sel == '__cont' && cont.isEmpty) _sel = '__all';
         if (_sel != '__cont' &&
@@ -236,87 +280,48 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
           _sel = '__all';
         }
         final items = _items(cont);
-        final shown = _selected ?? _hover;
         return LayoutBuilder(builder: (context, box) {
-          final topH = (trend.isNotEmpty || shown != null)
-              ? (box.maxHeight * 0.44).clamp(170.0, 340.0).toDouble()
-              : 0.0;
-          final leftW = (box.maxWidth * 0.24).clamp(190.0, 300.0).toDouble();
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Column(
-              children: [
-                if (topH > 0)
-                  SizedBox(
-                    height: topH,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      child: shown != null
-                          ? _SplitHero(
-                              key: ValueKey('${shown.url}|${_selected != null}'),
-                              item: shown,
-                              locked: _selected != null,
-                            )
-                          : KeyedSubtree(
-                              key: const ValueKey('trend'),
-                              child: _trendRow(topH, trend),
-                            ),
-                    ),
-                  ),
-                if (topH > 0) const SizedBox(height: 8),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                          width: leftW, child: _catPane(cats, cont, total)),
-                      const SizedBox(width: 12),
-                      Expanded(child: _gridPane(items)),
-                    ],
+          final leftW = (box.maxWidth * 0.26).clamp(190.0, 300.0).toDouble();
+
+          // ---- KATEGORİ modu: kategoriler solda, afişler sağda en yukarıdan.
+          if (!_full) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: leftW, child: _catPane(cats, cont, total)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _gridPane(items, full: false)),
+                ],
+              ),
+            );
+          }
+
+          // ---- İÇERİK modu: büyük arka plan + bilgi üstte, afişler altta.
+          final topH = (box.maxHeight * 0.42).clamp(150.0, 340.0).toDouble();
+          final shown = _selected ?? _hover ?? (items.isNotEmpty ? items.first : null);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (shown != null)
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _HeroLayer(
+                    key: ValueKey(shown.url),
+                    item: shown,
+                    locked: _selected != null,
+                    topH: topH,
                   ),
                 ),
-              ],
-            ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, topH, 16, 8),
+                child: _gridPane(items, full: true),
+              ),
+            ],
           );
         });
       },
-    );
-  }
-
-  Widget _trendRow(double h, List<Channel> trend) {
-    final title = widget.kind == Kind.movie ? 'Trend Filmler' : 'Trend Diziler';
-    final pw = (h - 34) * 2 / 3;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 0, 0, 6),
-          child: Text(title,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        ),
-        Expanded(
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: trend.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, i) => SizedBox(
-              width: pw,
-              child: PosterCard(
-                key: ValueKey('t${trend[i].url}'),
-                item: trend[i],
-                rank: i + 1,
-                showTitle: false,
-                cacheWidth: 360,
-                onFocus: () {
-                  if (_selected != null) setState(() => _selected = null);
-                  _setHover(null);
-                },
-                onTap: () => _select(trend[i]),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -390,11 +395,11 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
                 onFocus: () => _selectCat(r.key),
                 onTap: () {
                   _selectCat(r.key, immediate: true);
-                  _focusGrid();
+                  _enterFull();
                 },
                 onRight: () {
                   _flushCat();
-                  _focusGrid();
+                  _enterFull();
                 },
                 onLong: r.cat == null
                     ? null
@@ -408,7 +413,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   }
 
   // ---- sağ: afiş ızgarası -----------------------------------------------------------
-  Widget _gridPane(List<Channel> items) {
+  Widget _gridPane(List<Channel> items, {required bool full}) {
     if (items.isEmpty) {
       return Center(
           child: Text(
@@ -420,12 +425,12 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     final contMode = _sel == '__cont';
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final cols = math.min(8, math.max(3, (w / 150).floor()));
+      final cols = math.min(full ? 10 : 8, math.max(3, (w / 150).floor()));
       const gap = 12.0;
       final cellW = (w - 8 - gap * (cols - 1)) / cols;
       final aspect = cellW / (cellW * 1.5 + 44);
-      return GridView.builder(
-        key: ValueKey('grid$_sel'),
+      final grid = GridView.builder(
+        key: ValueKey('grid$_sel$full'),
         addAutomaticKeepAlives: false,
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -446,6 +451,16 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             onKey: (i % cols == 0) ? _gridLeft : null,
             onFocus: () => _onItemFocus(c),
             onTap: () {
+              if (!full) {
+                // Kategori modunda afişe dokunmak içerik moduna geçirir.
+                _enterFull();
+                if (contMode) {
+                  openChannel(context, [c], 0);
+                } else {
+                  _select(c);
+                }
+                return;
+              }
               if (contMode) {
                 openChannel(context, [c], 0);
               } else {
@@ -455,6 +470,8 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
           );
         },
       );
+      // Kategori modunda afişler yalnızca önizleme: odak kategori listesinde kalır.
+      return full ? grid : ExcludeFocus(child: grid);
     });
   }
 }
@@ -552,18 +569,27 @@ class _CatTileState extends State<_CatTile> {
   }
 }
 
-// Üstteki büyük afiş + bilgi paneli. locked = tıklandı: afiş sabit, aksiyon düğmeleri görünür.
-class _SplitHero extends StatefulWidget {
+// İçerik modunun arka planı: odaktaki filmin büyük görseli + bilgi.
+// locked = afişe basıldı: aksiyon düğmeleri (Oynat / Fragman / Listem / Favori) görünür.
+class _HeroLayer extends StatefulWidget {
   final Channel item;
   final bool locked;
-  const _SplitHero({super.key, required this.item, required this.locked});
+  final double topH;
+  const _HeroLayer(
+      {super.key, required this.item, required this.locked, required this.topH});
   @override
-  State<_SplitHero> createState() => _SplitHeroState();
+  State<_HeroLayer> createState() => _HeroLayerState();
 }
 
-class _SplitHeroState extends State<_SplitHero> {
+class _HeroLayerState extends State<_HeroLayer> {
   CmMeta? _m;
   final FocusNode _playNode = FocusNode();
+
+  void _focusPlay() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _playNode.context != null) _playNode.requestFocus();
+    });
+  }
 
   @override
   void initState() {
@@ -572,12 +598,13 @@ class _SplitHeroState extends State<_SplitHero> {
     cmFull(widget.item).then((m) {
       if (mounted && m != null) setState(() => _m = m);
     });
-    if (widget.locked) {
-      // Aksiyon paneli açılınca odak "Oynat" düğmesine geçer.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _playNode.context != null) _playNode.requestFocus();
-      });
-    }
+    if (widget.locked) _focusPlay();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeroLayer old) {
+    super.didUpdateWidget(old);
+    if (widget.locked && !old.locked) _focusPlay();
   }
 
   @override
@@ -586,12 +613,19 @@ class _SplitHeroState extends State<_SplitHero> {
     super.dispose();
   }
 
-  Widget _kv(String k, String v) => Padding(
+  Widget _kv(String k, String v, double fs) => Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Text('$k: $v',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: Colors.white70)),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(
+                text: '$k:  ',
+                style: const TextStyle(color: Colors.white54)),
+            TextSpan(text: v),
+          ]),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: fs, color: Colors.white),
+        ),
       );
 
   Widget _actions(BuildContext context, Channel it, CmMeta? cm) {
@@ -629,10 +663,9 @@ class _SplitHeroState extends State<_SplitHero> {
     final it = widget.item;
     final m = _m;
     final isSeries = it.kind == Kind.series;
-    final posterUrl = (m != null && m.poster.isNotEmpty)
-        ? cmPoster(m.poster, 'large')
-        : it.logo;
-    final bg = m?.background ?? '';
+    final bg = (m != null && m.background.startsWith('http'))
+        ? m.background
+        : '';
     final rate = (m != null && m.rating > 0) ? m.rating : ratingCached(it);
     final sp = _splitTitle(it.name);
     final baseTitle = sp[0].isNotEmpty ? sp[0] : it.name;
@@ -642,116 +675,115 @@ class _SplitHeroState extends State<_SplitHero> {
     final plot = (m != null && m.desc.isNotEmpty)
         ? m.desc
         : _ms(panel, ['plot', 'description']);
+    final u = (MediaQuery.of(context).size.width / 960).clamp(0.85, 1.5).toDouble();
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ColoredBox(color: Color(0xFF101018)),
-          if (bg.startsWith('http'))
-            Opacity(
-              opacity: 0.35,
-              child: Image.network(bg,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  cacheWidth: 900,
-                  errorBuilder: (_, __, ___) => const SizedBox()),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: Color(0xFF0B0B10)),
+        if (bg.isNotEmpty)
+          Image.network(bg,
+              fit: BoxFit.cover,
+              alignment: Alignment.topRight,
+              cacheWidth: 1280,
+              errorBuilder: (_, __, ___) => const SizedBox()),
+        // Soldan sağa: yazılar okunsun.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xF2080810), Color(0x99080810), Color(0x22080810)],
+              stops: [0.0, 0.5, 1.0],
             ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0xF00B0B10), Color(0x990B0B10)],
+          ),
+        ),
+        // Yukarıdan aşağı: alttaki afişler okunsun.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00080810), Color(0xCC080810), Color(0xF5080810)],
+              stops: [0.35, 0.62, 1.0],
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            height: widget.topH,
+            child: FractionallySizedBox(
+              widthFactor: 0.62,
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(24, 14 * u, 8, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: ClipRect(
+                        child: SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 30 * u,
+                                      height: 1.1,
+                                      fontWeight: FontWeight.w800,
+                                      shadows: const [
+                                        Shadow(blurRadius: 8, color: Colors.black87)
+                                      ])),
+                              SizedBox(height: 8 * u),
+                              _dMeta(
+                                isSeries ? 'Dizi' : 'Film',
+                                '',
+                                _fmtDur(m?.runtimeMinutes ?? ''),
+                                _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
+                              ),
+                              _genreLine(m == null ? '' : m.genres.join(', ')),
+                              if (m != null && m.cast.isNotEmpty)
+                                _kv('Oyuncular', m.cast.take(5).join(', '), 14 * u),
+                              if (m != null && m.director.isNotEmpty)
+                                _kv(isSeries ? 'Yaratıcı' : 'Yönetmen',
+                                    m.director.join(', '), 14 * u),
+                              if (plot.isNotEmpty)
+                                Padding(
+                                  padding: EdgeInsets.only(top: 10 * u),
+                                  child: Text(plot,
+                                      maxLines: widget.locked ? 3 : 5,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 14.5 * u,
+                                          height: 1.35,
+                                          color: Colors.white,
+                                          shadows: const [
+                                            Shadow(
+                                                blurRadius: 6,
+                                                color: Colors.black87)
+                                          ])),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (widget.locked)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _actions(context, it, m),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-          LayoutBuilder(builder: (context, box) {
-            final ph = math.max(100.0, box.maxHeight - 20);
-            final pw = ph * 2 / 3;
-            return Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: pw,
-                    height: ph,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: widget.locked ? kAccent : Colors.white24,
-                            width: widget.locked ? 3 : 1),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: posterImg(posterUrl, cacheWidth: 480),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: ClipRect(
-                            child: SingleChildScrollView(
-                              physics: const NeverScrollableScrollPhysics(),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800)),
-                                  const SizedBox(height: 6),
-                                  _dMeta(
-                                    isSeries ? 'Dizi' : 'Film',
-                                    '',
-                                    _fmtDur(m?.runtimeMinutes ?? ''),
-                                    _fmtRate(
-                                        rate > 0 ? rate.toStringAsFixed(1) : ''),
-                                  ),
-                                  _genreLine(m == null ? '' : m.genres.join(', ')),
-                                  if (m != null && m.cast.isNotEmpty)
-                                    _kv('Oyuncular', m.cast.take(5).join(', ')),
-                                  if (m != null && m.director.isNotEmpty)
-                                    _kv('Yönetmen', m.director.join(', ')),
-                                  if (plot.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: Text(plot,
-                                          maxLines: widget.locked ? 3 : 5,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 13.5,
-                                              height: 1.35,
-                                              color: Colors.white70)),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (widget.locked)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: _actions(context, it, m),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
