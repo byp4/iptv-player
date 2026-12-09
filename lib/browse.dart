@@ -3,12 +3,10 @@ part of 'main.dart';
 void openItem(BuildContext context, List<Channel> list, int i) {
   final c = list[i];
   if (c.kind == Kind.movie) {
-    Navigator.push(context,
-        MaterialPageRoute(builder: (_) => MovieDetailPage(item: c)));
+    Navigator.push(context, vodRoute((_) => MovieDetailPage(item: c)));
   } else if (c.kind == Kind.series &&
       (c.url.startsWith('series://') || c.url.startsWith('mseries://'))) {
-    Navigator.push(context,
-        MaterialPageRoute(builder: (_) => SeriesDetailPage(item: c)));
+    Navigator.push(context, vodRoute((_) => SeriesDetailPage(item: c)));
   } else {
     openChannel(context, list, i);
   }

@@ -858,9 +858,20 @@ class AppState extends ChangeNotifier {
 
   String _sc(Account a) => '${profileId ?? 'x'}_${a.id}';
 
-  List<Channel> itemsOf(Kind k) => _memo(
-      'items_${k.name}',
-      () => channels.where((c) => c.kind == k && !groupHidden(c)).toList());
+  // Tek geçişte süzülür (kategori açılışını hızlandırır).
+  List<Channel> itemsOf(Kind k) => _memo('items_${k.name}', () {
+        final hg = b('hide_global');
+        final hid = hiddenOf(k);
+        final out = <Channel>[];
+        for (final c in channels) {
+          if (c.kind != k) continue;
+          final g = groupOf(c);
+          if (hid.contains(g)) continue;
+          if (hg && g.toLowerCase().contains('global')) continue;
+          out.add(c);
+        }
+        return out;
+      });
 
   int count(Kind k) => itemsOf(k).length;
 

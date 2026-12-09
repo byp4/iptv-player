@@ -83,6 +83,12 @@ class _ShellState extends State<Shell> {
                         // Telefon yatayken de TV düzeni (kenar menüsü + rehber).
                         final side =
                             isWide(box.maxWidth) || box.maxWidth > box.maxHeight;
+                        if (side && (id == 'movie' || id == 'series')) {
+                          // TiviMate tarzı tam ekran film/dizi ekranı (yan menü yok; Geri = Ana Sayfa).
+                          return VodBrowseView(
+                              key: ValueKey('vod_$id'),
+                              kind: id == 'movie' ? Kind.movie : Kind.series);
+                        }
                         final guide = id == 'live' && side;
                         final content = Column(
                           children: [

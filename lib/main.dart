@@ -47,6 +47,7 @@ part 'neon.dart';
 part 'browse.dart';
 part 'channels.dart';
 part 'detail.dart';
+part 'vod.dart';
 part 'meta.dart';
 part 'ai.dart';
 part 'refresh.dart';
