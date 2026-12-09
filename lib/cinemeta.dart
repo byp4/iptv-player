@@ -342,7 +342,10 @@ Future<CmMeta?> cmLite(Channel c,
 //   1) TMDB tr-TR  (kullanıcı ücretsiz API anahtarı girdiyse; en iyi Türkçe içerik)
 //   2) Panelin (Xtream) kendi bilgisi (çoğu panel zaten TMDB'den doldurur)
 //   3) Cinemeta (İngilizce; anahtar gerekmez, yedek)
-String _tmdbKey() => app.s('tmdb_key').trim();
+// APK'ya derleme sırasında gömülür: --dart-define=TMDB_API_KEY=...
+// (GitHub Actions'ta 'TMDB_API_KEY' secret'ından gelir; depoda görünmez.)
+const String kBuiltInTmdbKey = String.fromEnvironment('TMDB_API_KEY');
+String _tmdbKey() => kBuiltInTmdbKey.trim();
 
 Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
   final uri = Uri.https('api.themoviedb.org', '/3/$path', {

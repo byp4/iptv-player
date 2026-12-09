@@ -384,19 +384,7 @@ class _SettingsViewState extends State<SettingsView> {
               'Menüden ve ana sayfadan kaldır', 'hide_series'),
         ];
       case 7:
-        final k = geminiKey();
         return [
-          _row(Icons.key, 'Gemini API anahtarı',
-              sub: k.isEmpty
-                  ? 'Eklenmemiş. aistudio.google.com/apikey adresinden ücretsiz alabilirsin'
-                  : 'Kayıtlı (…${k.length > 4 ? k.substring(k.length - 4) : k})',
-              onTap: () => askGeminiKey(context)),
-          _row(Icons.movie_filter_outlined, 'TMDB API anahtarı',
-              sub: app.s('tmdb_key').isEmpty
-                  ? 'Türkçe film/dizi açıklaması için. themoviedb.org > Ayarlar > API (ücretsiz)'
-                  : 'Kayıtlı (…${app.s('tmdb_key').length > 4 ? app.s('tmdb_key').substring(app.s('tmdb_key').length - 4) : app.s('tmdb_key')})',
-              onTap: () => _textDialog(
-                  context, 'TMDB API anahtarı (v3)', 'tmdb_key', '')),
           _row(Icons.smart_toy_outlined, 'Model',
               sub: 'Varsayılan: gemini-flash-latest',
               trailing: _pill(app.s('gemini_model', kGeminiModel)),
@@ -406,8 +394,6 @@ class _SettingsViewState extends State<SettingsView> {
               trailing: _pill(
                   '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/50'),
               onTap: () {}),
-          _row(Icons.delete_outline, 'Anahtarı sil',
-              onTap: () => app.setS('gemini_key', '')),
         ];
       default:
         final mq = MediaQuery.of(context);
@@ -447,6 +433,13 @@ class _SettingsViewState extends State<SettingsView> {
             child: Text(
               'Akıncılar IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
               style: TextStyle(color: Colors.white60, height: 1.4),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 16),
+            child: Text(
+              'Film ve dizi bilgileri (açıklama, oyuncular, görseller) TMDB API kullanılarak sağlanır. Bu ürün TMDB API\'sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.',
+              style: TextStyle(color: Colors.white60, height: 1.4, fontSize: 13),
             ),
           ),
           _row(Icons.delete_forever, 'Tüm verileri sil',

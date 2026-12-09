@@ -16,8 +16,7 @@ const String kBuiltInGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
 
 /// Kullanıcının girdiği anahtar varsa o, yoksa APK'ya gömülü olan.
 String geminiKey() {
-  final u = app.s('gemini_key').trim();
-  return u.isNotEmpty ? u : kBuiltInGeminiKey;
+  return kBuiltInGeminiKey.trim();
 }
 
 class _Msg {
@@ -573,8 +572,7 @@ class _AiSheetState extends State<AiSheet> {
       setState(() {
         _msgs.add(_Msg(true, q));
         _msgs.add(_Msg(false,
-            'Yapay zeka için Gemini API anahtarı gerekli. Aşağıdaki düğmeyle ekleyebilirsin.'));
-        _needKey = true;
+            'Yapay zeka şu an kullanılamıyor (uygulamada anahtar tanımlı değil).'));
         _ctrl.clear();
       });
       _down();

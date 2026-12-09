@@ -164,14 +164,15 @@ class AppDb {
       return 'EPG veritabanı AÇILAMADI${lastError.isEmpty ? '' : ': $lastError'}';
     }
     try {
-      final n = (d.select('SELECT COUNT(*) FROM epg_prog').rows.first[0] as num)
-          .toInt();
+      // Not: epg_prog WITHOUT ROWID tablosunda COUNT(*) tüm tabloyu tarar ve milyonlarca
+      // satırda arayüzü saniyelerce dondurur (Hakkında sekmesi her yenilenişte çağırır).
+      // Bu yüzden satır sayısı sorgulanmaz, yalnızca dosya boyutu gösterilir.
       var size = 0;
       for (final s in const ['', '-wal']) {
         final f = File('$path$s');
         if (f.existsSync()) size += f.lengthSync();
       }
-      return 'EPG veritabanı tamam • program $n • dosya ${(size / 1048576).toStringAsFixed(1)} MB'
+      return 'EPG veritabanı tamam • dosya ${(size / 1048576).toStringAsFixed(1)} MB'
           '${lastError.isEmpty ? '' : '\nSon hata: $lastError'}';
     } catch (e) {
       return 'EPG veritabanı okunamadı: $e';
