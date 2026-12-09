@@ -7,6 +7,10 @@ class _Tab {
   _Tab(this.id, this.label, this.icon);
 }
 
+// Film/Dizi ekranı içerik moduna geçince (kategoriye basılınca) kenar menüsü ve
+// üst bar gizlenir; Geri ile tekrar gelir (TiviMate düzeni).
+final ValueNotifier<bool> browseFull = ValueNotifier<bool>(false);
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -31,9 +35,9 @@ class _ShellState extends State<Shell> {
       case 'live':
         return const CategoriesView(key: ValueKey('live'), kind: Kind.live);
       case 'movie':
-        return const CategoriesView(key: ValueKey('movie'), kind: Kind.movie);
+        return const SplitBrowseGate(key: ValueKey('movie'), kind: Kind.movie);
       case 'series':
-        return const CategoriesView(key: ValueKey('series'), kind: Kind.series);
+        return const SplitBrowseGate(key: ValueKey('series'), kind: Kind.series);
       case 'mylist':
         return const MyListView(key: ValueKey('mylist'));
       case 'settings':
@@ -62,6 +66,9 @@ class _ShellState extends State<Shell> {
           app.cancelLoad();
           return;
         }
+        // Film/dizi ekranında açık aksiyon paneli varsa Geri önce onu kapatır.
+        final sb = splitBack;
+        if (sb != null && sb()) return;
         setState(() => _tab = 0);
       },
       child: Bg(
@@ -84,9 +91,12 @@ class _ShellState extends State<Shell> {
                         final side =
                             isWide(box.maxWidth) || box.maxWidth > box.maxHeight;
                         final guide = id == 'live' && side;
+                        // Film/Dizi (geniş ekran): üst bar yok, kategoriler en yukarıdan başlar.
+                        final browse = side && (id == 'movie' || id == 'series');
                         final content = Column(
                           children: [
-                            if (id != 'settings' && !guide) const AppHeader(),
+                            if (id != 'settings' && !guide && !browse)
+                              const AppHeader(),
                             Expanded(
                               child: guide
                                   ? const LiveGuideView(key: ValueKey('liveguide'))
@@ -95,15 +105,19 @@ class _ShellState extends State<Shell> {
                           ],
                         );
                         if (side) {
-                          return Row(
-                            children: [
-                              SideMenu(
-                                tabs: tabs,
-                                index: _tab,
-                                onTap: (i) => setState(() => _tab = i),
-                              ),
-                              Expanded(child: content),
-                            ],
+                          return ValueListenableBuilder<bool>(
+                            valueListenable: browseFull,
+                            builder: (context, full, _) => Row(
+                              children: [
+                                if (!(browse && full))
+                                  SideMenu(
+                                    tabs: tabs,
+                                    index: _tab,
+                                    onTap: (i) => setState(() => _tab = i),
+                                  ),
+                                Expanded(child: content),
+                              ],
+                            ),
                           );
                         }
                         return Column(
