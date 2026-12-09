@@ -16,10 +16,11 @@ const kVodOrange = Color(0xFFFF6A1F);
 const kVodRed = Color(0xFFE8502F);
 const kVodSlate = Color(0xFF10171C);
 
-// Kategori paneli: solda neon rengi, sağa doğru siyaha akar; siyah kısım bulanık.
+// Kategori paneli: şeffaf; sadece çok hafif siyah tonlama + bulanıklık (okunurluk için).
 // Bulanıklık TV kutusunu yorarsa kVodBlurSigma = 0 yapın (blur kapanır).
-const kVodNeon = Color(0xFF2F6BFF);
-const double kVodBlurSigma = 16;
+// kVodPanelDark: 0 = tamamen şeffaf ... 255 = tam siyah.
+const double kVodBlurSigma = 10;
+const int kVodPanelDark = 0x40;
 
 double _vu(BuildContext c) =>
     (MediaQuery.sizeOf(c).height / 540).clamp(0.6, 2.4).toDouble();
@@ -318,6 +319,8 @@ class VodPoster extends StatefulWidget {
   final VoidCallback onFocus;
   final FocusNode? focusNode;
   final VoidCallback? onLeftEdge; // satırın ilk afişinde SOL tuşu: kategorilere dön
+  // Yön tuşları ızgarada elle yürütülür; true dönerse tuş işlenmiş sayılır.
+  final bool Function(LogicalKeyboardKey k)? onNav;
   const VodPoster({
     super.key,
     required this.item,
@@ -325,6 +328,7 @@ class VodPoster extends StatefulWidget {
     required this.onFocus,
     this.focusNode,
     this.onLeftEdge,
+    this.onNav,
   });
   @override
   State<VodPoster> createState() => _VodPosterState();
@@ -380,10 +384,21 @@ class _VodPosterState extends State<VodPoster> {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (n, e) {
-        if (e is KeyDownEvent &&
-            e.logicalKey == LogicalKeyboardKey.arrowLeft &&
-            widget.onLeftEdge != null) {
+        final k = e.logicalKey;
+        final dir = k == LogicalKeyboardKey.arrowLeft ||
+            k == LogicalKeyboardKey.arrowRight ||
+            k == LogicalKeyboardKey.arrowUp ||
+            k == LogicalKeyboardKey.arrowDown;
+        if (!dir || !(e is KeyDownEvent || e is KeyRepeatEvent)) {
+          return KeyEventResult.ignored;
+        }
+        if (k == LogicalKeyboardKey.arrowLeft &&
+            widget.onLeftEdge != null &&
+            e is KeyDownEvent) {
           widget.onLeftEdge!();
+          return KeyEventResult.handled;
+        }
+        if (widget.onNav != null && widget.onNav!(k)) {
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -647,7 +662,47 @@ class _VodBrowseViewState extends State<VodBrowseView> {
 
   FocusNode _nodeFor(String key) =>
       _catNodes.putIfAbsent(key, () => FocusNode(debugLabel: 'cat_$key'));
-  final FocusNode _posterNode = FocusNode(debugLabel: 'vodPoster');
+  final Map<int, FocusNode> _pNodes = {};
+  FocusNode _pNode(int i) =>
+      _pNodes.putIfAbsent(i, () => FocusNode(debugLabel: 'poster_$i'));
+
+  // Izgarada yön tuşları: hep sabit düğümlerle, tek afiş odaklı.
+  bool _gridNav(List<Channel> items, int i, LogicalKeyboardKey k) {
+    final cols = _cols;
+    if (cols <= 0 || items.isEmpty) return true;
+    final c = i % cols, r = i ~/ cols;
+    final lastRow = (items.length - 1) ~/ cols;
+    int t = i;
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (c < cols - 1 && i + 1 < items.length) t = i + 1;
+    } else if (k == LogicalKeyboardKey.arrowLeft) {
+      if (c > 0) {
+        t = i - 1;
+      } else {
+        return false;
+      }
+    } else if (k == LogicalKeyboardKey.arrowDown) {
+      if (i + cols < items.length) {
+        t = i + cols;
+      } else if (r < lastRow) {
+        t = items.length - 1;
+      }
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      if (r > 0) {
+        t = i - cols;
+      } else {
+        return false; // en üst satır: varsayılan davranış (arama simgesine çıkabilir)
+      }
+    }
+    if (t != i) {
+      final n = _pNode(t);
+      n.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !n.hasFocus && n.context != null) n.requestFocus();
+      });
+    }
+    return true; // sağ uçta/altta kalır, arama simgesine kaçmaz
+  }
   bool _wasFull = false;
   String _ck = '';
   List<Channel> _cl = const [];
@@ -676,7 +731,9 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       n.dispose();
     }
     _catScroll.dispose();
-    _posterNode.dispose();
+    for (final n in _pNodes.values) {
+      n.dispose();
+    }
     if (_hero != null) metaUnfocus(_hero!);
     super.dispose();
   }
@@ -689,7 +746,7 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (f) {
-        if (_posterNode.context != null) _posterNode.requestFocus();
+        _pNode(_fi).requestFocus();
       } else {
         _focusCatCur();
       }
@@ -769,6 +826,13 @@ class _VodBrowseViewState extends State<VodBrowseView> {
       _heroInfo = {};
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    final old = _pNodes.values.toList();
+    _pNodes.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final n in old) {
+        n.dispose();
+      }
+    });
     _saveCatQuiet(key);
   }
 
@@ -930,48 +994,33 @@ class _VodBrowseViewState extends State<VodBrowseView> {
     _catExt = 37 * u;
     _catPad = 10 * u;
 
-    final neon = isNeon ? kVodNeon : kAccent;
-    const black = Color(0xFF000000);
-
-    Widget blurStrip(double l, double r, double sigma) => Positioned(
-          left: w * l,
-          width: w * (r - l),
-          top: 0,
-          bottom: 0,
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        );
-
     return SizedBox(
       width: w,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Zemin: solda neon rengi -> sağda siyah
+          // Zemin: şeffaf; hafif siyah tonlama + bulanıklık
           RepaintBoundary(
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (kVodBlurSigma > 0) ...[
-                  blurStrip(0.30, 0.62, kVodBlurSigma * 0.35),
-                  blurStrip(0.62, 1.0, kVodBlurSigma),
-                ],
+                if (kVodBlurSigma > 0)
+                  ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(
+                          sigmaX: kVodBlurSigma, sigmaY: kVodBlurSigma),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        neon.withAlpha(0xF0),
-                        Color.lerp(neon, black, 0.55)!.withAlpha(0xE6),
-                        black.withAlpha(0xCC),
-                        black.withAlpha(0xB0),
+                        const Color(0x00000000),
+                        Color(kVodPanelDark << 24),
                       ],
-                      stops: const [0.0, 0.38, 0.72, 1.0],
                     ),
                   ),
                 ),
@@ -1142,9 +1191,9 @@ class _VodBrowseViewState extends State<VodBrowseView> {
                                       ? VodPoster(
                                           key: ValueKey(items[r * _cols + c].url),
                                           item: items[r * _cols + c],
-                                          focusNode: (r * _cols + c) == _fi
-                                              ? _posterNode
-                                              : null,
+                                          focusNode: _pNode(r * _cols + c),
+                                          onNav: (k) => _gridNav(
+                                              items, r * _cols + c, k),
                                           onLeftEdge: c == 0
                                               ? () => vodFull.value = false
                                               : null,
@@ -1267,7 +1316,18 @@ class _VodBtnState extends State<VodBtn> {
           autofocus: widget.autofocus,
           borderRadius: r,
           focusColor: Colors.transparent,
-          onFocusChange: (v) => setState(() => _f = v),
+          onFocusChange: (v) {
+            setState(() => _f = v);
+            if (v) {
+              // Aşağıdaki bölümlerden yukarı dönünce sayfa en üste çıksın.
+              final sc = Scrollable.maybeOf(context);
+              if (sc != null && sc.position.pixels > 0) {
+                sc.position.animateTo(0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut);
+              }
+            }
+          },
           onTap: widget.onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 8 * u),
