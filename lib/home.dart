@@ -62,10 +62,6 @@ class _ShellState extends State<Shell> {
           app.cancelLoad();
           return;
         }
-        if (vodFull.value) {
-          vodFull.value = false; // tam ekrandan kategorilere dön
-          return;
-        }
         setState(() => _tab = 0);
       },
       child: Bg(
@@ -87,32 +83,6 @@ class _ShellState extends State<Shell> {
                         // Telefon yatayken de TV düzeni (kenar menüsü + rehber).
                         final side =
                             isWide(box.maxWidth) || box.maxWidth > box.maxHeight;
-                        if (side && (id == 'movie' || id == 'series')) {
-                          // TiviMate tarzı: yan menü + kategori listesi; filmlere SAĞ tuşla
-                          // girince tam ekran (yan menü gizlenir).
-                          return ValueListenableBuilder<bool>(
-                            valueListenable: vodFull,
-                            builder: (context, full, _) => Row(
-                              children: [
-                                if (!full)
-                                  SideMenu(
-                                    tabs: tabs,
-                                    index: _tab,
-                                    onTap: (i) => setState(() => _tab = i),
-                                  )
-                                else
-                                  const SizedBox.shrink(),
-                                Expanded(
-                                  child: VodBrowseView(
-                                      key: ValueKey('vod_$id'),
-                                      kind: id == 'movie'
-                                          ? Kind.movie
-                                          : Kind.series),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
                         final guide = id == 'live' && side;
                         final content = Column(
                           children: [

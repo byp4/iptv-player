@@ -1055,8 +1055,6 @@ Future<Map<String, String>> _extraInfo(Channel c) async {
               .take(4)
               .join(', ');
         }
-        final bgi = '${meta['background'] ?? ''}'.trim();
-        if (bgi.startsWith('http')) out['backdrop'] = bgi;
         final rt = '${meta['imdbRating'] ?? ''}';
         if (double.tryParse(rt) != null) out['rating'] = rt;
       }
@@ -1103,7 +1101,6 @@ Future<Map<String, dynamic>> withExtraInfo(
   if (c.kind == Kind.live) return info;
   bool missing(List<String> k) => _ms(info, k).isEmpty;
   if (!missing(['plot', 'description']) &&
-      !missing(['backdrop_path']) &&
       !missing(['cast', 'actors']) &&
       !missing(['genre']) &&
       !missing(['director'])) {
@@ -1117,6 +1114,5 @@ Future<Map<String, dynamic>> withExtraInfo(
   if (missing(['director']) && x['director'] != null) out['director'] = x['director'];
   if (missing(['genre']) && x['genre'] != null) out['genre'] = x['genre'];
   if (missing(['rating']) && x['rating'] != null) out['rating'] = x['rating'];
-  if (missing(['backdrop_path']) && x['backdrop'] != null) out['backdrop_path'] = x['backdrop'];
   return out;
 }

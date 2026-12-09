@@ -116,12 +116,6 @@ String trPage(String html) {
 }
 
 const Map<String, String> _kEn = {
-  'Baştan oynat': 'Play from start',
-  'Listeme ekle': 'Add to my list',
-  'Listemden çıkar': 'Remove from my list',
-  'Geçmişten kaldır': 'Remove from history',
-  'Favoriden çıkar': 'Remove from favorites',
-  'Bilgiler': 'Info',
   'Güncellemeleri denetle': 'Check for updates',
   'Yeni sürüm var': 'New version available',
   'Güncelleme gerekli': 'Update required',

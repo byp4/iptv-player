@@ -990,77 +990,143 @@ class MovieDetailPage extends StatefulWidget {
 }
 
 class _MovieDetailPageState extends State<MovieDetailPage> {
-  // Liste ekranında yüklenmiş bilgi varsa metin ilk karede hazır gelir.
-  late Map<String, dynamic> _info = vodInfoSync(widget.item);
+  Map<String, dynamic> _info = {};
+  bool _busy = false;
+  // Bilgi + üst görsel hazır olana kadar sade zemin; sonra her şey bir kerede belirir.
+  bool _ready = false;
+  Timer? _readyT;
+
+  void _markReady() {
+    if (!mounted || _ready) return;
+    setState(() => _ready = true);
+  }
 
   @override
   void initState() {
     super.initState();
-    vodLoadInfo(widget.item, (m) {
-      if (mounted) setState(() => _info = m);
-    }, high: true);
+    _readyT = Timer(const Duration(seconds: 4), _markReady); // sunucu yavaşsa takılma
+    _fetch();
     ageKick(widget.item);
   }
 
   @override
   void dispose() {
     metaUnfocus(widget.item);
+    _readyT?.cancel();
     super.dispose();
   }
 
-  List<Widget> _buttons(BuildContext context) {
-    final it = widget.item;
-    final resume = app.resumeOf(it.url) != null;
-    final ext = app.s('ext_player', 'internal');
-    return [
-      VodBtn(
-        label: resume ? 'Devam et' : 'Oynat',
-        icon: Icons.play_arrow,
-        primary: true,
-        autofocus: true,
-        onTap: () => openChannel(context, [it], 0),
-      ),
-      if (resume)
-        VodBtn(
-          label: 'Baştan oynat',
-          icon: Icons.replay,
-          onTap: () {
-            app.clearProgress(it.url);
-            openChannel(context, [it], 0);
-          },
-        ),
-      VodBtn(
-        label: 'Harici oynatıcıda aç',
-        icon: Icons.web_asset,
-        onTap: () => launchExternal(it.url, ext == 'internal' ? 'chooser' : ext),
-      ),
-      VodBtn(
-        label: 'Fragman',
-        icon: Icons.movie_creation_outlined,
-        onTap: () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),
-      ),
-      vodMyListBtn(context, it),
-      if (resume)
-        VodBtn(
-          label: 'Geçmişten kaldır',
-          icon: Icons.delete_outline,
-          onTap: () => _clearResume(context, url: it.url),
-        ),
-      vodFavBtn(it),
-    ];
+  Future<void> _fetch() async {
+    final a = app.active;
+    // Xtream hesabında kanalın kimliği hazır; M3U linki Xtream biçimindeyse
+    // (…/movie/kullanıcı/şifre/ID.mp4) kimlik ve giriş bilgisi linkten alınır.
+    final ref = a == null ? null : _xtreamRef(a, widget.item);
+    if (ref == null) {
+      _markReady();
+      _extra();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      // Yaş/puan araması da aynı paneli kullanır: tek ortak istek (ikinci kez atılmaz).
+      final i = await _panelInfo(widget.item, high: true);
+      if (mounted) setState(() => _info = i);
+      if (mounted) await _preloadHero(context, _info, widget.item);
+
+    } catch (_) {}
+    if (mounted) setState(() => _busy = false);
+    _markReady();
+    _extra();
+  }
+
+  // Panel açıklama/oyuncu/yönetmen/tür vermediyse IMDb tabanlı kaynaktan tamamla.
+  void _extra() {
+    withExtraInfo(widget.item, _info).then((m) {
+      if (mounted && !identical(m, _info)) setState(() => _info = m);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
-    return VodDetailScaffold(
-      item: it,
-      info: _info,
-      buttons: _buttons,
-      sections: [
-        _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
-        _similarSection(context, it),
-      ],
+    var rating = _ms(_info, ['rating']);
+    if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
+      rating = ratingCached(it).toStringAsFixed(1);
+    }
+    return Bg(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _DHero(item: it, info: _info, ready: _ready),
+            AnimatedOpacity(
+              opacity: _ready ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
+                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 4),
+                  _dMeta(
+                    'Film',
+                    _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
+                    _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
+                    _fmtRate(rating),
+                  ),
+                  _genreLine(_ms(_info, ['genre'])),
+                  const SizedBox(height: 14),
+                  ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) {
+                      final resume = app.resumeOf(it.url) != null;
+                      return _dChips([
+                        // Kayıt varsa sadece "Devam et" gösterilir (Oynat gereksiz).
+                        if (resume)
+                          _DChip(
+                            label: 'Devam et',
+                            icon: Icons.play_circle_outline,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () => openChannel(context, [it], 0),
+                          )
+                        else
+                          _DChip(
+                            label: 'Oynat',
+                            icon: Icons.play_arrow,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () => openChannel(context, [it], 0),
+                          ),
+                        _trailerChip(_info, it),
+                        _myListBtn(it),
+                        _favChip(it),
+                        if (resume)
+                          _DChip(
+                            label: 'Sıfırla',
+                            icon: Icons.restart_alt,
+                            onTap: () => _clearResume(context, url: it.url),
+                          ),
+                      ]);
+                    },
+                  ),
+                  _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
+                  _similarSection(context, it),
+                ],
+              ),
+            )),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1294,15 +1360,24 @@ class SeriesDetailPage extends StatefulWidget {
 }
 
 class _SeriesDetailPageState extends State<SeriesDetailPage> {
-  late Map<String, dynamic> _info = vodInfoSync(widget.item);
+  Map<String, dynamic> _info = {};
   final Map<String, List<Channel>> _eps = {};
   final Map<String, _EpMeta> _meta = {}; // bölüm adresi -> ayrıntılar
   String? _season;
   bool _busy = false;
   String? _err;
+  bool _ready = false;
+  Timer? _readyT;
+
+  void _markReady() {
+    if (!mounted || _ready) return;
+    setState(() => _ready = true);
+  }
+
   @override
   void initState() {
     super.initState();
+    _readyT = Timer(const Duration(seconds: 4), _markReady);
     _fetch();
     ageKick(widget.item);
   }
@@ -1310,6 +1385,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   @override
   void dispose() {
     metaUnfocus(widget.item);
+    _readyT?.cancel();
     super.dispose();
   }
 
@@ -1410,10 +1486,11 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   Future<void> _fetch() async {
     try {
       await _fetchInner();
+      if (mounted) await _preloadHero(context, _info, widget.item);
     } catch (_) {}
-    withExtraInfo(widget.item, _info).catchError((_) => _info).then((m) {
-      _vodInfo[_ageKey(widget.item)] = m;
-      if (mounted) setState(() => _info = m);
+    _markReady();
+    withExtraInfo(widget.item, _info).then((m) {
+      if (mounted && !identical(m, _info)) setState(() => _info = m);
     });
   }
 
@@ -1501,50 +1578,13 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     return null;
   }
 
-  List<Widget> _buttons(BuildContext context) {
-    final it = widget.item;
-    final target = _resumeTarget();
-    final list = _season == null ? <Channel>[] : (_eps[_season] ?? <Channel>[]);
-    final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
-    return [
-      if (target != null)
-        VodBtn(
-          label:
-              'Devam et ${(target.list[target.index].name.split(' • ').first).replaceAll(' ', '')}',
-          icon: Icons.play_arrow,
-          primary: true,
-          autofocus: true,
-          onTap: () => openChannel(context, target.list, target.index),
-        )
-      else
-        VodBtn(
-          label: 'Başla S${_season ?? '1'}B$firstNum',
-          icon: Icons.play_arrow,
-          primary: true,
-          autofocus: true,
-          onTap: () {
-            if (list.isNotEmpty) openChannel(context, list, 0);
-          },
-        ),
-      VodBtn(
-        label: 'Fragman',
-        icon: Icons.movie_creation_outlined,
-        onTap: () => openTrailer(_ms(_info, ['youtube_trailer']), it.name),
-      ),
-      vodMyListBtn(context, it),
-      if (target != null)
-        VodBtn(
-          label: 'Geçmişten kaldır',
-          icon: Icons.delete_outline,
-          onTap: () => _clearResume(context, series: it.name),
-        ),
-      vodFavBtn(it),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
+    var rating = _ms(_info, ['rating']);
+    if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
+      rating = ratingCached(it).toStringAsFixed(1);
+    }
     final seasons = _eps.keys.toList()
       ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     final list = _season == null ? <Channel>[] : (_eps[_season] ?? <Channel>[]);
@@ -1552,62 +1592,129 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     final cardW = size.width > size.height
         ? (size.width * 0.36).clamp(260.0, 420.0).toDouble()
         : size.width * 0.78;
-    return VodDetailScaffold(
-      item: it,
-      info: _info,
-      buttons: _buttons,
-      sections: [
-        if (_busy)
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
-        _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
-        if (_err != null && !_busy)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(_err!, style: const TextStyle(color: Colors.redAccent)),
-          ),
-        if (seasons.isNotEmpty) ...[
-          _heading('Sezonlar'),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                for (final s in seasons)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: _DSeason(
-                      label: 'Sezon $s',
-                      selected: s == _season,
-                      onTap: () => setState(() => _season = s),
+    final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
+    return Bg(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _DHero(item: it, info: _info, ready: _ready),
+            AnimatedOpacity(
+              opacity: _ready ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
                     ),
+                  // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
+                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  const SizedBox(height: 4),
+                  _dMeta(
+                    'Dizi',
+                    _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
+                    _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
+                    _fmtRate(rating),
                   ),
-              ],
-            ),
-          ),
-          _heading('Bölümler'),
-          SizedBox(
-            height: cardW * 0.56 + 8,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              itemCount: list.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, i) => _EpCard(
-                key: ValueKey(list[i].url),
-                ch: list[i],
-                meta: _meta[list[i].url] ??
-                    _EpMeta(season: _season ?? '1', num: '${i + 1}'),
-                width: cardW,
-                onTap: () => openChannel(context, list, i),
+                  _genreLine(_ms(_info, ['genre'])),
+                  const SizedBox(height: 14),
+                  ListenableBuilder(
+                    listenable: app,
+                    builder: (context, _) {
+                      final target = _resumeTarget();
+                      return _dChips([
+                        // Kayıt varsa sadece "Devam et" gösterilir (Başla gereksiz).
+                        if (target != null)
+                          _DChip(
+                            label:
+                                'Devam et ${(target.list[target.index].name.split(' • ').first).replaceAll(' ', '')}',
+                            icon: Icons.play_circle_outline,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () =>
+                                openChannel(context, target.list, target.index),
+                          )
+                        else
+                          _DChip(
+                            label: 'Başla S${_season ?? '1'}B$firstNum',
+                            icon: Icons.play_arrow,
+                            primary: true,
+                            autofocus: true,
+                            onTap: () {
+                              if (list.isNotEmpty) openChannel(context, list, 0);
+                            },
+                          ),
+                        _trailerChip(_info, it),
+                        _myListBtn(it),
+                        _favChip(it),
+                        if (target != null)
+                          _DChip(
+                            label: 'Sıfırla',
+                            icon: Icons.restart_alt,
+                            onTap: () => _clearResume(context, series: it.name),
+                          ),
+                      ]);
+                    },
+                  ),
+                  _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
+                  if (_err != null && !_busy)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(_err!,
+                          style: const TextStyle(color: Colors.redAccent)),
+                    ),
+                  if (seasons.isNotEmpty) ...[
+                    _heading('Sezonlar'),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          for (final s in seasons)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: _DSeason(
+                                label: 'Sezon $s',
+                                selected: s == _season,
+                                onTap: () => setState(() => _season = s),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    _heading('Bölümler'),
+                    SizedBox(
+                      height: cardW * 0.56 + 8,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => _EpCard(
+                          key: ValueKey(list[i].url),
+                          ch: list[i],
+                          meta: _meta[list[i].url] ??
+                              _EpMeta(season: _season ?? '1', num: '${i + 1}'),
+                          width: cardW,
+                          onTap: () => openChannel(context, list, i),
+                        ),
+                      ),
+                    ),
+                  ],
+                  _similarSection(context, it),
+                ],
               ),
-            ),
-          ),
-        ],
-        _similarSection(context, it),
-      ],
+            )),
+          ],
+        ),
+      ),
     );
   }
 }
