@@ -162,8 +162,73 @@ Future<void> _preloadHero(
   } catch (_) {}
 }
 
-// Üstteki geniş görsel (arka plan görseli; yoksa bulanık afiş + afiş), geri tuşu, başlık.
-// [ready] false iken sade koyu zemin gösterilir; bilgi gelince görsel bir kez belirir.
+// Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
+// üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
+// [ready] false iken sade koyu zemin; bilgi gelince görsel yumuşakça belirir.
+class _DFullBg extends StatelessWidget {
+  final Channel item;
+  final Map<String, dynamic> info;
+  final bool ready;
+  const _DFullBg({required this.item, required this.info, required this.ready});
+
+  @override
+  Widget build(BuildContext context) {
+    final bd = _ms(info, ['backdrop_path']);
+    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
+    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
+    final String? img = bd.startsWith('http')
+        ? bd
+        : (poster != null && poster.startsWith('http') ? poster : null);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: Color(0xFF0B0B10)),
+        RepaintBoundary(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 350),
+            layoutBuilder: (cur, prev) => Stack(
+              fit: StackFit.expand,
+              children: [...prev, if (cur != null) cur],
+            ),
+            child: (!ready || img == null)
+                ? const SizedBox.expand(key: ValueKey('wait'))
+                : Image.network(img,
+                    key: ValueKey('bg$img'),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    cacheWidth: 1280,
+                    frameBuilder: _fadeFrame,
+                    errorBuilder: (_, __, ___) => const SizedBox.expand()),
+          ),
+        ),
+        // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xEE080810), Color(0x88080810), Color(0x11080810)],
+              stops: [0.0, 0.5, 1.0],
+            ),
+          ),
+        ),
+        // Yukarıdan aşağı: alttaki içerikler (oyuncular, bölümler) okunsun.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x33080810), Color(0x00080810), Color(0xCC080810), Color(0xF2080810)],
+              stops: [0.0, 0.3, 0.7, 1.0],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// Üstte boşluk bırakan başlık alanı: geri tuşu + film adı (görsel artık _DFullBg'de).
 class _DHero extends StatelessWidget {
   final Channel item;
   final Map<String, dynamic> info;
@@ -176,83 +241,11 @@ class _DHero extends StatelessWidget {
     final land = size.width > size.height;
     final heroH = land ? size.height * 0.5 : size.width * 0.9;
     final top = MediaQuery.of(context).padding.top;
-    final bd = _ms(info, ['backdrop_path']);
-    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
-    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
-
-    Widget posterBg() {
-      if (poster == null) return const ColoredBox(color: Color(0xFF14141A));
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          ImageFiltered(
-            imageFilter:
-                ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
-            child: Image.network(poster,
-                fit: BoxFit.cover,
-                cacheWidth: 320,
-                frameBuilder: _fadeFrame,
-                errorBuilder: (_, __, ___) => const SizedBox()),
-          ),
-          Align(
-            alignment: land ? const Alignment(0.7, -0.4) : const Alignment(0, -0.5),
-            child: FractionallySizedBox(
-              heightFactor: 0.72,
-              child: AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.network(poster,
-                        fit: BoxFit.cover,
-                        cacheWidth: 320,
-                        frameBuilder: _fadeFrame,
-                        errorBuilder: (_, __, ___) =>
-                            const ColoredBox(color: Color(0xFF1B1B25)))),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
     return SizedBox(
       height: heroH,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
-              layoutBuilder: (cur, prev) => Stack(
-                fit: StackFit.expand,
-                children: [...prev, if (cur != null) cur],
-              ),
-              child: !ready
-                  // Bilgi gelene kadar yalnızca sade zemin (bulanık afiş/ikinci görsel yok).
-                  ? const ColoredBox(
-                      key: ValueKey('wait'), color: Color(0xFF14141A))
-                  : bd.startsWith('http')
-                      ? Image.network(bd,
-                          key: ValueKey('bd$bd'),
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          cacheWidth: 900,
-                          frameBuilder: _fadeFrame,
-                          errorBuilder: (_, __, ___) => posterBg())
-                      : KeyedSubtree(
-                          key: ValueKey('p${poster ?? ''}'), child: posterBg()),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0.0, 0.45, 1.0],
-                colors: [Color(0x55000000), Color(0x00000000), Color(0xFF0B0B10)],
-              ),
-            ),
-          ),
           Positioned(
             left: 12,
             top: top + 8,
@@ -272,7 +265,7 @@ class _DHero extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: land ? 26 : 30,
+                    fontSize: land ? 30 : 30,
                     fontWeight: FontWeight.w800,
                     shadows: const [Shadow(blurRadius: 12, color: Colors.black87)])),
           ),
@@ -871,7 +864,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: ListView(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+                child: _DFullBg(item: it, info: _info, ready: _ready)),
+            ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it, info: _info, ready: _ready),
@@ -939,6 +937,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 ],
               ),
             )),
+          ],
+        ),
           ],
         ),
       ),
@@ -1411,7 +1411,12 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: ListView(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+                child: _DFullBg(item: it, info: _info, ready: _ready)),
+            ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it, info: _info, ready: _ready),
@@ -1527,6 +1532,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                 ],
               ),
             )),
+          ],
+        ),
           ],
         ),
       ),
