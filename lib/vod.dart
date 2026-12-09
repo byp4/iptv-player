@@ -40,25 +40,25 @@ Map<String, dynamic> vodInfoSync(Channel c) {
   return _vodInfo[k] ?? _panelCache[k] ?? <String, dynamic>{};
 }
 
-Future<void> vodLoadInfo(Channel c, void Function(Map<String, dynamic>) on,
+Future<void> vodLoadInfo(Channel c, void Function(Map<String, dynamic>) cb,
     {bool high = false}) async {
   if (c.kind == Kind.live) return;
   final k = _ageKey(c);
   final hit = _vodInfo[k];
   if (hit != null) {
-    on(hit);
+    cb(hit);
     return;
   }
   var info = <String, dynamic>{};
   try {
     info = await _panelInfo(c, high: high);
   } catch (_) {}
-  on(info);
+  cb(info);
   try {
     final m = await withExtraInfo(c, info);
     if (!identical(m, info)) {
       info = m;
-      on(m);
+      cb(m);
     }
   } catch (_) {}
   if (_vodInfo.length > 600) _vodInfo.remove(_vodInfo.keys.first);
