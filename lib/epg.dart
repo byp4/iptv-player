@@ -471,6 +471,28 @@ class EpgService {
     return hit.any((p) => !p.start.isAfter(now) && p.stop.isAfter(now));
   }
 
+  // Bazı portallar (Stalker / Xtream) program saatlerini gerçek UTC yerine "duvar saati"
+  // gibi (yerel saat UTC sanılarak) gönderir; her şey cihazın UTC farkı kadar (ör. Türkiye
+  // için +3 saat) ileri görünür ve şu anki program yerine bir öncekisi "şimdi" olur.
+  // Kısa EPG'nin ilk kaydı normalde yayındaki programdır: ilk kayıt gelecekte görünüyor
+  // ama cihazın saat farkı kadar geri alınınca şu anı kapsıyorsa tüm liste kaydırılır.
+  static List<Programme> _unskew(List<Programme> l) {
+    if (l.isEmpty) return l;
+    final now = DateTime.now();
+    final tz = now.timeZoneOffset;
+    if (tz == Duration.zero) return l;
+    final sorted = [...l]..sort((a, b) => a.start.compareTo(b.start));
+    final first = sorted.first;
+    if (!first.start.isAfter(now)) return l;
+    final d = -tz;
+    final ok = sorted.any(
+        (p) => !p.start.add(d).isAfter(now) && p.stop.add(d).isAfter(now));
+    if (!ok) return l;
+    return [
+      for (final p in l) Programme(p.title, p.start.add(d), p.stop.add(d), p.desc)
+    ];
+  }
+
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
   static Future<List<Programme>> forChannel(Channel c) {
@@ -514,6 +536,18 @@ class EpgService {
   }
 
   static Future<List<Programme>> _fetch(Channel c) async {
+    // M3U: adresten Xtream bilgisi (host/user/pass/id) çıkarılabiliyorsa Xtream gibi davran:
+    // önce panelin kısa EPG'si (saat kayması düzeltmesiyle), olmazsa aşağıdaki XMLTV yolu.
+    final a0 = app.active;
+    if (a0 == null || a0.type != 'xtream') {
+      try {
+        final x = await _xtreamFromM3u(a0, c);
+        if (x != null) {
+          final u = _unskew(x);
+          if (u.isNotEmpty) return u;
+        }
+      } catch (_) {}
+    }
     // Rehber veritabanında hazırsa önce oradan (ağsız, anında).
     try {
       final l = await _fromDbFirst(c);
@@ -525,7 +559,7 @@ class EpgService {
       if (id != null) {
         // Kısa EPG hata verirse (boş/HTML yanıt, zaman aşımı) XMLTV yedeğine geç.
         try {
-          final l = await _xtream(a, id);
+          final l = _unskew(await _xtream(a, id));
           if (l.isNotEmpty) return l;
         } catch (_) {}
         // Panelin kendi kanal kimliği (epg_channel_id) ile XMLTV'den ara.
@@ -546,12 +580,35 @@ class EpgService {
       if (l.isNotEmpty) return l;
     }
     // M3U'da bile adres Xtream tarzıysa (host/user/pass/id) doğrudan sor.
-    final x = await _xtreamFromUrl(c);
+    final x0 = await _xtreamFromUrl(c);
+    final x = x0 == null ? null : _unskew(x0);
     if (x != null && x.isNotEmpty) return x; // boşsa XMLTV yedeğine geç
     // Aksi hâlde listeden XMLTV adresini kendisi bulur (elle girmek gerekmez).
     final xu = _autoXmltvUrl(c);
     if (xu != null && xu != manual) return _fromXmltv(c, xu);
     return [];
+  }
+
+  // M3U hesabı: kanal adresi ya da liste adresi (get.php?username=&password=) Xtream tarzıysa
+  // panelin player_api'sinden kısa EPG ister. Xtream değilse null.
+  static Future<List<Programme>?> _xtreamFromM3u(Account? a, Channel c) async {
+    final r = await _xtreamFromUrl(c);
+    if (r != null) return r;
+    if (a == null) return null;
+    final u = Uri.tryParse(a.url);
+    final id = RegExp(r'/(\d+)(?:\.\w+)?(?:\?.*)?$').firstMatch(c.url)?.group(1);
+    if (u == null || id == null || !u.path.contains('get.php')) return null;
+    final user = u.queryParameters['username'];
+    final pass = u.queryParameters['password'];
+    if (user == null || pass == null || u.host.isEmpty) return null;
+    final base = '${u.scheme}://${u.host}${u.hasPort ? ':${u.port}' : ''}';
+    if (_badHosts.contains(base)) return null;
+    try {
+      return await _xtreamRaw(base, user, pass, id, strict: true);
+    } catch (err) {
+      if (err is _NotXtream || err is FormatException) _badHosts.add(base);
+      return null;
+    }
   }
 
   static final RegExp _xtUrl = RegExp(
@@ -671,12 +728,22 @@ class EpgService {
     return _progsByCid(url, epgId);
   }
 
-  // Stalker yanıtındaki program listesini ayrıştırır (get_short_epg / get_simple_data_table).
-  static List<Programme> _stalkerParse(dynamic js) {
+  static Future<List<Programme>> _stalker(Channel c) async {
+    final cl = StalkerProxy.client;
+    if (cl == null || cl._api == null) return [];
+    final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
+    final ids = RegExp(r'\d+').allMatches(cmd).toList();
+    if (ids.isEmpty) return [];
+    final js = await cl._call(cl._api!, {
+      'type': 'itv',
+      'action': 'get_short_epg',
+      'ch_id': ids.last.group(0)!,
+      'size': '10',
+    });
     final list =
         js is List ? js : (js is Map && js['data'] is List ? js['data'] : null);
+    if (list is! List) return [];
     final out = <Programme>[];
-    if (list is! List) return out;
     for (final e in list) {
       if (e is! Map) continue;
       final s = int.tryParse('${e['start_timestamp'] ?? e['start']}');
@@ -689,54 +756,7 @@ class EpgService {
         '${e['descr'] ?? e['description'] ?? ''}',
       ));
     }
-    return out;
-  }
-
-  static Future<List<Programme>> _stalker(Channel c) async {
-    final cl = StalkerProxy.client;
-    if (cl == null || cl._api == null) return [];
-    final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
-    final ids = RegExp(r'\d+').allMatches(cmd).toList();
-    if (ids.isEmpty) return [];
-    final chId = ids.last.group(0)!;
-    final out = _stalkerParse(await cl._call(cl._api!, {
-      'type': 'itv',
-      'action': 'get_short_epg',
-      'ch_id': chId,
-      'size': '10',
-    }));
-    final now = DateTime.now();
-    bool hasCur() =>
-        out.any((p) => !p.start.isAfter(now) && p.stop.isAfter(now));
-    // Bazı portallar get_short_epg'de YALNIZCA sıradaki programları döndürür; şu an
-    // yayındaki program eksik kalınca rehber satırı "Bilgi Yok" görünür. Günlük
-    // program tablosundan şu anki programı tamamla.
-    if (!hasCur()) {
-      try {
-        String d2(int n) => n.toString().padLeft(2, '0');
-        final seen = {for (final p in out) p.start.millisecondsSinceEpoch};
-        for (final day in [now, now.subtract(const Duration(days: 1))]) {
-          final ds = '${day.year}-${d2(day.month)}-${d2(day.day)}';
-          for (var pg = 1; pg <= 6; pg++) {
-            final l = _stalkerParse(await cl._call(cl._api!, {
-              'type': 'epg',
-              'action': 'get_simple_data_table',
-              'ch_id': chId,
-              'date': ds,
-              'p': '$pg',
-            }));
-            if (l.isEmpty) break;
-            for (final p in l) {
-              if (seen.add(p.start.millisecondsSinceEpoch)) out.add(p);
-            }
-            if (hasCur()) break;
-          }
-          if (hasCur()) break;
-        }
-      } catch (_) {}
-      out.removeWhere((p) => p.stop.isBefore(now.subtract(const Duration(hours: 3))));
-    }
-    return out;
+    return _unskew(out);
   }
 
   static bool _bgBusy = false;
