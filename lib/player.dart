@@ -2258,7 +2258,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     padding: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
                     child: _glass(
                     r: 34 * u,
-                    blur: true,
+                    blur: false, // BackdropFilter video üstünde her karede GPU'yu yorar
                     sigma: 1.2,
                     tint: const Color(0xC70B1428),
                     tintEnd: const Color(0xE6040810),
@@ -2268,8 +2268,10 @@ class _PlayerPageState extends State<PlayerPage> {
                     children: [
                     Positioned.fill(
                       child: IgnorePointer(
-                        child: CustomPaint(
-                            painter: _VodPanelGlow(34 * u, _live)),
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                              painter: _VodPanelGlow(34 * u, _live)),
+                        ),
                       ),
                     ),
                     Padding(
@@ -2278,7 +2280,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!_live) ...[
-                          _seekBarVod(u),
+                          RepaintBoundary(child: _seekBarVod(u)),
                           SizedBox(height: 6 * u),
                         ],
                         Row(
