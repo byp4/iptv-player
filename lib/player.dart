@@ -1759,8 +1759,21 @@ class _PlayerPageState extends State<PlayerPage> {
       ch.kind == Kind.series && ch.group.isNotEmpty ? ch.group : ch.name;
 
   // Film başka bir yerden (arama, ana sayfa, geçmiş) açıldıysa tür / yıl bilgisi yoktur:
-  // paneldeki film bilgisinden çekilir, olmazsa kategori adı kullanılır.
+  // önce Cinemeta + TMDB + panel birleşik bilgisinden (detay sayfasıyla aynı kaynak),
+  // olmazsa yalnızca panelin film bilgisinden çekilir.
   final Set<String> _metaTried = {};
+
+  String _gTr(String g) {
+    final t = g.trim();
+    return _genreTr[t.toLowerCase()] ?? t; // Horror -> Korku, Sci-Fi -> Bilim Kurgu
+  }
+
+  String _genreTxt(String raw) => raw
+      .split(RegExp(r'\s*[•,/|;]\s*'))
+      .map(_gTr)
+      .where((e) => e.isNotEmpty)
+      .take(2)
+      .join(' • ');
 
   Future<void> _ensureVodMeta(Channel c) async {
     final key = c.kind == Kind.series ? 'series:${c.group}' : c.url;
@@ -1770,30 +1783,22 @@ class _PlayerPageState extends State<PlayerPage> {
     var genre = '';
     var year = have?.year ?? '';
     try {
-      final a = app.active;
-      if (a != null &&
-          a.type == 'xtream' &&
-          c.kind == Kind.movie &&
-          c.id.isNotEmpty) {
-        final info = await XtreamApi(a).vodInfo(c.id);
-        genre = _ms(info, ['genre'])
-            .split(RegExp(r'[,/|;]'))
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .take(2)
-            .join(' • ');
+      final m = await cmFull(c);
+      if (m != null) {
+        genre = _genreTxt(m.genres.join(','));
+        if (year.isEmpty) year = m.year;
+      }
+    } catch (_) {}
+    if (genre.isEmpty) {
+      try {
+        final info = await _panelInfo(c, high: true);
+        genre = _genreTxt(_ms(info, ['genre']));
         if (year.isEmpty) {
           final raw =
               _ms(info, ['releasedate', 'releaseDate', 'release_date', 'year']);
           year = RegExp(r'(19|20)\d{2}').firstMatch(raw)?.group(0) ?? '';
         }
-      }
-    } catch (_) {}
-    if (genre.isEmpty && c.kind == Kind.movie) {
-      // "TR | AKSİYON" -> "AKSİYON"
-      genre = c.group
-          .replaceAll(RegExp(r'^\s*\|?[A-Za-z]{2,3}\s*[|:\-]\s*'), '')
-          .trim();
+      } catch (_) {}
     }
     _playMeta[key] =
         PlayMeta(poster: have?.poster ?? c.logo, year: year, genre: genre);
@@ -1828,59 +1833,51 @@ class _PlayerPageState extends State<PlayerPage> {
     required double r,
     required Widget child,
     Color tint = const Color(0x66101828),
+    Color? tintEnd, // verilirse dolgu yukarıdan aşağı tint -> tintEnd
     Color border = const Color(0x40FFFFFF),
     double bw = 1.2,
     List<BoxShadow>? shadow,
-    double sigma = 20,
+    double sigma = 4,
+    bool blur = false, // yalnızca alt panelde: her BackdropFilter GPU'yu yorar
     EdgeInsetsGeometry? padding,
     bool circle = false,
   }) {
-    // Bulanıklık kapalıysa (zayıf cihaz / SurfaceView) arka plan okunur kalsın diye dolgu koyulaşır.
-    final base = _blurOn
-        ? tint
-        : Color.alphaBlend(tint, const Color(0xCC0B1426));
+    final useBlur = blur && _blurOn;
     final inner = Container(
       padding: padding,
       decoration: BoxDecoration(
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circle ? null : BorderRadius.circular(r),
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color.alphaBlend(const Color(0x24FFFFFF), base), base],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tint, tintEnd ?? tint],
         ),
         border: Border.all(color: border, width: bw),
       ),
       child: child,
     );
-    final blurred = _blurOn
+    final blurred = useBlur
         ? BackdropFilter(
             filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
             child: inner)
         : inner;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        shape: circle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circle ? null : BorderRadius.circular(r),
-        boxShadow: shadow,
-      ),
-      child: circle
-          ? ClipOval(child: blurred)
-          : ClipRRect(borderRadius: BorderRadius.circular(r), child: blurred),
-    );
+    if (!useBlur) return inner; // bulanıklık yok: kırpma / ek katman da yok (hafif)
+    return circle
+        ? ClipOval(child: blurred)
+        : ClipRRect(borderRadius: BorderRadius.circular(r), child: blurred);
   }
 
   // Kumanda odağı: beyaz halka + mavi parıltı + hafif büyüme (cam görünüm bozulmaz).
-  List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) => sel
-      ? [BoxShadow(color: _vodBlue.withOpacity(a), blurRadius: 20 * u)]
-      : const [];
+  List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) =>
+      const []; // neon/gölge yok (kasma yapıyordu)
 
   Widget _vodPill(String t, double u) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
           r: 30 * u,
-          sigma: 14,
-          tint: const Color(0x66141B2B),
+          tint: const Color(0x8010172A),
+          border: const Color(0x38FFFFFF),
           padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
           child: Text(t,
               style: TextStyle(
@@ -1898,8 +1895,8 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-            sigma: 14,
-            tint: const Color(0x66141B2B),
+              tint: const Color(0x8010172A),
+            border: const Color(0x38FFFFFF),
             child: SizedBox(
               width: 46 * u,
               height: 46 * u,
@@ -1918,9 +1915,8 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-            sigma: 14,
-            tint: sel ? const Color(0x55FFFFFF) : const Color(0x40182238),
-            border: sel ? Colors.white : const Color(0x40FFFFFF),
+              tint: sel ? const Color(0x55FFFFFF) : const Color(0x24FFFFFF),
+            border: sel ? Colors.white : const Color(0x33FFFFFF),
             bw: sel ? 2.5 : 1.2,
             shadow: _vodGlow(sel, u),
             child: SizedBox(
@@ -1940,15 +1936,9 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-            sigma: 14,
-            tint: sel ? const Color(0x4DFFFFFF) : const Color(0x33142040),
+              tint: sel ? const Color(0x4DFFFFFF) : const Color(0x590A1226),
             border: sel ? Colors.white : _vodBlue,
             bw: 3 * u,
-            shadow: [
-              BoxShadow(
-                  color: _vodBlue.withOpacity(sel ? 0.75 : 0.45),
-                  blurRadius: (sel ? 26 : 20) * u),
-            ],
             child: SizedBox(
               width: 100 * u,
               height: 100 * u,
@@ -1977,9 +1967,8 @@ class _PlayerPageState extends State<PlayerPage> {
               child: _glass(
                 r: 0,
                 circle: true,
-                sigma: 14,
-                tint: sel ? const Color(0x55FFFFFF) : const Color(0x40182238),
-                border: sel ? Colors.white : const Color(0x40FFFFFF),
+                      tint: sel ? const Color(0x55FFFFFF) : const Color(0x24FFFFFF),
+                border: sel ? Colors.white : const Color(0x33FFFFFF),
                 bw: sel ? 2.5 : 1.2,
                 shadow: _vodGlow(sel, u, a: 0.5),
                 child: SizedBox(
@@ -2078,9 +2067,15 @@ class _PlayerPageState extends State<PlayerPage> {
         (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
     final meta = _playMetaOf(ch);
     final poster = meta?.poster ?? ch.logo;
-    var genre = _live ? ch.group : (meta?.genre ?? '');
-    if (!_live && genre.isEmpty) {
-      genre = ch.kind == Kind.series ? 'Dizi' : 'Film'; // bilgi gelene kadar yedek
+    var genre = '';
+    if (_live) {
+      genre = ch.group;
+    } else {
+      // Filmde: kategori adı + yanında tür (ör. "TR ☀ Film | 4K  •  Korku • Bilim Kurgu").
+      final cat = ch.kind == Kind.movie ? ch.group.trim() : '';
+      final gs = _genreTxt(meta?.genre ?? '');
+      genre = [if (cat.isNotEmpty) cat, if (gs.isNotEmpty) gs].join('  •  ');
+      if (genre.isEmpty) genre = ch.kind == Kind.series ? 'Dizi' : 'Film';
     }
     final title = _vodTitle(ch);
     final sub = _vodSub(ch);
@@ -2107,7 +2102,7 @@ class _PlayerPageState extends State<PlayerPage> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x8C000000), Color(0x00000000)],
+            colors: [Color(0x66000000), Color(0x00000000)],
           ),
         ),
         child: SafeArea(
@@ -2139,12 +2134,6 @@ class _PlayerPageState extends State<PlayerPage> {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10 * u),
-                      boxShadow: [
-                        BoxShadow(
-                            color: const Color(0x99000000),
-                            blurRadius: 18 * u,
-                            offset: Offset(0, 6 * u)),
-                      ],
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10 * u),
@@ -2224,36 +2213,16 @@ class _PlayerPageState extends State<PlayerPage> {
         ? const SizedBox.shrink()
         : _glass(
             r: 40 * u,
-            sigma: 14,
-            tint: const Color(0x40182238),
-            padding: EdgeInsets.fromLTRB(8 * u, 8 * u, 26 * u, 8 * u),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_live)
-                  const SizedBox(width: 8)
-                else ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(7 * u),
-                    child: SizedBox(
-                      width: 42 * u,
-                      height: 56 * u,
-                      child: posterImg(poster, cacheWidth: 120),
-                    ),
-                  ),
-                  SizedBox(width: 16 * u),
-                ],
-                Flexible(
-                  child: Text(genre,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 21 * u,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white)),
-                ),
-              ],
-            ),
+            tint: const Color(0x24FFFFFF),
+            border: const Color(0x33FFFFFF),
+            padding: EdgeInsets.symmetric(horizontal: 26 * u, vertical: 15 * u),
+            child: Text(genre,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 21 * u,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white)),
           );
 
     const ctlIcons = <IconData>[
@@ -2292,13 +2261,12 @@ class _PlayerPageState extends State<PlayerPage> {
                     padding: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
                     child: _glass(
                     r: 34 * u,
-                    sigma: 24,
-                    tint: const Color(0x73101A30),
-                    border: const Color(0x665AA9FF),
-                    bw: 1.4,
-                    shadow: const [
-                      BoxShadow(color: Color(0x402F8BFF), blurRadius: 30),
-                    ],
+                    blur: true,
+                    sigma: 4,
+                    tint: const Color(0xC70F1830),
+                    tintEnd: const Color(0xE6050A16),
+                    border: const Color(0x6674A8FF),
+                    bw: 1.3,
                     padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
