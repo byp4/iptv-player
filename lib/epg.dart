@@ -1234,20 +1234,27 @@ Future<void> epgSourceDialog(BuildContext context) async {
 }
 
 Future<void> showEpgSheet(BuildContext context, Channel c) {
-  return showModalBottomSheet<void>(
+  // Oynatıcı menüleriyle aynı cam yüzey; ekranı kaplamasın diye küçük pencere.
+  return showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.black,
-    elevation: 0,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.7,
-        child: _EpgSheet(channel: c),
-      ),
-    ),
+    builder: (ctx) {
+      final sz = MediaQuery.of(ctx).size;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+        child: _GlassSurface(
+          radius: 24 * _glassUnit(ctx),
+          child: SizedBox(
+            width: math.min(sz.width * 0.55, 680),
+            height: sz.height * 0.58,
+            child: _EpgSheet(channel: c),
+          ),
+        ),
+      );
+    },
   );
 }
 

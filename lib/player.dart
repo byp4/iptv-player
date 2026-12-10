@@ -2649,10 +2649,51 @@ class _VodPanelGlow extends CustomPainter {
       o.radius != radius || o.live != live;
 }
 
-// ---- Oynatıcı menüleri: alt panelle birebir aynı cam arka plan (renk, kenar, köşe ışığı) ----
+// ---- Oynatıcı menüleri / EPG: alt panelle birebir aynı cam arka plan (renk, kenar, köşe ışığı) ----
 const Color _kGlassTint = Color(0x800A0F18);
 const Color _kGlassTintEnd = Color(0x99060A10);
 const Color _kGlassBorder = Color(0x33A8C8FF);
+
+double _glassUnit(BuildContext context) =>
+    (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
+
+// Ortak cam yüzey: degrade dolgu + ince kenar + yalnızca sağ üst / sol alt köşe ışığı.
+class _GlassSurface extends StatelessWidget {
+  final double radius;
+  final Widget child;
+  const _GlassSurface({required this.radius, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_kGlassTint, _kGlassTintEnd],
+        ),
+        border: Border.all(color: _kGlassBorder, width: 1.3),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _VodPanelGlow(radius, false)),
+                ),
+              ),
+            ),
+            // Ink/odak vurgusu dolgunun üstüne çizilsin diye saydam Material.
+            Material(type: MaterialType.transparency, child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _GlassDialog extends StatelessWidget {
   final Widget? title;
@@ -2661,66 +2702,44 @@ class _GlassDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final u =
-        (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
-    final r = 34 * u; // alt panelle aynı köşe yuvarlaklığı
+    final u = _glassUnit(context);
     final ts = (Theme.of(context).textTheme.titleLarge ?? const TextStyle())
-        .copyWith(color: Colors.white);
+        .copyWith(color: Colors.white, fontSize: 20);
     return Dialog(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(r),
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [_kGlassTint, _kGlassTintEnd],
-            ),
-            border: Border.all(color: _kGlassBorder, width: 1.3),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(r),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: CustomPaint(painter: _VodPanelGlow(r, false)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
+      child: _GlassSurface(
+        radius: 24 * u,
+        child: IntrinsicWidth(
+          stepWidth: 56,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 260, maxWidth: 400),
+            child: ListTileTheme.merge(
+              dense: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (title != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 18, 22, 4),
+                      child: DefaultTextStyle(style: ts, child: title!),
+                    ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children,
+                      ),
                     ),
                   ),
-                ),
-                // Ink/odak vurgusu dolgunun üstüne çizilsin diye saydam Material.
-                Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (title != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-                          child: DefaultTextStyle(style: ts, child: title!),
-                        ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: children,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
