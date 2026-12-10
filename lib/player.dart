@@ -1872,12 +1872,15 @@ class _PlayerPageState extends State<PlayerPage> {
   List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) =>
       const []; // neon/gölge yok (kasma yapıyordu)
 
+  // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
   Widget _vodPill(String t, double u) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
           r: 30 * u,
-          tint: const Color(0x8010172A),
-          border: const Color(0x38FFFFFF),
+          tint: const Color(0x3DFFFFFF),
+          tintEnd: const Color(0x14FFFFFF),
+          border: const Color(0x73FFFFFF),
+          bw: 1.3,
           padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
           child: Text(t,
               style: TextStyle(
@@ -1895,8 +1898,10 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-              tint: const Color(0x8010172A),
-            border: const Color(0x38FFFFFF),
+            tint: const Color(0x3DFFFFFF),
+            tintEnd: const Color(0x14FFFFFF),
+            border: const Color(0x73FFFFFF),
+            bw: 1.3,
             child: SizedBox(
               width: 46 * u,
               height: 46 * u,
@@ -1906,7 +1911,9 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       );
 
-  Widget _vodSkip(IconData icon, bool sel, VoidCallback onTap, double u) =>
+  // Alt paneldeki yuvarlak cam düğme (oynat / önceki / sonraki).
+  Widget _vodGlassBtn(IconData icon, bool sel, VoidCallback onTap, double u,
+          {required double size, required double iconSize}) =>
       GestureDetector(
         onTap: onTap,
         child: AnimatedScale(
@@ -1915,42 +1922,31 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-              tint: sel ? const Color(0x55FFFFFF) : const Color(0x24FFFFFF),
-            border: sel ? Colors.white : const Color(0x33FFFFFF),
-            bw: sel ? 2.5 : 1.2,
-            shadow: _vodGlow(sel, u),
+            tint: sel ? const Color(0x59FFFFFF) : const Color(0x2EFFFFFF),
+            tintEnd: sel ? const Color(0x33FFFFFF) : const Color(0x0FFFFFFF),
+            border: sel ? Colors.white : const Color(0x8CFFFFFF),
+            bw: sel ? 2.6 : 1.5,
             child: SizedBox(
-              width: 62 * u,
-              height: 62 * u,
-              child: Icon(icon, size: 32 * u, color: Colors.white),
+              width: size * u,
+              height: size * u,
+              child: Icon(icon, size: iconSize * u, color: Colors.white),
             ),
           ),
         ),
       );
 
-  Widget _vodPlay(bool sel, VoidCallback onTap, double u) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedScale(
-          scale: sel ? 1.06 : 1.0,
-          duration: const Duration(milliseconds: 120),
-          child: _glass(
-            r: 0,
-            circle: true,
-              tint: sel ? const Color(0x4DFFFFFF) : const Color(0x590A1226),
-            border: sel ? Colors.white : _vodBlue,
-            bw: 3 * u,
-            child: SizedBox(
-              width: 100 * u,
-              height: 100 * u,
-              child: Icon(
-                  eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  size: 56 * u,
-                  color: Colors.white),
-            ),
-          ),
-        ),
-      );
+  Widget _vodSkip(IconData icon, bool sel, VoidCallback onTap, double u) =>
+      _vodGlassBtn(icon, sel, onTap, u, size: 62, iconSize: 32);
 
+  Widget _vodPlay(bool sel, VoidCallback onTap, double u) => _vodGlassBtn(
+      eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      sel,
+      onTap,
+      u,
+      size: 80,
+      iconSize: 46);
+
+  // Altyazı / Ses / Ekran / Ayarlar: dairesiz, yalnızca simge + yazı. Odakta cam halka belirir.
   Widget _vodCtl(
       IconData icon, String label, bool sel, VoidCallback onTap, double u,
       {Color? color}) {
@@ -1961,29 +1957,25 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedScale(
-              scale: sel ? 1.08 : 1.0,
+            AnimatedContainer(
               duration: const Duration(milliseconds: 120),
-              child: _glass(
-                r: 0,
-                circle: true,
-                      tint: sel ? const Color(0x55FFFFFF) : const Color(0x24FFFFFF),
-                border: sel ? Colors.white : const Color(0x33FFFFFF),
-                bw: sel ? 2.5 : 1.2,
-                shadow: _vodGlow(sel, u, a: 0.5),
-                child: SizedBox(
-                  width: 64 * u,
-                  height: 64 * u,
-                  child: Icon(icon, size: 28 * u, color: color ?? Colors.white),
-                ),
+              width: 64 * u,
+              height: 64 * u,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: sel ? const Color(0x40FFFFFF) : Colors.transparent,
+                border: Border.all(
+                    color: sel ? Colors.white : Colors.transparent,
+                    width: 2.4),
               ),
+              child: Icon(icon, size: 34 * u, color: color ?? Colors.white),
             ),
             SizedBox(height: 6 * u),
             Text(label,
                 style: TextStyle(
                     fontSize: 15 * u,
                     fontWeight: sel ? FontWeight.w700 : FontWeight.w400,
-                    color: sel ? Colors.white : Colors.white70)),
+                    color: Colors.white)),
           ],
         ),
       ),
@@ -2021,11 +2013,15 @@ class _PlayerPageState extends State<PlayerPage> {
                 children: [
                   Text(_fmtPlayerDur(shown), style: tx),
                   Expanded(
-                    child: ExcludeFocus(
+                    child: _SeekGlow(
+                      frac: mx > 0 ? v / mx : 0.0,
+                      u: u,
+                      on: dur.inMilliseconds > 0,
+                      child: ExcludeFocus(
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 4 * u,
-                          activeTrackColor: _vodBlue,
+                          activeTrackColor: const Color(0xFF4DA8FF),
                           inactiveTrackColor: const Color(0x33FFFFFF),
                           thumbColor: Colors.white,
                           overlayShape: SliderComponentShape.noOverlay,
@@ -2050,6 +2046,7 @@ class _PlayerPageState extends State<PlayerPage> {
                               : null,
                         ),
                       ),
+                    ),
                     ),
                   ),
                   Text(_fmtPlayerDur(dur), style: tx),
@@ -2263,10 +2260,19 @@ class _PlayerPageState extends State<PlayerPage> {
                     r: 34 * u,
                     blur: true,
                     sigma: 4,
-                    tint: const Color(0xC70F1830),
-                    tintEnd: const Color(0xE6050A16),
-                    border: const Color(0x6674A8FF),
+                    tint: const Color(0xC70B1428),
+                    tintEnd: const Color(0xE6040810),
+                    border: const Color(0x5990BFFF),
                     bw: 1.3,
+                    child: Stack(
+                    children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                            painter: _VodPanelGlow(34 * u, _live)),
+                      ),
+                    ),
+                    Padding(
                     padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -2325,6 +2331,9 @@ class _PlayerPageState extends State<PlayerPage> {
                           ],
                         ),
                       ],
+                    ),
+                    ),
+                    ],
                     ),
                     ),
                   );
@@ -2572,4 +2581,136 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
   }
+}
+
+// ---- Film oynatıcısı alt panel parıltıları (gölge / bulanıklık YOK: yalnızca gradyan, hafif) ----
+// Köşeler hafif parlak; sol üstten ortaya doğru mavi ışık; oynat düğmesinin altında yumuşak
+// mavi ışık; sağ alt köşede parlak mavi ışık.
+class _VodPanelGlow extends CustomPainter {
+  final double radius;
+  final bool live;
+  const _VodPanelGlow(this.radius, this.live);
+
+  void _blob(Canvas c, Offset center, double rx, double ry, Color col,
+      {List<double>? stops}) {
+    if (rx <= 0 || ry <= 0) return;
+    c.save();
+    c.translate(center.dx, center.dy);
+    c.scale(1, ry / rx);
+    final rect = Rect.fromCircle(center: Offset.zero, radius: rx);
+    c.drawCircle(
+        Offset.zero,
+        rx,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [col, col.withOpacity(col.opacity * 0.35), col.withOpacity(0)],
+            stops: stops ?? const [0.0, 0.45, 1.0],
+          ).createShader(rect));
+    c.restore();
+  }
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    canvas.save();
+    canvas.clipRRect(
+        RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)));
+    // köşeler: hafif parlak
+    _blob(canvas, Offset(0, h), w * 0.10, h * 0.55, const Color(0x402F8BFF));
+    _blob(canvas, Offset(w, 0), w * 0.10, h * 0.55, const Color(0x332F8BFF));
+    // sol üst: ortaya doğru parlak mavi
+    _blob(canvas, Offset(w * 0.03, 0), w * 0.24, h * 0.60,
+        const Color(0x7A3B9BFF));
+    // oynat düğmesinin altı: yumuşak parlak ışık (çizgi değil)
+    _blob(canvas, Offset(w * 0.5, h), w * 0.11, h * 0.70,
+        const Color(0x802F8BFF));
+    _blob(canvas, Offset(w * 0.5, h), w * 0.05, h * 0.34,
+        const Color(0xCC5AB0FF));
+    // sağ alt köşe: parlak mavi
+    _blob(canvas, Offset(w * 0.93, h), w * 0.10, h * 0.55,
+        const Color(0x802F8BFF));
+    _blob(canvas, Offset(w * 0.93, h), w * 0.045, h * 0.26,
+        const Color(0xD05AB0FF));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _VodPanelGlow o) =>
+      o.radius != radius || o.live != live;
+}
+
+// İlerleme çubuğunu izleyen parlak mavi ışık: dolu kısmın hafif parıltısı + iğnenin ucunda ışık.
+class _SeekGlow extends StatelessWidget {
+  final double frac;
+  final double u;
+  final bool on;
+  final Widget child;
+  const _SeekGlow(
+      {required this.frac,
+      required this.u,
+      required this.on,
+      required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(painter: _SeekGlowPainter(frac, u)),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _SeekGlowPainter extends CustomPainter {
+  final double frac;
+  final double u;
+  const _SeekGlowPainter(this.frac, this.u);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = 10 * u; // iğne yarıçapı: Slider izi bu kadar içeriden başlar
+    final x = r + frac.clamp(0.0, 1.0) * (s.width - 2 * r);
+    final cy = s.height / 2;
+    // dolu kısmın etrafında yumuşak parıltı
+    final band = Rect.fromLTRB(r, cy - 9 * u, x, cy + 9 * u);
+    if (band.width > 1) {
+      c.drawRect(
+          band,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x002F8BFF), Color(0x662F8BFF), Color(0x002F8BFF)],
+            ).createShader(band));
+      // iğneye doğru parlaklaşan kuyruk
+      final tail = Rect.fromLTRB(math.max(r, x - 150 * u), cy - 5 * u, x, cy + 5 * u);
+      c.drawRect(
+          tail,
+          Paint()
+            ..shader = const LinearGradient(
+              colors: [Color(0x003B9BFF), Color(0xB36AB8FF)],
+            ).createShader(tail));
+    }
+    // iğnenin ucundaki ışık
+    final orb = Rect.fromCircle(center: Offset(x, cy), radius: 30 * u);
+    c.drawCircle(
+        Offset(x, cy),
+        30 * u,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xC26AB8FF), Color(0x552F8BFF), Color(0x002F8BFF)],
+            stops: [0.0, 0.4, 1.0],
+          ).createShader(orb));
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeekGlowPainter o) => o.frac != frac || o.u != u;
 }
