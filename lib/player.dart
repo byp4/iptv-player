@@ -1837,7 +1837,7 @@ class _PlayerPageState extends State<PlayerPage> {
     Color border = const Color(0x40FFFFFF),
     double bw = 1.2,
     List<BoxShadow>? shadow,
-    double sigma = 4,
+    double sigma = 1.2,
     bool blur = false, // yalnızca alt panelde: her BackdropFilter GPU'yu yorar
     EdgeInsetsGeometry? padding,
     bool circle = false,
@@ -1876,16 +1876,16 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _vodPill(String t, double u) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
-          r: 30 * u,
-          tint: const Color(0x3DFFFFFF),
-          tintEnd: const Color(0x14FFFFFF),
-          border: const Color(0x73FFFFFF),
-          bw: 1.3,
-          padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
+          r: 24 * u,
+          tint: const Color(0x4D2A303C),
+          tintEnd: const Color(0x331A1F2A),
+          border: const Color(0x2EFFFFFF),
+          bw: 1.1,
+          padding: EdgeInsets.symmetric(horizontal: 20 * u, vertical: 10 * u),
           child: Text(t,
               style: TextStyle(
                   fontSize: 19 * u,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: Colors.white)),
         ),
       );
@@ -1898,10 +1898,10 @@ class _PlayerPageState extends State<PlayerPage> {
           child: _glass(
             r: 0,
             circle: true,
-            tint: const Color(0x3DFFFFFF),
-            tintEnd: const Color(0x14FFFFFF),
-            border: const Color(0x73FFFFFF),
-            bw: 1.3,
+            tint: const Color(0x4D2A303C),
+            tintEnd: const Color(0x331A1F2A),
+            border: const Color(0x2EFFFFFF),
+            bw: 1.1,
             child: SizedBox(
               width: 46 * u,
               height: 46 * u,
@@ -2259,7 +2259,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     child: _glass(
                     r: 34 * u,
                     blur: true,
-                    sigma: 4,
+                    sigma: 1.2,
                     tint: const Color(0xC70B1428),
                     tintEnd: const Color(0xE6040810),
                     border: const Color(0x5990BFFF),
