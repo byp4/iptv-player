@@ -1128,7 +1128,9 @@ class _PlayerPageState extends State<PlayerPage> {
         }
       }
     }
-    app.addRecent(c.url);
+    // addRecent tüm uygulamayı (arkadaki ekranlar dahil) yeniden çizdirir: açılış anında
+    // saniyelik takılma yapıyordu. Oynatma oturduktan sonra yap.
+    Future.delayed(const Duration(seconds: 6), () => app.addRecent(c.url));
     if (!_live && reopen) _resumeFlow(c);
     if (!_live) _ensureVodMeta(c);
     if (_live) EpgService.forChannel(c).then((l) {
@@ -1428,7 +1430,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = eng.subSel;
     final t = await showDialog<ETrack>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Altyazı'),
         children: [
           for (final x in tracks)
@@ -1456,7 +1458,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = eng.audioSel;
     final t = await showDialog<ETrack>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Ses / dublaj'),
         children: [
           for (final x in tracks)
@@ -1494,7 +1496,7 @@ class _PlayerPageState extends State<PlayerPage> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => SimpleDialog(
+        builder: (ctx, setSt) => _GlassDialog(
           title: const Text('Ekran modu'),
           children: [
             SwitchListTile(
@@ -1540,7 +1542,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = eng.rate;
     final v = await showDialog<double>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Oynatma hızı'),
         children: [
           for (final r in rates)
@@ -1577,7 +1579,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = app.s('live_buf', 'balanced');
     final v = await showDialog<String>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Canlı yayın tamponu'),
         children: [
           for (final e in o.entries)
@@ -1607,7 +1609,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = eng.isMedia3 ? 'media3' : 'mpv';
     final v = await showDialog<String>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Oynatıcı motoru (bu içerik için)'),
         children: [
           for (final e in o.entries)
@@ -1645,7 +1647,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final cur = app.s('hwdec', 'auto');
     final v = await showDialog<String>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => _GlassDialog(
         title: const Text('Video çözücü'),
         children: [
           for (final e in o.entries)
@@ -1704,13 +1706,13 @@ class _PlayerPageState extends State<PlayerPage> {
               'Altyazı boyutu',
               kSubSizeOpts[app.s('sub_size', 'medium')],
               () => chooseOption(context, 'Altyazı boyutu', 'sub_size',
-                  kSubSizeOpts, 'medium')),
+                  kSubSizeOpts, 'medium', glass: true)),
           _PItem(
               Icons.palette,
               'Altyazı rengi',
               kSubColorOpts[app.s('sub_color', 'white')],
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
-                  kSubColorOpts, 'white')),
+                  kSubColorOpts, 'white', glass: true)),
           if (!_live)
             _PItem(Icons.lock_outline, 'Ekranı kilitle', null, () async => _lock()),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
@@ -1720,7 +1722,7 @@ class _PlayerPageState extends State<PlayerPage> {
         ];
         final a = await showDialog<Future<void> Function()>(
           context: context,
-          builder: (ctx) => SimpleDialog(
+          builder: (ctx) => _GlassDialog(
             title: const Text('Oynatıcı ayarları'),
             children: [
               for (final it in items)
@@ -2274,9 +2276,9 @@ class _PlayerPageState extends State<PlayerPage> {
                     r: 34 * u,
                     blur: false, // BackdropFilter video üstünde her karede GPU'yu yorar
                     sigma: 1.2,
-                    tint: const Color(0x800A0F18),
-                    tintEnd: const Color(0x99060A10),
-                    border: const Color(0x33A8C8FF),
+                    tint: _kGlassTint,
+                    tintEnd: _kGlassTintEnd,
+                    border: _kGlassBorder,
                     bw: 1.3,
                     child: Stack(
                     children: [
@@ -2645,4 +2647,84 @@ class _VodPanelGlow extends CustomPainter {
   @override
   bool shouldRepaint(covariant _VodPanelGlow o) =>
       o.radius != radius || o.live != live;
+}
+
+// ---- Oynatıcı menüleri: alt panelle birebir aynı cam arka plan (renk, kenar, köşe ışığı) ----
+const Color _kGlassTint = Color(0x800A0F18);
+const Color _kGlassTintEnd = Color(0x99060A10);
+const Color _kGlassBorder = Color(0x33A8C8FF);
+
+class _GlassDialog extends StatelessWidget {
+  final Widget? title;
+  final List<Widget> children;
+  const _GlassDialog({this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final u =
+        (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
+    final r = 34 * u; // alt panelle aynı köşe yuvarlaklığı
+    final ts = (Theme.of(context).textTheme.titleLarge ?? const TextStyle())
+        .copyWith(color: Colors.white);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(r),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [_kGlassTint, _kGlassTintEnd],
+            ),
+            border: Border.all(color: _kGlassBorder, width: 1.3),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(r),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: CustomPaint(painter: _VodPanelGlow(r, false)),
+                    ),
+                  ),
+                ),
+                // Ink/odak vurgusu dolgunun üstüne çizilsin diye saydam Material.
+                Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (title != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+                          child: DefaultTextStyle(style: ts, child: title!),
+                        ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: children,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

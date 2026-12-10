@@ -346,13 +346,12 @@ Future<String?> newPinDialog(BuildContext context) {
 
 Future<void> chooseOption(BuildContext context, String title, String key,
     Map<String, String> opts, String def,
-    {bool reload = false}) async {
+    {bool reload = false, bool glass = false}) async {
   final cur = app.s(key, def);
   final v = await showDialog<String>(
     context: context,
-    builder: (ctx) => SimpleDialog(
-      title: Text(title),
-      children: [
+    builder: (ctx) {
+      final items = <Widget>[
         for (final e in opts.entries)
           ListTile(
             title: Text(e.value),
@@ -360,8 +359,11 @@ Future<void> chooseOption(BuildContext context, String title, String key,
                 e.key == cur ? Icon(Icons.check, color: kAccent) : null,
             onTap: () => Navigator.pop(ctx, e.key),
           ),
-      ],
-    ),
+      ];
+      return glass
+          ? _GlassDialog(title: Text(title), children: items)
+          : SimpleDialog(title: Text(title), children: items);
+    },
   );
   if (v != null && v != cur) {
     await app.setS(key, v);
