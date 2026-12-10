@@ -559,7 +559,7 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() {
       _ui = true;
       _row = 1;
-      _sel = _live ? 1 : 0; // canlıda 'Oynat/Durdur', filmde de ilk düğme o
+      _sel = 1; // ilk seçili düğme 'Oynat/Durdur'
     });
     _poke();
   }
@@ -1200,6 +1200,19 @@ class _PlayerPageState extends State<PlayerPage> {
     _poke();
   }
 
+  // Film/dizi: sabit adımla (5 sn) geri/ileri sar.
+  void _seekBy(int sec) {
+    final dur = eng.duration;
+    var t = (_scrubTo ?? eng.position) + Duration(seconds: sec);
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    _holdTimer?.cancel();
+    setState(() => _scrubTo = t);
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(milliseconds: 400), _commitScrub);
+    _poke();
+  }
+
   void _commitScrub() {
     _scrubTimer?.cancel();
     final t = _scrubTo;
@@ -1219,13 +1232,19 @@ class _PlayerPageState extends State<PlayerPage> {
     final fav = app.isFav(ch.url);
     final playing = eng.playing;
     return [
-      if (_live) _Act(Icons.skip_previous, 'Önceki', () => _step(-1)),
+      if (_live)
+        _Act(Icons.skip_previous, 'Önceki', () => _step(-1))
+      else
+        _Act(Icons.replay_5_rounded, '5 sn geri', () => _seekBy(-5)),
       _Act(playing ? Icons.pause : Icons.play_arrow, playing ? 'Durdur' : 'Oynat',
           () {
         eng.playOrPause();
         _poke();
       }),
-      if (_live) _Act(Icons.skip_next, 'Sonraki', () => _step(1)),
+      if (_live)
+        _Act(Icons.skip_next, 'Sonraki', () => _step(1))
+      else
+        _Act(Icons.forward_5_rounded, '5 sn ileri', () => _seekBy(5)),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       if (_live)
@@ -2013,11 +2032,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 children: [
                   Text(_fmtPlayerDur(shown), style: tx),
                   Expanded(
-                    child: _SeekGlow(
-                      frac: mx > 0 ? v / mx : 0.0,
-                      u: u,
-                      on: dur.inMilliseconds > 0,
-                      child: ExcludeFocus(
+                    child: ExcludeFocus(
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 4 * u,
@@ -2046,7 +2061,6 @@ class _PlayerPageState extends State<PlayerPage> {
                               : null,
                         ),
                       ),
-                    ),
                     ),
                   ),
                   Text(_fmtPlayerDur(dur), style: tx),
@@ -2260,9 +2274,9 @@ class _PlayerPageState extends State<PlayerPage> {
                     r: 34 * u,
                     blur: false, // BackdropFilter video üstünde her karede GPU'yu yorar
                     sigma: 1.2,
-                    tint: const Color(0xC70B1428),
-                    tintEnd: const Color(0xE6040810),
-                    border: const Color(0x5990BFFF),
+                    tint: const Color(0x800A0F18),
+                    tintEnd: const Color(0x99060A10),
+                    border: const Color(0x33A8C8FF),
                     bw: 1.3,
                     child: Stack(
                     children: [
@@ -2292,33 +2306,38 @@ class _PlayerPageState extends State<PlayerPage> {
                                 child: leftPill,
                               ),
                             ),
-                            if (_live) ...[
-                              _vodSkip(Icons.skip_previous_rounded,
-                                  onBtns && sel == 0, acts[0].onTap, u),
-                              SizedBox(width: 18 * u),
-                              _vodPlay(onBtns && sel == 1, acts[1].onTap, u),
-                              SizedBox(width: 18 * u),
-                              _vodSkip(Icons.skip_next_rounded,
-                                  onBtns && sel == 2, acts[2].onTap, u),
-                            ] else
-                              _vodPlay(onBtns && sel == 0, acts[0].onTap, u),
+                            _vodSkip(
+                                _live
+                                    ? Icons.skip_previous_rounded
+                                    : Icons.replay_5_rounded,
+                                onBtns && sel == 0,
+                                acts[0].onTap,
+                                u),
+                            SizedBox(width: 18 * u),
+                            _vodPlay(onBtns && sel == 1, acts[1].onTap, u),
+                            SizedBox(width: 18 * u),
+                            _vodSkip(
+                                _live
+                                    ? Icons.skip_next_rounded
+                                    : Icons.forward_5_rounded,
+                                onBtns && sel == 2,
+                                acts[2].onTap,
+                                u),
                             Expanded(
                               child: Align(
                                 alignment: Alignment.centerRight,
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    for (int i = _live ? 3 : 1;
-                                        i < acts.length;
-                                        i++) ...[
-                                      if (i > (_live ? 3 : 1))
+                                    for (int i = 3; i < acts.length; i++) ...[
+                                      if (i > 3)
                                         Container(
                                             width: 1,
                                             height: 56 * u,
                                             color: const Color(0x33FFFFFF)),
                                       _vodCtl(
-                                          !_live && i - 1 < ctlIcons.length
-                                              ? ctlIcons[i - 1]
+                                          !_live && i - 3 < ctlIcons.length
+                                              ? ctlIcons[i - 3]
                                               : acts[i].icon,
                                           acts[i].label,
                                           onBtns && sel == i,
@@ -2617,102 +2636,13 @@ class _VodPanelGlow extends CustomPainter {
     canvas.save();
     canvas.clipRRect(
         RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)));
-    // köşeler: hafif parlak
-    _blob(canvas, Offset(0, h), w * 0.10, h * 0.55, const Color(0x402F8BFF));
-    _blob(canvas, Offset(w, 0), w * 0.10, h * 0.55, const Color(0x332F8BFF));
-    // sol üst: ortaya doğru parlak mavi
-    _blob(canvas, Offset(w * 0.03, 0), w * 0.24, h * 0.60,
-        const Color(0x7A3B9BFF));
-    // oynat düğmesinin altı: yumuşak parlak ışık (çizgi değil)
-    _blob(canvas, Offset(w * 0.5, h), w * 0.11, h * 0.70,
-        const Color(0x802F8BFF));
-    _blob(canvas, Offset(w * 0.5, h), w * 0.05, h * 0.34,
-        const Color(0xCC5AB0FF));
-    // sağ alt köşe: parlak mavi
-    _blob(canvas, Offset(w * 0.93, h), w * 0.10, h * 0.55,
-        const Color(0x802F8BFF));
-    _blob(canvas, Offset(w * 0.93, h), w * 0.045, h * 0.26,
-        const Color(0xD05AB0FF));
+    // yalnızca sağ üst ve sol alt köşede hafif mavi ışık (tek katman, ucuz)
+    _blob(canvas, Offset(w, 0), w * 0.16, h * 0.80, const Color(0x403B9BFF));
+    _blob(canvas, Offset(0, h), w * 0.16, h * 0.80, const Color(0x403B9BFF));
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _VodPanelGlow o) =>
       o.radius != radius || o.live != live;
-}
-
-// İlerleme çubuğunu izleyen parlak mavi ışık: dolu kısmın hafif parıltısı + iğnenin ucunda ışık.
-class _SeekGlow extends StatelessWidget {
-  final double frac;
-  final double u;
-  final bool on;
-  final Widget child;
-  const _SeekGlow(
-      {required this.frac,
-      required this.u,
-      required this.on,
-      required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!on) return child;
-    return Stack(
-      alignment: Alignment.center,
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(painter: _SeekGlowPainter(frac, u)),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
-}
-
-class _SeekGlowPainter extends CustomPainter {
-  final double frac;
-  final double u;
-  const _SeekGlowPainter(this.frac, this.u);
-
-  @override
-  void paint(Canvas c, Size s) {
-    final r = 10 * u; // iğne yarıçapı: Slider izi bu kadar içeriden başlar
-    final x = r + frac.clamp(0.0, 1.0) * (s.width - 2 * r);
-    final cy = s.height / 2;
-    // dolu kısmın etrafında yumuşak parıltı
-    final band = Rect.fromLTRB(r, cy - 9 * u, x, cy + 9 * u);
-    if (band.width > 1) {
-      c.drawRect(
-          band,
-          Paint()
-            ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x002F8BFF), Color(0x662F8BFF), Color(0x002F8BFF)],
-            ).createShader(band));
-      // iğneye doğru parlaklaşan kuyruk
-      final tail = Rect.fromLTRB(math.max(r, x - 150 * u), cy - 5 * u, x, cy + 5 * u);
-      c.drawRect(
-          tail,
-          Paint()
-            ..shader = const LinearGradient(
-              colors: [Color(0x003B9BFF), Color(0xB36AB8FF)],
-            ).createShader(tail));
-    }
-    // iğnenin ucundaki ışık
-    final orb = Rect.fromCircle(center: Offset(x, cy), radius: 30 * u);
-    c.drawCircle(
-        Offset(x, cy),
-        30 * u,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0xC26AB8FF), Color(0x552F8BFF), Color(0x002F8BFF)],
-            stops: [0.0, 0.4, 1.0],
-          ).createShader(orb));
-  }
-
-  @override
-  bool shouldRepaint(covariant _SeekGlowPainter o) => o.frac != frac || o.u != u;
 }
