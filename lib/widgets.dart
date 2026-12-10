@@ -176,6 +176,7 @@ class FocusTile extends StatefulWidget {
   final bool autofocus;
   final double radius;
   final VoidCallback? onFocus; // odak bu kutucuğa gelince
+  final FocusNode? focusNode;
   const FocusTile({
     super.key,
     required this.child,
@@ -184,6 +185,7 @@ class FocusTile extends StatefulWidget {
     this.autofocus = false,
     this.radius = 24,
     this.onFocus,
+    this.focusNode,
   });
   @override
   State<FocusTile> createState() => _FocusTileState();
@@ -210,6 +212,7 @@ class _FocusTileState extends State<FocusTile> {
           color: Colors.transparent,
           child: InkWell(
             autofocus: widget.autofocus,
+            focusNode: widget.focusNode,
             borderRadius: BorderRadius.circular(widget.radius),
             onFocusChange: (v) {
               setState(() => _f = v);

@@ -67,11 +67,41 @@ class SettingsView extends StatefulWidget {
 class _SettingsViewState extends State<SettingsView> {
   int _tab = 0;
   final ScrollController _tabScroll = ScrollController();
+  // Sekme düğmeleri için odak düğümleri: içerikten yukarı çıkınca odak, geometrik olarak
+  // en yakın (ortadaki "Dil") sekmeye değil, seçili sekmeye dönsün.
+  final Map<int, FocusNode> _tabNodes = {};
+  FocusNode _tabNode(int i) => _tabNodes.putIfAbsent(i, () => FocusNode());
 
   @override
   void dispose() {
     _tabScroll.dispose();
+    for (final n in _tabNodes.values) {
+      n.dispose();
+    }
     super.dispose();
+  }
+
+  // İçerikte en üst satırdayken YUKARI: seçili sekmeye geç. Üstünde başka öğe varsa
+  // varsayılan gezinme çalışır.
+  KeyEventResult _contentKey(FocusNode wrapper, KeyEvent e) {
+    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final f = FocusManager.instance.primaryFocus;
+    if (f == null) return KeyEventResult.ignored;
+    try {
+      final r = f.rect;
+      for (final n in wrapper.traversalDescendants) {
+        if (identical(n, f) || !n.canRequestFocus) continue;
+        if (n.rect.bottom <= r.top + 4) return KeyEventResult.ignored; // üstte öğe var
+      }
+    } catch (_) {
+      return KeyEventResult.ignored;
+    }
+    final t = _tabNodes[_tab];
+    if (t == null || !t.canRequestFocus) return KeyEventResult.ignored;
+    t.requestFocus();
+    return KeyEventResult.handled;
   }
 
   // Kumandayla sekmeler arasında gezerken üst menüyü düzgün kaydırır:
@@ -578,6 +608,7 @@ class _SettingsViewState extends State<SettingsView> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: Builder(builder: (tc) => FocusTile(
+                        focusNode: _tabNode(i),
                         gradient: i == _tab ? _gSel : _gUnsel,
                         radius: 26,
                         onFocus: () => _tabFocused(tc, i),
@@ -604,9 +635,14 @@ class _SettingsViewState extends State<SettingsView> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    children: _content(context),
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: _contentKey,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      children: _content(context),
+                    ),
                   ),
                 ),
               ),

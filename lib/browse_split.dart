@@ -389,10 +389,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
                 }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'hide', child: Text('Kategorileri gizle / göster')),
-                PopupMenuItem(value: 'sort', child: Text('Kategori sıralaması')),
-                PopupMenuItem(value: 'isort', child: Text('Afişleri sırala')),
-                PopupMenuItem(value: 'reload', child: Text('Listeyi yenile')),
+                PopupMenuItem(value: 'hide', child: Row(children: [Icon(Icons.visibility_outlined, size: 20, color: Colors.white70), SizedBox(width: 12), Text('Kategorileri gizle / göster')])),
+                PopupMenuItem(value: 'sort', child: Row(children: [Icon(Icons.format_list_numbered, size: 20, color: Colors.white70), SizedBox(width: 12), Text('Kategori sıralaması')])),
+                PopupMenuItem(value: 'isort', child: Row(children: [Icon(Icons.sort, size: 20, color: Colors.white70), SizedBox(width: 12), Text('Afişleri sırala')])),
+                PopupMenuItem(value: 'reload', child: Row(children: [Icon(Icons.refresh, size: 20, color: Colors.white70), SizedBox(width: 12), Text('Listeyi yenile')])),
               ],
             ),
           ],

@@ -295,6 +295,39 @@ class _PremiumScreenState extends State<PremiumScreen> {
   int _msgIdx = 0;
   final ScrollController _leftSc = ScrollController();
   final ScrollController _rightSc = ScrollController();
+  // Paket kartları için açık odak düğümleri: sol/sağ tuşları geometriye bırakılmadan
+  // doğrudan komşu karta geçer (kumandayla paket seçilemiyordu).
+  final Map<String, FocusNode> _planFn = {
+    for (final p in kPlans) p.id: FocusNode(debugLabel: 'plan_${p.id}'),
+  };
+
+  // Paket satırında sol/sağ: komşu karta geç. Kenarlarda varsayılan gezinme çalışsın.
+  KeyEventResult _planKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final dir = k == LogicalKeyboardKey.arrowLeft
+        ? -1
+        : (k == LogicalKeyboardKey.arrowRight ? 1 : 0);
+    if (dir == 0) return KeyEventResult.ignored;
+    final i = kPlans.indexWhere((p) => _planFn[p.id]!.hasFocus);
+    if (i < 0) return KeyEventResult.ignored;
+    final j = i + dir;
+    if (j < 0 || j >= kPlans.length) return KeyEventResult.ignored;
+    _planFn[kPlans[j].id]!.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  // Sol sütundan sağa basınca seçili paket kartına geç.
+  KeyEventResult _leftKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e.logicalKey != LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.ignored;
+    }
+    final fn = _planFn[_sel];
+    if (fn == null || !fn.canRequestFocus) return KeyEventResult.ignored;
+    fn.requestFocus();
+    return KeyEventResult.handled;
+  }
 
   // Kumandayla en üstteki öğeye gelince sayfayı da en başa kaydır:
   // yoksa üstteki başlık/uyarı yarım görünür kalıyordu.
@@ -320,6 +353,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
     _auto?.cancel();
     _leftSc.dispose();
     _rightSc.dispose();
+    for (final n in _planFn.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -488,7 +524,12 @@ class _PremiumScreenState extends State<PremiumScreen> {
                               Expanded(
                                   flex: 5,
                                   child: SingleChildScrollView(
-                                      controller: _leftSc, child: _left())),
+                                      controller: _leftSc,
+                                      child: Focus(
+                                          canRequestFocus: false,
+                                          skipTraversal: true,
+                                          onKeyEvent: _leftKey,
+                                          child: _left()))),
                               const SizedBox(width: 22),
                               Expanded(
                                   flex: 6,
@@ -762,14 +803,19 @@ class _PremiumScreenState extends State<PremiumScreen> {
         const Text('Paketini seç',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (int i = 0; i < kPlans.length; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Expanded(child: _planTile(kPlans[i])),
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _planKey,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < kPlans.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: _planTile(kPlans[i])),
+              ],
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 16),
         const Text('Premium ile neler kazanırsın?',
@@ -861,16 +907,25 @@ class _PremiumScreenState extends State<PremiumScreen> {
         if (_sel != p.id) setState(() => _sel = p.id); // kumandada odak = seçim
       },
       autofocus: p.id == 'yearly',
+      focusNode: _planFn[p.id],
       radius: 16,
       padding: EdgeInsets.zero,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          color: on ? kAccent.withOpacity(0.22) : Colors.transparent,
-          border: Border.all(
-              color: on ? kAccent : Colors.transparent, width: 2),
-        ),
+      child: ListenableBuilder(
+        listenable: _planFn[p.id]!,
+        builder: (context, child) {
+          final f = _planFn[p.id]!.hasFocus;
+          return Container(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(15),
+              color: on ? kAccent.withOpacity(0.22) : Colors.transparent,
+              border: Border.all(
+                  color: f ? Colors.white : (on ? kAccent : Colors.transparent),
+                  width: f ? 3 : 2),
+            ),
+            child: child,
+          );
+        },
         child: Column(
           children: [
             SizedBox(
