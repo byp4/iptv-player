@@ -488,7 +488,6 @@ class EpgService {
     final ok = sorted.any(
         (p) => !p.start.add(d).isAfter(now) && p.stop.add(d).isAfter(now));
     if (!ok) return l;
-    _learnSkew(d);
     return [
       for (final p in l) Programme(p.title, p.start.add(d), p.stop.add(d), p.desc)
     ];
@@ -509,55 +508,6 @@ class EpgService {
       out.add(p);
     }
     return out;
-  }
-
-  // Öğrenilen saat kayması (hesap başına): kısa EPG'den (Stalker/Xtream, ilk kayıt = yayındaki
-  // program) bulunur ve XMLTV verisine de uygulanır; çünkü aynı sağlayıcının XMLTV'si de aynı
-  // şekilde kaymış olur.
-  static String get _skewKey => 'epg_skew_${app.active?.id ?? ''}';
-  static Duration get _skew =>
-      Duration(minutes: int.tryParse(app.s(_skewKey)) ?? 0);
-
-  static void _learnSkew(Duration d) {
-    if (_skew == d) return;
-    app.setS(_skewKey, '${d.inMinutes}');
-    _cache.clear();
-    _cacheAt.clear();
-    _inflight.clear();
-    AppDb.exec('DELETE FROM epg_short');
-    ready.value++;
-  }
-
-  static List<Programme> _shift(List<Programme> l) {
-    final d = _skew;
-    if (d == Duration.zero || l.isEmpty) return l;
-    return [
-      for (final p in l) Programme(p.title, p.start.add(d), p.stop.add(d), p.desc)
-    ];
-  }
-
-  // Rehber açılırken birkaç kanalın kısa EPG'sine bakıp kaymayı öğrenir (XMLTV iner inmez
-  // doğru saatlerle gösterilsin diye).
-  static Future<void> _probeSkew() async {
-    final a = app.active;
-    var n = 0;
-    for (final c in app.channels) {
-      if (c.kind != Kind.live) continue;
-      if (++n > 12) break;
-      try {
-        List<Programme> l = [];
-        if (c.url.startsWith('http://127.0.0.1:${StalkerProxy.port}/')) {
-          l = await _stalker(c);
-        } else if (a != null && a.type == 'xtream') {
-          final id = RegExp(r'/(\d+)(?:\.\w+)?(?:\?.*)?$').firstMatch(c.url)?.group(1);
-          if (id != null) l = _unskew(await _xtream(a, id));
-        } else {
-          final x = await _xtreamFromM3u(a, c);
-          if (x != null) l = _unskew(x);
-        }
-        if (l.isNotEmpty) return;
-      } catch (_) {}
-    }
   }
 
   static final Map<String, Future<List<Programme>>> _inflight = {};
@@ -960,9 +910,8 @@ class EpgService {
       // Veritabanında hazır kopya yoksa indirme/işleme listenin ilk açılışıyla yarışmasın:
       // biraz bekle (kullanıcı bu sırada rehbere girerse istek zaten kendisi başlatır).
       if (_xmltvUrl != url && !_attach(url)) {
-        status = '5 sn sonra başlayacak…';
-        await _probeSkew();
-        await Future.delayed(const Duration(seconds: 5));
+        status = '25 sn sonra başlayacak…';
+        await Future.delayed(const Duration(seconds: 25));
         if (playerActive) {
           status = 'oynatıcı açık, sonra denenecek';
           return;
@@ -1008,7 +957,7 @@ class EpgService {
           'SELECT title, st, en, descr FROM epg_prog '
           'WHERE gen = ? AND cid = ? AND en > ? ORDER BY st',
           [_gen, cid, _from]);
-      return _shift(_rows(rs.rows));
+      return _rows(rs.rows);
     } catch (_) {
       return [];
     }
@@ -1064,7 +1013,7 @@ class EpgService {
         if (!seen.add('${r[1]}|${r[2]}')) continue;
         out.add(_rows([r]).first);
       }
-      return _shift(out);
+      return out;
     } catch (_) {
       return [];
     }

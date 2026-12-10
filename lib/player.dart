@@ -10,6 +10,33 @@ const kAspectOpts = {
   'zoom': 'Yakınlaştır',
 };
 
+// ---- Film / dizi oynatıcısında gösterilen ek bilgi (poster, yıl, tür) ----
+// Detay sayfaları oynatmadan hemen önce kaydeder; oynatıcı buradan okur.
+class PlayMeta {
+  final String? poster;
+  final String year;
+  final String genre;
+  const PlayMeta({this.poster, this.year = '', this.genre = ''});
+}
+
+final Map<String, PlayMeta> _playMeta = {};
+
+void stashPlayMeta(Channel it, Map<String, dynamic> info) {
+  final raw = _ms(info, ['releasedate', 'releaseDate', 'release_date', 'year']);
+  final year = RegExp(r'(19|20)\d{2}').firstMatch(raw)?.group(0) ?? '';
+  final genre = _ms(info, ['genre'])
+      .split(RegExp(r'[,/|;]'))
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .take(2)
+      .join(' • ');
+  _playMeta[it.kind == Kind.series ? 'series:${it.name}' : it.url] =
+      PlayMeta(poster: it.logo, year: year, genre: genre);
+}
+
+PlayMeta? _playMetaOf(Channel c) =>
+    c.kind == Kind.series ? _playMeta['series:${c.group}'] : _playMeta[c.url];
+
 int stableHash(String s) {
   var h = 5381;
   for (final c in s.codeUnits) {
@@ -316,6 +343,7 @@ class _PlayerPageState extends State<PlayerPage> {
   String _fps = '';
   String _aud = '';
   String _qual = '';
+  String _acodec = '';
   Timer? _holdTimer;
   Duration? _scrubTo; // ilerleme çubuğunda gösterilen hedef konum
   int _scrubStreak = 0;
@@ -986,12 +1014,14 @@ class _PlayerPageState extends State<PlayerPage> {
     final q = h >= 2160
         ? '4K'
         : (h >= 1080 ? 'FHD' : (h >= 720 ? 'HD' : (h > 0 ? 'SD' : '')));
+    final ac = (m['acodec'] ?? '').toLowerCase();
     if (!mounted) return;
-    if (f != _fps || a != _aud || q != _qual) {
+    if (f != _fps || a != _aud || q != _qual || ac != _acodec) {
       setState(() {
         _fps = f;
         _aud = a;
         _qual = q;
+        _acodec = ac;
       });
     }
   }
@@ -1052,6 +1082,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _fps = '';
     _aud = '';
     _qual = '';
+    _acodec = '';
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
     _scrubTo = null;
@@ -1660,6 +1691,8 @@ class _PlayerPageState extends State<PlayerPage> {
               kSubColorOpts[app.s('sub_color', 'white')],
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
                   kSubColorOpts, 'white')),
+          if (!_live)
+            _PItem(Icons.lock_outline, 'Ekranı kilitle', null, () async => _lock()),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           if (_live)
             _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
@@ -1716,7 +1749,142 @@ class _PlayerPageState extends State<PlayerPage> {
     return v;
   }
 
-  Widget _seekBar() {
+  // ---------------------------------------------------------------------------
+  // Film / dizi oynatıcı arayüzü: üstte poster + ad + rozetler, altta cam panel.
+  // ---------------------------------------------------------------------------
+  static const Color _vodBlue = Color(0xFF3B9BFF);
+
+  String _vodTitle(Channel ch) =>
+      ch.kind == Kind.series && ch.group.isNotEmpty ? ch.group : ch.name;
+
+  // Dizide "Bölüm 1 • 2024", filmde "2024".
+  String _vodSub(Channel ch) {
+    if (_live) return _epgNow == null ? '' : 'Şimdi: $_epgNow';
+    final parts = <String>[];
+    if (ch.kind == Kind.series) {
+      final m = RegExp(r'^S(\d+)\s*B(\d+)').firstMatch(ch.name);
+      if (m != null) {
+        final sn = int.parse(m.group(1)!);
+        final en = int.parse(m.group(2)!);
+        if (isEn) {
+          parts.add(sn > 1 ? 'Season $sn Episode $en' : 'Episode $en');
+        } else {
+          parts.add(sn > 1 ? 'Sezon $sn Bölüm $en' : 'Bölüm $en');
+        }
+      }
+    }
+    final y = _playMetaOf(ch)?.year ?? '';
+    if (y.isNotEmpty) parts.add(y);
+    return parts.join(' • ');
+  }
+
+  Widget _vodPill(String t, double u) => Container(
+        margin: EdgeInsets.only(left: 12 * u),
+        padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
+        decoration: BoxDecoration(
+          color: const Color(0x66000000),
+          borderRadius: BorderRadius.circular(30 * u),
+          border: Border.all(color: const Color(0x33FFFFFF)),
+        ),
+        child: Text(t,
+            style: TextStyle(
+                fontSize: 17 * u,
+                fontWeight: FontWeight.w600,
+                color: Colors.white)),
+      );
+
+  Widget _vodRound(IconData icon, double u, VoidCallback onTap) =>
+      GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: EdgeInsets.only(left: 12 * u),
+          width: 46 * u,
+          height: 46 * u,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0x66000000),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Icon(icon, color: Colors.white, size: 24 * u),
+        ),
+      );
+
+  Widget _vodSkip(IconData icon, bool sel, VoidCallback onTap, double u) =>
+      GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 62 * u,
+          height: 62 * u,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: sel ? Colors.white : const Color(0x26FFFFFF),
+            border:
+                Border.all(color: sel ? Colors.white : const Color(0x33FFFFFF)),
+          ),
+          child: Icon(icon,
+              size: 32 * u, color: sel ? Colors.black : Colors.white),
+        ),
+      );
+
+  Widget _vodPlay(bool sel, VoidCallback onTap, double u) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 92 * u,
+          height: 92 * u,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: sel ? Colors.white : const Color(0x33000000),
+            border: Border.all(
+                color: sel ? Colors.white : _vodBlue, width: 3 * u),
+            boxShadow: [
+              BoxShadow(
+                  color: _vodBlue.withOpacity(sel ? 0.7 : 0.45),
+                  blurRadius: 20 * u),
+            ],
+          ),
+          child: Icon(
+              eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              size: 52 * u,
+              color: sel ? Colors.black : Colors.white),
+        ),
+      );
+
+  Widget _vodCtl(
+      IconData icon, String label, bool sel, VoidCallback onTap, double u,
+      {Color? color}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 14 * u),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: 62 * u,
+              height: 62 * u,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: sel ? Colors.white : const Color(0x26FFFFFF),
+                border: Border.all(
+                    color: sel ? Colors.white : const Color(0x33FFFFFF)),
+              ),
+              child: Icon(icon,
+                  size: 28 * u,
+                  color: sel ? Colors.black : (color ?? Colors.white)),
+            ),
+            SizedBox(height: 6 * u),
+            Text(label,
+                style: TextStyle(fontSize: 15 * u, color: Colors.white)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _seekBarVod(double u) {
     return StreamBuilder<Duration>(
       stream: eng.durationStream,
       initialData: eng.duration,
@@ -1731,37 +1899,54 @@ class _PlayerPageState extends State<PlayerPage> {
                 dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
             final shown = _scrubTo ?? pos;
             final v = shown.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
+            final tx = TextStyle(
+                color: Colors.white,
+                fontSize: 19 * u,
+                fontWeight: FontWeight.w500);
             return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: EdgeInsets.symmetric(horizontal: 12 * u),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16 * u),
                 border: Border.all(
                     color: _row == 0 ? Colors.white : Colors.transparent,
                     width: 2),
               ),
               child: Row(
                 children: [
-                  Text(_fmtPlayerDur(shown), style: const TextStyle(color: Colors.white)),
+                  Text(_fmtPlayerDur(shown), style: tx),
                   Expanded(
                     child: ExcludeFocus(
-                      child: Slider(
-                        value: v,
-                        max: mx,
-                        onChanged: dur.inMilliseconds > 0
-                            ? (x) {
-                                _poke();
-                                _holdTimer?.cancel();
-                                setState(() =>
-                                    _scrubTo = Duration(milliseconds: x.round()));
-                              }
-                            : null,
-                        onChangeEnd: dur.inMilliseconds > 0
-                            ? (_) => _commitScrub()
-                            : null,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 4 * u,
+                          activeTrackColor: _vodBlue,
+                          inactiveTrackColor: const Color(0x33FFFFFF),
+                          thumbColor: Colors.white,
+                          overlayShape: SliderComponentShape.noOverlay,
+                          thumbShape: RoundSliderThumbShape(
+                              enabledThumbRadius: 10 * u,
+                              elevation: 0,
+                              pressedElevation: 0),
+                        ),
+                        child: Slider(
+                          value: v,
+                          max: mx,
+                          onChanged: dur.inMilliseconds > 0
+                              ? (x) {
+                                  _poke();
+                                  _holdTimer?.cancel();
+                                  setState(() => _scrubTo =
+                                      Duration(milliseconds: x.round()));
+                                }
+                              : null,
+                          onChangeEnd: dur.inMilliseconds > 0
+                              ? (_) => _commitScrub()
+                              : null,
+                        ),
                       ),
                     ),
                   ),
-                  Text(_fmtPlayerDur(dur), style: const TextStyle(color: Colors.white)),
+                  Text(_fmtPlayerDur(dur), style: tx),
                 ],
               ),
             );
@@ -1771,19 +1956,28 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _badge(String text) {
-    return Container(
-      margin: const EdgeInsets.only(right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.white54),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(text, style: const TextStyle(fontSize: 12, color: Colors.white)),
-    );
-  }
+  List<Widget> _overlayVod(Channel ch) {
+    final u =
+        (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
+    final meta = _playMetaOf(ch);
+    final poster = meta?.poster ?? ch.logo;
+    final genre = _live ? ch.group : (meta?.genre ?? '');
+    final title = _vodTitle(ch);
+    final sub = _vodSub(ch);
 
-  List<Widget> _overlay(Channel ch) {
+    var quality = _qual;
+    if (quality.isEmpty) {
+      final nu = '${ch.name} ${ch.group}'.toUpperCase();
+      quality = nu.contains('4K') || nu.contains('UHD')
+          ? '4K'
+          : (nu.contains('FHD') || nu.contains('1080')
+              ? 'FHD'
+              : (nu.contains('HD') || nu.contains('720') ? 'HD' : ''));
+    }
+    final audio = _aud.isEmpty
+        ? ''
+        : (_acodec.isEmpty ? _aud : '$_aud ${_acodec.toUpperCase()}');
+
     final top = Positioned(
       top: 0,
       left: 0,
@@ -1793,47 +1987,101 @@ class _PlayerPageState extends State<PlayerPage> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xCC000000), Color(0x00000000)],
+            colors: [Color(0xB3000000), Color(0x00000000)],
           ),
         ),
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(8, 8, app.b('hide_clock') ? 16 : 84, 28),
+            padding: EdgeInsets.fromLTRB(
+                30 * u, 28 * u, (app.b('hide_clock') ? 30 : 110) * u, 40 * u),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  color: Colors.white,
-                  onPressed: () => Navigator.pop(context),
-                ),
+                if (_live)
+                  Container(
+                    width: 96 * u,
+                    height: 96 * u,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14 * u),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14 * u),
+                      child: Padding(
+                        padding: EdgeInsets.all(6 * u),
+                        child: FittedBox(
+                            fit: BoxFit.contain, child: logoBox(ch.logo, 96)),
+                      ),
+                    ),
+                  )
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10 * u),
+                    child: SizedBox(
+                      width: 125 * u,
+                      height: 187 * u,
+                      child: posterImg(poster, cacheWidth: 300),
+                    ),
+                  ),
+                SizedBox(width: 22 * u),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(ch.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white)),
-                      if (_epgNow != null)
-                        Text('Şimdi: $_epgNow',
-                            maxLines: 1,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4 * u),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 13, color: Colors.white70)),
+                            style: TextStyle(
+                                fontSize: 32 * u,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                shadows: const [Shadow(blurRadius: 6)])),
+                        if (sub.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.only(top: 4 * u),
+                            child: Text(sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 18 * u,
+                                    color: Colors.white60,
+                                    shadows: const [Shadow(blurRadius: 4)])),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(top: 6 * u),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_live)
+                        Container(
+                          margin: EdgeInsets.only(left: 12 * u),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 18 * u, vertical: 9 * u),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF3B5C),
+                            borderRadius: BorderRadius.circular(30 * u),
+                          ),
+                          child: Text('CANLI',
+                              style: TextStyle(
+                                  fontSize: 17 * u,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      if (quality.isNotEmpty) _vodPill(quality, u),
+                      if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
+                      if (audio.isNotEmpty) _vodPill(audio, u),
+                      _vodRound(Icons.fullscreen, u,
+                          () => _modal(_aspectInner)),
                     ],
                   ),
                 ),
-                if (!_live)
-                  IconButton(
-                    icon: const Icon(Icons.lock_outline),
-                    color: Colors.white,
-                    tooltip: 'Ekranı kilitle',
-                    onPressed: _lock,
-                  ),
               ],
             ),
           ),
@@ -1841,147 +2089,158 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
 
+    final leftPill = genre.isEmpty
+        ? const SizedBox.shrink()
+        : Container(
+            padding: EdgeInsets.fromLTRB(8 * u, 8 * u, 24 * u, 8 * u),
+            decoration: BoxDecoration(
+              color: const Color(0x26FFFFFF),
+              borderRadius: BorderRadius.circular(40 * u),
+              border: Border.all(color: const Color(0x33FFFFFF)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_live)
+                  const SizedBox(width: 8)
+                else ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8 * u),
+                    child: SizedBox(
+                      width: 40 * u,
+                      height: 52 * u,
+                      child: posterImg(poster, cacheWidth: 120),
+                    ),
+                  ),
+                  SizedBox(width: 14 * u),
+                ],
+                Flexible(
+                  child: Text(genre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 20 * u,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white)),
+                ),
+              ],
+            ),
+          );
+
+    const ctlIcons = <IconData>[
+      Icons.message_outlined, // Altyazı
+      Icons.volume_up, // Ses
+      Icons.aspect_ratio, // Ekran
+      Icons.settings, // Ayarlar
+    ];
+
     final bottom = Positioned(
       left: 0,
       right: 0,
       bottom: 0,
-      // Şeffaf, hafif bulanık alt çubuk (film, dizi ve canlı yayında aynı).
       child: RepaintBoundary(
-          child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x33000000), Color(0x99000000), Color(0xCC000000)],
+        child: Container(
+          padding: EdgeInsets.only(top: 50 * u),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x00000000), Color(0xB3000000)],
+            ),
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: ValueListenableBuilder<int>(
-            valueListenable: _selN,
-            builder: (context, _v, _w) => StreamBuilder<bool>(
-            stream: eng.playingStream,
-            initialData: eng.playing,
-            builder: (context, _) {
-              final acts = _acts();
-              final sel = math.min(_sel, acts.length - 1);
-              String quality = 'SD';
-              final nameUpper = ch.name.toUpperCase();
-              if (nameUpper.contains('4K') || nameUpper.contains('UHD')) {
-                quality = '4K';
-              } else if (nameUpper.contains('FHD') || nameUpper.contains('1080')) {
-                quality = 'FHD';
-              } else if (nameUpper.contains('HD') || nameUpper.contains('720')) {
-                quality = 'HD';
-              }
-              // Yayından okunan gerçek çözünürlük varsa o kullanılır.
-              if (_qual.isNotEmpty) quality = _qual;
-
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!_live) _seekBar(),
-                  Row(
-                    children: [
-                      // SOL TARAF: Logo ve Bilgiler
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-                          child: Row(
-                            children: [
-                              // Logo
-                              Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: logoBox(ch.logo, 54),
-                                ),
+          child: SafeArea(
+            top: false,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _selN,
+              builder: (context, _v, _w) => StreamBuilder<bool>(
+                stream: eng.playingStream,
+                initialData: eng.playing,
+                builder: (context, _) {
+                  final acts = _acts(); // 0 oynat, 1 altyazı, 2 ses, 3 ekran, 4 ayarlar
+                  final sel = math.min(_sel, acts.length - 1);
+                  final onBtns = _row == 1;
+                  return Container(
+                    margin: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
+                    padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
+                    decoration: BoxDecoration(
+                      color: const Color(0xCC0B1426),
+                      borderRadius: BorderRadius.circular(34 * u),
+                      border: Border.all(
+                          color: const Color(0x555AA9FF), width: 1.5),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x332F8BFF), blurRadius: 28),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!_live) ...[
+                          _seekBarVod(u),
+                          SizedBox(height: 6 * u),
+                        ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: leftPill,
                               ),
-                              const SizedBox(width: 12),
-                              // Bilgiler
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                            ),
+                            if (_live) ...[
+                              _vodSkip(Icons.skip_previous_rounded,
+                                  onBtns && sel == 0, acts[0].onTap, u),
+                              SizedBox(width: 18 * u),
+                              _vodPlay(onBtns && sel == 1, acts[1].onTap, u),
+                              SizedBox(width: 18 * u),
+                              _vodSkip(Icons.skip_next_rounded,
+                                  onBtns && sel == 2, acts[2].onTap, u),
+                            ] else
+                              _vodPlay(onBtns && sel == 0, acts[0].onTap, u),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Row(
-                                      children: [
-                                        if (_live)
-                                          Container(
-                                            margin: const EdgeInsets.only(right: 8),
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFFF3B5C), // Kırmızı canlı etiketi
-                                              borderRadius: BorderRadius.circular(4),
-                                            ),
-                                            child: const Text(
-                                              'CANLI',
-                                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                                            ),
-                                          ),
-                                        Expanded(
-                                          child: Text(
-                                            ch.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      children: [
-                                        _badge(quality),
-                                        if (_fps.isNotEmpty) _badge('$_fps FPS'),
-                                        if (_aud.isNotEmpty) _badge('🔊 $_aud'),
-                                        if (ch.group.isNotEmpty) ...[
-                                          const Text('TR ☀️ ', style: TextStyle(fontSize: 12, color: Colors.white54)),
-                                          Expanded(
-                                            child: Text(
-                                              ch.group,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontSize: 12, color: Colors.white54),
-                                            ),
-                                          ),
-                                        ]
-                                      ],
-                                    ),
+                                    for (int i = _live ? 3 : 1;
+                                        i < acts.length;
+                                        i++) ...[
+                                      if (i > (_live ? 3 : 1))
+                                        Container(
+                                            width: 1,
+                                            height: 56 * u,
+                                            color: const Color(0x33FFFFFF)),
+                                      _vodCtl(
+                                          !_live && i - 1 < ctlIcons.length
+                                              ? ctlIcons[i - 1]
+                                              : acts[i].icon,
+                                          acts[i].label,
+                                          onBtns && sel == i,
+                                          acts[i].onTap,
+                                          u,
+                                          color: acts[i].color),
+                                    ],
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ),
-                      // SAĞ TARAF: Butonlar
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (int i = 0; i < acts.length; i++)
-                            _CtlBtn(acts[i], _row == 1 && i == sel),
-                          const SizedBox(width: 16),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ),
-      ),
       ),
     );
     return [top, bottom];
   }
+
+  List<Widget> _overlay(Channel ch) => _overlayVod(ch);
 
   @override
   Widget build(BuildContext context) {
@@ -2053,7 +2312,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 Positioned(
                   left: 24,
                   right: 24,
-                  bottom: _ui ? 180 : 40,
+                  bottom: _ui ? (_live ? 210 : 250) : 40,
                   child: IgnorePointer(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -2150,7 +2409,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: _ui ? 190 : 48,
+                  bottom: _ui ? (_live ? 220 : 260) : 48,
                   child: Center(
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),

@@ -1143,7 +1143,7 @@ class _GuideRowState extends State<_GuideRow> {
         final bw = e - s - 3;
         lastEnd = e;
         final cur = !p.start.isAfter(now) && p.stop.isAfter(now);
-        if (bw < 16) continue; // çok kısa: ad bile sığmaz
+        if (bw < 56) continue; // dar hücre: hiç gösterilmez (yazı sığmaz)
         final hi = cur && _f; // odaktaki satırın şimdiki programı dolu renk
         final total = p.stop.difference(p.start).inSeconds;
         final double prog = cur && total > 0
@@ -1169,28 +1169,7 @@ class _GuideRowState extends State<_GuideRow> {
                   width: 3,
                   child: ColoredBox(color: edge),
                 ),
-                if (bw < 56)
-                  // Kısa program: adı dikey yazılır ki kutu boş görünmesin.
-                  Positioned.fill(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 3),
-                      child: Center(
-                        child: RotatedBox(
-                          quarterTurns: 3,
-                          child: Text(p.title,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: hi ? kOnAccent : Colors.white)),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  Positioned.fill(
+                Positioned.fill(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 3, 6, 5),
                       child: Column(

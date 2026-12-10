@@ -657,19 +657,6 @@ Widget _dChips(List<Widget> chips) => SingleChildScrollView(
       ),
     );
 
-Widget _favChip(Channel it) => ListenableBuilder(
-      listenable: app,
-      builder: (context, _) {
-        final fav = app.isFav(it.url);
-        return _DChip(
-          label: 'Favori',
-          icon: fav ? Icons.favorite : Icons.favorite_border,
-          iconColor: fav ? Colors.redAccent : null,
-          onTap: () => app.toggleFav(it.url),
-        );
-      },
-    );
-
 Widget _trailerChip(Map<String, dynamic> info, Channel it) => _DChip(
       label: 'Fragman',
       icon: Icons.movie_creation_outlined,
@@ -910,7 +897,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                             icon: Icons.play_circle_outline,
                             primary: true,
                             autofocus: true,
-                            onTap: () => openChannel(context, [it], 0),
+                            onTap: () {
+                              stashPlayMeta(it, _info);
+                              openChannel(context, [it], 0);
+                            },
                           )
                         else
                           _DChip(
@@ -918,11 +908,13 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                             icon: Icons.play_arrow,
                             primary: true,
                             autofocus: true,
-                            onTap: () => openChannel(context, [it], 0),
+                            onTap: () {
+                              stashPlayMeta(it, _info);
+                              openChannel(context, [it], 0);
+                            },
                           ),
                         _trailerChip(_info, it),
                         _myListBtn(it),
-                        _favChip(it),
                         if (resume)
                           _DChip(
                             label: 'Sıfırla',
@@ -1458,8 +1450,10 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                             icon: Icons.play_circle_outline,
                             primary: true,
                             autofocus: true,
-                            onTap: () =>
-                                openChannel(context, target.list, target.index),
+                            onTap: () {
+                              stashPlayMeta(it, _info);
+                              openChannel(context, target.list, target.index);
+                            },
                           )
                         else
                           _DChip(
@@ -1468,12 +1462,14 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                             primary: true,
                             autofocus: true,
                             onTap: () {
-                              if (list.isNotEmpty) openChannel(context, list, 0);
+                              if (list.isNotEmpty) {
+                                stashPlayMeta(it, _info);
+                                openChannel(context, list, 0);
+                              }
                             },
                           ),
                         _trailerChip(_info, it),
                         _myListBtn(it),
-                        _favChip(it),
                         if (target != null)
                           _DChip(
                             label: 'Sıfırla',
@@ -1522,7 +1518,10 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                           meta: _meta[list[i].url] ??
                               _EpMeta(season: _season ?? '1', num: '${i + 1}'),
                           width: cardW,
-                          onTap: () => openChannel(context, list, i),
+                          onTap: () {
+                            stashPlayMeta(it, _info);
+                            openChannel(context, list, i);
+                          },
                         ),
                       ),
                     ),
