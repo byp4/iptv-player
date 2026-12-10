@@ -415,6 +415,9 @@ class EpgService {
     _xtIds = null;
     _xtIdsFor = null;
     _inflight.clear();
+    _votes.clear();
+    _calDone = false;
+    _calN = 0;
     AppDb.exec('DELETE FROM epg_short');
   }
 
@@ -423,7 +426,7 @@ class EpgService {
     final db = AppDb.db;
     if (db == null) return null;
     try {
-      final rs = db.select('SELECT ts, data FROM epg_short WHERE url = ?', ['$url#v2']);
+      final rs = db.select('SELECT ts, data FROM epg_short WHERE url = ?', ['$url#v3']);
       if (rs.isEmpty) return null;
       final at =
           DateTime.fromMillisecondsSinceEpoch((rs.first['ts'] as num).toInt());
@@ -448,7 +451,7 @@ class EpgService {
   static void _writeShort(String url, List<Programme> l, DateTime at) {
     if (_importing) return; // içe aktarma sürerken yazma kilidini bekleyip UI'ı takma
     AppDb.exec('INSERT OR REPLACE INTO epg_short(url, ts, data) VALUES(?,?,?)', [
-      '$url#v2', // v2: eski (saat kaymalı / yanlış düzeltilmiş) önbellek kayıtları yok sayılır
+      '$url#v3', // v3: eski (saat kaymalı / yanlış düzeltilmiş) önbellek kayıtları yok sayılır
       at.millisecondsSinceEpoch,
       jsonEncode([
         for (final p in l)
@@ -510,9 +513,171 @@ class EpgService {
     return out;
   }
 
+  // Arka arkaya gelen aynı isimli kayıtlar (ör. "Gözleri KaraDeniz 04:00-05:00" +
+  // "Gözleri KaraDeniz 05:00-05:30") rehberde çift görünmesin diye tek programa birleşir.
+  static List<Programme> _mergeSame(List<Programme> l) {
+    if (l.length < 2) return l;
+    String k(String t) => normName(t);
+    final out = <Programme>[];
+    for (final p in l) {
+      if (out.isNotEmpty) {
+        final q = out.last;
+        final gap = p.start.difference(q.stop).inMinutes;
+        if (k(q.title) == k(p.title) && gap <= 5 && gap >= -5) {
+          out[out.length - 1] = Programme(
+              q.title,
+              q.start,
+              p.stop.isAfter(q.stop) ? p.stop : q.stop,
+              q.desc.isNotEmpty ? q.desc : p.desc);
+          continue;
+        }
+      }
+      out.add(p);
+    }
+    return out;
+  }
+
+  // EPG saat farkı: 'auto' (varsayılan) ya da elle girilmiş dakika.
+  // Otomatik: XMLTV verisi, panelin kısa EPG'si (zaman damgası) ile karşılaştırılıp
+  // aradaki fark (ör. rehber +3 saat ileride) kendiliğinden bulunur ve geri alınır.
+  static String get _shiftMode => app.s('epg_shift_min', 'auto');
+  static bool get isAuto => _shiftMode == 'auto';
+  static int get autoShiftMin => int.tryParse(app.s('epg_auto_shift', '0')) ?? 0;
+  static int get shiftMin =>
+      isAuto ? autoShiftMin : (int.tryParse(_shiftMode) ?? 0);
+
+  static List<Programme> _shiftBy(List<Programme> l, int m) {
+    if (m == 0 || l.isEmpty) return l;
+    final d = Duration(minutes: m);
+    return [
+      for (final p in l) Programme(p.title, p.start.add(d), p.stop.add(d), p.desc)
+    ];
+  }
+
+  // Elle girilen fark her kaynağa uygulanır (okurken; önbelleğe yazılmaz).
+  static List<Programme> _applyShift(List<Programme> l) =>
+      isAuto ? l : _shiftBy(l, shiftMin);
+
+  // Otomatik fark yalnızca XMLTV kaynaklı verilere uygulanır (kısa EPG zaten düzeltiliyor).
+  static List<Programme> _xmlAuto(List<Programme> l) =>
+      isAuto ? _shiftBy(l, autoShiftMin) : l;
+
+  static Future<void> setShift(String mode) async {
+    await app.setS('epg_shift_min', mode); // 'auto' ya da dakika
+    _dropCaches();
+    ready.value++; // açık satırlar / paneller yeniden okusun
+  }
+
+  static void _dropCaches() {
+    _cache.clear();
+    _cacheAt.clear();
+    _inflight.clear();
+    AppDb.exec('DELETE FROM epg_short');
+  }
+
+  // ---- Otomatik saat kalibrasyonu
+  static final Map<int, int> _votes = {};
+  static bool _calBusy = false;
+  static bool _calDone = false;
+  static int _calN = 0;
+
+  static Future<List<Programme>?> _reference(Channel c) async {
+    final a = app.active;
+    try {
+      if (a != null && a.type == 'xtream') {
+        final id =
+            RegExp(r'/(\d+)(?:\.\w+)?(?:\?.*)?$').firstMatch(c.url)?.group(1);
+        if (id != null) return await _xtream(a, id);
+      }
+      final r = await _xtreamFromM3u(a, c);
+      if (r != null) return r;
+      if (c.url.startsWith('http://127.0.0.1:${StalkerProxy.port}/')) {
+        return await _stalker(c);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // XMLTV'den gelen ham liste [x] ile panelin zaman damgalı kısa EPG'sini karşılaştırır.
+  static void _calibrate(Channel c, List<Programme> x) {
+    if (!isAuto || _calBusy || _calDone || _calN >= 15 || x.isEmpty) return;
+    _calBusy = true;
+    _calN++;
+    () async {
+      try {
+        final ref = await _reference(c);
+        if (ref == null || ref.isEmpty) return;
+        for (final r in ref) {
+          final k = normName(r.title);
+          if (k.isEmpty) continue;
+          int? best;
+          for (final p in x) {
+            if (normName(p.title) != k) continue;
+            final d = p.start.difference(r.start).inMinutes;
+            if (d.abs() > 14 * 60) continue;
+            if (best == null || d.abs() < best.abs()) best = d;
+          }
+          if (best == null) continue;
+          final q = ((best / 15).round()) * 15;
+          _votes[q] = (_votes[q] ?? 0) + 1;
+        }
+        var total = 0, top = 0, topK = 0;
+        _votes.forEach((k, v) {
+          total += v;
+          if (v > top) {
+            top = v;
+            topK = k;
+          }
+        });
+        if (top >= 3 && top * 2 > total) {
+          _calDone = true;
+          final want = -topK; // rehber topK dakika ileride -> geri al
+          if (want != autoShiftMin) {
+            await app.setS('epg_auto_shift', '$want');
+            _dropCaches();
+            ready.value++;
+          }
+          status = 'otomatik saat farkı: ${want >= 0 ? '+' : ''}$want dk';
+        }
+      } catch (_) {
+      } finally {
+        _calBusy = false;
+      }
+    }();
+  }
+
+  static String? _pickUrl() {
+    final manual = app.s('epg_url').trim();
+    if (manual.isNotEmpty) return manual;
+    var n = 0;
+    for (final c in app.channels) {
+      final u = _autoXmltvUrl(c);
+      if (u != null) return u;
+      if (++n > 60) break;
+    }
+    return null;
+  }
+
+  /// Ayarlar > IPTV > "EPG'yi yenile": önbelleği siler, rehberi baştan indirir.
+  static Future<String> refreshNow() async {
+    if (_importing) return 'EPG zaten güncelleniyor, biraz bekle…';
+    reset();
+    final url = _pickUrl();
+    if (url == null) return 'EPG adresi bulunamadı (M3U için XMLTV adresi ekle)';
+    try {
+      await _downloadXmltv(url);
+    } catch (e) {
+      return 'EPG yenilenemedi: $e';
+    }
+    return status.startsWith('hata') ? 'EPG yenilenemedi' : 'EPG yenilendi';
+  }
+
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
-  static Future<List<Programme>> forChannel(Channel c) {
+  static Future<List<Programme>> forChannel(Channel c) async =>
+      _applyShift(await _forChannelRaw(c));
+
+  static Future<List<Programme>> _forChannelRaw(Channel c) {
     final hit = _cache[c.url];
     final at = _cacheAt[c.url];
     if (hit != null && at != null && _usable(hit, at)) {
@@ -536,7 +701,7 @@ class EpgService {
       final k = a.start.compareTo(b.start);
       return k != 0 ? k : a.stop.compareTo(b.stop);
     });
-    out = _fixOverlaps(out);
+    out = _mergeSame(_fixOverlaps(out));
     final now = DateTime.now();
     _cache[c.url] = out;
     _cacheAt[c.url] = now;
@@ -553,7 +718,9 @@ class EpgService {
     if (_xmltvUrl != url || _gen == 0) {
       if (!_attach(url)) return [];
     }
-    return _queryProgs(c, url);
+    final raw = _queryProgs(c, url);
+    _calibrate(c, raw);
+    return _xmlAuto(raw);
   }
 
   static Future<List<Programme>> _fetch(Channel c) async {
@@ -746,7 +913,7 @@ class EpgService {
     final url =
         '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
     await _ensureXmltv(url, wait: false);
-    return _progsByCid(url, epgId);
+    return _xmlAuto(_progsByCid(url, epgId));
   }
 
   static Future<List<Programme>> _stalker(Channel c) async {
@@ -995,13 +1162,23 @@ class EpgService {
         }
       }
       if (ids.isEmpty) return [];
+      // "ATV" ve "ATV HD" gibi birden çok kimlik aynı kanala eşleşirse veriler karışıp
+      // çift / kaymış program üretiyordu: şu anı kapsayan, en dolu TEK kimlik seçilir.
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (ids.length > 1) {
+        final ph0 = List.filled(ids.length, '?').join(',');
+        final sc = db.select(
+            'SELECT cid, SUM(CASE WHEN st <= ? AND en > ? THEN 1000 ELSE 0 END) + COUNT(*) AS sc '
+            'FROM epg_prog WHERE gen = ? AND cid IN ($ph0) AND en > ? GROUP BY cid '
+            'ORDER BY sc DESC',
+            [nowMs, nowMs, _gen, ...ids, _from]);
+        if (sc.rows.isNotEmpty) ids = [sc.rows.first[0] as String];
+      }
       final ph = List.filled(ids.length, '?').join(',');
       final rs = db.select(
           'SELECT title, st, en, descr, lang FROM epg_prog '
           'WHERE gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
           [_gen, ...ids, _from]);
-      // Kanalın dili belliyse başlığı açıkça başka dilde işaretli programları ele;
-      // aynı saatte birden çok kimlikten gelen kopyaları teke indir.
       final chLang = _epgCcLang[cc];
       final seen = <String>{};
       final out = <Programme>[];
@@ -1021,7 +1198,9 @@ class EpgService {
 
   static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
     await _ensureXmltv(url, wait: false);
-    return _queryProgs(c, url);
+    final raw = _queryProgs(c, url);
+    _calibrate(c, raw);
+    return _xmlAuto(raw);
   }
 }
 

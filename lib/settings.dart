@@ -177,6 +177,77 @@ class _SettingsViewState extends State<SettingsView> {
         icon, title, sub, app.b(key), () => app.setB(key, !app.b(key)));
   }
 
+  String _shiftLabel(int m) {
+    if (m == 0) return 'Yok';
+    final a = m.abs();
+    final h = a ~/ 60, r = a % 60;
+    return '${m > 0 ? '+' : '-'}$h${r == 0 ? '' : ':${r.toString().padLeft(2, '0')}'} sa';
+  }
+
+  Future<void> _shiftDialog(BuildContext context) async {
+    var auto = EpgService.isAuto;
+    var v = auto ? EpgService.autoShiftMin : EpgService.shiftMin;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('EPG saat farkı'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                      autofocus: true,
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () => set(() {
+                            auto = false;
+                            v = (v - 30).clamp(-720, 720);
+                          })),
+                  Text(auto ? 'Otomatik' : _shiftLabel(v),
+                      style: const TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.bold)),
+                  IconButton(
+                      icon: const Icon(Icons.add_circle_outline),
+                      onPressed: () => set(() {
+                            auto = false;
+                            v = (v + 30).clamp(-720, 720);
+                          })),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                  'Rehber gerçek yayından ileride ise (sırası gelmemiş program "şimdi" görünüyorsa) eksi değer ver.',
+                  style: TextStyle(fontSize: 12.5, color: Colors.white60)),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => set(() => auto = true),
+                child: const Text('Otomatik')),
+            TextButton(
+                onPressed: () => set(() {
+                      auto = false;
+                      v = 0;
+                    }),
+                child: const Text('Sıfırla')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Vazgeç')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Kaydet')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      await EpgService.setShift(auto ? 'auto' : '$v');
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _textDialog(
       BuildContext context, String title, String key, String def) async {
     final ctrl = TextEditingController(text: app.s(key, def));
@@ -294,6 +365,27 @@ class _SettingsViewState extends State<SettingsView> {
                 onTap: () => _confirm(context, e[1] as String,
                     'Bu işlem geri alınamaz.',
                     () => app.clearRecent(e[0] as Kind))),
+          _row(Icons.link, 'EPG kaynağı (XMLTV)',
+              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
+              onTap: () => epgSourceDialog(context)),
+          _row(Icons.refresh, 'EPG\'yi yenile',
+              sub: 'Rehberi baştan indirir ve işler',
+              onTap: () async {
+                final m = ScaffoldMessenger.of(context);
+                m.showSnackBar(const SnackBar(
+                    content: Text('EPG yenileniyor, birkaç dakika sürebilir…')));
+                final r = await EpgService.refreshNow();
+                m.showSnackBar(SnackBar(content: Text(r)));
+                if (mounted) setState(() {});
+              }),
+          _row(Icons.schedule, 'EPG saat farkı',
+              sub: EpgService.isAuto
+                  ? 'Otomatik (ŞU AN: ${_shiftLabel(EpgService.autoShiftMin)}). Rehber ileri ise geri alınır.'
+                  : 'Elle ayarlandı. Rehber ileride görünüyorsa − değer ver.',
+              trailing: _pill(EpgService.isAuto
+                  ? 'Otomatik'
+                  : _shiftLabel(EpgService.shiftMin)),
+              onTap: () => _shiftDialog(context)),
         ];
       case 3:
         return [
@@ -323,9 +415,6 @@ class _SettingsViewState extends State<SettingsView> {
               'vsurf', kVsurfOpts, 'flutter'),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
-          _row(Icons.link, 'EPG kaynağı (XMLTV)',
-              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
-              onTap: () => epgSourceDialog(context)),
         ];
       case 4:
         return [
