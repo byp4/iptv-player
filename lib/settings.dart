@@ -413,6 +413,12 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.tv, 'Video yüzeyi (Media3)',
               'Varsayılan Flutter Texture. Görüntü/altyazı sorunu olursa TextureView veya SurfaceView dene; sonra içeriği yeniden aç',
               'vsurf', kVsurfOpts, 'flutter'),
+          _switchRow(
+              Icons.blur_on,
+              'Cam efekti (bulanıklık)',
+              'Oynatıcı arayüzünde bulanık cam görünümü. Zayıf cihazda takılırsa kapat',
+              !app.b('no_glass_blur'),
+              () => app.setB('no_glass_blur', !app.b('no_glass_blur'))),
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
         ];

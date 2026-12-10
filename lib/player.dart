@@ -1130,6 +1130,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     app.addRecent(c.url);
     if (!_live && reopen) _resumeFlow(c);
+    if (!_live) _ensureVodMeta(c);
     if (_live) EpgService.forChannel(c).then((l) {
       if (!mounted || _cur != c) return;
       final now = DateTime.now();
@@ -1757,6 +1758,48 @@ class _PlayerPageState extends State<PlayerPage> {
   String _vodTitle(Channel ch) =>
       ch.kind == Kind.series && ch.group.isNotEmpty ? ch.group : ch.name;
 
+  // Film başka bir yerden (arama, ana sayfa, geçmiş) açıldıysa tür / yıl bilgisi yoktur:
+  // paneldeki film bilgisinden çekilir, olmazsa kategori adı kullanılır.
+  final Set<String> _metaTried = {};
+
+  Future<void> _ensureVodMeta(Channel c) async {
+    final key = c.kind == Kind.series ? 'series:${c.group}' : c.url;
+    final have = _playMeta[key];
+    if (have != null && have.genre.isNotEmpty) return;
+    if (!_metaTried.add(key)) return;
+    var genre = '';
+    var year = have?.year ?? '';
+    try {
+      final a = app.active;
+      if (a != null &&
+          a.type == 'xtream' &&
+          c.kind == Kind.movie &&
+          c.id.isNotEmpty) {
+        final info = await XtreamApi(a).vodInfo(c.id);
+        genre = _ms(info, ['genre'])
+            .split(RegExp(r'[,/|;]'))
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .take(2)
+            .join(' • ');
+        if (year.isEmpty) {
+          final raw =
+              _ms(info, ['releasedate', 'releaseDate', 'release_date', 'year']);
+          year = RegExp(r'(19|20)\d{2}').firstMatch(raw)?.group(0) ?? '';
+        }
+      }
+    } catch (_) {}
+    if (genre.isEmpty && c.kind == Kind.movie) {
+      // "TR | AKSİYON" -> "AKSİYON"
+      genre = c.group
+          .replaceAll(RegExp(r'^\s*\|?[A-Za-z]{2,3}\s*[|:\-]\s*'), '')
+          .trim();
+    }
+    _playMeta[key] =
+        PlayMeta(poster: have?.poster ?? c.logo, year: year, genre: genre);
+    if (mounted && _cur == c) setState(() {});
+  }
+
   // Dizide "Bölüm 1 • 2024", filmde "2024".
   String _vodSub(Channel ch) {
     if (_live) return _epgNow == null ? '' : 'Şimdi: $_epgNow';
@@ -1778,76 +1821,143 @@ class _PlayerPageState extends State<PlayerPage> {
     return parts.join(' • ');
   }
 
-  Widget _vodPill(String t, double u) => Container(
-        margin: EdgeInsets.only(left: 12 * u),
-        padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
-        decoration: BoxDecoration(
-          color: const Color(0x66000000),
-          borderRadius: BorderRadius.circular(30 * u),
-          border: Border.all(color: const Color(0x33FFFFFF)),
+  // ---- Cam efekti (glassmorphism): bulanık arka plan + yarı saydam koyu dolgu + ince kenar.
+  bool get _blurOn => !app.b('no_glass_blur');
+
+  Widget _glass({
+    required double r,
+    required Widget child,
+    Color tint = const Color(0x66101828),
+    Color border = const Color(0x40FFFFFF),
+    double bw = 1.2,
+    List<BoxShadow>? shadow,
+    double sigma = 20,
+    EdgeInsetsGeometry? padding,
+    bool circle = false,
+  }) {
+    // Bulanıklık kapalıysa (zayıf cihaz / SurfaceView) arka plan okunur kalsın diye dolgu koyulaşır.
+    final base = _blurOn
+        ? tint
+        : Color.alphaBlend(tint, const Color(0xCC0B1426));
+    final inner = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        shape: circle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circle ? null : BorderRadius.circular(r),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color.alphaBlend(const Color(0x24FFFFFF), base), base],
         ),
-        child: Text(t,
-            style: TextStyle(
-                fontSize: 17 * u,
-                fontWeight: FontWeight.w600,
-                color: Colors.white)),
+        border: Border.all(color: border, width: bw),
+      ),
+      child: child,
+    );
+    final blurred = _blurOn
+        ? BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            child: inner)
+        : inner;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: circle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circle ? null : BorderRadius.circular(r),
+        boxShadow: shadow,
+      ),
+      child: circle
+          ? ClipOval(child: blurred)
+          : ClipRRect(borderRadius: BorderRadius.circular(r), child: blurred),
+    );
+  }
+
+  // Kumanda odağı: beyaz halka + mavi parıltı + hafif büyüme (cam görünüm bozulmaz).
+  List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) => sel
+      ? [BoxShadow(color: _vodBlue.withOpacity(a), blurRadius: 20 * u)]
+      : const [];
+
+  Widget _vodPill(String t, double u) => Padding(
+        padding: EdgeInsets.only(left: 12 * u),
+        child: _glass(
+          r: 30 * u,
+          sigma: 14,
+          tint: const Color(0x66141B2B),
+          padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 9 * u),
+          child: Text(t,
+              style: TextStyle(
+                  fontSize: 19 * u,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white)),
+        ),
       );
 
   Widget _vodRound(IconData icon, double u, VoidCallback onTap) =>
       GestureDetector(
         onTap: onTap,
-        child: Container(
-          margin: EdgeInsets.only(left: 12 * u),
-          width: 46 * u,
-          height: 46 * u,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0x66000000),
-            border: Border.all(color: const Color(0x33FFFFFF)),
+        child: Padding(
+          padding: EdgeInsets.only(left: 12 * u),
+          child: _glass(
+            r: 0,
+            circle: true,
+            sigma: 14,
+            tint: const Color(0x66141B2B),
+            child: SizedBox(
+              width: 46 * u,
+              height: 46 * u,
+              child: Icon(icon, color: Colors.white, size: 24 * u),
+            ),
           ),
-          child: Icon(icon, color: Colors.white, size: 24 * u),
         ),
       );
 
   Widget _vodSkip(IconData icon, bool sel, VoidCallback onTap, double u) =>
       GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
+        child: AnimatedScale(
+          scale: sel ? 1.08 : 1.0,
           duration: const Duration(milliseconds: 120),
-          width: 62 * u,
-          height: 62 * u,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: sel ? Colors.white : const Color(0x26FFFFFF),
-            border:
-                Border.all(color: sel ? Colors.white : const Color(0x33FFFFFF)),
+          child: _glass(
+            r: 0,
+            circle: true,
+            sigma: 14,
+            tint: sel ? const Color(0x55FFFFFF) : const Color(0x40182238),
+            border: sel ? Colors.white : const Color(0x40FFFFFF),
+            bw: sel ? 2.5 : 1.2,
+            shadow: _vodGlow(sel, u),
+            child: SizedBox(
+              width: 62 * u,
+              height: 62 * u,
+              child: Icon(icon, size: 32 * u, color: Colors.white),
+            ),
           ),
-          child: Icon(icon,
-              size: 32 * u, color: sel ? Colors.black : Colors.white),
         ),
       );
 
   Widget _vodPlay(bool sel, VoidCallback onTap, double u) => GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
+        child: AnimatedScale(
+          scale: sel ? 1.06 : 1.0,
           duration: const Duration(milliseconds: 120),
-          width: 92 * u,
-          height: 92 * u,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: sel ? Colors.white : const Color(0x33000000),
-            border: Border.all(
-                color: sel ? Colors.white : _vodBlue, width: 3 * u),
-            boxShadow: [
+          child: _glass(
+            r: 0,
+            circle: true,
+            sigma: 14,
+            tint: sel ? const Color(0x4DFFFFFF) : const Color(0x33142040),
+            border: sel ? Colors.white : _vodBlue,
+            bw: 3 * u,
+            shadow: [
               BoxShadow(
-                  color: _vodBlue.withOpacity(sel ? 0.7 : 0.45),
-                  blurRadius: 20 * u),
+                  color: _vodBlue.withOpacity(sel ? 0.75 : 0.45),
+                  blurRadius: (sel ? 26 : 20) * u),
             ],
+            child: SizedBox(
+              width: 100 * u,
+              height: 100 * u,
+              child: Icon(
+                  eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  size: 56 * u,
+                  color: Colors.white),
+            ),
           ),
-          child: Icon(
-              eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              size: 52 * u,
-              color: sel ? Colors.black : Colors.white),
         ),
       );
 
@@ -1861,23 +1971,30 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedContainer(
+            AnimatedScale(
+              scale: sel ? 1.08 : 1.0,
               duration: const Duration(milliseconds: 120),
-              width: 62 * u,
-              height: 62 * u,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: sel ? Colors.white : const Color(0x26FFFFFF),
-                border: Border.all(
-                    color: sel ? Colors.white : const Color(0x33FFFFFF)),
+              child: _glass(
+                r: 0,
+                circle: true,
+                sigma: 14,
+                tint: sel ? const Color(0x55FFFFFF) : const Color(0x40182238),
+                border: sel ? Colors.white : const Color(0x40FFFFFF),
+                bw: sel ? 2.5 : 1.2,
+                shadow: _vodGlow(sel, u, a: 0.5),
+                child: SizedBox(
+                  width: 64 * u,
+                  height: 64 * u,
+                  child: Icon(icon, size: 28 * u, color: color ?? Colors.white),
+                ),
               ),
-              child: Icon(icon,
-                  size: 28 * u,
-                  color: sel ? Colors.black : (color ?? Colors.white)),
             ),
             SizedBox(height: 6 * u),
             Text(label,
-                style: TextStyle(fontSize: 15 * u, color: Colors.white)),
+                style: TextStyle(
+                    fontSize: 15 * u,
+                    fontWeight: sel ? FontWeight.w700 : FontWeight.w400,
+                    color: sel ? Colors.white : Colors.white70)),
           ],
         ),
       ),
@@ -1961,7 +2078,10 @@ class _PlayerPageState extends State<PlayerPage> {
         (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
     final meta = _playMetaOf(ch);
     final poster = meta?.poster ?? ch.logo;
-    final genre = _live ? ch.group : (meta?.genre ?? '');
+    var genre = _live ? ch.group : (meta?.genre ?? '');
+    if (!_live && genre.isEmpty) {
+      genre = ch.kind == Kind.series ? 'Dizi' : 'Film'; // bilgi gelene kadar yedek
+    }
     final title = _vodTitle(ch);
     final sub = _vodSub(ch);
 
@@ -1987,7 +2107,7 @@ class _PlayerPageState extends State<PlayerPage> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xB3000000), Color(0x00000000)],
+            colors: [Color(0x8C000000), Color(0x00000000)],
           ),
         ),
         child: SafeArea(
@@ -2016,12 +2136,23 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                   )
                 else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10 * u),
-                    child: SizedBox(
-                      width: 125 * u,
-                      height: 187 * u,
-                      child: posterImg(poster, cacheWidth: 300),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10 * u),
+                      boxShadow: [
+                        BoxShadow(
+                            color: const Color(0x99000000),
+                            blurRadius: 18 * u,
+                            offset: Offset(0, 6 * u)),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10 * u),
+                      child: SizedBox(
+                        width: 125 * u,
+                        height: 187 * u,
+                        child: posterImg(poster, cacheWidth: 300),
+                      ),
                     ),
                   ),
                 SizedBox(width: 22 * u),
@@ -2035,7 +2166,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 32 * u,
+                                fontSize: 34 * u,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                                 shadows: const [Shadow(blurRadius: 6)])),
@@ -2091,13 +2222,11 @@ class _PlayerPageState extends State<PlayerPage> {
 
     final leftPill = genre.isEmpty
         ? const SizedBox.shrink()
-        : Container(
-            padding: EdgeInsets.fromLTRB(8 * u, 8 * u, 24 * u, 8 * u),
-            decoration: BoxDecoration(
-              color: const Color(0x26FFFFFF),
-              borderRadius: BorderRadius.circular(40 * u),
-              border: Border.all(color: const Color(0x33FFFFFF)),
-            ),
+        : _glass(
+            r: 40 * u,
+            sigma: 14,
+            tint: const Color(0x40182238),
+            padding: EdgeInsets.fromLTRB(8 * u, 8 * u, 26 * u, 8 * u),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2105,21 +2234,21 @@ class _PlayerPageState extends State<PlayerPage> {
                   const SizedBox(width: 8)
                 else ...[
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(8 * u),
+                    borderRadius: BorderRadius.circular(7 * u),
                     child: SizedBox(
-                      width: 40 * u,
-                      height: 52 * u,
+                      width: 42 * u,
+                      height: 56 * u,
                       child: posterImg(poster, cacheWidth: 120),
                     ),
                   ),
-                  SizedBox(width: 14 * u),
+                  SizedBox(width: 16 * u),
                 ],
                 Flexible(
                   child: Text(genre,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 20 * u,
+                          fontSize: 21 * u,
                           fontWeight: FontWeight.w600,
                           color: Colors.white)),
                 ),
@@ -2159,18 +2288,18 @@ class _PlayerPageState extends State<PlayerPage> {
                   final acts = _acts(); // 0 oynat, 1 altyazı, 2 ses, 3 ekran, 4 ayarlar
                   final sel = math.min(_sel, acts.length - 1);
                   final onBtns = _row == 1;
-                  return Container(
-                    margin: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
+                    child: _glass(
+                    r: 34 * u,
+                    sigma: 24,
+                    tint: const Color(0x73101A30),
+                    border: const Color(0x665AA9FF),
+                    bw: 1.4,
+                    shadow: const [
+                      BoxShadow(color: Color(0x402F8BFF), blurRadius: 30),
+                    ],
                     padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0B1426),
-                      borderRadius: BorderRadius.circular(34 * u),
-                      border: Border.all(
-                          color: const Color(0x555AA9FF), width: 1.5),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x332F8BFF), blurRadius: 28),
-                      ],
-                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2228,6 +2357,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           ],
                         ),
                       ],
+                    ),
                     ),
                   );
                 },
