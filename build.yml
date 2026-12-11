@@ -1,0 +1,154 @@
+name: APK derle
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+concurrency:
+  group: apk-build
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Android iskeleti olustur
+        run: |
+          flutter create --org com.akincilarplayer --project-name iptvplayer --platforms=android tmp_app
+          cp -r tmp_app/android ./android
+          rm -rf tmp_app
+      - name: Logo, simge ve TV banner
+        run: |
+          if [ -f logo_temiz.png ]; then
+            SRC=logo_temiz.png
+          else
+            SRC=$(find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort | head -n 1)
+          fi
+          if [ -z "$SRC" ]; then echo "Depoya logo resmi yukleyin"; exit 1; fi
+          echo "Logo: $SRC"
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install pillow
+          /tmp/v/bin/python - "$SRC" <<'PY'
+          import sys, os
+          from PIL import Image
+          img = Image.open(sys.argv[1]).convert('RGB')
+          s = min(img.size)
+          x = (img.width - s) // 2
+          y = (img.height - s) // 2
+          img = img.crop((x, y, x + s, y + s))
+          os.makedirs('assets/gen', exist_ok=True)
+          img.resize((512, 512), Image.LANCZOS).save('assets/gen/logo.png')
+          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          for k, v in sizes.items():
+              d = 'android/app/src/main/res/mipmap-' + k
+              os.makedirs(d, exist_ok=True)
+              img.resize((v, v), Image.LANCZOS).save(d + '/ic_launcher.png')
+          # Android TV banner (320x180 dp -> xhdpi 640x360): siyah zemin, büyük logo
+          bd = 'android/app/src/main/res/drawable-xhdpi'
+          os.makedirs(bd, exist_ok=True)
+          banner = Image.new('RGB', (640, 360), (0, 0, 0))
+          logo = img.resize((340, 340), Image.LANCZOS)
+          banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
+          banner.save(bd + '/tv_banner.png')
+          PY
+      - name: Avatar resimleri (Microsoft Fluent Emoji 3D, MIT)
+        run: |
+          mkdir -p assets/avatars
+          while IFS='|' read -r idx folder file; do
+            [ -z "$idx" ] && continue
+            url="https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/${folder// /%20}/3D/${file}_3d.png"
+            curl -fsSL --retry 2 -o "assets/avatars/${idx}.png" "$url" || rm -f "assets/avatars/${idx}.png"
+          done <<'LIST'
+          0|Cat face|cat_face
+          1|Dog face|dog_face
+          2|Fox|fox
+          3|Owl|owl
+          4|Penguin|penguin
+          5|Panda|panda
+          6|Robot|robot
+          7|Alien|alien
+          8|Rocket|rocket
+          9|Clapper board|clapper_board
+          10|Bear|bear
+          11|Koala|koala
+          12|Mouse face|mouse_face
+          13|Dolphin|dolphin
+          14|Octopus|octopus
+          15|Butterfly|butterfly
+          16|Turtle|turtle
+          17|Raccoon|raccoon
+          18|Hedgehog|hedgehog
+          19|Ghost|ghost
+          20|Disguised face|disguised_face
+          21|Skull|skull
+          22|Alien monster|alien_monster
+          23|Smiling face with sunglasses|smiling_face_with_sunglasses
+          24|Star-struck|star-struck
+          25|Smiling face with halo|smiling_face_with_halo
+          26|Shushing face|shushing_face
+          27|Jack-o-lantern|jack-o-lantern
+          28|Ogre|ogre
+          29|Goblin|goblin
+          30|Cold face|cold_face
+          31|Exploding head|exploding_head
+          32|Popcorn|popcorn
+          33|Video game|video_game
+          34|Star|star
+          35|Fire|fire
+          36|Movie camera|movie_camera
+          37|Camera|camera
+          38|Performing arts|performing_arts
+          39|Artist palette|artist_palette
+          40|Gem stone|gem_stone
+          41|Puzzle piece|puzzle_piece
+          42|Bowling|bowling
+          43|Direct hit|direct_hit
+          44|Headphone|headphone
+          45|Cherry blossom|cherry_blossom
+          46|Sunflower|sunflower
+          47|Rainbow|rainbow
+          48|Crescent moon|crescent_moon
+          49|Sun|sun
+          50|High voltage|high_voltage
+          51|Four leaf clover|four_leaf_clover
+          52|Cactus|cactus
+          53|Water wave|water_wave
+          54|Snowflake|snowflake
+          55|Mushroom|mushroom
+          56|Palm tree|palm_tree
+          57|Ringed planet|ringed_planet
+          58|Volcano|volcano
+          LIST
+          ls assets/avatars | wc -l
+      - name: Izinler, TV destegi, banner ve uygulama adi
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:banner="@drawable/tv_banner" android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
+          sed -i 's|</application>|    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>\n    </application>|' $M
+          sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
+          cat $M
+      - name: Sabit imza anahtari (ANDROID_ID her derlemede degismesin)
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "HATA: DEBUG_KEYSTORE_B64 secret'i tanimli degil"; exit 1; fi
+          mkdir -p ~/.android
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
+      - run: flutter pub get
+      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.8.${{ github.run_number }}
+          name: Akincilar IPTV Player ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: build/app/outputs/flutter-apk/app-release.apk
