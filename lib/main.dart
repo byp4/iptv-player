@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide TextField, Text;
 import 'package:flutter/material.dart' as fm show TextField, Text;
 import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
