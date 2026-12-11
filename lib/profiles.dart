@@ -888,7 +888,7 @@ class _PPillState extends State<_PPill> {
 }
 
 // ---- iOS tarzı buzlu cam: sol üstte beyaz ışık, sağ altta yumuşak parıltı, ince degrade kenar ----
-const double _kGlassBlur = 5.0; // 0 yaparsan blur kapanır (zayıf cihazlarda daha akıcı)
+const double _kGlassBlur = 0.0; // 0 yaparsan blur kapanır (zayıf cihazlarda daha akıcı)
 
 class _GlassBox extends StatelessWidget {
   final double radius;
@@ -913,7 +913,9 @@ class _GlassBox extends StatelessWidget {
     final r = BorderRadius.circular(radius);
     final paint = Positioned.fill(
       child: IgnorePointer(
-        child: CustomPaint(painter: _GlassPainter(radius, strong)),
+        child: RepaintBoundary(
+          child: CustomPaint(painter: _GlassPainter(radius, strong)),
+        ),
       ),
     );
     final Widget content = (width != null && height != null)
