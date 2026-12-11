@@ -1040,7 +1040,7 @@ class ProfileEditPage extends StatefulWidget {
 class _ProfileEditPageState extends State<ProfileEditPage> {
   late int _av = widget.edit?.avatar ?? -1;
   late final _name = TextEditingController(text: widget.edit?.name ?? '');
-  final _sc = ScrollController();
+  int _cat = 0; // odaktaki avatar satırı (sağdaki noktalar)
   String? _err;
   late bool _hasPin = widget.edit?.locked ?? false;
   late bool _kids = widget.edit?.kids ?? false;
@@ -1068,7 +1068,6 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   @override
   void dispose() {
     _name.dispose();
-    _sc.dispose();
     super.dispose();
   }
 
@@ -1170,43 +1169,18 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   // ---- sol panel parçaları
 
-  Widget _placeholderAvatar(double s, double u) {
-    const orange = Color(0xFFFF7A59);
-    return Container(
-      width: s,
-      height: s,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(s * 0.22),
-        color: const Color(0x1FFF7A59),
-        border: Border.all(color: orange, width: 3 * u),
-        boxShadow: const [
-          BoxShadow(color: Color(0x66FF6B4A), blurRadius: 22, spreadRadius: 1),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.person_outline_rounded,
-              size: s * 0.72, color: const Color(0xFFFF9A7A)),
-          Align(
-            alignment: const Alignment(0, -0.5),
-            child: fm.Text('?',
-                style: TextStyle(
-                    fontSize: s * 0.26,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF9A7A))),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _placeholderAvatar(double s, double u) => SizedBox(
+        width: s,
+        height: s,
+        child: CustomPaint(painter: _PlaceholderPainter()),
+      );
 
   Widget _preview(double u) {
-    final s = 120 * u;
+    final s = 118 * u;
     return _GlassBox(
       radius: 26 * u,
       width: 187 * u,
-      height: 200 * u,
+      height: 188 * u,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1216,9 +1190,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ? _placeholderAvatar(s, u)
                 : avatarView(_av, s, name: v.text),
           ),
-          SizedBox(height: 14 * u),
+          SizedBox(height: 10 * u),
           Text('Avatar Seç',
-              style: TextStyle(fontSize: 17 * u, color: const Color(0xFFC9D1E3))),
+              style: TextStyle(fontSize: 16 * u, color: const Color(0xFFC9D1E3))),
         ],
       ),
     );
@@ -1230,7 +1204,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           borderSide: BorderSide(color: c, width: w),
         );
     return SizedBox(
-      height: 56 * u,
+      height: 50 * u,
       child: fm.TextField(
         controller: _name,
         maxLength: 16,
@@ -1260,7 +1234,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       width: 360 * u,
       height: h,
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(34 * u, 26 * u, 34 * u, 26 * u),
+        padding: EdgeInsets.fromLTRB(34 * u, 22 * u, 34 * u, 22 * u),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1282,9 +1256,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 ),
               ],
             ),
-            SizedBox(height: 18 * u),
+            SizedBox(height: 14 * u),
             Center(child: _preview(u)),
-            SizedBox(height: 18 * u),
+            SizedBox(height: 14 * u),
             _nameField(u),
             if (_err != null)
               Padding(
@@ -1293,7 +1267,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     style: TextStyle(
                         fontSize: 15 * u, color: Colors.redAccent)),
               ),
-            SizedBox(height: 10 * u),
+            SizedBox(height: 8 * u),
             _PEOption(
               u: u,
               icon: _hasPin ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
@@ -1314,14 +1288,14 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               trailing: _PESwitch(on: _kids, u: u),
               onTap: _toggleKids,
             ),
-            SizedBox(height: 14 * u),
+            SizedBox(height: 12 * u),
             _PEBtn(
               u: u,
               primary: true,
               label: widget.edit == null ? 'Oluştur' : 'Kaydet',
               onTap: _save,
             ),
-            SizedBox(height: 10 * u),
+            SizedBox(height: 8 * u),
             _PEBtn(
               u: u,
               label: 'İptal',
@@ -1362,131 +1336,134 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Widget _category(int c, double u) {
     final s = 88 * u;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(left: 2 * u),
-          child: Text(kAvatarCats[c],
-              style: TextStyle(
-                  fontSize: 23 * u,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFFEAEFFA))),
-        ),
-        SizedBox(height: 14 * u),
-        Wrap(
-          spacing: 18 * u,
-          runSpacing: 18 * u,
-          children: [
-            if (c == 0)
-              _AvTile(
-                size: s,
-                u: u,
-                selected: _av == -1,
-                autofocus: true,
-                face: _aaFace(s),
-                onTap: () => setState(() => _av = -1),
-              ),
-            for (final i in avatarIndexes(c))
-              _AvTile(
-                size: s,
-                u: u,
-                selected: _av == i,
-                face: avatarView(i, s),
-                onTap: () => setState(() => _av = i),
-              ),
-          ],
-        ),
-        SizedBox(height: 36 * u),
-      ],
+    final ids = avatarIndexes(c);
+    final extra = c == 0 ? 1 : 0;
+    return Padding(
+      padding: EdgeInsets.only(right: 56 * u),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: 14 * u),
+            child: SizedBox(
+              height: 28 * u,
+              child: Text(kAvatarCats[c],
+                  style: TextStyle(
+                      fontSize: 23 * u,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFEAEFFA))),
+            ),
+          ),
+          SizedBox(
+            height: 112 * u,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: 14 * u),
+              itemCount: ids.length + extra,
+              separatorBuilder: (_, __) => SizedBox(width: 18 * u),
+              itemBuilder: (_, k) {
+                void focused() {
+                  if (_cat != c) setState(() => _cat = c);
+                }
+
+                if (extra == 1 && k == 0) {
+                  return Align(
+                    child: _AvTile(
+                      size: s,
+                      u: u,
+                      selected: _av == -1,
+                      autofocus: true,
+                      onFocus: focused,
+                      face: _aaFace(s),
+                      onTap: () => setState(() => _av = -1),
+                    ),
+                  );
+                }
+                final i = ids[k - extra];
+                return Align(
+                  child: _AvTile(
+                    size: s,
+                    u: u,
+                    selected: _av == i,
+                    onFocus: focused,
+                    face: avatarView(i, s),
+                    onTap: () => setState(() => _av = i),
+                  ),
+                );
+              },
+            ),
+          ),
+          SizedBox(height: 23 * u),
+        ],
+      ),
     );
   }
 
   Widget _dots(double u) {
-    return ListenableBuilder(
-      listenable: _sc,
-      builder: (_, __) {
-        var active = 0;
-        if (_sc.hasClients && _sc.position.maxScrollExtent > 0) {
-          final f = (_sc.offset / _sc.position.maxScrollExtent).clamp(0.0, 1.0);
-          active = (f * (kAvatarCats.length - 1)).round();
-        }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = 0; i < kAvatarCats.length; i++)
-              Container(
-                margin: EdgeInsets.symmetric(vertical: 7 * u),
-                width: (i == active ? 12 : 9) * u,
-                height: (i == active ? 12 : 9) * u,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i == active
-                      ? const Color(0xFFE6ECF8)
-                      : const Color(0x55FFFFFF),
-                ),
-              ),
-          ],
-        );
-      },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < kAvatarCats.length; i++)
+          Container(
+            margin: EdgeInsets.symmetric(vertical: 7 * u),
+            width: (i == _cat ? 13 : 9) * u,
+            height: (i == _cat ? 13 : 9) * u,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i == _cat
+                  ? const Color(0xFFE6ECF8)
+                  : const Color(0x55FFFFFF),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _right(double u) {
-    const cols = 8;
-    final maxW = cols * 88 * u + (cols - 1) * 18 * u + 24 * u;
     return Stack(
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 72 * u,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 2 * u),
-                      child: Text('Avatar Seç',
-                          style: TextStyle(
-                              fontSize: 36 * u,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white)),
+        SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 72 * u,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 2 * u),
+                        child: Text('Avatar Seç',
+                            style: TextStyle(
+                                fontSize: 36 * u,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
                     ),
-                  ),
-                  Icon(Icons.battery_5_bar_rounded,
-                      size: 30 * u, color: const Color(0xFF9AA6C0)),
-                  SizedBox(width: 22 * u),
-                  Icon(Icons.account_circle_outlined,
-                      size: 36 * u, color: const Color(0xFFC9D1E3)),
-                  SizedBox(width: 62 * u),
-                ],
-              ),
-            ),
-            SizedBox(height: 14 * u),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: _sc,
-                padding: EdgeInsets.fromLTRB(12 * u, 12 * u, 0, 60 * u),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxW),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (int c = 0; c < kAvatarCats.length; c++)
-                        _category(c, u),
-                    ],
-                  ),
+                    RotatedBox(
+                      quarterTurns: 1,
+                      child: Icon(Icons.battery_5_bar_rounded,
+                          size: 30 * u, color: const Color(0xFF9AA6C0)),
+                    ),
+                    SizedBox(width: 22 * u),
+                    Icon(Icons.account_circle_outlined,
+                        size: 36 * u, color: const Color(0xFFC9D1E3)),
+                    SizedBox(width: 62 * u),
+                  ],
                 ),
               ),
-            ),
-          ],
+              SizedBox(height: 14 * u),
+              for (int c = 0; c < kAvatarCats.length; c++) _category(c, u),
+            ],
+          ),
         ),
+        // Sağ kenarda yukarıdan aşağı noktalar (odaktaki kategori büyük).
         Positioned(
-          right: 30 * u,
+          right: 22 * u,
           top: 0,
           bottom: 0,
-          child: Center(child: _dots(u)),
+          width: 26 * u,
+          child: IgnorePointer(child: Center(child: _dots(u))),
         ),
       ],
     );
@@ -1494,8 +1471,11 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ms = MediaQuery.sizeOf(context);
-    final u = math.min(ms.width / 1344, ms.height / 756).clamp(0.5, 1.7).toDouble();
+    final ms = MediaQuery.of(context);
+    // Ölçek, güvenli alana göre (klavye açılınca küçülmesin diye viewInsets hariç).
+    final aw = ms.size.width - ms.padding.horizontal;
+    final ah = ms.size.height - ms.padding.vertical;
+    final u = math.min(aw / 1344, ah / 756).clamp(0.5, 1.7).toDouble();
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -1503,7 +1483,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           child: LayoutBuilder(builder: (context, box) {
             final panelH = math.max(box.maxHeight - 72 * u, 160.0);
             return Padding(
-              padding: EdgeInsets.fromLTRB(38 * u, 36 * u, 0, 36 * u),
+              padding: EdgeInsets.fromLTRB(38 * u, 36 * u, 0, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1520,6 +1500,58 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 }
 
+// "?" işaretli turuncu çizgi avatar yer tutucusu (avatar seçilmemişken).
+class _PlaceholderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final rect = Offset.zero & size;
+    final rr = RRect.fromRectAndRadius(
+        rect.deflate(w * 0.03), Radius.circular(w * 0.2));
+    final shader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFFFFA48A), Color(0xFFFF6A52)],
+    ).createShader(rect);
+    canvas.drawRRect(rr, Paint()..color = const Color(0x14FF7A59));
+    canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.07
+          ..color = const Color(0x33FF6B4A)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.032
+      ..strokeCap = StrokeCap.round
+      ..shader = shader;
+    canvas.drawRRect(rr, line);
+    // baş (içinde büyük, net bir "?" olacak kadar geniş)
+    final hc = Offset(w / 2, h * 0.375);
+    canvas.drawCircle(hc, w * 0.215, line);
+    // omuzlar
+    canvas.drawArc(
+        Rect.fromLTRB(w * 0.16, h * 0.60, w * 0.84, h * 1.0), math.pi, math.pi,
+        false, line);
+    // soru işareti
+    final tp = TextPainter(
+      text: TextSpan(
+          text: '?',
+          style: TextStyle(
+              fontSize: w * 0.30,
+              height: 1.0,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFFFF9A7A))),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, hc - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
 // Avatar karesi: odakta büyür ve açık mavi parlak halka alır; seçili olan halkalı kalır.
 class _AvTile extends StatefulWidget {
   final double size;
@@ -1528,6 +1560,7 @@ class _AvTile extends StatefulWidget {
   final bool autofocus;
   final Widget face;
   final VoidCallback onTap;
+  final VoidCallback? onFocus;
   const _AvTile({
     required this.size,
     required this.u,
@@ -1535,6 +1568,7 @@ class _AvTile extends StatefulWidget {
     required this.onTap,
     this.selected = false,
     this.autofocus = false,
+    this.onFocus,
   });
   @override
   State<_AvTile> createState() => _AvTileState();
@@ -1556,12 +1590,7 @@ class _AvTileState extends State<_AvTile> {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onFocusChange: (v) {
           setState(() => _f = v);
-          if (v) {
-            Scrollable.ensureVisible(context,
-                alignment: 0.5,
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut);
-          }
+          if (v) widget.onFocus?.call();
         },
         onTap: widget.onTap,
         child: SizedBox(
@@ -1634,7 +1663,7 @@ class _PEBtnState extends State<_PEBtn> {
         onFocusChange: (v) => setState(() => _f = v),
         onTap: widget.onTap,
         child: Container(
-          height: 54 * u,
+          height: 50 * u,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: r,
@@ -1703,17 +1732,11 @@ class _PEOptionState extends State<_PEOption> {
     return InkWell(
       borderRadius: r,
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      onFocusChange: (v) {
-        setState(() => _f = v);
-        if (v) {
-          Scrollable.ensureVisible(context,
-              duration: const Duration(milliseconds: 140));
-        }
-      },
+      onFocusChange: (v) => setState(() => _f = v),
       onTap: widget.onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 11 * u),
+        padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 9 * u),
         decoration: BoxDecoration(
           borderRadius: r,
           color: _f ? const Color(0xE6182062) : const Color(0xCC11154B),
