@@ -427,9 +427,6 @@ class _ProfilePickerState extends State<ProfilePicker> {
             borderRadius: BorderRadius.circular(s * 0.22 + 6 * u),
             border: Border.all(
                 color: f ? _kCyan : Colors.transparent, width: 3),
-            boxShadow: f
-                ? [BoxShadow(color: const Color(0x5563D2FF), blurRadius: 22 * u)]
-                : null,
           ),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: s),
@@ -516,24 +513,13 @@ class _ProfilePickerState extends State<ProfilePicker> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
+        _GlassBox(
+          radius: s * 0.22,
           width: s,
           height: s,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(s * 0.22),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(f ? 0x4DFFFFFF : 0x38FFFFFF),
-                const Color(0x12FFFFFF)
-              ],
-            ),
-            border: Border.all(color: const Color(0x59FFFFFF), width: 1.6),
-          ),
+          strong: true,
           child: Icon(Icons.add_rounded,
-              size: 76 * u, color: const Color(0xCCFFFFFF)),
+              size: 76 * u, color: const Color(0xE6FFFFFF)),
         ),
         SizedBox(height: 18 * u),
         Text('Profil Ekle',
@@ -801,16 +787,6 @@ class _PCardState extends State<_PCard> {
                   : Border.all(
                       color: _f ? _kCyan : const Color(0x26FFFFFF),
                       width: _f ? 3 : 1.5),
-              boxShadow: _f
-                  ? [
-                      BoxShadow(
-                          color: const Color(0x6663D2FF),
-                          blurRadius: 30 * u,
-                          spreadRadius: 1),
-                      BoxShadow(
-                          color: const Color(0x335B7CFF), blurRadius: 60 * u),
-                    ]
-                  : null,
             ),
             child: widget.dashed
                 ? CustomPaint(
@@ -876,30 +852,17 @@ class _PPillState extends State<_PPill> {
   Widget build(BuildContext context) {
     final u = widget.u;
     return AnimatedScale(
-      scale: _f ? 1.06 : 1.0,
-      duration: const Duration(milliseconds: 140),
+      scale: _f ? 1.05 : 1.0,
+      duration: const Duration(milliseconds: 120),
       child: InkWell(
         borderRadius: BorderRadius.circular(40 * u),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onFocusChange: (v) => setState(() => _f = v),
         onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+        child: _GlassBox(
+          radius: 40 * u,
+          ring: _f,
           padding: EdgeInsets.symmetric(horizontal: 30 * u, vertical: 15 * u),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(40 * u),
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xCC252E44), Color(0xCC172033)],
-            ),
-            border: Border.all(
-                color: _f ? _kCyan : const Color(0x2EFFFFFF),
-                width: _f ? 2.5 : 1.4),
-            boxShadow: _f
-                ? [BoxShadow(color: const Color(0x5563D2FF), blurRadius: 22 * u)]
-                : null,
-          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -917,6 +880,145 @@ class _PPillState extends State<_PPill> {
       ),
     );
   }
+}
+
+// ---- iOS tarzı buzlu cam: sol üstte beyaz ışık, sağ altta yumuşak parıltı, ince degrade kenar ----
+const double _kGlassBlur = 5.0; // 0 yaparsan blur kapanır (zayıf cihazlarda daha akıcı)
+
+class _GlassBox extends StatelessWidget {
+  final double radius;
+  final bool strong; // true: "+" karesi (daha parlak), false: alt düğmeler (daha yumuşak)
+  final bool ring; // odakta ince mavi halka
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry? padding;
+  final Widget child;
+  const _GlassBox({
+    required this.radius,
+    required this.child,
+    this.strong = false,
+    this.ring = false,
+    this.width,
+    this.height,
+    this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    final paint = Positioned.fill(
+      child: IgnorePointer(
+        child: CustomPaint(painter: _GlassPainter(radius, strong)),
+      ),
+    );
+    final Widget content = (width != null && height != null)
+        ? SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [paint, Center(child: child)],
+            ),
+          )
+        : Stack(
+            children: [
+              paint,
+              Padding(padding: padding ?? EdgeInsets.zero, child: child),
+            ],
+          );
+    final body = Container(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: strong
+              ? const [Color(0x4DFFFFFF), Color(0x1AFFFFFF)]
+              : const [Color(0x2EFFFFFF), Color(0x0F9FB4FF)],
+        ),
+      ),
+      foregroundDecoration: ring
+          ? BoxDecoration(
+              borderRadius: r, border: Border.all(color: _kCyan, width: 2.2))
+          : null,
+      child: content,
+    );
+    return ClipRRect(
+      borderRadius: r,
+      child: _kGlassBlur > 0
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: _kGlassBlur, sigmaY: _kGlassBlur),
+              child: body)
+          : body,
+    );
+  }
+}
+
+class _GlassPainter extends CustomPainter {
+  final double radius;
+  final bool strong;
+  const _GlassPainter(this.radius, this.strong);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    canvas.save();
+    canvas.clipRRect(rr);
+    // sol üst: beyaz ışık
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.85, -0.9),
+          radius: 0.95,
+          colors: [
+            Color.fromRGBO(255, 255, 255, strong ? 0.34 : 0.15),
+            const Color(0x00FFFFFF),
+          ],
+        ).createShader(rect),
+    );
+    // sağ alt: yumuşak parıltı
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0.9, 0.95),
+          radius: 0.8,
+          colors: [
+            Color.fromRGBO(255, 255, 255, strong ? 0.22 : 0.09),
+            const Color(0x00FFFFFF),
+          ],
+        ).createShader(rect),
+    );
+    canvas.restore();
+    // degrade kenar: köşelerde parlak, ortada silik
+    final w = strong ? 1.8 : 1.3;
+    final a1 = strong ? 0.75 : 0.42;
+    final a2 = strong ? 0.12 : 0.08;
+    final a3 = strong ? 0.5 : 0.28;
+    canvas.drawRRect(
+      rr.deflate(w / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.fromRGBO(255, 255, 255, a1),
+            Color.fromRGBO(255, 255, 255, a2),
+            Color.fromRGBO(255, 255, 255, a2),
+            Color.fromRGBO(255, 255, 255, a3),
+          ],
+          stops: const [0.0, 0.38, 0.62, 1.0],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlassPainter o) =>
+      o.radius != radius || o.strong != strong;
 }
 
 // ----------------------------------------------------------------- PROFIL EKLE
