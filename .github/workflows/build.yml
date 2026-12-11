@@ -22,7 +22,7 @@ jobs:
           channel: stable
       - name: Android iskeleti olustur
         run: |
-          flutter create --org com.iptvplayer --project-name iptv_player --platforms=android tmp_app
+          flutter create --org com.akincilarplayer --project-name iptvplayer --platforms=android tmp_app
           cp -r tmp_app/android ./android
           rm -rf tmp_app
       - name: Logo, simge ve TV banner
@@ -145,7 +145,7 @@ jobs:
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
       - run: flutter pub get
-      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }}
+      - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.8.${{ github.run_number }}
