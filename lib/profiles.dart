@@ -328,25 +328,24 @@ Future<bool> askProfilePin(BuildContext context, Profile p) async {
   bool good(String v) => p.checkPin(v) || (app.pin.isNotEmpty && v == app.pin);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('${p.name} · ${tr('Profil şifresi')}'),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        maxLength: 6,
-        decoration: const InputDecoration(counterText: ''),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Vazgeç')),
-        FilledButton(
-            onPressed: () => Navigator.pop(ctx, good(ctrl.text)),
-            child: const Text('Tamam')),
-      ],
-    ),
+    builder: (ctx) {
+      void submit() => Navigator.pop(ctx, good(ctrl.text));
+      return GlassPinDialog(
+        title: '${p.name} · ${tr('Profil şifresi')}',
+        children: [
+          GlassPinField(
+            controller: ctrl,
+            hint: 'PIN',
+            autofocus: true,
+            onSubmitted: (_) => submit(),
+          ),
+        ],
+        actions: [
+          GlassBtn(label: 'Vazgeç', onTap: () => Navigator.pop(ctx, false)),
+          GlassBtn(label: 'Tamam', primary: true, onTap: submit),
+        ],
+      );
+    },
   );
   if (ok == false && ctrl.text.isNotEmpty && !good(ctrl.text)) {
     if (context.mounted) {

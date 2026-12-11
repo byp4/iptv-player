@@ -253,29 +253,31 @@ PreferredSizeWidget transparentBar(String title) {
 
 // ------------------------------------------------------------- PIN VE DIYALOGLAR
 
+// ---- PIN diyalogları: oynatıcı temasıyla aynı cam görünüm, ama lacivert yerine SİYAH.
+// (yarı saydam degrade dolgu, ince beyaz kenar, beyaz halkalı cam düğmeler)
+
 Future<bool> askPin(BuildContext context, {String title = 'PIN gir'}) async {
   final ctrl = TextEditingController();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        maxLength: 6,
-        decoration: const InputDecoration(counterText: ''),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Vazgeç')),
-        FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text == app.pin),
-            child: const Text('Tamam')),
-      ],
-    ),
+    builder: (ctx) {
+      void submit() => Navigator.pop(ctx, ctrl.text == app.pin);
+      return GlassPinDialog(
+        title: title,
+        children: [
+          GlassPinField(
+            controller: ctrl,
+            hint: 'PIN',
+            autofocus: true,
+            onSubmitted: (_) => submit(),
+          ),
+        ],
+        actions: [
+          GlassBtn(label: 'Vazgeç', onTap: () => Navigator.pop(ctx, false)),
+          GlassBtn(label: 'Tamam', primary: true, onTap: submit),
+        ],
+      );
+    },
   );
   if (ok == false && ctrl.text.isNotEmpty && ctrl.text != app.pin) {
     if (context.mounted) {
@@ -293,58 +295,260 @@ Future<String?> newPinDialog(BuildContext context) {
   return showDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSt) => AlertDialog(
-        title: const Text('Yeni PIN'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+      builder: (ctx, setSt) {
+        void submit() {
+          if (a.text.length < 4) {
+            setSt(() => err = 'En az 4 rakam gir');
+            return;
+          }
+          if (a.text != b.text) {
+            setSt(() => err = "PIN'ler aynı değil");
+            return;
+          }
+          Navigator.pop(ctx, a.text);
+        }
+
+        return GlassPinDialog(
+          title: 'Yeni PIN',
           children: [
-            TextField(
+            GlassPinField(
               controller: a,
+              hint: 'PIN (4-6 rakam)',
               autofocus: true,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                  labelText: 'PIN (4-6 rakam)', counterText: ''),
+              onSubmitted: (_) => FocusScope.of(ctx).nextFocus(),
             ),
-            TextField(
+            const SizedBox(height: 12),
+            GlassPinField(
               controller: b,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              decoration: const InputDecoration(
-                  labelText: 'PIN tekrar', counterText: ''),
+              hint: 'PIN tekrar',
+              onSubmitted: (_) => submit(),
             ),
             if (err != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: 10),
                 child: Text(err!,
-                    style: const TextStyle(color: Colors.redAccent)),
+                    style: const TextStyle(
+                        color: Colors.redAccent, fontSize: 15)),
               ),
           ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Vazgeç')),
-          FilledButton(
-            onPressed: () {
-              if (a.text.length < 4) {
-                setSt(() => err = 'En az 4 rakam gir');
-                return;
-              }
-              if (a.text != b.text) {
-                setSt(() => err = "PIN'ler aynı değil");
-                return;
-              }
-              Navigator.pop(ctx, a.text);
-            },
-            child: const Text('Kaydet'),
-          ),
-        ],
-      ),
+          actions: [
+            GlassBtn(label: 'Vazgeç', onTap: () => Navigator.pop(ctx)),
+            GlassBtn(label: 'Kaydet', primary: true, onTap: submit),
+          ],
+        );
+      },
     ),
   );
+}
+
+/// Siyah cam diyalog yüzeyi (oynatıcı menüleriyle aynı yapı, lacivert yerine siyah).
+class GlassPinDialog extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  final List<Widget> actions;
+  const GlassPinDialog({
+    super.key,
+    required this.title,
+    required this.children,
+    required this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final u = math.max(_glassUnit(context), 0.9);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 460 * u),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24 * u),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xCC000000), Color(0xE6000000)],
+            ),
+            border: Border.all(color: const Color(0x33FFFFFF), width: 1.3),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(26 * u, 24 * u, 26 * u, 22 * u),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 24 * u,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white)),
+                  SizedBox(height: 18 * u),
+                  ...children,
+                  SizedBox(height: 22 * u),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      for (int i = 0; i < actions.length; i++) ...[
+                        if (i > 0) SizedBox(width: 12 * u),
+                        actions[i],
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// PIN giriş alanı: cam kutu; kumandada yön tuşlarıyla alandan çıkılabilir.
+class GlassPinField extends StatefulWidget {
+  final TextEditingController controller;
+  final String hint;
+  final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
+  const GlassPinField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.autofocus = false,
+    this.onSubmitted,
+  });
+  @override
+  State<GlassPinField> createState() => _GlassPinFieldState();
+}
+
+class _GlassPinFieldState extends State<GlassPinField> {
+  late final FocusNode _fn = FocusNode(onKeyEvent: _key);
+
+  KeyEventResult _key(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final c = widget.controller;
+    final sel = c.selection;
+    final atStart = !sel.isValid || (sel.isCollapsed && sel.baseOffset <= 0);
+    final atEnd =
+        !sel.isValid || (sel.isCollapsed && sel.baseOffset >= c.text.length);
+    TraversalDirection? d;
+    if (k == LogicalKeyboardKey.arrowDown) {
+      d = TraversalDirection.down;
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      d = TraversalDirection.up;
+    } else if (k == LogicalKeyboardKey.arrowRight && atEnd) {
+      d = TraversalDirection.right;
+    } else if (k == LogicalKeyboardKey.arrowLeft && atStart) {
+      d = TraversalDirection.left;
+    }
+    if (d == null) return KeyEventResult.ignored;
+    node.focusInDirection(d);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    _fn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = math.max(_glassUnit(context), 0.9);
+    OutlineInputBorder b(Color c, double w) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14 * u),
+          borderSide: BorderSide(color: c, width: w),
+        );
+    return fm.TextField(
+      controller: widget.controller,
+      focusNode: _fn,
+      autofocus: widget.autofocus,
+      obscureText: true,
+      keyboardType: TextInputType.number,
+      maxLength: 6,
+      onSubmitted: widget.onSubmitted,
+      style: TextStyle(fontSize: 22 * u, color: Colors.white, letterSpacing: 3),
+      decoration: InputDecoration(
+        hintText: tr(widget.hint),
+        hintStyle: TextStyle(
+            fontSize: 19 * u, color: const Color(0x80FFFFFF), letterSpacing: 0),
+        counterText: '',
+        filled: true,
+        fillColor: const Color(0x1AFFFFFF),
+        contentPadding:
+            EdgeInsets.symmetric(horizontal: 18 * u, vertical: 14 * u),
+        border: b(const Color(0x33FFFFFF), 1.2),
+        enabledBorder: b(const Color(0x33FFFFFF), 1.2),
+        focusedBorder: b(Colors.white, 2.4),
+      ),
+    );
+  }
+}
+
+/// Oynatıcıdaki yuvarlak cam düğmelerin hap biçimi: yarı saydam dolgu + beyaz halka,
+/// kumanda odağında kalın beyaz halka.
+class GlassBtn extends StatefulWidget {
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+  const GlassBtn({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+  });
+  @override
+  State<GlassBtn> createState() => _GlassBtnState();
+}
+
+class _GlassBtnState extends State<GlassBtn> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final u = math.max(_glassUnit(context), 0.9);
+    final r = BorderRadius.circular(40 * u);
+    final p = widget.primary;
+    return Transform.scale(
+      scale: _f ? 1.06 : 1.0,
+      child: InkWell(
+        borderRadius: r,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onFocusChange: (v) => setState(() => _f = v),
+        onTap: widget.onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 30 * u, vertical: 12 * u),
+          decoration: BoxDecoration(
+            borderRadius: r,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: _f
+                  ? const [Color(0x59FFFFFF), Color(0x33FFFFFF)]
+                  : (p
+                      ? const [Color(0x40FFFFFF), Color(0x1FFFFFFF)]
+                      : const [Color(0x1FFFFFFF), Color(0x0FFFFFFF)]),
+            ),
+            border: Border.all(
+              color: _f
+                  ? Colors.white
+                  : (p ? const Color(0x8CFFFFFF) : const Color(0x55FFFFFF)),
+              width: _f ? 2.6 : 1.5,
+            ),
+          ),
+          child: Text(widget.label,
+              style: TextStyle(
+                  fontSize: 19 * u,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white)),
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> chooseOption(BuildContext context, String title, String key,
