@@ -298,6 +298,14 @@ class LoadingView extends StatelessWidget {
                                           style: const TextStyle(
                                               fontSize: 15,
                                               color: Colors.white38)),
+                                      const SizedBox(height: 14),
+                                      const Text(
+                                          'Program rehberi (EPG) hazırlanıyor, birkaç dakika sürebilir. En fazla 8 dakika beklenir; sonrasında rehber arka planda işlenmeye devam edebilir.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              height: 1.4,
+                                              color: Colors.white38)),
                                     ],
                                   );
                                 },

@@ -1404,6 +1404,8 @@ class AppState extends ChangeNotifier {
       stageCount[k] = 0;
     }
     notifyListeners();
+    // Program rehberi (EPG) liste okunurken aynı anda indirilir/işlenir; yükleme bitince hazır olur.
+    final epgF = EpgService.prepareDuringLoad();
     try {
       await _loadScoped(a);
       List<Channel> list;
@@ -1437,8 +1439,26 @@ class AppState extends ChangeNotifier {
       _invalidate();
       progress = 1;
       _loadInfo(a);
-      Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
       _writeCache(a, grouped, mSeriesEps);
+      // Liste hazır; rehber hâlâ işleniyorsa bitmesini bekle (yükleme ekranı açık kalır).
+      // Adres ancak liste okununca anlaşılabiliyorsa burada başlatılır. En çok 8 dk beklenir.
+      final waitEpg = Future.wait(
+          [epgF, EpgService.prepareDuringLoad(), EpgService.prepareStalker()]);
+      var done = false;
+      waitEpg.whenComplete(() => done = true);
+      final tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (done || my != _token) return;
+        progressLabel = 'Program rehberi hazırlanıyor… ${EpgService.status}';
+        notifyListeners();
+      });
+      try {
+        await waitEpg.timeout(const Duration(minutes: 8));
+      } catch (_) {
+      } finally {
+        tick.cancel();
+      }
+      if (my != _token) return;
+      Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     } catch (e) {
       if (my != _token) return;
       error = e.toString();

@@ -482,6 +482,8 @@ const Map<String, String> _kEn = {
   "Son kullanılan profili otomatik yükle": "Automatically load the last used profile",
     "© 2026 Akıncılar. Tüm hakları saklıdır.": "© 2026 Akıncılar. All rights reserved.",
   "Akıncılar IPTV Player, Akıncılar'a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.": "Akıncılar IPTV Player is owned by Akıncılar. Copying, reproducing or distributing it without permission is prohibited.",
+  "Liste eklenirken program rehberi (EPG) de indirilir. Liste büyükse bu işlem birkaç dakika sürebilir; lütfen bekle. En fazla 8 dakika beklenir. Bu süre dolarsa liste açılır, ancak rehber arka planda işlenmeye devam edebilir ve bazı programlar biraz geç görünebilir.": "While the playlist is being added, the program guide (EPG) is downloaded too. For large lists this can take a few minutes; please wait. The wait is limited to 8 minutes. After that the list opens, but the guide may keep processing in the background and some programs may appear a little later.",
+  "Program rehberi (EPG) hazırlanıyor, birkaç dakika sürebilir. En fazla 8 dakika beklenir; sonrasında rehber arka planda işlenmeye devam edebilir.": "The program guide (EPG) is being prepared and may take a few minutes. The wait is limited to 8 minutes; after that the guide may keep processing in the background.",
 "Profil değiştir": "Switch profile",
   "Profili düzenle": "Edit profile",
   "Ad ve avatarı değiştir": "Change name and avatar",

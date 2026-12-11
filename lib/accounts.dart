@@ -442,6 +442,31 @@ class _AccountEditPageState extends State<AccountEditPage> {
                     child: Text(_err!,
                         style: const TextStyle(color: Colors.redAccent)),
                   ),
+                if (widget.edit == null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0x14FFFFFF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0x33FFFFFF)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline,
+                            size: 18, color: Colors.white60),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Liste eklenirken program rehberi (EPG) de indirilir. Liste büyükse bu işlem birkaç dakika sürebilir; lütfen bekle. En fazla 8 dakika beklenir. Bu süre dolarsa liste açılır, ancak rehber arka planda işlenmeye devam edebilir ve bazı programlar biraz geç görünebilir.',
+                            style: TextStyle(
+                                color: Colors.white60, fontSize: 13, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 FilledButton(
                     onPressed: _busy ? null : _save,
                     child: const Text('Kaydet')),

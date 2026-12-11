@@ -916,12 +916,119 @@ class EpgService {
     return _xmlAuto(_progsByCid(url, epgId));
   }
 
+  // ---- Stalker toplu rehber: liste yüklenirken portalın get_epg_info yanıtı SQLite'a yazılır.
+  static String _stSrc() {
+    final a = app.active;
+    return a == null ? '' : _srcOf('stalker:${a.url}');
+  }
+
+  /// Portal toplu rehber (get_epg_info) destekliyorsa tek istekle tüm kanalların programlarını
+  /// alıp epg_prog tablosuna yazar. Desteklemiyorsa sessizce çıkar; kanal bazlı EPG sürer.
+  static Future<void> prepareStalker() async {
+    try {
+      final a = app.active;
+      final db = AppDb.db;
+      final cl = StalkerProxy.client;
+      if (a == null ||
+          a.type != 'stalker' ||
+          db == null ||
+          cl == null ||
+          cl._api == null) {
+        return;
+      }
+      final src = _stSrc();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final old = db.select('SELECT ts FROM epg_src WHERE src = ?', [src]);
+      if (old.isNotEmpty && now - (old.first['ts'] as num).toInt() < 6 * 3600 * 1000) {
+        return; // 6 saatten yeni kayıt var
+      }
+      status = 'stalker rehberi indiriliyor…';
+      final js = await cl._call(cl._api!,
+          {'type': 'itv', 'action': 'get_epg_info', 'period': '24'});
+      final data = js is Map ? js['data'] : null;
+      if (data is! Map || data.isEmpty) {
+        status = 'stalker: portal toplu rehber vermedi (kanal bazlı çalışır)';
+        return;
+      }
+      final gen = now;
+      var n = 0;
+      db.execute('BEGIN');
+      try {
+        final ins = db.prepare('INSERT OR IGNORE INTO epg_prog'
+            '(gen, cid, st, en, title, descr, lang) VALUES(?,?,?,?,?,?,?)');
+        data.forEach((k, v) {
+          if (v is! List) return;
+          for (final e in v) {
+            if (e is! Map) continue;
+            final s = int.tryParse('${e['start_timestamp'] ?? e['start']}');
+            final t = int.tryParse('${e['stop_timestamp'] ?? e['end']}');
+            if (s == null || t == null) continue;
+            final d = '${e['descr'] ?? e['description'] ?? ''}';
+            ins.execute([
+              gen,
+              '$k',
+              s * 1000,
+              t * 1000,
+              '${e['name'] ?? ''}',
+              d.length > 400 ? d.substring(0, 400) : d,
+              ''
+            ]);
+            n++;
+          }
+        });
+        ins.dispose();
+        db.execute('INSERT OR REPLACE INTO epg_src(src, gen, ts, lang, n) VALUES(?,?,?,?,?)',
+            [src, gen, now, '', n]);
+        db.execute('COMMIT');
+      } catch (_) {
+        try {
+          db.execute('ROLLBACK');
+        } catch (_) {}
+        rethrow;
+      }
+      db.execute('DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
+      status = 'stalker rehberi hazır: $n program';
+    } catch (e) {
+      status = 'stalker rehberi alınamadı: $e';
+    }
+  }
+
+  static List<Programme> _stalkerFromDb(String chId) {
+    final db = AppDb.db;
+    if (db == null) return [];
+    try {
+      final g = db.select('SELECT gen FROM epg_src WHERE src = ?', [_stSrc()]);
+      if (g.isEmpty) return [];
+      final rs = db.select(
+          'SELECT title, st, en, descr FROM epg_prog WHERE gen = ? AND cid = ? '
+          'AND en > ? ORDER BY st LIMIT 60',
+          [
+            g.first['gen'],
+            chId,
+            DateTime.now().millisecondsSinceEpoch - 3600 * 1000
+          ]);
+      return [
+        for (final r in rs)
+          Programme(
+              r['title'] as String,
+              DateTime.fromMillisecondsSinceEpoch((r['st'] as num).toInt()),
+              DateTime.fromMillisecondsSinceEpoch((r['en'] as num).toInt()),
+              r['descr'] as String)
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
   static Future<List<Programme>> _stalker(Channel c) async {
     final cl = StalkerProxy.client;
     if (cl == null || cl._api == null) return [];
     final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
     final ids = RegExp(r'\d+').allMatches(cmd).toList();
     if (ids.isEmpty) return [];
+    // Toplu rehber veritabanında hazırsa ağsız, anında oradan.
+    final fromDb = _stalkerFromDb(ids.last.group(0)!);
+    if (fromDb.isNotEmpty) return _unskew(fromDb);
     final js = await cl._call(cl._api!, {
       'type': 'itv',
       'action': 'get_short_epg',
@@ -1050,12 +1157,28 @@ class EpgService {
     }
   }
 
-  /// Liste açılır açılmaz rehberi arkada hazırlar (veritabanından bağlar ya da indirir).
+  /// Liste ilk kez yüklenirken (yükleme ekranı açıkken) rehberi paralel indirip işler.
+  /// Adres hesaptan çıkarılabiliyorsa liste okunurken başlar; çıkarılamıyorsa hiçbir şey
+  /// yapmaz. Hata verirse sessizce geçer (yükleme asla EPG yüzünden takılmaz).
+  static Future<void> prepareDuringLoad() async {
+    try {
+      if (!AppDb.ok) return;
+      final manual = app.s('epg_url').trim();
+      final url = manual.isNotEmpty
+          ? manual
+          : _autoXmltvUrl(Channel('', '', null, '', Kind.live));
+      if (url == null) return;
+      status = 'liste yüklenirken indiriliyor…';
+      await _ensureXmltv(url);
+    } catch (_) {}
+  }
+
+  /// Liste ilk açılışta hemen sonra rehberi hazırlar (veritabanından bağlar ya da indirir).
   static Future<void> warmUp() async {
     // Liste indirilirken / veritabanına yazılırken ağır EPG işini bekletir (takılmayı önler).
-    if ((app.loading || app.softLoading) && _warmTries++ < 30) {
+    if ((app.loading || app.softLoading) && _warmTries++ < 120) {
       status = 'liste hazırlanıyor, EPG bekliyor…';
-      Future.delayed(const Duration(seconds: 8), warmUp);
+      Future.delayed(const Duration(seconds: 2), warmUp); // liste biter bitmez başla
       return;
     }
     _warmTries = 0;
@@ -1077,8 +1200,8 @@ class EpgService {
       // Veritabanında hazır kopya yoksa indirme/işleme listenin ilk açılışıyla yarışmasın:
       // biraz bekle (kullanıcı bu sırada rehbere girerse istek zaten kendisi başlatır).
       if (_xmltvUrl != url && !_attach(url)) {
-        status = '25 sn sonra başlayacak…';
-        await Future.delayed(const Duration(seconds: 25));
+        status = 'başlıyor…';
+        await Future.delayed(const Duration(seconds: 2));
         if (playerActive) {
           status = 'oynatıcı açık, sonra denenecek';
           return;
