@@ -154,14 +154,14 @@ class _RootState extends State<Root> {
     super.didChangeDependencies();
     if (_bgStarted) return;
     _bgStarted = true;
-    if (!isNeon) {
-      _bgReady = true;
-      return;
-    }
     // Neon zemin görseli (Image.asset ile aynı önbellek anahtarı: cacheWidth 1280)
     // splash sırasında çözülsün; profil ekranı açılınca siyah ekran görünmesin.
     precacheImage(
-      ResizeImage(const AssetImage('assets/Gen/neon_bg.webp'), width: 1280),
+      ResizeImage(
+          AssetImage(isNeon
+              ? 'assets/Gen/neon_bg.webp'
+              : 'assets/Gen/glass_bg.webp'),
+          width: 1280),
       context,
       onError: (_, __) {},
     ).whenComplete(() {

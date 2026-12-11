@@ -14,19 +14,18 @@ class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key, required this.child});
   @override
   Widget build(BuildContext context) {
+    // Zemin hazır görsel (assets/Gen/glass_bg.webp): çalışma anında gradyan/shader
+    // hesabı yok, tek doku çizimi. Neon zemini ile aynı yöntem.
     return Stack(
       fit: StackFit.expand,
       children: [
         const RepaintBoundary(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF0A0F18), Color(0xFF0F1725), Color(0xFF0C121D)],
-              ),
-            ),
-            child: SizedBox.expand(),
+          child: Image(
+            image: ResizeImage(AssetImage('assets/Gen/glass_bg.webp'), width: 1280),
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.low,
+            gaplessPlayback: true,
+            errorBuilder: _glassBgFallback,
           ),
         ),
         child,
@@ -35,7 +34,16 @@ class GlassBackdrop extends StatelessWidget {
   }
 }
 
+Widget _glassBgFallback(BuildContext c, Object e, StackTrace? s) =>
+    const ColoredBox(color: Color(0xFF0C121D));
+
 /// Ana ekran kartı: ikon kutusu, başlık, alt başlık ve etiket hapları.
+///
+/// Performans (neon ile aynı ilke): odak değişimi ANİMASYONSUZ ve ucuz.
+///  - Kart gövdesi (dolgu + yazılar + etiketler) RepaintBoundary içinde, odakta
+///    yeniden çizilmez; sadece üstüne ince bir beyaz çerçeve katmanı eklenir/kalkar.
+///  - AnimatedContainer / gradyan geçişi / Transform ölçekleme yok.
+///  - Yazı boyutu LayoutBuilder ile baştan hesaplanır (FittedBox ile küçültme yok).
 class GlassHomeTile extends StatefulWidget {
   final String id; // live | movie | series
   final double u;
@@ -57,9 +65,7 @@ class GlassHomeTile extends StatefulWidget {
 class _GlassHomeTileState extends State<GlassHomeTile> {
   bool _f = false;
 
-  @override
-  Widget build(BuildContext context) {
-    final u = widget.u;
+  Widget _body(double s) {
     final IconData icon;
     final String title;
     final String sub;
@@ -85,108 +91,113 @@ class _GlassHomeTileState extends State<GlassHomeTile> {
         sub = 'Diziler • Sezonlar • Yeni Eklenenler';
         chips = const ['Yerli', 'Yabancı', 'Popüler', 'Suç'];
     }
-    final r = 28 * u;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: _f
-              ? const [Color(0xFF2E3D56), Color(0xFF243249)]
-              : const [Color(0xFF212D41), Color(0xFF192335)],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 84 * s,
+          height: 84 * s,
+          decoration: BoxDecoration(
+            color: const Color(0x38FFFFFF),
+            borderRadius: BorderRadius.circular(26 * s),
+            border: Border.all(color: const Color(0x4DFFFFFF)),
+          ),
+          child: Icon(icon, size: 46 * s, color: const Color(0xFFF1F4FA)),
         ),
-        borderRadius: BorderRadius.circular(r),
-        border: Border.all(
-          color: _f ? Colors.white : const Color(0x33FFFFFF),
-          width: _f ? 3 : 1.2,
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(14 * u),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 84 * u,
-                      height: 84 * u,
-                      decoration: BoxDecoration(
-                        color: const Color(0x38FFFFFF),
-                        borderRadius: BorderRadius.circular(26 * u),
-                        border: Border.all(color: const Color(0x4DFFFFFF)),
-                      ),
-                      child: Icon(icon,
-                          size: 46 * u, color: const Color(0xFFF1F4FA)),
-                    ),
-                    SizedBox(height: 18 * u),
-                    Text(title,
-                        maxLines: 1,
-                        style: TextStyle(
-                            fontSize: 42 * u,
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                            color: Colors.white)),
-                    SizedBox(height: 6 * u),
-                    Text(sub,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 17 * u,
-                            height: 1.35,
-                            color: const Color(0xFFC3CCDB))),
-                    SizedBox(height: 16 * u),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (int i = 0; i < chips.length; i++) ...[
-                          if (i > 0) SizedBox(width: 10 * u),
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 16 * u, vertical: 8 * u),
-                            decoration: BoxDecoration(
-                              color: const Color(0x26FFFFFF),
-                              borderRadius: BorderRadius.circular(22 * u),
-                              border:
-                                  Border.all(color: const Color(0x1FFFFFFF)),
-                            ),
-                            child: Text(chips[i],
-                                maxLines: 1,
-                                style: TextStyle(
-                                    fontSize: 15 * u,
-                                    fontWeight: FontWeight.w500,
-                                    color: const Color(0xFFE3E8F1))),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+        SizedBox(height: 18 * s),
+        Text(title,
+            maxLines: 1,
+            style: TextStyle(
+                fontSize: 42 * s,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+                color: Colors.white)),
+        SizedBox(height: 6 * s),
+        Text(sub,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 17 * s,
+                height: 1.35,
+                color: const Color(0xFFC3CCDB))),
+        SizedBox(height: 16 * s),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < chips.length; i++) ...[
+              if (i > 0) SizedBox(width: 10 * s),
+              Container(
+                padding:
+                    EdgeInsets.symmetric(horizontal: 16 * s, vertical: 8 * s),
+                decoration: BoxDecoration(
+                  color: const Color(0x26FFFFFF),
+                  borderRadius: BorderRadius.circular(22 * s),
+                  border: Border.all(color: const Color(0x1FFFFFFF)),
                 ),
+                child: Text(chips[i],
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 15 * s,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFFE3E8F1))),
               ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.u;
+    final r = 28 * u;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Statik gövde: odak değişince yeniden çizilmez.
+        RepaintBoundary(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(r),
+              border: Border.all(color: const Color(0x33FFFFFF), width: 1.2),
             ),
+            child: LayoutBuilder(builder: (context, box) {
+              // İçerik ~430u x 262u; karta sığacak şekilde baştan ölçekle.
+              final kw = (box.maxWidth - 28 * u) / (430 * u);
+              final kh = (box.maxHeight - 28 * u) / (262 * u);
+              final k = math.max(0.3, math.min(1.0, math.min(kw, kh)));
+              return Center(child: _body(u * k));
+            }),
           ),
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
+        ),
+        // Odak katmanı: yalnızca ince çerçeve + hafif aydınlatma.
+        if (_f)
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0x14FFFFFF),
                 borderRadius: BorderRadius.circular(r),
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-                focusColor: Colors.transparent,
-                autofocus: widget.autofocus,
-                onFocusChange: (v) => setState(() => _f = v),
-                onTap: widget.onTap,
+                border: Border.all(color: Colors.white, width: 3),
               ),
             ),
           ),
-        ],
-      ),
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(r),
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              focusColor: Colors.transparent,
+              autofocus: widget.autofocus,
+              onFocusChange: (v) => setState(() => _f = v),
+              onTap: widget.onTap,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
