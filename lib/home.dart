@@ -85,7 +85,7 @@ class _ShellState extends State<Shell> {
       },
       child: Bg(
         child: Scaffold(
-          backgroundColor: isNeon ? Colors.transparent : Colors.black,
+          backgroundColor: Colors.transparent,
           // İçerik modunda (film/dizi) görsel durum çubuğunun ve kenarların altına da uzanır.
           body: ValueListenableBuilder<bool>(
             valueListenable: browseFull,
@@ -498,7 +498,7 @@ class AppHeader extends StatelessWidget {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) =>
-          isNeon ? _buildNeon(context) : _buildClassic(context),
+          isNeon ? _buildNeon(context) : _buildGlass(context),
     );
   }
 
@@ -629,10 +629,9 @@ class AppHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildClassic(BuildContext context) {
-    // Telefona tam sığsın diye bir boy küçük ölçek
+  Widget _buildGlass(BuildContext context) {
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
-    final bh = 40 * u; // liste hapı, Premium rozeti ve avatar aynı yükseklikte
+    final bh = 40 * u;
     return Padding(
       padding: EdgeInsets.fromLTRB(10 * u, 6 * u, 14 * u, 6 * u),
       child: Row(
@@ -645,35 +644,41 @@ class AppHeader extends StatelessWidget {
             ),
           SizedBox(
             height: bh,
-            child: FocusCard(
+            child: GlassPill(
               onTap: () => showAccountsMenu(context),
               radius: bh / 2,
-              padding: EdgeInsets.symmetric(horizontal: 12 * u),
+              padding: EdgeInsets.symmetric(horizontal: 14 * u),
               child: Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.circle,
-                        size: 10 * u, color: kAccent),
-                    SizedBox(width: 7 * u),
+                    Container(
+                      width: 9 * u,
+                      height: 9 * u,
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFDCE3FF), shape: BoxShape.circle),
+                    ),
+                    SizedBox(width: 8 * u),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: 80 * u),
                       child: Text(app.active?.name ?? 'Liste',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 15 * u)),
+                          style: TextStyle(
+                              fontSize: 15 * u, fontWeight: FontWeight.w600)),
                     ),
+                    SizedBox(width: 4 * u),
                     Icon(Icons.keyboard_arrow_down, size: 18 * u),
                   ],
                 ),
               ),
             ),
           ),
-          SizedBox(width: 8 * u),
+          SizedBox(width: 10 * u),
           SizedBox(
             width: bh,
             height: bh,
-            child: FocusCard(
+            child: GlassPill(
               onTap: () => showProfileMenu(context),
               radius: 14 * u,
               padding: EdgeInsets.all(3 * u),
@@ -683,21 +688,20 @@ class AppHeader extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(width: 8 * u),
+          SizedBox(width: 10 * u),
           SizedBox(
             width: bh,
             height: bh,
-            child: FocusCard(
+            child: GlassPill(
               onTap: () => showAiSheet(context),
               radius: 14 * u,
               padding: EdgeInsets.all(3 * u),
               child: Center(
-                child: Icon(Icons.auto_awesome,
-                    size: 22 * u, color: kAccent),
+                child: Icon(Icons.auto_awesome, size: 22 * u, color: Colors.white),
               ),
             ),
           ),
-          SizedBox(width: 8 * u),
+          SizedBox(width: 10 * u),
           ListenableBuilder(
             listenable: lic,
             builder: (context, _) {
@@ -707,29 +711,23 @@ class AppHeader extends StatelessWidget {
               final bg = pro
                   ? const Color(0xFF22A559)
                   : (low ? const Color(0xFFE5484D) : const Color(0xFFFFC107));
-              final fg = pro
-                  ? Colors.white
-                  : (low ? Colors.white : const Color(0xFF1A1400));
-              return Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14 * u),
+              final fg = (pro || low) ? Colors.white : const Color(0xFF1A1400);
+              return SizedBox(
+                height: bh,
+                child: GlassPill(
                   onTap: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const PremiumScreen())),
-                  child: Container(
-                    height: bh,
-                    padding: EdgeInsets.symmetric(horizontal: 14 * u),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(14 * u),
-                    ),
+                  radius: bh * 0.42,
+                  fill: bg,
+                  border: bg,
+                  padding: EdgeInsets.symmetric(horizontal: 18 * u),
+                  child: Center(
                     child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,
-                            fontSize: 14 * u,
-                            letterSpacing: pro ? 1.5 : 0.5)),
+                            fontSize: 15 * u,
+                            letterSpacing: pro ? 1.5 : 0.4)),
                   ),
                 ),
               );
@@ -808,7 +806,9 @@ class _SideItemState extends State<_SideItem> {
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
-          color: (isNeon && widget.selected) ? const Color(0x223B82F6) : null,
+          color: widget.selected
+              ? (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
+              : null,
           border: Border.all(
               color: _f ? kAccent : Colors.transparent, width: 2),
         ),
@@ -850,122 +850,6 @@ class _SideItemState extends State<_SideItem> {
 
 // ---------------------------------------------------------------- ANA SAYFA
 
-class _HomeTile extends StatefulWidget {
-  final double u;
-  final bool big;
-  final bool autofocus;
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final Widget background;
-  final int dim; // 0-255, arka plan karartma
-  final VoidCallback onTap;
-  const _HomeTile({
-    required this.u,
-    required this.big,
-    required this.autofocus,
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.background,
-    required this.dim,
-    required this.onTap,
-  });
-  @override
-  State<_HomeTile> createState() => _HomeTileState();
-}
-
-class _HomeTileState extends State<_HomeTile> {
-  bool _f = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final u = widget.u;
-    final big = widget.big;
-    final iconBox = Container(
-      width: (big ? 76 : 68) * u,
-      height: (big ? 76 : 68) * u,
-      decoration: BoxDecoration(
-        color: const Color(0xE60E1520),
-        borderRadius: BorderRadius.circular(22 * u),
-        border: Border.all(color: const Color(0x22FFFFFF)),
-      ),
-      child: Icon(widget.icon,
-          color: widget.iconColor, size: (big ? 40 : 36) * u),
-    );
-    final label = Text(widget.label,
-        maxLines: 1,
-        style: TextStyle(
-            fontSize: (big ? 38 : 26) * u,
-            fontWeight: big ? FontWeight.w700 : FontWeight.w800,
-            color: big ? const Color(0xFFDCDCE0) : Colors.white));
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26 * u),
-        border: Border.all(
-          color: _f ? Colors.white : const Color(0x559AA7B5),
-          width: _f ? 3 : 1.5,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(23 * u),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RepaintBoundary(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  widget.background,
-                  Container(color: Color.fromARGB(widget.dim, 0, 0, 0)),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x00000000), Color(0xAA000000)],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (big) ...[
-              Center(child: iconBox),
-              Align(alignment: const Alignment(0, 0.56), child: label),
-            ] else
-              Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      iconBox,
-                      SizedBox(height: 12 * u),
-                      label,
-                    ],
-                  ),
-                ),
-              ),
-            Positioned.fill(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  autofocus: widget.autofocus,
-                  onFocusChange: (v) => setState(() => _f = v),
-                  onTap: widget.onTap,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class HomeView extends StatefulWidget {
   final void Function(String id) go;
   const HomeView({super.key, required this.go});
@@ -974,12 +858,6 @@ class HomeView extends StatefulWidget {
 }
 
 class _HomeViewState extends State<HomeView> {
-  Widget _artFor(String id) => StaticArt(id == 'live'
-      ? 'assets/Gen/home_live.jpg'
-      : (id == 'movie'
-          ? 'assets/Gen/home_movies.jpg'
-          : 'assets/Gen/home_series.jpg'));
-
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
@@ -989,19 +867,11 @@ class _HomeViewState extends State<HomeView> {
         ? Kind.live
         : (id == 'movie' ? Kind.movie : Kind.series);
     if (!isNeon) {
-      return _HomeTile(
+      return GlassHomeTile(
+        id: id,
         u: u,
-        big: big,
+        count: app.count(k),
         autofocus: af,
-        icon: id == 'live'
-            ? Icons.live_tv_outlined
-            : (id == 'movie'
-                ? Icons.movie_creation_outlined
-                : Icons.layers_outlined),
-        iconColor: kAccent,
-        label: kindName(k),
-        background: _artFor(id),
-        dim: id == 'live' ? 0x70 : 0x66,
         onTap: () => widget.go(id),
       );
     }
@@ -1074,10 +944,10 @@ class _HomeViewState extends State<HomeView> {
     if (vis.length == 3) {
       return Row(
         children: [
-          Expanded(flex: 52, child: _tile('live', u, big: true, af: true)),
+          Expanded(flex: 40, child: _tile('live', u, big: true, af: true)),
           SizedBox(width: gap),
           Expanded(
-            flex: 48,
+            flex: 60,
             child: Column(
               children: [
                 Expanded(child: _tile('movie', u)),

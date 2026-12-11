@@ -7,7 +7,7 @@ class Bg extends StatelessWidget {
   @override
   Widget build(BuildContext context) => isNeon
       ? NeonBackdrop(child: child)
-      : ColoredBox(color: Colors.black, child: child);
+      : GlassBackdrop(child: child);
 }
 
 class FocusCard extends StatefulWidget {
