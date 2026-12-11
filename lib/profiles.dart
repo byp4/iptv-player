@@ -1041,6 +1041,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   late int _av = widget.edit?.avatar ?? -1;
   late final _name = TextEditingController(text: widget.edit?.name ?? '');
   int _cat = 0; // odaktaki avatar satırı (sağdaki noktalar)
+  late final FocusNode _nameFocus =
+      FocusNode(debugLabel: 'profile_name', onKeyEvent: _nameKey);
   String? _err;
   late bool _hasPin = widget.edit?.locked ?? false;
   late bool _kids = widget.edit?.kids ?? false;
@@ -1068,7 +1070,32 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
+  }
+
+  // Kumandada yön tuşları yazı alanında takılı kalmasın: alandan çıkıp avatarlara,
+  // şifre/çocuk modu satırlarına ve düğmelere geçebilsin.
+  KeyEventResult _nameKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final sel = _name.selection;
+    final atStart = !sel.isValid || (sel.isCollapsed && sel.baseOffset <= 0);
+    final atEnd = !sel.isValid ||
+        (sel.isCollapsed && sel.baseOffset >= _name.text.length);
+    TraversalDirection? d;
+    if (k == LogicalKeyboardKey.arrowDown) {
+      d = TraversalDirection.down;
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      d = TraversalDirection.up;
+    } else if (k == LogicalKeyboardKey.arrowRight && atEnd) {
+      d = TraversalDirection.right;
+    } else if (k == LogicalKeyboardKey.arrowLeft && atStart) {
+      d = TraversalDirection.left;
+    }
+    if (d == null) return KeyEventResult.ignored;
+    node.focusInDirection(d);
+    return KeyEventResult.handled;
   }
 
   Future<void> _pinFlow() async {
@@ -1207,7 +1234,15 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       height: 50 * u,
       child: fm.TextField(
         controller: _name,
+        focusNode: _nameFocus,
         maxLength: 16,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) {
+          // Klavyede Tamam'a basınca avatar seçimine geç.
+          if (!_nameFocus.focusInDirection(TraversalDirection.right)) {
+            _nameFocus.nextFocus();
+          }
+        },
         style: TextStyle(fontSize: 20 * u, color: Colors.white),
         onChanged: (_) {
           if (_err != null) setState(() => _err = null);
@@ -1336,67 +1371,51 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Widget _category(int c, double u) {
     final s = 88 * u;
-    final ids = avatarIndexes(c);
-    final extra = c == 0 ? 1 : 0;
-    return Padding(
-      padding: EdgeInsets.only(right: 56 * u),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(left: 14 * u),
-            child: SizedBox(
-              height: 28 * u,
-              child: Text(kAvatarCats[c],
-                  style: TextStyle(
-                      fontSize: 23 * u,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFFEAEFFA))),
-            ),
-          ),
-          SizedBox(
-            height: 112 * u,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: 14 * u),
-              itemCount: ids.length + extra,
-              separatorBuilder: (_, __) => SizedBox(width: 18 * u),
-              itemBuilder: (_, k) {
-                void focused() {
-                  if (_cat != c) setState(() => _cat = c);
-                }
-
-                if (extra == 1 && k == 0) {
-                  return Align(
-                    child: _AvTile(
-                      size: s,
-                      u: u,
-                      selected: _av == -1,
-                      autofocus: true,
-                      onFocus: focused,
-                      face: _aaFace(s),
-                      onTap: () => setState(() => _av = -1),
-                    ),
-                  );
-                }
-                final i = ids[k - extra];
-                return Align(
-                  child: _AvTile(
-                    size: s,
-                    u: u,
-                    selected: _av == i,
-                    onFocus: focused,
-                    face: avatarView(i, s),
-                    onTap: () => setState(() => _av = i),
-                  ),
-                );
-              },
-            ),
-          ),
-          SizedBox(height: 23 * u),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: 2 * u),
+          child: Text(kAvatarCats[c],
+              style: TextStyle(
+                  fontSize: 23 * u,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFFEAEFFA))),
+        ),
+        SizedBox(height: 14 * u),
+        // 8 sütun, fazlası alt satıra iner: hepsi aşağı doğru görünür.
+        Wrap(
+          spacing: 18 * u,
+          runSpacing: 18 * u,
+          children: [
+            if (c == 0)
+              _AvTile(
+                size: s,
+                u: u,
+                selected: _av == -1,
+                autofocus: true,
+                onFocus: () => _focusCat(c),
+                face: _aaFace(s),
+                onTap: () => setState(() => _av = -1),
+              ),
+            for (final i in avatarIndexes(c))
+              _AvTile(
+                size: s,
+                u: u,
+                selected: _av == i,
+                onFocus: () => _focusCat(c),
+                face: avatarView(i, s),
+                onTap: () => setState(() => _av = i),
+              ),
+          ],
+        ),
+        SizedBox(height: 34 * u),
+      ],
     );
+  }
+
+  void _focusCat(int c) {
+    if (_cat != c) setState(() => _cat = c);
   }
 
   Widget _dots(double u) {
@@ -1420,42 +1439,55 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 
   Widget _right(double u) {
+    const cols = 8;
+    final maxW = cols * 88 * u + (cols - 1) * 18 * u + 4 * u;
     return Stack(
       children: [
-        SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 72 * u,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 2 * u),
-                        child: Text('Avatar Seç',
-                            style: TextStyle(
-                                fontSize: 36 * u,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white)),
-                      ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 72 * u,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 2 * u),
+                      child: Text('Avatar Seç',
+                          style: TextStyle(
+                              fontSize: 36 * u,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white)),
                     ),
-                    RotatedBox(
-                      quarterTurns: 1,
-                      child: Icon(Icons.battery_5_bar_rounded,
-                          size: 30 * u, color: const Color(0xFF9AA6C0)),
-                    ),
-                    SizedBox(width: 22 * u),
-                    Icon(Icons.account_circle_outlined,
-                        size: 36 * u, color: const Color(0xFFC9D1E3)),
-                    SizedBox(width: 62 * u),
-                  ],
+                  ),
+                  RotatedBox(
+                    quarterTurns: 1,
+                    child: Icon(Icons.battery_5_bar_rounded,
+                        size: 30 * u, color: const Color(0xFF9AA6C0)),
+                  ),
+                  SizedBox(width: 22 * u),
+                  Icon(Icons.account_circle_outlined,
+                      size: 36 * u, color: const Color(0xFFC9D1E3)),
+                  SizedBox(width: 62 * u),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(12 * u, 18 * u, 0, 60 * u),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxW),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int c = 0; c < kAvatarCats.length; c++)
+                        _category(c, u),
+                    ],
+                  ),
                 ),
               ),
-              SizedBox(height: 14 * u),
-              for (int c = 0; c < kAvatarCats.length; c++) _category(c, u),
-            ],
-          ),
+            ),
+          ],
         ),
         // Sağ kenarda yukarıdan aşağı noktalar (odaktaki kategori büyük).
         Positioned(
@@ -1514,13 +1546,6 @@ class _PlaceholderPainter extends CustomPainter {
       colors: [Color(0xFFFFA48A), Color(0xFFFF6A52)],
     ).createShader(rect);
     canvas.drawRRect(rr, Paint()..color = const Color(0x14FF7A59));
-    canvas.drawRRect(
-        rr,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.07
-          ..color = const Color(0x33FF6B4A)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.032
@@ -1576,15 +1601,26 @@ class _AvTile extends StatefulWidget {
 
 class _AvTileState extends State<_AvTile> {
   bool _f = false;
+  final FocusNode _node = FocusNode(debugLabel: 'avatar_tile');
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
     final u = widget.u;
     final ring = _f || widget.selected;
-    return AnimatedScale(
+    // Her kare ayrı çizim katmanında: odak değişince diğer avatarlar yeniden çizilmez.
+    return RepaintBoundary(
+      child: AnimatedScale(
       scale: _f ? 1.07 : 1.0,
       duration: const Duration(milliseconds: 120),
       child: InkWell(
+        focusNode: _node,
         autofocus: widget.autofocus,
         borderRadius: BorderRadius.circular(s * 0.22 + 6 * u),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -1592,7 +1628,10 @@ class _AvTileState extends State<_AvTile> {
           setState(() => _f = v);
           if (v) widget.onFocus?.call();
         },
-        onTap: widget.onTap,
+        onTap: () {
+          _node.requestFocus(); // yazı alanından odağı al, klavye kapansın
+          widget.onTap();
+        },
         child: SizedBox(
           width: s,
           height: s,
@@ -1613,14 +1652,6 @@ class _AvTileState extends State<_AvTile> {
                       border: Border.all(
                           color: ring ? _kCyan : Colors.transparent,
                           width: (_f ? 3.2 : 2.4)),
-                      boxShadow: ring
-                          ? const [
-                              BoxShadow(
-                                  color: Color(0x6663D2FF),
-                                  blurRadius: 16,
-                                  spreadRadius: 1),
-                            ]
-                          : null,
                     ),
                   ),
                 ),
@@ -1628,6 +1659,7 @@ class _AvTileState extends State<_AvTile> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1683,14 +1715,6 @@ class _PEBtnState extends State<_PEBtn> {
                       : const Color(0x2EFFFFFF)),
               width: _f ? 3 : 1.4,
             ),
-            boxShadow: widget.primary
-                ? const [
-                    BoxShadow(
-                        color: Color(0x66FF4D5E),
-                        blurRadius: 22,
-                        offset: Offset(0, 4)),
-                  ]
-                : null,
           ),
           child: Text(widget.label,
               style: TextStyle(

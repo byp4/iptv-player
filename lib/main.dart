@@ -130,13 +130,49 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   bool _splash = true;
+  bool _timerDone = false;
+  bool _bgReady = false;
+  bool _bgStarted = false;
 
   @override
   void initState() {
     super.initState();
     Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _splash = false);
+      _timerDone = true;
+      _leaveSplash();
     });
+    // Arka plan görseli gelmezse yine de aç (en fazla 3 sn bekle).
+    Timer(const Duration(seconds: 3), () {
+      _bgReady = true;
+      _leaveSplash();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bgStarted) return;
+    _bgStarted = true;
+    if (!isNeon) {
+      _bgReady = true;
+      return;
+    }
+    // Neon zemin görseli (Image.asset ile aynı önbellek anahtarı: cacheWidth 1280)
+    // splash sırasında çözülsün; profil ekranı açılınca siyah ekran görünmesin.
+    precacheImage(
+      ResizeImage(const AssetImage('assets/Gen/neon_bg.webp'), width: 1280),
+      context,
+      onError: (_, __) {},
+    ).whenComplete(() {
+      _bgReady = true;
+      _leaveSplash();
+    });
+  }
+
+  void _leaveSplash() {
+    if (mounted && _splash && _timerDone && _bgReady) {
+      setState(() => _splash = false);
+    }
   }
 
   @override
