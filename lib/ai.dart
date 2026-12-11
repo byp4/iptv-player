@@ -61,13 +61,15 @@ Future<void> showAiSheet(BuildContext context) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.black,
-    shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     constraints: const BoxConstraints(maxWidth: 560),
     builder: (ctx) => SizedBox(
       height: MediaQuery.of(ctx).size.height * 0.82,
-      child: const AiSheet(),
+      child: const BlackGlassSurface(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        child: AiSheet(),
+      ),
     ),
   );
 }
@@ -857,7 +859,7 @@ class _AiSheetState extends State<AiSheet> {
                     hintStyle:
                         const TextStyle(fontSize: 13, color: Colors.white38),
                     filled: true,
-                    fillColor: const Color(0xFF1A1A1A),
+                    fillColor: const Color(0x33FFFFFF),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 9),

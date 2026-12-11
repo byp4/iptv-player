@@ -1244,7 +1244,8 @@ Future<void> showEpgSheet(BuildContext context, Channel c) {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+        alignment: Alignment.centerRight,
+        insetPadding: const EdgeInsets.fromLTRB(40, 24, 12, 24),
         child: _GlassSurface(
           radius: 24 * _glassUnit(ctx),
           child: SizedBox(

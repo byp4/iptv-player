@@ -297,8 +297,11 @@ void showAccountsMenu(BuildContext context) {
   app.refreshExpiries();
   showModalBottomSheet(
     context: context,
-    backgroundColor: Colors.black,
-    builder: (ctx) => SafeArea(
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    builder: (ctx) => BlackGlassSurface(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: SafeArea(
       child: ListenableBuilder(
         listenable: app,
         builder: (_, __) => ListView(
@@ -381,6 +384,7 @@ void showAccountsMenu(BuildContext context) {
           ],
         ),
       ),
+      ),
     ),
   );
 }
@@ -389,8 +393,11 @@ void showAccountsMenu(BuildContext context) {
 void showProfileMenu(BuildContext context) {
   showModalBottomSheet(
     context: context,
-    backgroundColor: kSheet,
-    builder: (ctx) => SafeArea(
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    builder: (ctx) => BlackGlassSurface(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: SafeArea(
       child: ListenableBuilder(
         listenable: app,
         builder: (_, __) => ListView(
@@ -461,6 +468,7 @@ void showProfileMenu(BuildContext context) {
             ),
           ],
         ),
+      ),
       ),
     ),
   );
@@ -1051,7 +1059,7 @@ class _HomeViewState extends State<HomeView> {
             child: Stack(
               children: [
                 at(wide ? liveW : live,
-                    _tile('live', u, big: true, wide: wide)),
+                    _tile('live', u, big: true, af: true, wide: wide)),
                 at(wide ? liveRW : liveR, NeonPicRefl('live', wide: wide)),
                 at(wide ? movieW : movie, _tile('movie', u, wide: wide)),
                 at(wide ? seriesW : series, _tile('series', u, wide: wide)),

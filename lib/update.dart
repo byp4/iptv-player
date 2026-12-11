@@ -10,7 +10,10 @@ part of 'main.dart';
 // ======================================================================
 
 const int kBuildNumber = int.fromEnvironment('BUILD_NUMBER', defaultValue: 0);
-const String _kAppPackage = 'com.iptvplayer.iptv_player';
+const String _kAppPackage = 'com.akincilarplayer.iptvplayer';
+
+// Tam sürüm adı (ör. 0.8.57). Derlemede --dart-define=BUILD_NAME=... ile verilir.
+const String kBuildName = String.fromEnvironment('BUILD_NAME', defaultValue: '0.8.0');
 
 bool _updateShowing = false;
 

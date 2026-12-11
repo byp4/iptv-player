@@ -1911,27 +1911,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       );
 
-  Widget _vodRound(IconData icon, double u, VoidCallback onTap) =>
-      GestureDetector(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.only(left: 12 * u),
-          child: _glass(
-            r: 0,
-            circle: true,
-            tint: const Color(0x4D2A303C),
-            tintEnd: const Color(0x331A1F2A),
-            border: const Color(0x2EFFFFFF),
-            bw: 1.1,
-            child: SizedBox(
-              width: 46 * u,
-              height: 46 * u,
-              child: Icon(icon, color: Colors.white, size: 24 * u),
-            ),
-          ),
-        ),
-      );
-
   // Alt paneldeki yuvarlak cam düğme (oynat / önceki / sonraki).
   Widget _vodGlassBtn(IconData icon, bool sel, VoidCallback onTap, double u,
           {required double size, required double iconSize}) =>
@@ -2210,8 +2189,6 @@ class _PlayerPageState extends State<PlayerPage> {
                       if (quality.isNotEmpty) _vodPill(quality, u),
                       if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
                       if (audio.isNotEmpty) _vodPill(audio, u),
-                      _vodRound(Icons.fullscreen, u,
-                          () => _modal(_aspectInner)),
                     ],
                   ),
                 ),
@@ -2612,7 +2589,9 @@ class _PlayerPageState extends State<PlayerPage> {
 class _VodPanelGlow extends CustomPainter {
   final double radius;
   final bool live;
-  const _VodPanelGlow(this.radius, this.live);
+  final Color glow;
+  const _VodPanelGlow(this.radius, this.live,
+      {this.glow = const Color(0x403B9BFF)});
 
   void _blob(Canvas c, Offset center, double rx, double ry, Color col,
       {List<double>? stops}) {
@@ -2639,14 +2618,14 @@ class _VodPanelGlow extends CustomPainter {
     canvas.clipRRect(
         RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)));
     // yalnızca sağ üst ve sol alt köşede hafif mavi ışık (tek katman, ucuz)
-    _blob(canvas, Offset(w, 0), w * 0.16, h * 0.80, const Color(0x403B9BFF));
-    _blob(canvas, Offset(0, h), w * 0.16, h * 0.80, const Color(0x403B9BFF));
+    _blob(canvas, Offset(w, 0), w * 0.16, h * 0.80, glow);
+    _blob(canvas, Offset(0, h), w * 0.16, h * 0.80, glow);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _VodPanelGlow o) =>
-      o.radius != radius || o.live != live;
+      o.radius != radius || o.live != live || o.glow != glow;
 }
 
 // ---- Oynatıcı menüleri / EPG: alt panelle birebir aynı cam arka plan (renk, kenar, köşe ışığı) ----
@@ -2695,6 +2674,54 @@ class _GlassSurface extends StatelessWidget {
   }
 }
 
+// Siyah cam yüzey: Media Player menüleriyle aynı degrade + ince kenar + köşe ışığı,
+// yalnızca lacivert tonlar nötr siyah/gri yapıldı. Menü, profil ve yapay zeka ekranlarında kullanılır.
+const Color _kBlackGlassTint = Color(0xF20A0A0A);
+const Color _kBlackGlassTintEnd = Color(0xF2050505);
+const Color _kBlackGlassBorder = Color(0x33FFFFFF);
+const Color _kBlackGlassGlow = Color(0x1AFFFFFF);
+
+class BlackGlassSurface extends StatelessWidget {
+  final double radius;
+  final BorderRadius? borderRadius;
+  final Widget child;
+  const BlackGlassSurface(
+      {super.key, this.radius = 24, this.borderRadius, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final br = borderRadius ?? BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: br,
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_kBlackGlassTint, _kBlackGlassTintEnd],
+        ),
+        border: Border.all(color: _kBlackGlassBorder, width: 1.3),
+      ),
+      child: ClipRRect(
+        borderRadius: br,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                      painter: _VodPanelGlow(radius, false,
+                          glow: _kBlackGlassGlow)),
+                ),
+              ),
+            ),
+            Material(type: MaterialType.transparency, child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GlassDialog extends StatelessWidget {
   final Widget? title;
   final List<Widget> children;
@@ -2710,7 +2737,9 @@ class _GlassDialog extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
+      // Menüler ekranın en sağında açılır.
+      alignment: Alignment.centerRight,
+      insetPadding: const EdgeInsets.fromLTRB(40, 24, 12, 24),
       child: _GlassSurface(
         radius: 24 * u,
         child: IntrinsicWidth(

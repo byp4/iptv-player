@@ -352,6 +352,9 @@ class _SettingsViewState extends State<SettingsView> {
             final p = app.profile;
             if (p != null) _push(context, ProfileEditPage(edit: p));
           }),
+          _row(Icons.family_restroom, 'Ebeveyn kontrolü',
+              sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
+              onTap: () => _push(context, const ParentalPage())),
         ];
       case 2:
         return [
@@ -383,9 +386,6 @@ class _SettingsViewState extends State<SettingsView> {
           ])
             _choice(context, Icons.sort_by_alpha, e[1], 'Sıralama düzeni', e[0],
                 kSortOpts, 'default'),
-          _row(Icons.family_restroom, 'Ebeveyn kontrolü',
-              sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
-              onTap: () => _push(context, const ParentalPage())),
           for (final e in [
             [Kind.live, 'Geçmiş kanalları temizle'],
             [Kind.movie, 'Geçmiş filmleri temizle'],
@@ -525,9 +525,10 @@ class _SettingsViewState extends State<SettingsView> {
         final res =
             '${(mq.size.width * mq.devicePixelRatio).round()} x ${(mq.size.height * mq.devicePixelRatio).round()}';
         return [
-          _row(Icons.info_outline, 'Sürüm', trailing: _pill('0.8'), onTap: () {}),
+          _row(Icons.info_outline, 'Sürüm',
+              trailing: _pill(kBuildName), onTap: () {}),
           _row(Icons.inventory_2_outlined, 'Paket adı',
-              sub: 'com.iptvplayer.iptv_player', onTap: () {}),
+              sub: 'com.akincilarplayer.iptvplayer', onTap: () {}),
           _row(Icons.speed, 'Liste açılış süresi',
               sub: app.loadTiming.isEmpty
                   ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
@@ -544,7 +545,7 @@ class _SettingsViewState extends State<SettingsView> {
                   : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',
               onTap: () => _push(context, const PremiumScreen())),
           _row(Icons.system_update, 'Güncellemeleri denetle',
-              sub: 'Sürüm: build $kBuildNumber',
+              sub: 'Sürüm: $kBuildName',
               onTap: () => checkForUpdate(manual: true, context: context)),
           _row(Icons.memory, 'Cihaz MAC adresi',
               sub: 'Sağlayıcına kayıt ettirmek için dokun ve kopyala',
@@ -554,7 +555,24 @@ class _SettingsViewState extends State<SettingsView> {
                 const SnackBar(content: Text('MAC adresi kopyalandı')));
           }),
           const Padding(
-            padding: EdgeInsets.fromLTRB(4, 12, 4, 16),
+            padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Text(
+              '© 2026 Akıncılar. Tüm hakları saklıdır.',
+              style: TextStyle(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              'Akıncılar IPTV Player, Akıncılar\'a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.',
+              style: TextStyle(color: Colors.white60, height: 1.4, fontSize: 13),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 16),
             child: Text(
               'Akıncılar IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
               style: TextStyle(color: Colors.white60, height: 1.4),
