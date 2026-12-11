@@ -30,6 +30,18 @@ class _ShellState extends State<Shell> {
         _Tab('settings', 'Ayarlar', Icons.settings_outlined),
       ];
 
+  // Çocuk profilinde Ayarlar'a girmek ebeveyn PIN'i ister.
+  Future<void> _goTab(int i, List<_Tab> tabs) async {
+    if (i >= 0 &&
+        i < tabs.length &&
+        tabs[i].id == 'settings' &&
+        app.isKids &&
+        app.pin.isNotEmpty) {
+      if (!await askPin(context, title: 'Ebeveyn PIN')) return;
+    }
+    if (mounted) setState(() => _tab = i);
+  }
+
   Widget _body(String id, List<_Tab> tabs) {
     switch (id) {
       case 'live':
@@ -47,7 +59,7 @@ class _ShellState extends State<Shell> {
           key: const ValueKey('home'),
           go: (target) {
             final i = tabs.indexWhere((t) => t.id == target);
-            if (i >= 0) setState(() => _tab = i);
+            if (i >= 0) _goTab(i, tabs);
           },
         );
     }
@@ -121,7 +133,7 @@ class _ShellState extends State<Shell> {
                                   SideMenu(
                                     tabs: tabs,
                                     index: _tab,
-                                    onTap: (i) => setState(() => _tab = i),
+                                    onTap: (i) => _goTab(i, tabs),
                                   ),
                                 Expanded(child: content),
                               ],
@@ -134,7 +146,7 @@ class _ShellState extends State<Shell> {
                             PillNav(
                               tabs: tabs,
                               index: _tab,
-                              onTap: (i) => setState(() => _tab = i),
+                              onTap: (i) => _goTab(i, tabs),
                             ),
                           ],
                         );
@@ -396,9 +408,11 @@ void showProfileMenu(BuildContext context) {
                       leading: avatarView(p.avatar, 40, name: p.name),
                       title: Text(p.name,
                           maxLines: 1, overflow: TextOverflow.ellipsis),
-                      onTap: () {
+                      onTap: () async {
                         Navigator.pop(ctx);
-                        if (p.id != app.profileId) app.selectProfile(p);
+                        if (p.id == app.profileId) return;
+                        if (p.locked && !await askProfilePin(context, p)) return;
+                        app.selectProfile(p);
                       },
                     ),
                   ),

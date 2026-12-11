@@ -4,12 +4,36 @@ class Profile {
   final String id;
   String name;
   int avatar; // -1 = harf avatarı
-  Profile({required this.id, required this.name, required this.avatar});
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'avatar': avatar};
+  String pin; // sha256(id:şifre); boş = şifresiz
+  bool kids; // çocuk modu
+  String lastWatched; // profil kartında "Son İzlenen"
+  Profile({
+    required this.id,
+    required this.name,
+    required this.avatar,
+    this.pin = '',
+    this.kids = false,
+    this.lastWatched = '',
+  });
+  bool get locked => pin.isNotEmpty;
+  static String hashPin(String id, String pin) =>
+      sha256.convert(utf8.encode('$id:$pin')).toString();
+  bool checkPin(String v) => pin.isNotEmpty && pin == hashPin(id, v);
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'avatar': avatar,
+        if (pin.isNotEmpty) 'pin': pin,
+        if (kids) 'kids': true,
+        if (lastWatched.isNotEmpty) 'last': lastWatched,
+      };
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: j['id'] as String,
         name: j['name'] as String,
         avatar: (j['avatar'] ?? -1) as int,
+        pin: (j['pin'] ?? '') as String,
+        kids: j['kids'] == true,
+        lastWatched: (j['last'] ?? '') as String,
       );
 }
 
@@ -272,7 +296,7 @@ class _ProfileGateState extends State<ProfileGate> {
             for (final p in app.profiles) {
               if (p.id == app.lastProfileId) found = p;
             }
-            if (found != null) {
+            if (found != null && !found.locked) {
               final f = found;
               scheduleMicrotask(() => app.selectProfile(f));
               return spinner;
@@ -285,6 +309,48 @@ class _ProfileGateState extends State<ProfileGate> {
   }
 }
 
+const Color _kCyan = Color(0xFF63D2FF);
+
+String _upTr(String s) => isEn
+    ? s.toUpperCase()
+    : s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
+/// Şifreli profile girerken şifre sorar; doğruysa true.
+Future<bool> askProfilePin(BuildContext context, Profile p) async {
+  final ctrl = TextEditingController();
+  // Ebeveyn PIN'i de açar: unutulan profil şifresine karşı yedek anahtar.
+  bool good(String v) => p.checkPin(v) || (app.pin.isNotEmpty && v == app.pin);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('${p.name} · ${tr('Profil şifresi')}'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        maxLength: 6,
+        decoration: const InputDecoration(counterText: ''),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, good(ctrl.text)),
+            child: const Text('Tamam')),
+      ],
+    ),
+  );
+  if (ok == false && ctrl.text.isNotEmpty && !good(ctrl.text)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr('Yanlış şifre'))));
+    }
+  }
+  return ok == true;
+}
+
 class ProfilePicker extends StatefulWidget {
   const ProfilePicker({super.key});
   @override
@@ -293,9 +359,227 @@ class ProfilePicker extends StatefulWidget {
 
 class _ProfilePickerState extends State<ProfilePicker> {
   bool _manage = false;
+  int _lastCard = 0;
+  final Map<int, FocusNode> _nodes = {};
+  FocusNode _node(int i) =>
+      _nodes.putIfAbsent(i, () => FocusNode(debugLabel: 'pcard_$i'));
+  Timer? _clock;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    for (final n in _nodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
 
   void _push(Widget p) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => p));
+
+  Future<void> _open(Profile p) async {
+    if (_manage) {
+      _push(ProfileEditPage(edit: p)); // şifre/ebeveyn kontrolünü sayfa kendisi sorar
+      return;
+    }
+    if (p.locked && !await askProfilePin(context, p)) return;
+    if (!mounted) return;
+    app.selectProfile(p);
+  }
+
+  Future<void> _parental() async {
+    if (app.pin.isNotEmpty && !await askPin(context, title: 'Ebeveyn PIN')) {
+      return;
+    }
+    if (mounted) _push(const ParentalPage());
+  }
+
+  void _settings() => _push(const _PickerSettingsPage());
+
+  // Alttaki düğmelerden YUKARI: geometriye bırakmadan son seçili karta dön.
+  KeyEventResult _pillKey(FocusNode n, KeyEvent e) {
+    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final fn = _nodes[_lastCard];
+    if (fn == null || !fn.canRequestFocus) return KeyEventResult.ignored;
+    fn.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  Widget _profileFace(Profile p, bool f, double u) {
+    final s = (f ? 176 : 162) * u;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          padding: EdgeInsets.all(f ? 4 * u : 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(s * 0.22 + 6 * u),
+            border: Border.all(
+                color: f ? _kCyan : Colors.transparent, width: 3),
+            boxShadow: f
+                ? [BoxShadow(color: const Color(0x5563D2FF), blurRadius: 22 * u)]
+                : null,
+          ),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: s),
+            duration: const Duration(milliseconds: 160),
+            builder: (_, v, __) => avatarView(p.avatar, v, name: p.name),
+          ),
+        ),
+        if (_manage)
+          Positioned(
+            right: 2 * u,
+            bottom: 2 * u,
+            child: CircleAvatar(
+              radius: 15 * u,
+              backgroundColor: Colors.black87,
+              child: Icon(Icons.edit, size: 17 * u, color: Colors.white),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _profileContent(Profile p, bool f, double u) {
+    final muted = TextStyle(fontSize: 15.5 * u, color: const Color(0xFF9AA6C0));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _profileFace(p, f, u),
+        SizedBox(height: 16 * u),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14 * u),
+          child: Text(p.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: (f ? 26 : 24) * u,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white)),
+        ),
+        SizedBox(height: 6 * u),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12 * u),
+          child: p.kids
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.verified_user_outlined,
+                        size: 18 * u, color: _kCyan),
+                    SizedBox(width: 6 * u),
+                    Flexible(
+                        child: Text('Çocuk Modu Aktif',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: muted)),
+                  ],
+                )
+              : (p.lastWatched.isEmpty
+                  ? Text('Henüz izlenen yok',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: muted)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Son İzlenen: ', style: muted),
+                        Flexible(
+                          child: Text(p.lastWatched,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted.copyWith(color: _kCyan)),
+                        ),
+                      ],
+                    )),
+        ),
+        if (p.locked) ...[
+          SizedBox(height: 10 * u),
+          Icon(Icons.lock_outline_rounded,
+              size: 24 * u, color: const Color(0xFF9AA6C0)),
+        ],
+      ],
+    );
+  }
+
+  Widget _addContent(bool f, double u) {
+    final s = 162 * u;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: s,
+          height: s,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(s * 0.22),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(f ? 0x4DFFFFFF : 0x38FFFFFF),
+                const Color(0x12FFFFFF)
+              ],
+            ),
+            border: Border.all(color: const Color(0x59FFFFFF), width: 1.6),
+          ),
+          child: Icon(Icons.add_rounded,
+              size: 76 * u, color: const Color(0xCCFFFFFF)),
+        ),
+        SizedBox(height: 18 * u),
+        Text('Profil Ekle',
+            style: TextStyle(
+                fontSize: 24 * u,
+                fontWeight: FontWeight.w700,
+                color: f ? Colors.white : const Color(0xFF8A94AB))),
+      ],
+    );
+  }
+
+  Widget _topRight(double u) {
+    final hh = _now.hour.toString().padLeft(2, '0');
+    final mm = _now.minute.toString().padLeft(2, '0');
+    const c = Color(0xFFB4BED3);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        fm.Text('$hh:$mm',
+            style: TextStyle(fontSize: 24 * u, color: c, letterSpacing: 0.5)),
+        SizedBox(width: 22 * u),
+        Icon(Icons.wifi_rounded, size: 30 * u, color: c),
+        SizedBox(width: 20 * u),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 6 * u, vertical: 2 * u),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(5 * u),
+                border: Border.all(color: c, width: 1.6),
+              ),
+              child: fm.Text('IPTV',
+                  style: TextStyle(
+                      fontSize: 11.5 * u,
+                      fontWeight: FontWeight.w800,
+                      color: c,
+                      height: 1.15)),
+            ),
+            SizedBox(height: 2.5 * u),
+            Container(width: 16 * u, height: 2 * u, color: c),
+          ],
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -305,79 +589,329 @@ class _ProfilePickerState extends State<ProfilePicker> {
         body: SafeArea(
           child: ListenableBuilder(
             listenable: app,
-            builder: (context, _) {
-              final empty = app.profiles.isEmpty;
-              return Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+            builder: (context, _) => LayoutBuilder(builder: (context, box) {
+              final u = math
+                  .min(box.maxWidth / 1344, box.maxHeight / 756)
+                  .clamp(0.5, 1.7)
+                  .toDouble();
+              final profiles = app.profiles;
+              final empty = profiles.isEmpty;
+              final canAdd = profiles.length < 6;
+              var focusIdx =
+                  profiles.indexWhere((p) => p.id == app.lastProfileId);
+              if (focusIdx < 0) focusIdx = 0;
+              if (_lastCard > profiles.length) _lastCard = focusIdx;
+
+              final title = empty
+                  ? 'Profil oluştur'
+                  : (_manage ? 'Profilleri yönet' : 'Kim izliyor?');
+              final sub = empty
+                  ? 'Başlamak için ilk profilini ekle'
+                  : (_manage
+                      ? 'Düzenlemek istediğin profili seç'
+                      : 'İzlemeye devam etmek için bir profil seçin');
+
+              final cards = <Widget>[
+                for (int i = 0; i < profiles.length; i++)
+                  _PCard(
+                    key: ValueKey('pc_${profiles[i].id}'),
+                    u: u,
+                    node: _node(i),
+                    autofocus: i == focusIdx,
+                    onFocusChanged: (v) {
+                      if (v) _lastCard = i;
+                    },
+                    onTap: () => _open(profiles[i]),
+                    builder: (f) => _profileContent(profiles[i], f, u),
+                  ),
+                if (canAdd)
+                  _PCard(
+                    key: const ValueKey('pc_add'),
+                    u: u,
+                    dashed: true,
+                    node: _node(profiles.length),
+                    autofocus: empty,
+                    onFocusChanged: (v) {
+                      if (v) _lastCard = profiles.length;
+                    },
+                    onTap: () => _push(const ProfileEditPage()),
+                    builder: (f) => _addContent(f, u),
+                  ),
+              ];
+
+              return Stack(
+                children: [
+                  Positioned(
+                      top: 24 * u, right: 44 * u, child: _topRight(u)),
+                  Column(
                     children: [
-                      Text(
-                        empty
-                            ? 'Profil oluştur'
-                            : (_manage ? 'Profilleri yönet' : 'Kim izliyor?'),
-                        style: const TextStyle(
-                            fontSize: 34, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 36),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 16,
-                        runSpacing: 16,
-                        children: [
-                          for (int i = 0; i < app.profiles.length; i++)
-                            AvatarTile(
-                              avatar: app.profiles[i].avatar,
-                              label: app.profiles[i].name,
-                              autofocus: i == 0,
-                              badge: _manage ? Icons.edit : null,
-                              onTap: () {
-                                final p = app.profiles[i];
-                                if (_manage) {
-                                  _push(ProfileEditPage(edit: p));
-                                } else {
-                                  app.selectProfile(p);
-                                }
-                              },
+                      SizedBox(height: 82 * u),
+                      fm.Text(_upTr(tr(title)),
+                          style: TextStyle(
+                              fontSize: 48 * u,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.5,
+                              color: Colors.white)),
+                      SizedBox(height: 10 * u),
+                      Text(sub,
+                          style: TextStyle(
+                              fontSize: 22 * u,
+                              color: const Color(0xFF8C98B3))),
+                      Expanded(
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (int i = 0; i < cards.length; i++) ...[
+                                  if (i > 0) SizedBox(width: 14 * u),
+                                  cards[i],
+                                ],
+                              ],
                             ),
-                          if (app.profiles.length < 6)
-                            AvatarTile(
-                              label: 'Profil ekle',
-                              autofocus: empty,
-                              face: Container(
-                                width: 96,
-                                height: 96,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1E1E26),
-                                  borderRadius: BorderRadius.circular(21),
-                                  border: Border.all(color: kBorder),
-                                ),
-                                child: const Icon(Icons.add, size: 44),
-                              ),
-                              onTap: () => _push(const ProfileEditPage()),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 40),
-                      if (!empty)
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF8E7BFF),
-                            side: const BorderSide(color: Colors.white, width: 1.5),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 26, vertical: 16),
-                            shape: const StadiumBorder(),
                           ),
-                          onPressed: () => setState(() => _manage = !_manage),
-                          child: Text(_manage ? 'Bitti' : 'Profilleri yönet',
-                              style: const TextStyle(fontSize: 19)),
                         ),
+                      ),
+                      Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: _pillKey,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (!empty) ...[
+                              _PPill(
+                                u: u,
+                                icon: _manage
+                                    ? Icons.check_rounded
+                                    : Icons.edit_outlined,
+                                label: _manage ? 'Bitti' : 'Profilleri Yönet',
+                                onTap: () =>
+                                    setState(() => _manage = !_manage),
+                              ),
+                              SizedBox(width: 18 * u),
+                            ],
+                            _PPill(
+                              u: u,
+                              icon: Icons.lock_outline_rounded,
+                              label: 'Ebeveyn Kontrolü',
+                              onTap: _parental,
+                            ),
+                            SizedBox(width: 18 * u),
+                            _PPill(
+                              u: u,
+                              icon: Icons.settings_outlined,
+                              label: 'Ayarlar',
+                              onTap: _settings,
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 40 * u),
                     ],
                   ),
-                ),
+                ],
               );
-            },
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Profil seçilmeden önce açılan ayarlar sayfası (dil, oynatıcı vb. genel ayarlar için).
+class _PickerSettingsPage extends StatelessWidget {
+  const _PickerSettingsPage();
+  @override
+  Widget build(BuildContext context) => const Bg(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(child: SettingsView()),
+        ),
+      );
+}
+
+// Kart: odakta büyür, açık mavi parlak çerçeve alır. dashed = "Profil Ekle" kartı.
+class _PCard extends StatefulWidget {
+  final double u;
+  final FocusNode node;
+  final bool autofocus;
+  final bool dashed;
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onFocusChanged;
+  final Widget Function(bool focused) builder;
+  const _PCard({
+    super.key,
+    required this.u,
+    required this.node,
+    required this.onTap,
+    required this.builder,
+    this.autofocus = false,
+    this.dashed = false,
+    this.onFocusChanged,
+  });
+  @override
+  State<_PCard> createState() => _PCardState();
+}
+
+class _PCardState extends State<_PCard> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.u;
+    final r = 30 * u;
+    final w = (_f ? 273 : 258) * u;
+    final h = (_f ? 366 : 312) * u;
+    final inner = Center(child: widget.builder(_f));
+    return SizedBox(
+      width: 273 * u,
+      height: 366 * u,
+      child: Center(
+        child: InkWell(
+          focusNode: widget.node,
+          autofocus: widget.autofocus,
+          borderRadius: BorderRadius.circular(r),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          onFocusChange: (v) {
+            setState(() => _f = v);
+            widget.onFocusChanged?.call(v);
+          },
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            width: w,
+            height: h,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(r),
+              color: widget.dashed
+                  ? Color(_f ? 0x1AFFFFFF : 0x0AFFFFFF)
+                  : null,
+              gradient: widget.dashed
+                  ? null
+                  : const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xCC262F45), Color(0xCC182033)],
+                    ),
+              border: widget.dashed
+                  ? null
+                  : Border.all(
+                      color: _f ? _kCyan : const Color(0x26FFFFFF),
+                      width: _f ? 3 : 1.5),
+              boxShadow: _f
+                  ? [
+                      BoxShadow(
+                          color: const Color(0x6663D2FF),
+                          blurRadius: 30 * u,
+                          spreadRadius: 1),
+                      BoxShadow(
+                          color: const Color(0x335B7CFF), blurRadius: 60 * u),
+                    ]
+                  : null,
+            ),
+            child: widget.dashed
+                ? CustomPaint(
+                    painter: _DashedRRect(
+                        _f ? _kCyan : const Color(0x66FFFFFF), r, 2.2),
+                    child: inner)
+                : inner,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedRRect extends CustomPainter {
+  final Color color;
+  final double radius;
+  final double width;
+  const _DashedRRect(this.color, this.radius, this.width);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rr = RRect.fromRectAndRadius(
+            Offset.zero & size, Radius.circular(radius))
+        .deflate(width / 2);
+    final path = Path()..addRRect(rr);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    final dash = width * 5, gap = width * 4;
+    for (final m in path.computeMetrics()) {
+      double d = 0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, math.min(d + dash, m.length)), paint);
+        d += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRect o) =>
+      o.color != color || o.radius != radius || o.width != width;
+}
+
+// Alttaki hap şeklindeki düğmeler.
+class _PPill extends StatefulWidget {
+  final double u;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _PPill(
+      {required this.u,
+      required this.icon,
+      required this.label,
+      required this.onTap});
+  @override
+  State<_PPill> createState() => _PPillState();
+}
+
+class _PPillState extends State<_PPill> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.u;
+    return AnimatedScale(
+      scale: _f ? 1.06 : 1.0,
+      duration: const Duration(milliseconds: 140),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(40 * u),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onFocusChange: (v) => setState(() => _f = v),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: EdgeInsets.symmetric(horizontal: 30 * u, vertical: 15 * u),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(40 * u),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xCC252E44), Color(0xCC172033)],
+            ),
+            border: Border.all(
+                color: _f ? _kCyan : const Color(0x2EFFFFFF),
+                width: _f ? 2.5 : 1.4),
+            boxShadow: _f
+                ? [BoxShadow(color: const Color(0x5563D2FF), blurRadius: 22 * u)]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(widget.icon,
+                  size: 24 * u, color: _f ? Colors.white : Colors.white70),
+              SizedBox(width: 12 * u),
+              Text(widget.label,
+                  style: TextStyle(
+                      fontSize: 21 * u,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white)),
+            ],
           ),
         ),
       ),
@@ -398,6 +932,112 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   late int _av = widget.edit?.avatar ?? -1;
   late final _name = TextEditingController(text: widget.edit?.name ?? '');
   String? _err;
+  late bool _hasPin = widget.edit?.locked ?? false;
+  late bool _kids = widget.edit?.kids ?? false;
+  String? _newPin; // ham şifre yalnızca bellekte; kaydederken hash'lenir
+  bool _pinChanged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Şifreli veya çocuk profilini düzenlemek için önce şifre / ebeveyn PIN'i sor.
+    final p = widget.edit;
+    if (p != null && (p.locked || p.kids)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        var ok = true;
+        if (p.locked) ok = await askProfilePin(context, p);
+        if (ok && p.kids && app.pin.isNotEmpty && mounted) {
+          ok = await askPin(context, title: 'Ebeveyn PIN');
+        }
+        if (!ok && mounted) Navigator.pop(context);
+      });
+    }
+  }
+
+  Future<void> _pinFlow() async {
+    if (_hasPin) {
+      final a = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Profil şifresi'),
+          children: [
+            ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('Şifreyi değiştir'),
+                onTap: () => Navigator.pop(ctx, 'change')),
+            ListTile(
+                leading: const Icon(Icons.lock_open),
+                title: const Text('Şifreyi kaldır'),
+                onTap: () => Navigator.pop(ctx, 'remove')),
+          ],
+        ),
+      );
+      if (a == 'remove') {
+        setState(() {
+          _newPin = '';
+          _pinChanged = true;
+          _hasPin = false;
+        });
+      }
+      if (a != 'change') return;
+    }
+    if (!mounted) return;
+    final p = await newPinDialog(context);
+    if (p == null || !mounted) return;
+    setState(() {
+      _newPin = p;
+      _pinChanged = true;
+      _hasPin = true;
+    });
+  }
+
+  Future<void> _toggleKids() async {
+    if (!_kids) {
+      if (app.pin.isEmpty) {
+        // Çocuk modundan çıkış / Ayarlar için ebeveyn PIN'i gerekir: yoksa şimdi belirle.
+        final p = await newPinDialog(context);
+        if (p == null) return;
+        await app.setS('pin', p);
+      }
+      if (mounted) setState(() => _kids = true);
+    } else {
+      if (app.pin.isNotEmpty && !await askPin(context, title: 'Ebeveyn PIN')) {
+        return;
+      }
+      if (mounted) setState(() => _kids = false);
+    }
+  }
+
+  Widget _opt(IconData icon, String title, String sub, Widget trailing,
+      VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: FocusCard(
+        onTap: onTap,
+        radius: 14,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 16)),
+                  Text(sub,
+                      style: const TextStyle(
+                          fontSize: 12.5, color: Colors.white54)),
+                ],
+              ),
+            ),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _save() async {
     final n = _name.text.trim();
@@ -406,12 +1046,13 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       return;
     }
     if (widget.edit == null) {
-      final p = await app.addProfile(n, _av);
+      final p = await app.addProfile(n, _av, pin: _newPin ?? '', kids: _kids);
       if (!mounted) return;
       Navigator.pop(context);
       if (app.profiles.length == 1) app.selectProfile(p);
     } else {
-      await app.updateProfile(widget.edit!, n, _av);
+      await app.updateProfile(widget.edit!, n, _av,
+          pin: _pinChanged ? (_newPin ?? '') : null, kids: _kids);
       if (!mounted) return;
       Navigator.pop(context);
     }
@@ -473,6 +1114,25 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             child:
                 Text(_err!, style: const TextStyle(color: Colors.redAccent)),
           ),
+        _opt(
+          _hasPin ? Icons.lock : Icons.lock_open,
+          'Profil şifresi',
+          _hasPin ? 'Girişte şifre sorulur' : 'Şifre yok',
+          Icon(_hasPin ? Icons.check_circle : Icons.chevron_right,
+              color: _hasPin ? kAccent : Colors.white54),
+          _pinFlow,
+        ),
+        _opt(
+          Icons.verified_user_outlined,
+          'Çocuk modu',
+          'Yetişkin içerik gizlenir, Ayarlar PIN ister',
+          ExcludeFocus(
+            child: IgnorePointer(
+              child: Switch(value: _kids, onChanged: (_) {}),
+            ),
+          ),
+          _toggleKids,
+        ),
       ],
     );
   }

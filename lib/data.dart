@@ -835,8 +835,25 @@ class AppState extends ChangeNotifier {
       ? hiddenLive
       : (k == Kind.movie ? hiddenMovie : hiddenSeries);
 
+  Profile? get currentProfile {
+    final id = profileId;
+    if (id == null) return null;
+    for (final p in profiles) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  bool get isKids => currentProfile?.kids ?? false;
+
+  // Çocuk profilinde kategori veya kanal adı yetişkin içeriğe işaret ediyorsa gizlenir.
+  static final RegExp _adultRe = RegExp(
+      r'(\bxxx\b|\badult|\bporn|\berotik|\berotic|\bsex|\byeti[şs]kin|18\+|\+18|\b18\s*plus)',
+      caseSensitive: false);
+
   bool groupHidden(Channel c) {
     final g = groupOf(c);
+    if (isKids && _adultRe.hasMatch('$g ${c.name}')) return true;
     if (hiddenOf(c.kind).contains(g)) return true;
     return b('hide_global') && g.toLowerCase().contains('global');
   }
@@ -995,21 +1012,28 @@ class AppState extends ChangeNotifier {
     expiries.remove(a.id);
   }
 
-  Future<Profile> addProfile(String name, int avatar) async {
+  Future<Profile> addProfile(String name, int avatar,
+      {String pin = '', bool kids = false}) async {
     final pr = Profile(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,
       avatar: avatar,
     );
+    pr.pin = pin.isEmpty ? '' : Profile.hashPin(pr.id, pin);
+    pr.kids = kids;
     profiles.add(pr);
     await _saveProfiles();
     notifyListeners();
     return pr;
   }
 
-  Future<void> updateProfile(Profile pr, String name, int avatar) async {
+  // pin: null = değişmez, '' = şifreyi kaldır, diğer = yeni şifre.
+  Future<void> updateProfile(Profile pr, String name, int avatar,
+      {String? pin, bool? kids}) async {
     pr.name = name;
     pr.avatar = avatar;
+    if (pin != null) pr.pin = pin.isEmpty ? '' : Profile.hashPin(pr.id, pin);
+    if (kids != null) pr.kids = kids;
     await _saveProfiles();
     notifyListeners();
   }
@@ -1728,6 +1752,19 @@ class AppState extends ChangeNotifier {
       ];
 
   void addRecent(String url) {
+    // Profil kartında "Son İzlenen" için adı sakla.
+    final pr = currentProfile;
+    if (pr != null) {
+      for (final c in channels) {
+        if (c.url == url) {
+          if (pr.lastWatched != c.name) {
+            pr.lastWatched = c.name;
+            _saveProfiles();
+          }
+          break;
+        }
+      }
+    }
     recent.remove(url);
     recent.insert(0, url);
     if (recent.length > 60) recent = recent.sublist(0, 60);
