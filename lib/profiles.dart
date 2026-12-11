@@ -120,7 +120,8 @@ List<int> avatarIndexes(int cat) => [
         if (kAvatars[i].cat == cat) i
     ];
 
-Widget avatarView(int i, double size, {String name = ''}) {
+Widget avatarView(int i, double size,
+    {String name = '', double decode = 3}) {
   final r = BorderRadius.circular(size * 0.22);
   if (i < 0 || i >= kAvatars.length) {
     final t = name.trim();
@@ -161,7 +162,7 @@ Widget avatarView(int i, double size, {String name = ''}) {
     ),
     child: Image.asset(
       'assets/avatars/$i.png',
-      cacheWidth: (size * 3).round(),
+      cacheWidth: (size * decode).round(),
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => FittedBox(
         child: Text(d.emoji, style: TextStyle(fontSize: size * 0.5)),
@@ -1041,6 +1042,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   late int _av = widget.edit?.avatar ?? -1;
   late final _name = TextEditingController(text: widget.edit?.name ?? '');
   int _cat = 0; // odaktaki avatar satırı (sağdaki noktalar)
+  final _sc = ScrollController();
   late final FocusNode _nameFocus =
       FocusNode(debugLabel: 'profile_name', onKeyEvent: _nameKey);
   String? _err;
@@ -1071,6 +1073,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   void dispose() {
     _name.dispose();
     _nameFocus.dispose();
+    _sc.dispose();
     super.dispose();
   }
 
@@ -1264,7 +1267,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   }
 
   Widget _panel(double u, double h) {
-    return _GlassBox(
+    return RepaintBoundary(
+        child: _GlassBox(
       radius: 34 * u,
       width: 360 * u,
       height: h,
@@ -1348,7 +1352,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   // ---- sağ taraf: avatar ızgarası
@@ -1394,7 +1398,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 u: u,
                 selected: _av == -1,
                 autofocus: true,
-                onFocus: () => _focusCat(c),
+                onFocus: (ctx) => _focusCat(c, ctx, u),
                 face: _aaFace(s),
                 onTap: () => setState(() => _av = -1),
               ),
@@ -1403,8 +1407,8 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 size: s,
                 u: u,
                 selected: _av == i,
-                onFocus: () => _focusCat(c),
-                face: avatarView(i, s),
+                onFocus: (ctx) => _focusCat(c, ctx, u),
+                face: avatarView(i, s, decode: 2),
                 onTap: () => setState(() => _av = i),
               ),
           ],
@@ -1414,8 +1418,35 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     );
   }
 
-  void _focusCat(int c) {
+  void _focusCat(int c, BuildContext ctx, double u) {
     if (_cat != c) setState(() => _cat = c);
+    _reveal(ctx, u);
+  }
+
+  // Odaktaki avatarı, üstte kategori başlığı ve halka payıyla görünür tutar.
+  // (Varsayılan kaydırma avatarı tam kenara yapıştırıp üstünü kesiyordu.)
+  void _reveal(BuildContext ctx, double u) {
+    if (!_sc.hasClients) return;
+    final ro = ctx.findRenderObject();
+    if (ro == null || !ro.attached) return;
+    final vp = RenderAbstractViewport.maybeOf(ro);
+    if (vp == null) return;
+    final pos = _sc.position;
+    final top = vp.getOffsetToReveal(ro, 0.0).offset;
+    final bottom = vp.getOffsetToReveal(ro, 1.0).offset;
+    final mt = 64 * u, mb = 30 * u;
+    double? target;
+    if (pos.pixels > top - mt) {
+      target = top - mt;
+    } else if (pos.pixels < bottom + mb) {
+      target = bottom + mb;
+    }
+    if (target == null) return;
+    final t =
+        target.clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+    if ((t - pos.pixels).abs() < 1) return;
+    _sc.animateTo(t,
+        duration: const Duration(milliseconds: 110), curve: Curves.easeOut);
   }
 
   Widget _dots(double u) {
@@ -1474,6 +1505,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             ),
             Expanded(
               child: SingleChildScrollView(
+                controller: _sc,
                 padding: EdgeInsets.fromLTRB(12 * u, 18 * u, 0, 60 * u),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxW),
@@ -1521,7 +1553,18 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                 children: [
                   _panel(u, panelH),
                   SizedBox(width: 44 * u),
-                  Expanded(child: _right(u)),
+                  Expanded(
+                    child: FocusTraversalGroup(
+                      // Varsayılan "kenara yapıştır" kaydırması kapalı; _reveal kendi payıyla kaydırır.
+                      policy: ReadingOrderTraversalPolicy(
+                        requestFocusCallback: (node,
+                            {alignmentPolicy, alignment, duration, curve}) {
+                          node.requestFocus();
+                        },
+                      ),
+                      child: _right(u),
+                    ),
+                  ),
                 ],
               ),
             );
@@ -1585,7 +1628,7 @@ class _AvTile extends StatefulWidget {
   final bool autofocus;
   final Widget face;
   final VoidCallback onTap;
-  final VoidCallback? onFocus;
+  final ValueChanged<BuildContext>? onFocus;
   const _AvTile({
     required this.size,
     required this.u,
@@ -1616,9 +1659,8 @@ class _AvTileState extends State<_AvTile> {
     final ring = _f || widget.selected;
     // Her kare ayrı çizim katmanında: odak değişince diğer avatarlar yeniden çizilmez.
     return RepaintBoundary(
-      child: AnimatedScale(
+      child: Transform.scale(
       scale: _f ? 1.07 : 1.0,
-      duration: const Duration(milliseconds: 120),
       child: InkWell(
         focusNode: _node,
         autofocus: widget.autofocus,
@@ -1626,7 +1668,7 @@ class _AvTileState extends State<_AvTile> {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onFocusChange: (v) {
           setState(() => _f = v);
-          if (v) widget.onFocus?.call();
+          if (v) widget.onFocus?.call(context);
         },
         onTap: () {
           _node.requestFocus(); // yazı alanından odağı al, klavye kapansın
@@ -1645,8 +1687,7 @@ class _AvTileState extends State<_AvTile> {
                 right: -6 * u,
                 bottom: -6 * u,
                 child: IgnorePointer(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(s * 0.22 + 6 * u),
                       border: Border.all(
