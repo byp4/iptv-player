@@ -440,6 +440,17 @@ void showProfileMenu(BuildContext context) {
               ),
             ListTile(
               focusColor: const Color(0x66FFC107),
+              leading: const Icon(Icons.switch_account),
+              title: const Text('Profil değiştir'),
+              onTap: () {
+                // Menüyü ve üstteki sayfaları kapat, profiller ekranına dön.
+                Navigator.pop(ctx);
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                app.logoutProfile();
+              },
+            ),
+            ListTile(
+              focusColor: const Color(0x66FFC107),
               leading: const Icon(Icons.person_add),
               title: const Text('Kullanıcı oluştur'),
               onTap: () {
