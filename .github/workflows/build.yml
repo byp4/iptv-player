@@ -144,8 +144,30 @@ jobs:
           mkdir -p ~/.android
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
+      - name: FFmpeg ses AAR onbellegi
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: packages/media3_player/android/maven
+          key: ffmpeg-audio-${{ hashFiles('tools/build_ffmpeg_audio.sh', 'tools/mpeg4_jni.cc') }}
+      - name: FFmpeg ses cozucusunu derle (LGPL)
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: bash tools/build_ffmpeg_audio.sh
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
+      - name: Lisans kontrolu (GPL / nonfree olmamali)
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          for so in libmpv.so libffmpegJNI.so; do
+            for abi in armeabi-v7a arm64-v8a; do
+              unzip -p $APK lib/$abi/$so > /tmp/check.so
+              strings /tmp/check.so > /tmp/check.txt
+              if grep -E -- '--enable-(gpl|nonfree)|-Dgpl=true' /tmp/check.txt; then
+                echo "HATA: $abi/$so GPL/nonfree iceriyor"; exit 1
+              fi
+              echo "OK: $abi/$so"
+            done
+          done
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.8.${{ github.run_number }}
