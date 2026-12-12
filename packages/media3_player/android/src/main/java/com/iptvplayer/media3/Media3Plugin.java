@@ -73,6 +73,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private TextureRegistry textures;
     private TextureRegistry.SurfaceTextureEntry texEntry;
     private Surface texSurface;
+    // HDR: Flutter yüzeyinin ARKASINA konan gerçek SurfaceView.
+    private android.view.SurfaceView underlay;
     private boolean texStale = false; // önceki oturum bitti: sıradaki createTexture taze doku üretir
     private Activity activity;
     private MethodChannel channel;
@@ -247,6 +249,30 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(stats());
                     break;
                 }
+                case "underlay": {
+                    Boolean on = call.argument("on");
+                    if (on != null && on && activity != null) {
+                        int l = call.argument("l"), t = call.argument("t");
+                        int w = call.argument("w"), h = call.argument("h");
+                        android.widget.FrameLayout.LayoutParams lp =
+                                new android.widget.FrameLayout.LayoutParams(w, h,
+                                        android.view.Gravity.TOP | android.view.Gravity.LEFT);
+                        lp.leftMargin = l;
+                        lp.topMargin = t;
+                        if (underlay == null) {
+                            underlay = new android.view.SurfaceView(activity);
+                            ((android.view.ViewGroup) activity.findViewById(android.R.id.content))
+                                    .addView(underlay, 0, lp);
+                            if (player != null) player.setVideoSurfaceView(underlay);
+                        } else {
+                            underlay.setLayoutParams(lp);
+                        }
+                    } else {
+                        removeUnderlay();
+                    }
+                    result.success(null);
+                    break;
+                }
                 case "createTexture": {
                     Surface oldSurface = null;
                     TextureRegistry.SurfaceTextureEntry oldEntry = null;
@@ -261,7 +287,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         texEntry = textures.createSurfaceTexture();
                         texSurface = new Surface(texEntry.surfaceTexture());
                     }
-                    if (player != null && texSurface != null) player.setVideoSurface(texSurface);
+                    if (player != null && texSurface != null && underlay == null) player.setVideoSurface(texSurface);
                     // Eski dokuyu, oynatıcı yeni yüzeye geçtikten sonra bırak.
                     try {
                         if (oldSurface != null) oldSurface.release();
@@ -439,6 +465,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             public void onVideoSizeChanged(@NonNull VideoSize size) {
                 Map<String, Object> m = new HashMap<>();
                 m.put("t", "size");
+                androidx.media3.common.Format f = player == null ? null : player.getVideoFormat();
+                boolean hdr = false;
+                if (f != null) {
+                    int tr = f.colorInfo == null ? C.INDEX_UNSET : f.colorInfo.colorTransfer;
+                    String codecs = f.codecs == null ? "" : f.codecs;
+                    hdr = tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG
+                            || "video/dolby-vision".equals(f.sampleMimeType)
+                            // Renk bilgisi okunamayan HEVC Main10 da HDR sayılır.
+                            || (f.colorInfo == null
+                            && (codecs.startsWith("hvc1.2") || codecs.startsWith("hev1.2")));
+                }
+                m.put("hdr", hdr);
                 m.put("w", size.width);
                 m.put("h", size.height);
                 m.put("par", (double) size.pixelWidthHeightRatio);
@@ -490,9 +528,21 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         });
 
         for (PlayerView v : views) v.setPlayer(player);
-        if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
+        if (underlay != null) player.setVideoSurfaceView(underlay);
+        else if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 500);
+    }
+
+    private void removeUnderlay() {
+        if (underlay == null) return;
+        if (player != null) {
+            player.clearVideoSurfaceView(underlay);
+            if (texSurface != null) player.setVideoSurface(texSurface);
+        }
+        android.view.ViewParent p = underlay.getParent();
+        if (p instanceof android.view.ViewGroup) ((android.view.ViewGroup) p).removeView(underlay);
+        underlay = null;
     }
 
     private void releasePlayer() {
