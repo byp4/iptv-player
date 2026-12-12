@@ -93,9 +93,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Channel? _prev; // küçük ekranda oynayan kanal
   bool _full = false; // tam ekran açıkken küçük ekran çizilmez
   Future<List<Programme>> _panelF = Future.value(const <Programme>[]);
-  PEngine? _eng; // küçük ekranın oynatıcısı (Media3 ya da VLC)
-  bool _forceMpvPrev = false;
-  StreamSubscription<String>? _errSub;
+  PEngine? _eng; // küçük ekranın oynatıcısı (Media3)
   Timer? _tPanel;
   Timer? _infoT;
   String _info = ''; // yayından okunan gerçek teknik bilgi
@@ -146,7 +144,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     WidgetsBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _tPanel?.cancel();
     _infoT?.cancel();
-    _errSub?.cancel();
     _eng?.dispose();
     _idleT?.cancel();
     _sc.dispose();
@@ -259,38 +256,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     });
   }
 
-  PEngine _makeEngine() {
-    if (!_forceMpvPrev &&
-        app.s('engine', 'media3') == 'media3' &&
-        defaultTargetPlatform == TargetPlatform.android) {
-      final e = Media3Engine();
-      _errSub?.cancel();
-      _errSub = e.errorStream.listen((_) {
-        if (!_full && _eng == e && e.lastErrorCode >= 3000) _fallbackPreview();
-      });
-      return e;
-    }
-    return VlcEngine();
-  }
-
-  // Media3 bu yayını açamazsa küçük ekran VLC ile devam eder.
-  Future<void> _fallbackPreview() async {
-    final c = _prev;
-    _forceMpvPrev = true;
-    final old = _eng;
-    _eng = null;
-    _errSub?.cancel();
-    try {
-      await old?.dispose();
-    } catch (_) {}
-    if (!mounted || c == null) return;
-    _eng = _makeEngine();
-    if (mounted) setState(() {});
-    try {
-      await _eng!.open(c.url, _gdPreviewHeaders() ?? const <String, String>{},
-          live: true);
-    } catch (_) {}
-  }
+  PEngine _makeEngine() => Media3Engine();
 
   Future<void> _startPreview(Channel c) async {
     try {
@@ -425,7 +391,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       _syncFromPlayer();
       setState(() => _full = false);
       _focusPlayed();
-      // Tam ekran oynatıcıyı değiştirip durdurduysa (ör. ses için VLC'ye geçildi) önizlemeyi yenile.
+      // Tam ekran oynatıcı yayını durdurduysa önizlemeyi yenile.
       final e = _eng;
       final p = _prev;
       if (e != null && p != null && !e.playing && !e.buffering) _startPreview(p);

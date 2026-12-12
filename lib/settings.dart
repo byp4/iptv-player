@@ -41,12 +41,6 @@ const kUaOpts = {
   'chrome': 'Chrome',
   'exo': 'ExoPlayer'
 };
-const kHwOpts = {
-  'auto': 'Otomatik',
-  'mediacodec': 'Donanım (hızlı)',
-  'mediacodec-copy': 'Donanım (kopyalı)',
-  'no': 'Yazılım',
-};
 
 LinearGradient get _gSel => isNeon
     ? const LinearGradient(
@@ -434,9 +428,6 @@ class _SettingsViewState extends State<SettingsView> {
               '4K ve 1080p takılmalarını azaltır',
               !app.b('perf_off'),
               () => app.setB('perf_off', !app.b('perf_off'))),
-          _choice(context, Icons.speed, 'Video çözücü',
-              'Görüntü bozuksa "Donanım (kopyalı)" dene', 'hwdec', kHwOpts,
-              'auto'),
           _choice(context, Icons.storage, 'Tampon boyutu',
               'Otomatik: canlıda 64 MB, filmde 128 MB', 'buffer', kBufOpts,
               'auto'),

@@ -27,7 +27,6 @@ import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
 import 'package:media3_player/media3_player.dart';
-import 'package:vlc_player/vlc_player.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
