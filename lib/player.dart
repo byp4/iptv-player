@@ -190,6 +190,7 @@ class _PlayerPageState extends State<PlayerPage> {
   String _fps = '';
   String _aud = '';
   String _qual = '';
+  bool _hdrOn = false; // oynatıcıdan gelen (veya addan çıkarılan) HDR bilgisi
   String _acodec = '';
   Timer? _holdTimer;
   Duration? _scrubTo; // ilerleme çubuğunda gösterilen hedef konum
@@ -587,6 +588,7 @@ class _PlayerPageState extends State<PlayerPage> {
         'Çözücü: ${g('decoder')}  (${g('vo')})\n'
         'Kodek: ${g('codec')}\n'
         'Çözünürlük: ${g('w')}x${g('h')}\n'
+        'HDR: ${m['hdr'] == '1' ? 'EVET' : 'hayır'}  ${m['hdrinfo'] ?? ''}\n'
         'Kare/sn: ${f(g('fps'))} / kaynak ${f(g('srcfps'))}\n'
         'Ses: ${_audioLine(m)}\n'
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
@@ -612,6 +614,12 @@ class _PlayerPageState extends State<PlayerPage> {
     _propsKey = '$_live';
   }
 
+  // Ad/kategori HDR etiketi taşıyor mu (oynatıcı etiketi okuyamazsa yedek).
+  static final RegExp _hdrName = RegExp(
+      r'(?<![a-z0-9])(hdr10\+?|hdr|dolby\s*vision|dovi|hlg)(?![a-z0-9])',
+      caseSensitive: false);
+  bool _nameHdr(Channel c) => _hdrName.hasMatch('${c.name} ${c.group}');
+
   // Gerçek kare hızı, ses kanalı ve çözünürlük (oynatıcı istatistiklerinden).
   Future<void> _readInfo() async {
     if (!mounted) return;
@@ -636,9 +644,11 @@ class _PlayerPageState extends State<PlayerPage> {
         ? '4K'
         : (h >= 1080 ? 'FHD' : (h >= 720 ? 'HD' : (h > 0 ? 'SD' : '')));
     final ac = (m['acodec'] ?? '').toLowerCase();
+    final hd = m['hdr'] == '1';
     if (!mounted) return;
-    if (f != _fps || a != _aud || q != _qual || ac != _acodec) {
+    if (f != _fps || a != _aud || q != _qual || ac != _acodec || hd != _hdrOn) {
       setState(() {
+        _hdrOn = hd;
         _fps = f;
         _aud = a;
         _qual = q;
@@ -703,7 +713,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _fps = '';
     _aud = '';
     _qual = '';
+    _hdrOn = false;
     _acodec = '';
+    eng.hdrHint = _nameHdr(c);
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
     _scrubTo = null;
@@ -1692,6 +1704,7 @@ class _PlayerPageState extends State<PlayerPage> {
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white)),
                         ),
+                      if (_hdrOn) _vodPill('HDR', u),
                       if (quality.isNotEmpty) _vodPill(quality, u),
                       if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
                       if (audio.isNotEmpty) _vodPill(audio, u),

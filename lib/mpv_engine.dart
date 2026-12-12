@@ -160,6 +160,8 @@ class HybridEngine implements PEngine {
   Stream<String> get audioFailStream => _fail.stream;
 
   @override
+  set hdrHint(bool v) => _e.hdrHint = v;
+  @override
   Future<void> stop() => _e.stop();
   @override
   Future<void> playOrPause() => _e.playOrPause();
@@ -347,6 +349,8 @@ class MpvEngine implements PEngine {
   @override
   Stream<String> get audioFailStream => const Stream<String>.empty();
 
+  @override
+  set hdrHint(bool v) {}
   @override
   Future<void> stop() => _p.stop();
   @override

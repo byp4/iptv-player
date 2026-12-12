@@ -36,6 +36,8 @@ abstract class PEngine {
   Future<void> open(String url, Map<String, String> headers,
       {required bool live});
   Future<void> stop();
+  // Dosya/kategori adından HDR ipucu (etiket okunamazsa SurfaceView'a geçişi tetikler).
+  set hdrHint(bool v);
   Future<void> seek(Duration d);
   Future<void> playOrPause();
   Future<void> setRate(double r);
@@ -115,6 +117,16 @@ class Media3Engine implements PEngine {
   Map<String, String> _hdrs = const <String, String>{};
   // Videonun gerçek boyutu (Flutter Texture modunda en-boy oranı için).
   final ValueNotifier<bool> _isHdr = ValueNotifier<bool>(false);
+  bool _hdrHint = false;
+
+  @override
+  set hdrHint(bool v) {
+    if (_hdrHint == v) return;
+    _hdrHint = v;
+    _hdrTick.value++; // arayüzü yeniden kurdurur
+  }
+
+  final ValueNotifier<int> _hdrTick = ValueNotifier<int>(0);
   final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
   // Flutter Texture modunda altyazı metni (native onCues'tan gelir).
   final ValueNotifier<String> _cue = ValueNotifier<String>('');
@@ -171,6 +183,9 @@ class Media3Engine implements PEngine {
           _ended = en;
           _doneC.add(en);
         }
+        break;
+      case 'hdr':
+        _isHdr.value = m['hdr'] == true;
         break;
       case 'size':
         _isHdr.value = m['hdr'] == true;
@@ -348,6 +363,8 @@ class Media3Engine implements PEngine {
       'buffer': m['buffer'] ?? '-',
       'ach': m['ach'] ?? '0',
       'vfmt': m['vfmt'] ?? '',
+      'hdr': (m['hdr'] == 'true' || _isHdr.value || _hdrHint) ? '1' : '0',
+      'hdrinfo': m['hdrinfo'] ?? '',
       'acodec': m['acodec'] ?? '',
       'asr': m['asr'] ?? '0',
       'aunsup': m['aunsup'] ?? '',
@@ -368,9 +385,10 @@ class Media3Engine implements PEngine {
     if (vs != 'texture') {
       // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
       // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
-      final tv = ValueListenableBuilder<bool>(
-        valueListenable: _isHdr,
-        builder: (context, hdr, _) {
+      final tv = ListenableBuilder(
+        listenable: Listenable.merge([_isHdr, _hdrTick]),
+        builder: (context, _) {
+          final hdr = _isHdr.value || _hdrHint;
           final f = ratio != null ? BoxFit.fill : fit;
           return underlay && (hdr || vs == 'surface')
               ? Media3Underlay(fit: f, size: _vsize)
