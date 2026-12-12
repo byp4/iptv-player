@@ -76,6 +76,16 @@ class Media3Player {
     return _ch.invokeMethod<int>('createTexture');
   }
 
+  /// Videoyu Flutter'ın arkasındaki SurfaceView'a alır / geri verir (piksel).
+  static Future<void> underlay(bool on, [Rect r = Rect.zero]) =>
+      _ch.invokeMethod<void>('underlay', <String, dynamic>{
+        'on': on,
+        'l': r.left.round(),
+        't': r.top.round(),
+        'w': r.width.round(),
+        'h': r.height.round(),
+      });
+
   static int _videoOff = 0;
 
   /// Arama gibi ekranlar açılırken video çözücüyü durdurur (ses devam eder).
@@ -227,5 +237,79 @@ class _Media3TextureViewState extends State<Media3TextureView> {
         },
       ),
     );
+  }
+}
+
+/// Alt katman etkinken oynatıcı ekranının arka planı şeffaf olmalıdır.
+final ValueNotifier<bool> media3UnderlayActive = ValueNotifier<bool>(false);
+
+/// Videonun yerini boş bırakır; görüntü arkadaki SurfaceView'dan gelir (HDR).
+class Media3Underlay extends StatefulWidget {
+  final BoxFit fit;
+  final ValueListenable<Size> size;
+  const Media3Underlay({super.key, required this.fit, required this.size});
+
+  @override
+  State<Media3Underlay> createState() => _Media3UnderlayState();
+}
+
+class _Media3UnderlayState extends State<Media3Underlay> {
+  Rect? _sent;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.size.addListener(_changed);
+    _Media3TextureViewState._awake++; // ortak sayaç
+    Media3Player.keepAwake(true).catchError((_) {});
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _place() {
+    if (!mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final s = widget.size.value;
+    final video = s.width > 0 && s.height > 0 ? s : box.size;
+    final f = applyBoxFit(widget.fit, video, box.size);
+    // BoxFit.cover kaynağı kırpar; alt katmanda görünüm ekrandan taşırılır.
+    final k = f.destination.width / f.source.width;
+    final dst = Alignment.center
+        .inscribe(Size(video.width * k, video.height * (f.destination.height / f.source.height)),
+            Offset.zero & box.size);
+    final px = MediaQuery.of(context).devicePixelRatio;
+    final o = box.localToGlobal(dst.topLeft);
+    final r = Rect.fromLTWH(
+        o.dx * px, o.dy * px, dst.width * px, dst.height * px);
+    if (r == _sent) return;
+    _sent = r;
+    Media3Player.underlay(true, r).catchError((_) {});
+    media3UnderlayActive.value = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    MediaQuery.of(context); // ekran değişince yeniden yerleştir
+    WidgetsBinding.instance.addPostFrameCallback((_) => _place());
+    return LayoutBuilder(builder: (context, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _place());
+      return const SizedBox.expand();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.size.removeListener(_changed);
+    Media3Player.underlay(false).catchError((_) {});
+    if (--_Media3TextureViewState._awake <= 0) {
+      _Media3TextureViewState._awake = 0;
+      Media3Player.keepAwake(false).catchError((_) {});
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => media3UnderlayActive.value = false);
+    super.dispose();
   }
 }
