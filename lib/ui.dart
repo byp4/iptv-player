@@ -165,6 +165,8 @@ class PosterCard extends StatefulWidget {
   final KeyEventResult Function(FocusNode, KeyEvent)? onKey;
   final bool autofocus;
   final int cacheWidth; // afiş doku genişliği (büyük afişler için artırılır)
+  // false: Cinemeta araması yapılmaz (yalnızca önbellekteki afiş/puan kullanılır).
+  final bool fetchMeta;
   const PosterCard({
     super.key,
     required this.item,
@@ -177,6 +179,7 @@ class PosterCard extends StatefulWidget {
     this.onKey,
     this.autofocus = false,
     this.cacheWidth = 240,
+    this.fetchMeta = true,
   });
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -206,7 +209,7 @@ class _PosterCardState extends State<PosterCard> {
     final c = widget.item;
     _rate = ratingCached(c);
     _poster = cmPosterCached(c);
-    if (c.kind == Kind.live) return;
+    if (c.kind == Kind.live || !widget.fetchMeta) return;
     if (cmKnown(c) && cmCached(c) != null) return;
     if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
     Future.delayed(const Duration(milliseconds: 60), () {
@@ -231,7 +234,8 @@ class _PosterCardState extends State<PosterCard> {
   Widget build(BuildContext context) {
     final c = widget.item;
     final rate = _rate > 0 ? _rate : (c.rating < 10 ? c.rating : 0.0);
-    return Material(
+    return RepaintBoundary(
+      child: Material(
       color: Colors.transparent,
       child: Focus(
         canRequestFocus: false,
@@ -259,6 +263,7 @@ class _PosterCardState extends State<PosterCard> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(13),
+                  clipBehavior: Clip.hardEdge,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -328,7 +333,7 @@ class _PosterCardState extends State<PosterCard> {
               ),
           ],
         ),
-      )),
+      ))),
     );
   }
 }

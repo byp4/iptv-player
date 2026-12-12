@@ -737,11 +737,15 @@ Widget _similarSection(BuildContext context, Channel it) {
         height: 215,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
+          addAutomaticKeepAlives: false,
           itemCount: out.length,
           separatorBuilder: (_, __) => const SizedBox(width: 12),
           itemBuilder: (context, i) => SizedBox(
             width: 120,
-            child: PosterCard(item: out[i], onTap: () => openItem(context, out, i)),
+            child: PosterCard(
+                item: out[i],
+                fetchMeta: false, // her öneri için ayrı Cinemeta araması yapma (kasmayı artırır)
+                onTap: () => openItem(context, out, i)),
           ),
         ),
       ),

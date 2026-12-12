@@ -212,7 +212,7 @@ void _cmSave() {
           if (x.value != null) x
       ];
       final tail = e.length > 3000 ? e.sublist(e.length - 3000) : e;
-      await p.setString('cinemeta_cache_v1', jsonEncode({
+      final enc = await compute(_jsonEncodeIso, {
         for (final x in tail)
           x.key: {
             'i': x.value!.id,
@@ -224,7 +224,8 @@ void _cmSave() {
             't': x.value!.runtime,
             'g': x.value!.genres.join('|'),
           }
-      }));
+      });
+      await p.setString('cinemeta_cache_v1', enc);
     } catch (_) {}
   });
 }
@@ -243,6 +244,12 @@ String? cmPosterCached(Channel c) {
   return (m != null && m.poster.isNotEmpty) ? m.poster : null;
 }
 
+// Büyük JSON yanıtlarını arayüz iş parçacığını tutmadan çözer / yazar (zayıf TV kutuları için).
+dynamic _jsonDecodeBytes(List<int> b) => jsonDecode(utf8.decode(b));
+String _jsonEncodeIso(Object o) => jsonEncode(o);
+Future<dynamic> _decodeBody(List<int> b) async =>
+    b.length > 16000 ? await compute(_jsonDecodeBytes, b) : _jsonDecodeBytes(b);
+
 // ---- Ağ ---------------------------------------------------------------------------
 Future<CmMeta?> _cmMetaById(String type, String id) async {
   final r = await http.get(
@@ -250,7 +257,7 @@ Future<CmMeta?> _cmMetaById(String type, String id) async {
       headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
   if (r.statusCode == 404) return null;
   if (r.statusCode != 200) throw Exception('cinemeta ${r.statusCode}');
-  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  final j = await _decodeBody(r.bodyBytes);
   final m = j is Map ? j['meta'] : null;
   if (m is! Map) return null;
   return _cmParse(m, full: true);
@@ -264,7 +271,7 @@ Future<CmMeta?> _cmSearch(String type, String q, int yr) async {
           'https://v3-cinemeta.strem.io/catalog/$type/top/search=${Uri.encodeComponent(q.toLowerCase())}.json'),
       headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 8));
   if (r.statusCode != 200) throw Exception('cinemeta ${r.statusCode}');
-  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  final j = await _decodeBody(r.bodyBytes);
   final ms = j is Map ? j['metas'] : null;
   if (ms is! List) return null;
   for (final m in ms.take(8)) {
@@ -356,7 +363,7 @@ Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
   final r = await http
       .get(uri, headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
   if (r.statusCode != 200) return null;
-  final j = jsonDecode(utf8.decode(r.bodyBytes));
+  final j = await _decodeBody(r.bodyBytes);
   return j is Map ? j : null;
 }
 
