@@ -591,7 +591,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     }
 
     // Film/dizide: video izi var, oynatma hazır ve çalıyor ama 4 sn'dir tek kare bile çizilmedi
-    // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez). Dart tarafı mpv'ye geçer.
+    // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez).
     private void checkVideo() {
         if (player == null || liveMode || videoProblemSent || !videoSeen) return;
         long now = SystemClock.uptimeMillis();
