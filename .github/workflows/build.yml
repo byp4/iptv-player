@@ -149,6 +149,19 @@ jobs:
           mkdir -p ~/.android
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
+      - name: HDR icin seffaf Flutter yuzeyi (MainActivity)
+        run: |
+          F=$(find android/app/src/main -name MainActivity.kt | head -n1)
+          PKG=$(grep '^package ' "$F")
+          printf '%s\n' "$PKG" '' \
+            'import io.flutter.embedding.android.FlutterActivity' \
+            'import io.flutter.embedding.android.RenderMode' \
+            'import io.flutter.embedding.android.TransparencyMode' '' \
+            'class MainActivity : FlutterActivity() {' \
+            '    override fun getRenderMode() = RenderMode.surface' \
+            '    override fun getTransparencyMode() = TransparencyMode.transparent' \
+            '}' > "$F"
+          cat "$F"
       - name: FFmpeg ses AAR onbellegi
         id: ffcache
         uses: actions/cache/restore@v4
