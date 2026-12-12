@@ -18,7 +18,13 @@ if (!ffmpegAar.exists()) {
     throw new GradleException("FFmpeg AAR yok: once tools/build_ffmpeg_audio.sh calistirin")
 }
 rootProject.allprojects {
-    repositories { maven { url = localRepo.toURI() } }
+    repositories {
+        // Yerel AAR'in .pom dosyasi yok: dosyanin kendisi yeterli.
+        maven {
+            url = localRepo.toURI()
+            metadataSources { artifact() }
+        }
+    }
 }
 
 android {
