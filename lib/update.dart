@@ -319,13 +319,23 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             Container(
               width: 62,
               height: 62,
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.all(2.5),
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0x2EFFFFFF),
-                border: Border.all(color: const Color(0x66FFFFFF), width: 1.5),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF56C8F5), Color(0xFF8A6BFF)],
+                ),
               ),
-              child: const Icon(Icons.system_update_alt_rounded,
-                  color: Colors.white, size: 30),
+              child: Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF1B2640),
+                ),
+                child: const Icon(Icons.save_alt_rounded,
+                    color: Colors.white, size: 30),
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -346,7 +356,20 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      _chip('YENİ', _kAcc, const Color(0xFF0E1522)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          gradient: const LinearGradient(
+                              colors: [Color(0xFFE05CC8), Color(0xFF6C7BFF)]),
+                        ),
+                        child: const Text('YENİ',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white)),
+                      ),
                       _chip('Sürüm ${widget.name}', const Color(0x26FFFFFF),
                           _kTxt,
                           border: const Color(0x33FFFFFF)),
@@ -400,22 +423,23 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         borderRadius: r,
         child: LinearProgressIndicator(
             minHeight: 12,
-            backgroundColor: Color(0x26FFFFFF),
-            color: Color(0xFF8FB4F0)),
+            backgroundColor: Color(0x33FFFFFF),
+            color: Color(0xFF3DD6E8)),
       );
     }
     return Container(
       height: 12,
-      decoration: const BoxDecoration(color: Color(0x26FFFFFF), borderRadius: r),
+      decoration: const BoxDecoration(color: Color(0x33FFFFFF), borderRadius: r),
       child: Align(
         alignment: Alignment.centerLeft,
         child: FractionallySizedBox(
           widthFactor: v.clamp(0.0, 1.0),
+          heightFactor: 1.0,
           child: const DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: r,
-              gradient:
-                  LinearGradient(colors: [Color(0xFF6EA0FF), Color(0xFF7FDDE8)]),
+              gradient: LinearGradient(
+                  colors: [Color(0xFF4F7CFF), Color(0xFF3DD6E8), Color(0xFF7CF5C8)]),
             ),
           ),
         ),
@@ -630,9 +654,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF243148), Color(0xFF182235)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF222B45), Color(0xFF1A2038), Color(0xFF2A2350)],
               ),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: const Color(0x40FFFFFF), width: 1.2),
