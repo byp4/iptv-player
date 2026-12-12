@@ -13,16 +13,9 @@ git clone --depth=1 --branch 1.4.1 https://github.com/androidx/media.git "$WORK/
 MOD="$WORK/media/libraries/decoder_ffmpeg/src/main"
 git clone --depth=1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$MOD/jni/ffmpeg"
 
-DECODERS=(aac ac3 eac3 dca mlp truehd mp3 mp2 flac alac vorbis opus pcm_mulaw pcm_alaw mpeg4)
+DECODERS=(aac ac3 eac3 dca mlp truehd mp3 mp2 flac alac vorbis opus pcm_mulaw pcm_alaw)
 ARGS=("$MOD" "$NDK" linux-x86_64 21)  # 21 = ANDROID_ABI
 (cd "$MOD/jni" && bash ./build_ffmpeg.sh "${ARGS[@]}" "${DECODERS[@]}")
-
-# MPEG-4 Part 2 video koprusu ayni kutuphaneye eklenir.
-cp "$ROOT/tools/mpeg4_jni.cc" "$MOD/jni/"
-cat >> "$MOD/jni/CMakeLists.txt" <<'CMAKE'
-target_sources(ffmpegJNI PRIVATE mpeg4_jni.cc)
-target_link_libraries(ffmpegJNI PRIVATE android)
-CMAKE
 
 # Google Play: 16 KB sayfa destegi
 echo 'target_link_options(ffmpegJNI PRIVATE "-Wl,-z,max-page-size=16384")' >> "$MOD/jni/CMakeLists.txt"
