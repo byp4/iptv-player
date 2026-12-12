@@ -132,7 +132,7 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   // Oynatıcı motoru: Media3 (ExoPlayer). Rehberden gelirken rehberin oynatıcısı aynen kullanılır.
   late bool _owned = widget.sharedEngine == null; // oynatıcıyı bu sayfa mı kapatır
-  late PEngine eng = widget.sharedEngine ?? Media3Engine();
+  late PEngine eng = widget.sharedEngine ?? HybridEngine();
 
   // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
   int _bufBytes() {

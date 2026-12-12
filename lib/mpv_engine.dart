@@ -1,0 +1,414 @@
+part of 'main.dart';
+
+// Yedek motor (libmpv, LGPL) ve ExoPlayer -> MPV geçişi.
+
+class HybridEngine implements PEngine {
+  HybridEngine() {
+    _active = ValueNotifier<PEngine>(Media3Engine());
+    _wire();
+  }
+
+  late final ValueNotifier<PEngine> _active;
+  PEngine get _e => _active.value;
+  final List<StreamSubscription<dynamic>> _links = [];
+  Map<String, String> _headers = const {};
+  String? _url;
+  bool _live = false;
+  bool _switching = false;
+  bool _disposed = false;
+  int _session = 0;
+  Duration? _pendingSeek;
+  Future<void> _queue = Future<void>.value();
+
+  final _pos = StreamController<Duration>.broadcast();
+  final _dur = StreamController<Duration>.broadcast();
+  final _play = StreamController<bool>.broadcast();
+  final _buf = StreamController<bool>.broadcast();
+  final _done = StreamController<bool>.broadcast();
+  final _err = StreamController<String>.broadcast();
+  final _fail = StreamController<String>.broadcast();
+
+  bool get _onMpv => _e is MpvEngine;
+
+  // Motor değiştirme/açma işlemleri sırayla yapılır.
+  Future<void> _serial(Future<void> Function() job) {
+    final f = _queue.then((_) => job());
+    _queue = f.catchError((_) {});
+    return f;
+  }
+
+  void _wire() {
+    final e = _e;
+    _links.addAll([
+      e.positionStream.listen(_pos.add),
+      e.durationStream.listen(_dur.add),
+      e.playingStream.listen(_play.add),
+      e.bufferingStream.listen(_buf.add),
+      e.completedStream.listen(_done.add),
+      e.errorStream.listen((m) {
+        // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası. Ağ hataları geçiş yaptırmaz.
+        final c = e.lastErrorCode;
+        if (e is Media3Engine && c >= 3000 && c < 6000) {
+          _fallback('');
+        } else {
+          _err.add(m);
+        }
+      }),
+      e.audioFailStream.listen((p) {
+        if (e is Media3Engine) {
+          _fallback(p);
+        } else {
+          _fail.add(p);
+        }
+      }),
+    ]);
+  }
+
+  Future<void> _replace(PEngine next) async {
+    for (final s in _links) {
+      await s.cancel();
+    }
+    _links.clear();
+    final old = _e;
+    // Önce eskiyi tamamen bırak (çözücü ve ses çıkışı boşalsın).
+    await old.dispose();
+    _active.value = next;
+    _wire();
+  }
+
+  void _fallback(String problem) {
+    if (_switching || _disposed || _url == null) return;
+    _switching = true;
+    final session = _session;
+    _serial(() async {
+      if (_disposed || session != _session || _onMpv) return;
+      final at = _live ? Duration.zero : _e.position;
+      final mpv = MpvEngine(softwareVideo: problem.startsWith('video:mp4v'));
+      await _replace(mpv);
+      final seek = _pendingSeek ?? at;
+      _pendingSeek = null;
+      await mpv.open(_url!, _headers, live: _live);
+      if (!_live && seek > Duration.zero) await mpv.seek(seek);
+    }).catchError((Object e) {
+      if (!_disposed) _err.add('MPV: $e');
+    }).whenComplete(() => _switching = false);
+  }
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) {
+    _session++;
+    _url = url;
+    _headers = headers;
+    _live = live;
+    _pendingSeek = null;
+    return _serial(() async {
+      // Her yeni yayın önce ExoPlayer ile denenir.
+      if (_onMpv) await _replace(Media3Engine());
+      await _e.open(url, headers, live: live);
+    });
+  }
+
+  @override
+  Future<void> seek(Duration d) {
+    if (_switching) {
+      _pendingSeek = d;
+      return Future<void>.value();
+    }
+    return _e.seek(d);
+  }
+
+  @override
+  Duration get position => _e.position;
+  @override
+  Duration get duration => _e.duration;
+  @override
+  bool get playing => _e.playing;
+  @override
+  bool get buffering => _e.buffering;
+  @override
+  double get rate => _e.rate;
+  @override
+  List<ETrack> get audioTracks => _e.audioTracks;
+  @override
+  List<ETrack> get subtitleTracks => _e.subtitleTracks;
+  @override
+  ETrack? get audioSel => _e.audioSel;
+  @override
+  ETrack? get subSel => _e.subSel;
+  @override
+  int get lastErrorCode => _e.lastErrorCode;
+  @override
+  String get lastError => _e.lastError;
+  @override
+  String? get currentUrl => _url;
+  @override
+  String get audioProblem => _onMpv ? _e.audioProblem : '';
+  @override
+  Stream<Duration> get positionStream => _pos.stream;
+  @override
+  Stream<Duration> get durationStream => _dur.stream;
+  @override
+  Stream<bool> get playingStream => _play.stream;
+  @override
+  Stream<bool> get bufferingStream => _buf.stream;
+  @override
+  Stream<bool> get completedStream => _done.stream;
+  @override
+  Stream<String> get errorStream => _err.stream;
+  @override
+  Stream<String> get audioFailStream => _fail.stream;
+
+  @override
+  Future<void> stop() => _e.stop();
+  @override
+  Future<void> playOrPause() => _e.playOrPause();
+  @override
+  Future<void> setRate(double r) => _e.setRate(r);
+  @override
+  Future<void> setAudio(ETrack t) => _e.setAudio(t);
+  @override
+  Future<void> setSubtitle(ETrack t) => _e.setSubtitle(t);
+  @override
+  Future<Map<String, String>> stats() => _e.stats();
+
+  @override
+  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+    return ValueListenableBuilder<PEngine>(
+      valueListenable: _active,
+      builder: (context, e, _) =>
+          e.buildVideo(fit: fit, ratio: ratio, live: live),
+    );
+  }
+
+  @override
+  Future<void> dispose() {
+    _disposed = true;
+    return _serial(() async {
+      for (final s in _links) {
+        await s.cancel();
+      }
+      await _e.dispose();
+      for (final c in [_pos, _dur, _play, _buf, _done, _err, _fail]) {
+        await c.close();
+      }
+    });
+  }
+}
+
+class MpvEngine implements PEngine {
+  MpvEngine({bool softwareVideo = false}) {
+    _c = mkv.VideoController(_p,
+        configuration: mkv.VideoControllerConfiguration(
+            hwdec: softwareVideo ? 'no' : 'auto-safe'));
+    _subsL.addAll([
+      _p.stream.duration.listen((d) {
+        final s = _wantSeek;
+        if (d > Duration.zero && s != null) {
+          _wantSeek = null;
+          _p.seek(s);
+        }
+      }),
+      _p.stream.error.listen((m) {
+        _lastError = m;
+      }),
+    ]);
+    _bg = _BgGuard(
+      isPlaying: () => _p.state.playing,
+      pause: () => _p.pause(),
+      resume: () async {
+        final u = _url;
+        if (_live && u != null) {
+          await open(u, _hdrs, live: true);
+        } else {
+          await _p.play();
+        }
+      },
+    );
+  }
+
+  final mk.Player _p = mk.Player();
+  late final mkv.VideoController _c;
+  _BgGuard? _bg;
+  final List<StreamSubscription<dynamic>> _subsL = [];
+  Map<String, String> _hdrs = const {};
+  String? _url;
+  bool _live = false;
+  Duration? _wantSeek;
+  String _lastError = '';
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) async {
+    _url = url;
+    _hdrs = headers;
+    _live = live;
+    _wantSeek = null;
+    final n = _p.platform;
+    if (n is mk.NativePlayer) {
+      if (app.s('alang').isNotEmpty) await n.setProperty('alang', app.s('alang'));
+      if (app.s('slang').isNotEmpty) await n.setProperty('slang', app.s('slang'));
+    }
+    await _p.open(mk.Media(url, httpHeaders: {
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+      ...headers,
+    }));
+  }
+
+  // Süre henüz bilinmiyorsa konum, süre gelince uygulanır.
+  @override
+  Future<void> seek(Duration d) async {
+    if (_p.state.duration == Duration.zero) {
+      _wantSeek = d;
+    } else {
+      await _p.seek(d);
+    }
+  }
+
+  ETrack _et(String id, String? title, String? lang) =>
+      ETrack(id, title: title ?? '', language: lang ?? '');
+  bool _real(String id) => id != 'auto' && id != 'no';
+
+  @override
+  List<ETrack> get audioTracks => [
+        for (final t in _p.state.tracks.audio)
+          if (_real(t.id)) _et(t.id, t.title, t.language)
+      ];
+  @override
+  List<ETrack> get subtitleTracks => [
+        const ETrack('no'),
+        for (final t in _p.state.tracks.subtitle)
+          if (_real(t.id)) _et(t.id, t.title, t.language)
+      ];
+  @override
+  ETrack? get audioSel {
+    final t = _p.state.track.audio;
+    return _real(t.id) ? _et(t.id, t.title, t.language) : null;
+  }
+
+  @override
+  ETrack? get subSel {
+    final t = _p.state.track.subtitle;
+    return _real(t.id) ? _et(t.id, t.title, t.language) : const ETrack('no');
+  }
+
+  @override
+  Future<void> setAudio(ETrack t) async {
+    for (final a in _p.state.tracks.audio) {
+      if (a.id == t.id) return _p.setAudioTrack(a);
+    }
+  }
+
+  @override
+  Future<void> setSubtitle(ETrack t) async {
+    if (t.id == 'no') return _p.setSubtitleTrack(mk.SubtitleTrack.no());
+    for (final s in _p.state.tracks.subtitle) {
+      if (s.id == t.id) return _p.setSubtitleTrack(s);
+    }
+  }
+
+  @override
+  Duration get position => _p.state.position;
+  @override
+  Duration get duration => _live ? Duration.zero : _p.state.duration;
+  @override
+  bool get playing => _p.state.playing;
+  @override
+  bool get buffering => _p.state.buffering;
+  @override
+  double get rate => _p.state.rate;
+  @override
+  int get lastErrorCode => 0;
+  @override
+  String get lastError => _lastError;
+  @override
+  String? get currentUrl => _url;
+  @override
+  String get audioProblem => '';
+  @override
+  Stream<Duration> get positionStream => _p.stream.position;
+  @override
+  Stream<Duration> get durationStream =>
+      _p.stream.duration.map((d) => _live ? Duration.zero : d);
+  @override
+  Stream<bool> get playingStream => _p.stream.playing;
+  @override
+  Stream<bool> get bufferingStream => _p.stream.buffering;
+  @override
+  Stream<bool> get completedStream => _p.stream.completed;
+  @override
+  Stream<String> get errorStream => _p.stream.error;
+  @override
+  Stream<String> get audioFailStream => const Stream<String>.empty();
+
+  @override
+  Future<void> stop() => _p.stop();
+  @override
+  Future<void> playOrPause() => _p.playOrPause();
+  @override
+  Future<void> setRate(double r) => _p.setRate(r);
+
+  @override
+  Future<Map<String, String>> stats() async {
+    final s = _p.state;
+    return {
+      'decoder': 'libmpv',
+      'vo': 'MPV',
+      'codec': '-',
+      'w': '${s.width ?? 0}',
+      'h': '${s.height ?? 0}',
+      'srcfps': '0',
+      'fps': '0',
+      'dropped': '-',
+      'ddropped': '-',
+      'delayed': '-',
+      'avsync': '-',
+      'buffer': '${s.buffer.inMilliseconds / 1000}',
+      'ach': '${s.audioParams.channelCount ?? 0}',
+      'vfmt': '',
+      'acodec': '',
+      'asr': '${s.audioParams.sampleRate ?? 0}',
+      'aunsup': '',
+      'adec': 'libmpv',
+      'ffmpeg': 'true',
+      'pstate': s.playing ? 'çalıyor' : 'duraklatıldı',
+      'ff': 'true',
+    };
+  }
+
+  @override
+  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+    return mkv.Video(
+      key: ObjectKey(this),
+      controller: _c,
+      fit: ratio != null ? BoxFit.fill : fit,
+      aspectRatio: ratio,
+      controls: mkv.NoVideoControls,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    _bg?.dispose();
+    for (final s in _subsL) {
+      await s.cancel();
+    }
+    await _p.dispose();
+  }
+}
+
+// LGPL bileşen bildirimleri (Flutter'ın lisans sayfasında görünür).
+void registerOssLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(
+      ['libmpv', 'FFmpeg'],
+      'This app uses libmpv and FFmpeg, licensed under the GNU LGPL.\n'
+      'License: https://www.gnu.org/licenses/lgpl-3.0.html\n\n'
+      'mpv: https://github.com/mpv-player/mpv\n'
+      'FFmpeg: https://github.com/FFmpeg/FFmpeg (release/6.0)\n'
+      'libmpv Android build scripts: '
+      'https://github.com/media-kit/libmpv-android-video-build',
+    );
+  });
+}

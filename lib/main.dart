@@ -27,6 +27,8 @@ import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
 import 'package:media3_player/media3_player.dart';
+import 'package:media_kit/media_kit.dart' as mk;
+import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -54,6 +56,7 @@ part 'refresh.dart';
 part 'accounts.dart';
 part 'account_check.dart';
 part 'engine.dart';
+part 'mpv_engine.dart';
 part 'settings.dart';
 part 'profiles.dart';
 part 'stalker.dart';
@@ -68,6 +71,8 @@ part 'update.dart';
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  mk.MediaKit.ensureInitialized();
+  registerOssLicenses();
   
   // YENİ: Sadece yatay moda zorla
   await SystemChrome.setPreferredOrientations([

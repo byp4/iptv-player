@@ -346,6 +346,8 @@ class _SettingsViewState extends State<SettingsView> {
             final p = app.profile;
             if (p != null) _push(context, ProfileEditPage(edit: p));
           }),
+          _row(Icons.description_outlined, 'Açık kaynak lisansları',
+              onTap: () => showLicensePage(context: context)),
           _row(Icons.family_restroom, 'Ebeveyn kontrolü',
               sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
               onTap: () => _push(context, const ParentalPage())),

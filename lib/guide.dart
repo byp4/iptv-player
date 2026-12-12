@@ -256,7 +256,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     });
   }
 
-  PEngine _makeEngine() => Media3Engine();
+  PEngine _makeEngine() => HybridEngine();
 
   Future<void> _startPreview(Channel c) async {
     try {
