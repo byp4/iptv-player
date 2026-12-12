@@ -154,7 +154,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: packages/media3_player/android/maven
-          key: ffmpeg-audio-${{ hashFiles('tools/build_ffmpeg_audio.sh', 'tools/mpeg4_jni.cc') }}
+          key: ffmpeg-audio-${{ hashFiles('tools/build_ffmpeg_audio.sh') }}
       - name: FFmpeg ses cozucusunu derle (LGPL)
         if: steps.ffcache.outputs.cache-hit != 'true'
         run: bash tools/build_ffmpeg_audio.sh
