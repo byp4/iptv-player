@@ -34,6 +34,9 @@ import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioCapabilities;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
@@ -98,6 +101,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private String videoMime = "";
     private long noFrameSince = 0;
     private boolean videoProblemSent = false;
+    private boolean videoUnsupported = false; // video izi var ama hiçbiri çözücüye verilemedi
     private long videoInitAt = 0; // video çözücü açıldığı an
     private long readySince = 0; // kesintisiz 'hazır ve çalıyor' penceresi başlangıcı
     private long readyRendered = 0; // pencerenin başındaki çizilmiş kare sayısı
@@ -315,7 +319,19 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         dropped = 0;
         decoderName = "-";
 
-        DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext)
+        // Ses her zaman PCM'e çözülür (AC3/E-AC3/DTS HDMI'dan TV'ye ham gönderilmez):
+        // ham gönderimde Android ses seviyesi işlemez (Mi Box 1. kademede bile yüksek çıkar).
+        DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext) {
+            @Override
+            protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput,
+                                               boolean enableAudioTrackPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build();
+            }
+        }
                 // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
@@ -520,6 +536,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         videoMime = "";
         noFrameSince = 0;
         videoProblemSent = false;
+        videoUnsupported = false;
         videoInitAt = 0;
         readySince = 0;
         readyRendered = 0;
@@ -658,11 +675,17 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         boolean audioSeen = false;
         boolean audioSelected = false;
         String audioMime = "";
+        int videoGroups = 0;
+        boolean videoSelected = false;
+        int videoH = 0;
         for (int gi = 0; gi < groups.size(); gi++) {
             Tracks.Group g = groups.get(gi);
             int type = g.getType();
             if (type == C.TRACK_TYPE_VIDEO && g.length > 0) {
                 videoSeen = true;
+                videoGroups++;
+                if (g.isSelected()) videoSelected = true;
+                if (videoH == 0) videoH = g.getTrackFormat(0).height;
                 if (videoMime.isEmpty()) videoMime = shortMime(g.getTrackFormat(0).sampleMimeType);
                 continue;
             }
@@ -685,6 +708,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
         // Ses parçası var ama hiçbiri çalınmıyor: cihaz bu ses biçimini çözemiyor (sessiz yayın).
         audioProblem = (audioSeen && !audioSelected) ? audioMime : "";
+        // Video izi var ama hiçbiri seçilmedi (cihazda bu biçim için çözücü yok): ses çalar, görüntü gelmez.
+        videoUnsupported = videoGroups > 0 && !videoSelected && videoEnabled;
+        if (videoUnsupported && !videoProblemSent) {
+            videoProblemSent = true;
+            Map<String, Object> vp = new HashMap<>();
+            vp.put("t", "videoProblem");
+            vp.put("mime", videoMime);
+            vp.put("h", videoH);
+            emit(vp);
+        }
         Map<String, Object> m = new HashMap<>();
         m.put("t", "tracks");
         m.put("audio", audio);
@@ -767,6 +800,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
         m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
         m.put("aunsup", audioProblem);
+        m.put("vunsup", videoUnsupported ? (videoMime.isEmpty() ? "?" : videoMime) : "");
         m.put("adec", audioDecoder);
         m.put("ffmpeg", ffmpegAvailable());
         m.put("vfmt", vf == null ? "" : shortMime(vf.sampleMimeType));
