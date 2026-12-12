@@ -15,6 +15,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.ColorInfo;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
@@ -101,6 +102,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private double measuredFps = 0;
     // Film/dizide görüntü gelmiyor mu? (video izi var, ses çalıyor ama hiç kare çizilmiyor)
     private boolean firstFrame = false;
+    // HDR: son bildirilen durum (-1 bilinmiyor, 0 SDR, 1 HDR) ve teşhis metni.
+    private int lastHdr = -1;
+    private String hdrInfo = "";
     private boolean videoSeen = false;
     private String videoMime = "";
     private long noFrameSince = 0;
@@ -429,6 +433,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             @Override
             public void onRenderedFirstFrame() {
                 firstFrame = true;
+                emitHdrIfChanged();
             }
 
             @Override
@@ -444,6 +449,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             @Override
             public void onTracksChanged(@NonNull Tracks tracks) {
                 emitTracks();
+                emitHdrIfChanged();
             }
 
             // Flutter Texture modunda PlayerView'ın SubtitleView'ı yok: metin altyazıları Flutter'a gider.
@@ -465,17 +471,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             public void onVideoSizeChanged(@NonNull VideoSize size) {
                 Map<String, Object> m = new HashMap<>();
                 m.put("t", "size");
-                androidx.media3.common.Format f = player == null ? null : player.getVideoFormat();
-                boolean hdr = false;
-                if (f != null) {
-                    int tr = f.colorInfo == null ? C.INDEX_UNSET : f.colorInfo.colorTransfer;
-                    String codecs = f.codecs == null ? "" : f.codecs;
-                    hdr = tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG
-                            || "video/dolby-vision".equals(f.sampleMimeType)
-                            // Renk bilgisi okunamayan HEVC Main10 da HDR sayılır.
-                            || (f.colorInfo == null
-                            && (codecs.startsWith("hvc1.2") || codecs.startsWith("hev1.2")));
-                }
+                boolean hdr = currentHdr();
+                lastHdr = hdr ? 1 : 0;
                 m.put("hdr", hdr);
                 m.put("w", size.width);
                 m.put("h", size.height);
@@ -518,6 +515,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             public void onAudioDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
                                                   long initializedTimestampMs, long initializationDurationMs) {
                 audioDecoder = name;
+            }
+
+            public void onVideoInputFormatChanged(AnalyticsListener.EventTime eventTime, Format format,
+                                                  androidx.media3.exoplayer.DecoderReuseEvaluation reuse) {
+                emitHdrIfChanged();
             }
 
             public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
@@ -596,6 +598,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         lastRenderTime = 0;
         measuredFps = 0;
         firstFrame = false;
+        lastHdr = -1;
+        hdrInfo = "";
         videoSeen = false;
         videoMime = "";
         noFrameSince = 0;
@@ -651,6 +655,79 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             sb.append(parts.get(i));
         }
         return sb.toString();
+    }
+
+    // ------------------------------------------------------------ HDR tespiti
+
+    /** Tek bir video biçiminin HDR olup olmadığına karar verir; nedeni info'ya yazar. */
+    private boolean formatIsHdr(Format f, StringBuilder info) {
+        if (f == null) return false;
+        ColorInfo ci = f.colorInfo;
+        int tr = ci == null ? Format.NO_VALUE : ci.colorTransfer;
+        int cs = ci == null ? Format.NO_VALUE : ci.colorSpace;
+        int bd = ci == null ? Format.NO_VALUE : ci.lumaBitdepth;
+        String codecs = f.codecs == null ? "" : f.codecs.toLowerCase();
+        String mime = f.sampleMimeType == null ? "" : f.sampleMimeType;
+        info.append("mime=").append(shortMime(mime)).append(" codecs=").append(codecs.isEmpty() ? "-" : codecs)
+                .append(" transfer=").append(tr).append(" space=").append(cs).append(" bit=").append(bd);
+        // 1) Açık HDR işareti.
+        if (tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG) return true;
+        // 2) Dolby Vision (profil 5 ayrı mime, profil 7/8 hevc içinde dvh1/dvhe).
+        if ("video/dolby-vision".equals(mime) || codecs.startsWith("dvh1") || codecs.startsWith("dvhe")
+                || codecs.startsWith("dav1")) return true;
+        // 3) Açıkça SDR işaretli ve geniş renk uzayı değilse: SDR (10 bit SDR dahil).
+        boolean explicitSdr = tr == C.COLOR_TRANSFER_SDR || tr == C.COLOR_TRANSFER_GAMMA_2_2
+                || tr == C.COLOR_TRANSFER_LINEAR;
+        if (explicitSdr && cs != C.COLOR_SPACE_BT2020) return false;
+        // 4) BT.2020 renk uzayı: HDR kabul edilir.
+        if (cs == C.COLOR_SPACE_BT2020) return true;
+        // 5) Transfer bilinmiyor: 10 bit içerik HDR sayılır (HEVC Main10, VP9 profil 2/3, AV1 10 bit).
+        boolean ten = (bd != Format.NO_VALUE && bd > 8)
+                || codecs.startsWith("hvc1.2") || codecs.startsWith("hev1.2")
+                || codecs.startsWith("vp09.02") || codecs.startsWith("vp09.03")
+                || codecs.startsWith("vp9.2") || codecs.startsWith("vp9.3")
+                || (codecs.startsWith("av01") && codecs.matches("^av01\\.\\d\\.\\d+[mh]\\.1[02].*"));
+        return ten;
+    }
+
+    /** Çalan videonun HDR olup olmadığı: önce çözücü biçimi, yoksa seçili video izi. */
+    private boolean currentHdr() {
+        if (player == null) return false;
+        StringBuilder info = new StringBuilder();
+        boolean hdr = formatIsHdr(player.getVideoFormat(), info);
+        if (!hdr) {
+            try {
+                for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+                    if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+                    for (int i = 0; i < g.length; i++) {
+                        if (!g.isTrackSelected(i)) continue;
+                        StringBuilder t = new StringBuilder();
+                        if (formatIsHdr(g.getTrackFormat(i), t)) {
+                            hdr = true;
+                            info.setLength(0);
+                            info.append(t);
+                        } else if (info.length() == 0) {
+                            info.append(t);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        hdrInfo = info.toString();
+        return hdr;
+    }
+
+    /** HDR durumu değiştiyse Dart'a haber verir (video boyutu değişmese de). */
+    private void emitHdrIfChanged() {
+        boolean hdr = currentHdr();
+        int v = hdr ? 1 : 0;
+        if (v == lastHdr) return;
+        lastHdr = v;
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "hdr");
+        m.put("hdr", hdr);
+        emit(m);
     }
 
     private String shortMime(String mime) {
@@ -868,6 +945,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         m.put("adec", audioDecoder);
         m.put("ffmpeg", ffmpegAvailable());
         m.put("vfmt", vf == null ? "" : shortMime(vf.sampleMimeType));
+        m.put("hdr", currentHdr());
+        m.put("hdrinfo", hdrInfo);
         m.put("acodec", af == null ? "" : shortMime(af.sampleMimeType).toLowerCase().replace("-", ""));
         m.put("asr", af == null || af.sampleRate <= 0 ? 0 : af.sampleRate);
         m.put("live", liveMode);
