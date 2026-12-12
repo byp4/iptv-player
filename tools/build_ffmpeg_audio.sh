@@ -14,8 +14,7 @@ MOD="$WORK/media/libraries/decoder_ffmpeg/src/main"
 git clone --depth=1 --branch release/6.0 https://github.com/FFmpeg/FFmpeg.git "$MOD/jni/ffmpeg"
 
 DECODERS=(aac ac3 eac3 dca mlp truehd mp3 mp2 flac alac vorbis opus pcm_mulaw pcm_alaw mpeg4)
-ARGS=("$MOD" "$NDK" linux-x86_64)
-grep -q 'ANDROID_ABI=\$4' "$MOD/jni/build_ffmpeg.sh" && ARGS+=(21)
+ARGS=("$MOD" "$NDK" linux-x86_64 21)  # 21 = ANDROID_ABI
 (cd "$MOD/jni" && bash ./build_ffmpeg.sh "${ARGS[@]}" "${DECODERS[@]}")
 
 # MPEG-4 Part 2 video koprusu ayni kutuphaneye eklenir.
