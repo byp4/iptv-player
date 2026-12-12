@@ -5,6 +5,7 @@ part of 'main.dart';
 //  Sunucudan (kLicenseApi ile aynı Cloudflare Worker) /version adresini okur.
 //  Yeni sürüm varsa pencere gösterir; "Güncelle" APK'yı uygulamanın İÇİNDE
 //  indirir (ilerleme çubuğu dolar), bitince kurulum ekranını açar.
+//  Tasarım: düz cam kartlar/düğmeler (ışıma, blur, gölge yok -> akıcı).
 //  Veriler korunur. APK adresi kullanıcıya gösterilmez.
 //  kBuildNumber derlemede --dart-define=BUILD_NUMBER=... ile verilir.
 // ======================================================================
@@ -156,7 +157,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             in resp.stream.timeout(const Duration(seconds: 30))) {
           sink.add(chunk);
           got += chunk.length;
-          if (sw.elapsedMilliseconds - lastTick >= 100) {
+          if (sw.elapsedMilliseconds - lastTick >= 250) {
             lastTick = sw.elapsedMilliseconds;
             _safeSet(() {
               _received = got;
@@ -257,34 +258,172 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     _client?.close();
   }
 
-  Widget _label(String t, Color accent, IconData icon) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: accent),
-            const SizedBox(width: 6),
-            Text(t,
-                style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: Colors.white60)),
-          ],
-        ),
-      );
+  // ---- Cam tasarım (düz dolgu + ince kenarlık; blur/gölge/ışıma yok) ----
+  static const _kAcc = Color(0xFF9DB7DE);
+  static const _kTxt = Color(0xFFE3E8F1);
+  static const _kSub = Color(0xFFB4BFD0);
 
-  Widget _chip(String t, Color bg, Color fg) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration:
-            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+  List<String> get _noteLines => widget.notes
+      .split(RegExp(r'[\r\n]+'))
+      .map((e) => e.replaceFirst(RegExp(r'^\s*[-•*·]\s*'), '').trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+
+  Widget _chip(String t, Color bg, Color fg, {Color? border}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          border: border == null ? null : Border.all(color: border),
+        ),
         child: Text(t,
             style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w800, color: fg)),
+                fontSize: 12.5, fontWeight: FontWeight.w800, color: fg)),
       );
 
-  // Zaman çizgisi tarzı adım satırı (daire + bağlantı çizgisi).
-  Widget _stepRow(
-      IconData icon, String title, String sub, Color accent, bool last) {
+  Widget _btn(String label, VoidCallback onTap,
+      {IconData? icon, bool primary = false, bool autofocus = false}) {
+    return GlassPill(
+      onTap: onTap,
+      radius: 24,
+      autofocus: autofocus,
+      fill: primary ? const Color(0xFF3B5B8F) : const Color(0xFF2A364B),
+      border: primary ? const Color(0x66FFFFFF) : const Color(0x4DFFFFFF),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 20, color: Colors.white),
+            const SizedBox(width: 8),
+          ],
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white)),
+        ],
+      ),
+    );
+  }
+
+  // Sol panel: ikon, başlık, sürüm ve yenilikler (statik: yeniden çizilmez).
+  Widget _hero() {
+    final notes = _noteLines;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0x2EFFFFFF),
+                border: Border.all(color: const Color(0x66FFFFFF), width: 1.5),
+              ),
+              child: const Icon(Icons.system_update_alt_rounded,
+                  color: Colors.white, size: 30),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      widget.force
+                          ? 'Güncelleme Gerekli'
+                          : 'Yeni Bir Güncelleme Mevcut',
+                      style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                          color: Colors.white)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      _chip('YENİ', _kAcc, const Color(0xFF0E1522)),
+                      _chip('Sürüm ${widget.name}', const Color(0x26FFFFFF),
+                          _kTxt,
+                          border: const Color(0x33FFFFFF)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          Row(
+            children: const [
+              Icon(Icons.auto_awesome, size: 17, color: _kAcc),
+              SizedBox(width: 8),
+              Text('Yenilikler',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _kTxt)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final n in notes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7, left: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('•',
+                      style: TextStyle(fontSize: 15, color: _kSub, height: 1.3)),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(n,
+                        style: const TextStyle(
+                            fontSize: 15, height: 1.3, color: _kSub)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _bar(double? v) {
+    const r = BorderRadius.all(Radius.circular(6));
+    if (v == null) {
+      return const ClipRRect(
+        borderRadius: r,
+        child: LinearProgressIndicator(
+            minHeight: 12,
+            backgroundColor: Color(0x26FFFFFF),
+            color: Color(0xFF8FB4F0)),
+      );
+    }
+    return Container(
+      height: 12,
+      decoration: const BoxDecoration(color: Color(0x26FFFFFF), borderRadius: r),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: v.clamp(0.0, 1.0),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: r,
+              gradient:
+                  LinearGradient(colors: [Color(0xFF6EA0FF), Color(0xFF7FDDE8)]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepRow(IconData icon, String title, String sub, bool last) {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -299,18 +438,17 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: accent.withOpacity(0.16),
-                    border:
-                        Border.all(color: accent.withOpacity(0.6), width: 1.5),
+                    color: const Color(0x26FFFFFF),
+                    border: Border.all(color: const Color(0x4DFFFFFF)),
                   ),
-                  child: Icon(icon, size: 16, color: accent),
+                  child: Icon(icon, size: 16, color: _kTxt),
                 ),
                 if (!last)
                   Expanded(
                     child: Container(
                       width: 2,
                       margin: const EdgeInsets.symmetric(vertical: 3),
-                      color: accent.withOpacity(0.22),
+                      color: const Color(0x1FFFFFFF),
                     ),
                   ),
               ],
@@ -326,13 +464,13 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 children: [
                   Text(title,
                       style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           color: Colors.white)),
                   const SizedBox(height: 1),
                   Text(sub,
                       style: const TextStyle(
-                          fontSize: 12, height: 1.3, color: Colors.white60)),
+                          fontSize: 12.5, height: 1.3, color: _kSub)),
                 ],
               ),
             ),
@@ -342,171 +480,69 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     );
   }
 
-  // Sol panel: ikon, başlık, sürüm ve yenilikler.
-  Widget _hero(Color accent) {
-    final onP = Theme.of(context).colorScheme.onPrimary;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [accent.withOpacity(0.20), accent.withOpacity(0.04)],
-        ),
-        border: Border.all(color: accent.withOpacity(0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  // Sağ panel: indirme durumu / hata / adımlar.
+  Widget _rightPanel(double? value, bool hasTotal, int pct) {
+    if (_busy) {
+      return Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: accent.withOpacity(0.35), width: 1.5),
-                ),
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [accent, accent.withOpacity(0.55)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                          color: accent.withOpacity(0.5),
-                          blurRadius: 22,
-                          spreadRadius: 1),
-                    ],
-                  ),
-                  child: Icon(Icons.system_update_alt_rounded,
-                      color: onP, size: 28),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(widget.force ? 'Güncelleme gerekli' : 'Yeni sürüm var',
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white)),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        _chip('YENİ', accent, kOnAccent),
-                        _chip('Sürüm ${widget.name}', accent.withOpacity(0.2),
-                            Color.lerp(accent, Colors.white, 0.45)!),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (widget.notes.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            _label('Yenilikler', accent, Icons.auto_awesome),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.28),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(widget.notes,
+              Text(
+                  _phase == _UpdPhase.installing
+                      ? '✓'
+                      : (hasTotal ? '%$pct' : '…'),
                   style: const TextStyle(
-                      fontSize: 14, height: 1.4, color: Colors.white)),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // Sağ panel: adımlar / indirme durumu / hata.
-  Widget _rightPanel(Color accent, double? value, bool hasTotal, int pct) {
-    if (_phase == _UpdPhase.downloading || _phase == _UpdPhase.installing) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                    _phase == _UpdPhase.installing
-                        ? '✓'
-                        : (hasTotal ? '%$pct' : '…'),
-                    style: TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                        color: accent)),
-                const Spacer(),
-                if (_phase == _UpdPhase.downloading)
-                  Text(
+                      fontSize: 54,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      color: Colors.white)),
+              const Spacer(),
+              if (_phase == _UpdPhase.downloading)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
                       hasTotal
-                          ? '${_mb(_received)} / ${_mb(_total)} MB'
+                          ? '${_mb(_received)} MB / ${_mb(_total)} MB'
                           : '${_mb(_received)} MB',
                       style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white70)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(value: value, minHeight: 12),
-            ),
-            const SizedBox(height: 10),
-            Text(
-                _phase == _UpdPhase.installing
-                    ? 'Kurulum başlatılıyor…'
-                    : 'İndiriliyor…',
-                style: const TextStyle(fontSize: 13, color: Colors.white70)),
-          ],
-        ),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: _kSub)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _bar(value),
+          const SizedBox(height: 12),
+          Text(
+              _phase == _UpdPhase.installing
+                  ? 'Kurulum başlatılıyor…'
+                  : 'İndiriliyor… lütfen bekleyin',
+              style: const TextStyle(fontSize: 14.5, color: _kSub)),
+        ],
       );
     }
     if (_phase == _UpdPhase.error) {
       return Container(
-        width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.redAccent.withOpacity(0.12),
+          color: const Color(0x1FFF5A5F),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.redAccent.withOpacity(0.5)),
+          border: Border.all(color: const Color(0x80FF5A5F)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Icon(Icons.error_outline_rounded,
-                size: 22, color: Colors.redAccent),
+                size: 22, color: Color(0xFFFF8A8E)),
             const SizedBox(width: 10),
             Expanded(
               child: Text(_err,
                   style: const TextStyle(
-                      fontSize: 13.5, height: 1.4, color: Colors.redAccent)),
+                      fontSize: 14, height: 1.4, color: Color(0xFFFFB3B6))),
             ),
           ],
         ),
@@ -517,44 +553,41 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.force)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Icon(Icons.info_outline_rounded, size: 16, color: Colors.amber),
+              children: [
+                Icon(Icons.info_outline_rounded, size: 17, color: Colors.amber),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text('Devam etmek için bu güncelleme gerekli.',
-                      style: TextStyle(fontSize: 13, color: Colors.amber)),
+                      style: TextStyle(fontSize: 13.5, color: Colors.amber)),
                 ),
               ],
             ),
           ),
-        _label('Nasıl güncellenir?', accent, Icons.route_rounded),
+        const Text('Nasıl güncellenir?',
+            style: TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w700, color: _kTxt)),
+        const SizedBox(height: 12),
         _stepRow(Icons.touch_app_rounded, 'Güncelle\'ye bas',
-            'Yeni sürüm uygulamanın içinde iner.', accent, false),
+            'Yeni sürüm uygulamanın içinde iner.', false),
         _stepRow(Icons.install_mobile_rounded, 'Yükle\'ye dokun',
-            'İndirme bitince kurulum ekranı otomatik açılır.', accent, false),
+            'İndirme bitince kurulum ekranı otomatik açılır.', false),
         _stepRow(
             Icons.shield_outlined,
             'İzin isterse onayla',
             'İlk seferde izin isterse izni verip geri dön ve Tekrar dene\'ye bas.',
-            accent,
             false),
-        _stepRow(
-            Icons.check_circle_outline_rounded,
-            'Hazır!',
-            'Uygulama yenilenir; verilerin ve Premium\'un korunur.',
-            accent,
-            true),
+        _stepRow(Icons.check_circle_outline_rounded, 'Hazır!',
+            'Uygulama yenilenir; verilerin ve Premium\'un korunur.', true),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
     final hasTotal = _total > 0;
     final double? value = _phase == _UpdPhase.installing
         ? 1.0
@@ -562,114 +595,79 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     final pct = hasTotal ? (value! * 100).floor() : 0;
     final wide = MediaQuery.of(context).size.width >= 560;
 
-    final left = _hero(accent);
-    final right = _rightPanel(accent, value, hasTotal, pct);
+    // Sol panel ayrı katmanda: indirme ilerlerken yeniden çizilmez.
+    final left = RepaintBoundary(child: _hero());
+    final right = _rightPanel(value, hasTotal, pct);
     final body = wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 5, child: left),
-              const SizedBox(width: 18),
-              Expanded(flex: 6, child: right),
-            ],
+        ? IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 5, child: left),
+                Container(
+                  width: 1,
+                  margin: const EdgeInsets.symmetric(horizontal: 22),
+                  color: const Color(0x26FFFFFF),
+                ),
+                Expanded(
+                    flex: 5,
+                    child: Align(alignment: Alignment.centerLeft, child: right)),
+              ],
+            ),
           )
-        : Column(children: [left, const SizedBox(height: 14), right]);
+        : Column(children: [left, const SizedBox(height: 18), right]);
 
     return PopScope(
       canPop: !widget.force && !_busy,
       child: Dialog(
-        backgroundColor: const Color(0xFF121214),
-        clipBehavior: Clip.antiAlias,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-          side: BorderSide(color: accent.withOpacity(0.28)),
-        ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
-          child: Stack(
-            children: [
-              Positioned(
-                top: -70,
-                left: -70,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 240,
-                    height: 240,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(colors: [
-                        accent.withOpacity(0.22),
-                        accent.withOpacity(0.0),
-                      ]),
-                    ),
-                  ),
-                ),
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF243148), Color(0xFF182235)],
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: SingleChildScrollView(child: body)),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (_phase == _UpdPhase.downloading)
-                          TextButton(
-                              onPressed: _cancel, child: const Text('İptal')),
-                        if (!widget.force && !_busy)
-                          TextButton(
-                              // Kumandayla üstüne gelince (odak) kırmızı.
-                              style: ButtonStyle(
-                                backgroundColor:
-                                    WidgetStateProperty.resolveWith((st) =>
-                                        st.contains(WidgetState.focused)
-                                            ? const Color(0xFFE5484D)
-                                            : null),
-                                foregroundColor:
-                                    WidgetStateProperty.resolveWith((st) =>
-                                        st.contains(WidgetState.focused)
-                                            ? Colors.white
-                                            : null),
-                              ),
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('Sonra')),
-                        if (!_busy) ...[
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            autofocus: true,
-                            // Kumandayla üstüne gelince (odak) yeşil.
-                            style: ButtonStyle(
-                              backgroundColor:
-                                  WidgetStateProperty.resolveWith((st) =>
-                                      st.contains(WidgetState.focused)
-                                          ? const Color(0xFF22A559)
-                                          : null),
-                              foregroundColor:
-                                  WidgetStateProperty.resolveWith((st) =>
-                                      st.contains(WidgetState.focused)
-                                          ? Colors.white
-                                          : null),
-                            ),
-                            onPressed: _start,
-                            icon: Icon(
-                                _phase == _UpdPhase.error
-                                    ? Icons.refresh_rounded
-                                    : Icons.download_rounded,
-                                size: 20),
-                            label: Text(_phase == _UpdPhase.error
-                                ? 'Tekrar dene'
-                                : 'Güncelle'),
-                          ),
-                        ],
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: const Color(0x40FFFFFF), width: 1.2),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(26, 24, 26, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: SingleChildScrollView(child: body)),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (_phase == _UpdPhase.downloading)
+                        _btn('İptal', _cancel, autofocus: true),
+                      if (!widget.force && !_busy)
+                        _btn('Sonra', () => Navigator.pop(context, false)),
+                      if (!_busy) ...[
+                        const SizedBox(width: 12),
+                        _btn(
+                          _phase == _UpdPhase.error ? 'Tekrar dene' : 'Güncelle',
+                          _start,
+                          icon: _phase == _UpdPhase.error
+                              ? Icons.refresh_rounded
+                              : Icons.download_rounded,
+                          primary: true,
+                          autofocus: true,
+                        ),
                       ],
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
