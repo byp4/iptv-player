@@ -980,15 +980,14 @@ class _HomeViewState extends State<HomeView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.live_tv, size: 72, color: kAccent),
-            const SizedBox(height: 16),
-            const Text('Henüz hesap yok', style: TextStyle(fontSize: 20)),
-            const SizedBox(height: 16),
-            FilledButton.icon(
+            const GlassTvIcon(size: 130),
+            const SizedBox(height: 18),
+            const Text('Henüz hesap yok', style: TextStyle(fontSize: 22)),
+            const SizedBox(height: 22),
+            GlowPillButton(
               autofocus: true,
-              onPressed: () => _push(context, const AccountEditPage()),
-              icon: const Icon(Icons.add),
-              label: const Text('Oynatma listesi ekle'),
+              onTap: () => _push(context, const AccountEditPage()),
+              label: 'Oynatma listesi ekle',
             ),
           ],
         ),

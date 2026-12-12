@@ -337,3 +337,222 @@ class _PosterCardState extends State<PosterCard> {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Boş ekran (hesap yok): camsı TV simgesi + ışıklı gradyan "Oynatma listesi ekle" düğmesi.
+// ---------------------------------------------------------------------------
+class GlassTvIcon extends StatelessWidget {
+  final double size; // genişlik
+  const GlassTvIcon({super.key, this.size = 130});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size * 0.92,
+        child: CustomPaint(painter: _GlassTvPainter()),
+      );
+}
+
+class _GlassTvPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    const cyan = Color(0xFF5CE1FF);
+    const violet = Color(0xFF9B6BFF);
+    const pink = Color(0xFFD16BFF);
+
+    // Gövde ölçüleri (üstte anten payı, altta ayak payı).
+    final body = RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.04, h * 0.22, w * 0.92, h * 0.64),
+        Radius.circular(w * 0.12));
+    final screen = RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.16, h * 0.33, w * 0.68, h * 0.42),
+        Radius.circular(w * 0.07));
+
+    // Dış parlama.
+    canvas.drawRRect(
+        body,
+        Paint()
+          ..color = violet.withOpacity(0.55)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.10));
+
+    // Anten ve ayaklar.
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * 0.045
+      ..shader = const LinearGradient(colors: [cyan, violet])
+          .createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawLine(
+        Offset(w * 0.36, h * 0.22), Offset(w * 0.26, h * 0.06), line);
+    canvas.drawLine(
+        Offset(w * 0.64, h * 0.22), Offset(w * 0.74, h * 0.06), line);
+    canvas.drawLine(
+        Offset(w * 0.22, h * 0.86), Offset(w * 0.16, h * 0.96), line);
+    canvas.drawLine(
+        Offset(w * 0.78, h * 0.86), Offset(w * 0.84, h * 0.96), line);
+
+    // Cam gövde.
+    canvas.drawRRect(
+        body,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              cyan.withOpacity(0.55),
+              const Color(0xFF6C7BFF).withOpacity(0.50),
+              pink.withOpacity(0.55),
+            ],
+          ).createShader(body.outerRect));
+    canvas.drawRRect(
+        body,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.02
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withOpacity(0.85),
+              Colors.white.withOpacity(0.15),
+              Colors.white.withOpacity(0.5),
+            ],
+          ).createShader(body.outerRect));
+
+    // Ekran.
+    canvas.drawRRect(
+        screen,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFFBDEBFF).withOpacity(0.75),
+              const Color(0xFF8C9BFF).withOpacity(0.65),
+              const Color(0xFFC77BFF).withOpacity(0.70),
+            ],
+          ).createShader(screen.outerRect));
+    canvas.drawRRect(
+        screen,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.012
+          ..color = Colors.white.withOpacity(0.55));
+
+    // Üst yansıma.
+    canvas.save();
+    canvas.clipRRect(body);
+    canvas.drawPath(
+        Path()
+          ..moveTo(w * 0.04, h * 0.22)
+          ..lineTo(w * 0.55, h * 0.22)
+          ..lineTo(w * 0.30, h * 0.52)
+          ..lineTo(w * 0.04, h * 0.52)
+          ..close(),
+        Paint()..color = Colors.white.withOpacity(0.10));
+    canvas.restore();
+
+    // Oynat üçgeni (yumuşak parlamalı).
+    final c = screen.center;
+    final tw = w * 0.17;
+    final tri = Path()
+      ..moveTo(c.dx - tw * 0.42, c.dy - tw * 0.62)
+      ..lineTo(c.dx + tw * 0.70, c.dy)
+      ..lineTo(c.dx - tw * 0.42, c.dy + tw * 0.62)
+      ..close();
+    canvas.drawPath(
+        tri,
+        Paint()
+          ..color = Colors.white.withOpacity(0.7)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.03));
+    canvas.drawPath(tri, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class GlowPillButton extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool autofocus;
+  const GlowPillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon = Icons.add,
+    this.autofocus = false,
+  });
+
+  @override
+  State<GlowPillButton> createState() => _GlowPillButtonState();
+}
+
+class _GlowPillButtonState extends State<GlowPillButton> {
+  bool _f = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      autofocus: widget.autofocus,
+      onFocusChange: (v) => setState(() => _f = v),
+      onKeyEvent: (node, e) {
+        final k = e.logicalKey;
+        if (e is KeyDownEvent &&
+            (k == LogicalKeyboardKey.select ||
+                k == LogicalKeyboardKey.enter ||
+                k == LogicalKeyboardKey.numpadEnter ||
+                k == LogicalKeyboardKey.gameButtonA)) {
+          widget.onTap();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _f ? 1.06 : 1.0,
+          duration: const Duration(milliseconds: 140),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 15),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(40),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF4FC3FF), Color(0xFF7B61FF), Color(0xFFC044FF)],
+              ),
+              border: Border.all(
+                  color: _f
+                      ? Colors.white
+                      : const Color(0xFFFFB3F0).withOpacity(0.75),
+                  width: _f ? 2.4 : 1.6),
+              boxShadow: [
+                BoxShadow(
+                    color: const Color(0xFF8E5BFF).withOpacity(_f ? 0.85 : 0.55),
+                    blurRadius: _f ? 30 : 20,
+                    spreadRadius: _f ? 2 : 0),
+                BoxShadow(
+                    color: const Color(0xFF3FC8FF).withOpacity(_f ? 0.45 : 0.25),
+                    blurRadius: 18,
+                    offset: const Offset(-6, 0)),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.icon, color: Colors.white, size: 24),
+                const SizedBox(width: 12),
+                Text(widget.label,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
