@@ -329,6 +329,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 }
                 case "release": {
                     releasePlayer();
+                    // Oynatıcı kapanırken arkadaki SurfaceView asılı kalmasın (tüm uygulamayı yavaşlatır).
+                    removeUnderlay();
                     // Flutter Texture modunda doku uygulama boyunca yaşar: kapanan filmin son karesi
                     // bir sonraki oturumda görünmesin diye, bir sonraki createTexture'da taze doku verilir.
                     texStale = true;
