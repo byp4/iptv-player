@@ -21,8 +21,6 @@ dependencies:
   android_id: ^0.4.0
   media3_player:
     path: packages/media3_player
-  vlc_player:
-    path: packages/vlc_player
 
 flutter:
   uses-material-design: true
