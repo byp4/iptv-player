@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.audio.AudioCapabilities;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
@@ -104,6 +105,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private boolean firstFrame = false;
     // HDR: son bildirilen durum (-1 bilinmiyor, 0 SDR, 1 HDR) ve teşhis metni.
     private int lastHdr = -1;
+    // Çözücünün GERÇEK çıkış biçiminden (MediaFormat) okunan renk bilgisi: dosya etiketsiz olsa da akıştaki VUI'yi görür.
+    private volatile boolean codecHdr = false;
+    private volatile String codecInfo = "";
+    private android.media.MediaFormat lastOutFmt = null;
     private String hdrInfo = "";
     private boolean videoSeen = false;
     private String videoMime = "";
@@ -429,6 +434,32 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (!alang.isEmpty()) tp.setPreferredAudioLanguage(alang);
         if (!slang.isEmpty()) tp.setPreferredTextLanguage(slang);
         tp.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled);
+        // Çözücünün çıkış biçimi (renk aktarımı / standart) her karede değil, biçim değişince okunur.
+        player.setVideoFrameMetadataListener(new VideoFrameMetadataListener() {
+            @Override
+            public void onVideoFrameAboutToBeRendered(long presentationTimeUs, long releaseTimeNs,
+                                                      Format format, android.media.MediaFormat mf) {
+                if (mf == null || mf == lastOutFmt) return;
+                lastOutFmt = mf;
+                try {
+                    int tr = mf.containsKey(android.media.MediaFormat.KEY_COLOR_TRANSFER)
+                            ? mf.getInteger(android.media.MediaFormat.KEY_COLOR_TRANSFER) : -1;
+                    int st = mf.containsKey(android.media.MediaFormat.KEY_COLOR_STANDARD)
+                            ? mf.getInteger(android.media.MediaFormat.KEY_COLOR_STANDARD) : -1;
+                    boolean hasStatic = mf.containsKey(android.media.MediaFormat.KEY_HDR_STATIC_INFO);
+                    boolean h = tr == android.media.MediaFormat.COLOR_TRANSFER_ST2084
+                            || tr == android.media.MediaFormat.COLOR_TRANSFER_HLG || hasStatic;
+                    codecInfo = "out(transfer=" + tr + " std=" + st + (hasStatic ? " static" : "") + ")";
+                    if (h != codecHdr) {
+                        codecHdr = h;
+                        main.post(new Runnable() {
+                            public void run() { emitHdrIfChanged(); }
+                        });
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
         player.setTrackSelectionParameters(tp.build());
 
         player.addListener(new Player.Listener() {
@@ -602,6 +633,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         firstFrame = false;
         lastHdr = -1;
         hdrInfo = "";
+        codecHdr = false;
+        codecInfo = "";
+        lastOutFmt = null;
         videoSeen = false;
         videoMime = "";
         noFrameSince = 0;
@@ -716,7 +750,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             } catch (Throwable ignored) {
             }
         }
-        hdrInfo = info.toString();
+        if (codecHdr) hdr = true;
+        hdrInfo = info.toString() + (codecInfo.isEmpty() ? "" : " " + codecInfo);
         return hdr;
     }
 
@@ -795,6 +830,17 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             if (!playing) {
                 videoInitAt = now;
             } else if (now - videoInitAt >= 5000) {
+                sendVideoProblem();
+            }
+        }
+
+        // (3) Çözücü açık, oynatma istendi, ama 7 sn'dir (neredeyse) hiç kare çizilmedi: durum "yükleniyor"
+        // kalsa da, ilk kare bir kez çizilmiş olsa da yakalanır (XviD/MPEG-4 gibi bozuk çıkışlar).
+        // Çözücü ancak veri geldikten sonra açıldığı için bu, yavaş ağ ile karışmaz.
+        if (firstFrame && videoInitAt != 0) {
+            if (!playing) {
+                videoInitAt = now;
+            } else if (now - videoInitAt >= 7000 && rendered < 2) {
                 sendVideoProblem();
             }
         }
