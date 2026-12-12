@@ -30,6 +30,39 @@ class HybridEngine implements PEngine {
 
   bool get _onMpv => _e is MpvEngine;
 
+  // MPV'ye geçilen filmler hatırlanır: sonraki açılışta doğrudan MPV ile başlar.
+  // Değer: yazılım görüntü çözümü (hwdec kapalı) gerekiyor mu. Yalnızca film/dizi (canlı yayın değil).
+  static Map<String, bool>? _memo;
+  bool _mpvSw = false; // şu anki MPV motorunun yazılım modu
+
+  static Future<Map<String, bool>> _loadMemo() async {
+    final cur = _memo;
+    if (cur != null) return cur;
+    final m = <String, bool>{};
+    try {
+      final p = await SharedPreferences.getInstance();
+      for (final e in p.getStringList('mpv_memo_v1') ?? const <String>[]) {
+        if (e.length < 3 || e[1] != '|') continue;
+        m[e.substring(2)] = e[0] == '1';
+      }
+    } catch (_) {}
+    return _memo = m;
+  }
+
+  static Future<void> _remember(String url, bool sw) async {
+    final m = await _loadMemo();
+    m.remove(url); // sona taşı (en yeni)
+    m[url] = sw;
+    while (m.length > 300) {
+      m.remove(m.keys.first);
+    }
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList('mpv_memo_v1',
+          [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
+    } catch (_) {}
+  }
+
   // Motor değiştirme/açma işlemleri sırayla yapılır.
   Future<void> _serial(Future<void> Function() job) {
     final f = _queue.then((_) => job());
@@ -83,8 +116,11 @@ class HybridEngine implements PEngine {
     _serial(() async {
       if (_disposed || session != _session || _onMpv) return;
       final at = _live ? Duration.zero : _e.position;
-      final mpv = MpvEngine(softwareVideo: problem.startsWith('video:mp4v'));
+      final sw = problem.startsWith('video:mp4v');
+      final mpv = MpvEngine(softwareVideo: sw);
       await _replace(mpv);
+      _mpvSw = sw;
+      if (!_live) _remember(_url!, sw); // bir sonraki açılışta doğrudan MPV
       final seek = _pendingSeek ?? at;
       _pendingSeek = null;
       await mpv.open(_url!, _headers, live: _live);
@@ -103,8 +139,16 @@ class HybridEngine implements PEngine {
     _live = live;
     _pendingSeek = null;
     return _serial(() async {
-      // Her yeni yayın önce ExoPlayer ile denenir.
-      if (_onMpv) await _replace(Media3Engine());
+      // Daha önce MPV'ye geçmiş film doğrudan MPV ile açılır; diğerleri önce ExoPlayer ile denenir.
+      final memo = live ? null : (await _loadMemo())[url];
+      if (memo != null) {
+        if (!(_onMpv && _mpvSw == memo)) {
+          await _replace(MpvEngine(softwareVideo: memo));
+          _mpvSw = memo;
+        }
+      } else if (_onMpv) {
+        await _replace(Media3Engine());
+      }
       await _e.open(url, headers, live: live);
     });
   }
