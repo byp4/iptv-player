@@ -26,9 +26,8 @@ import 'package:flutter/material.dart' as fm show TextField, Text;
 import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:media3_player/media3_player.dart';
+import 'package:vlc_player/vlc_player.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -70,7 +69,6 @@ part 'update.dart';
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
   
   // YENİ: Sadece yatay moda zorla
   await SystemChrome.setPreferredOrientations([

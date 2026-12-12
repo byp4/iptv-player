@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-// Oynatıcı motoru soyutlaması: mpv (media_kit) ve Media3 (ExoPlayer) aynı arayüzle kullanılır.
+// Oynatıcı motoru soyutlaması: VLC (LibVLC) ve Media3 (ExoPlayer) aynı arayüzle kullanılır.
 
 class ETrack {
   final String id;
@@ -89,82 +89,193 @@ class _BgGuard with WidgetsBindingObserver {
   void dispose() => WidgetsBinding.instance.removeObserver(this);
 }
 
-// ------------------------------------------------------------------- mpv
+// ------------------------------------------------------------------- VLC
 
-class MpvEngine implements PEngine {
-  final Player player;
-  final VideoController controller;
-  final bool owned;
+// VLC altyazı ve ağ ayarları (yeni oynatıcı örneği açılırken uygulanır).
+List<String> _vlcOptions() {
+  final pct = {'small': 70, 'medium': 100, 'large': 140, 'xlarge': 180}[
+          app.s('sub_size', 'medium')] ??
+      100;
+  final rgb = {
+        'white': 0xFFFFFF,
+        'yellow': 0xFFFF00,
+        'green': 0xB2FF59,
+        'cyan': 0x18FFFF,
+      }[app.s('sub_color', 'white')] ??
+      0xFFFFFF;
+  final style = app.s('sub_style', 'box');
+  final outline = app.s('sub_outline', 'on') == 'on';
+  return <String>[
+    '--http-reconnect',
+    '--sub-text-scale=$pct',
+    '--freetype-color=$rgb',
+    if (style == 'bold') '--freetype-bold',
+    if (style == 'box') '--freetype-background-opacity=170',
+    if (style == 'box') '--freetype-background-color=0',
+    '--freetype-outline-thickness=${outline ? 4 : 0}',
+    '--sub-margin=${app.s('sub_pos', 'low') == 'high' ? 90 : 20}',
+  ];
+}
+
+class VlcEngine implements PEngine {
+  final int _id = VlcPlayer.newId();
+  final ValueNotifier<int?> _tex = ValueNotifier<int?>(null);
+  final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
+  late final Future<void> _ready;
+  StreamSubscription<Map<dynamic, dynamic>>? _sub;
   _BgGuard? _bg;
   Map<String, String> _hdrs = const <String, String>{};
-  bool _liveMode = false;
+  bool _live = false;
+  bool _disposed = false;
 
-  MpvEngine(this.player, this.controller, {this.owned = true}) {
+  VlcEngine() {
+    _sub = VlcPlayer.events.where((m) => m['id'] == _id).listen(_on);
+    _ready = VlcPlayer.create(_id, _vlcOptions()).then((t) {
+      if (_disposed) {
+        VlcPlayer.release(_id).catchError((_) {});
+        return;
+      }
+      _tex.value = t;
+    });
     _bg = _BgGuard(
-      isPlaying: () => player.state.playing,
-      pause: () => player.pause(),
+      isPlaying: () => _playing,
+      pause: () => VlcPlayer.playPause(_id),
       resume: () async {
         final u = _url;
-        if (_liveMode && u != null) {
+        if (_live && u != null) {
           await open(u, _hdrs, live: true);
         } else {
-          await player.play();
+          await VlcPlayer.playPause(_id);
         }
       },
     );
   }
 
-  factory MpvEngine.create(int bufBytes) {
-    final p = Player(configuration: PlayerConfiguration(bufferSize: bufBytes));
-    return MpvEngine(p, VideoController(p));
+  // Eski adla uyumluluk: tampon boyutu VLC'de önbellek süresiyle ayarlanır.
+  factory VlcEngine.create([int bufBytes = 0]) => VlcEngine();
+
+  Duration _pos = Duration.zero;
+  Duration _dur = Duration.zero;
+  bool _playing = false;
+  bool _buffering = false;
+  bool _ended = false;
+  double _rate = 1.0;
+  String _errMsg = '';
+  List<ETrack> _audio = const [];
+  List<ETrack> _subs = const [ETrack('no')];
+  ETrack? _audioSel;
+  ETrack? _subSel = const ETrack('no');
+
+  final StreamController<Duration> _posC = StreamController.broadcast();
+  final StreamController<Duration> _durC = StreamController.broadcast();
+  final StreamController<bool> _playC = StreamController.broadcast();
+  final StreamController<bool> _bufC = StreamController.broadcast();
+  final StreamController<bool> _doneC = StreamController.broadcast();
+  final StreamController<String> _errC = StreamController.broadcast();
+
+  void _on(Map<dynamic, dynamic> m) {
+    if (_disposed) return;
+    switch (m['t']) {
+      case 'pos':
+        _pos = Duration(milliseconds: (m['p'] as num).toInt());
+        final d = Duration(milliseconds: (m['d'] as num).toInt());
+        if (d != _dur) {
+          _dur = d;
+          _durC.add(d);
+        }
+        _posC.add(_pos);
+        break;
+      case 'state':
+        final pl = m['playing'] == true;
+        final bf = m['buffering'] == true;
+        final en = m['ended'] == true;
+        if (pl != _playing) {
+          _playing = pl;
+          _playC.add(pl);
+        }
+        if (bf != _buffering) {
+          _buffering = bf;
+          _bufC.add(bf);
+        }
+        if (en != _ended) {
+          _ended = en;
+          _doneC.add(en);
+        }
+        break;
+      case 'size':
+        final sw = (m['w'] as num?)?.toDouble() ?? 0;
+        final sh = (m['h'] as num?)?.toDouble() ?? 0;
+        if (sw > 0 && sh > 0) _vsize.value = Size(sw, sh);
+        break;
+      case 'tracks':
+        final a = <ETrack>[];
+        ETrack? asel;
+        for (final x in (m['audio'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: null);
+          a.add(t);
+          if (x['sel'] == true) asel = t;
+        }
+        final s = <ETrack>[const ETrack('no')];
+        ETrack? ssel;
+        for (final x in (m['text'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: null);
+          s.add(t);
+          if (x['sel'] == true) ssel = t;
+        }
+        _audio = a;
+        _audioSel = asel;
+        _subs = s;
+        _subSel = ssel ?? const ETrack('no');
+        break;
+      case 'error':
+        _errMsg = '${m['msg']}';
+        _errC.add(_errMsg);
+        break;
+    }
   }
 
   @override
   bool get isMedia3 => false;
   @override
-  Duration get position => player.state.position;
+  Duration get position => _pos;
   @override
-  Duration get duration => player.state.duration;
+  Duration get duration => _dur;
   @override
-  bool get playing => player.state.playing;
+  bool get playing => _playing;
   @override
-  bool get buffering => player.state.buffering;
+  bool get buffering => _buffering;
   @override
-  double get rate => player.state.rate;
+  double get rate => _rate;
   @override
   int get lastErrorCode => 0;
   @override
-  String get lastError => '';
+  String get lastError => _errMsg;
   String? _url;
   @override
   String? get currentUrl => _url;
-
-  ETrack _t(dynamic x) =>
-      ETrack('${x.id}', title: x.title as String?, language: x.language as String?);
-
   @override
-  List<ETrack> get audioTracks =>
-      player.state.tracks.audio.map<ETrack>(_t).toList();
+  List<ETrack> get audioTracks => _audio;
   @override
-  List<ETrack> get subtitleTracks =>
-      player.state.tracks.subtitle.map<ETrack>(_t).toList();
+  List<ETrack> get subtitleTracks => _subs;
   @override
-  ETrack? get audioSel => _t(player.state.track.audio);
+  ETrack? get audioSel => _audioSel;
   @override
-  ETrack? get subSel => _t(player.state.track.subtitle);
+  ETrack? get subSel => _subSel;
 
   @override
-  Stream<Duration> get positionStream => player.stream.position;
+  Stream<Duration> get positionStream => _posC.stream;
   @override
-  Stream<Duration> get durationStream => player.stream.duration;
+  Stream<Duration> get durationStream => _durC.stream;
   @override
-  Stream<bool> get playingStream => player.stream.playing;
+  Stream<bool> get playingStream => _playC.stream;
   @override
-  Stream<bool> get bufferingStream => player.stream.buffering;
+  Stream<bool> get bufferingStream => _bufC.stream;
   @override
-  Stream<bool> get completedStream => player.stream.completed;
+  Stream<bool> get completedStream => _doneC.stream;
   @override
-  Stream<String> get errorStream => player.stream.error;
+  Stream<String> get errorStream => _errC.stream;
   @override
   Stream<String> get audioFailStream => const Stream<String>.empty();
   @override
@@ -172,121 +283,154 @@ class MpvEngine implements PEngine {
 
   @override
   Future<void> open(String url, Map<String, String> headers,
-      {required bool live}) {
+      {required bool live}) async {
+    _live = live;
     _url = url;
     _hdrs = headers;
-    _liveMode = live;
-    return player.open(Media(url, httpHeaders: headers.isEmpty ? null : headers));
+    _pos = Duration.zero;
+    _dur = Duration.zero;
+    _rate = 1.0;
+    _errMsg = '';
+    _audio = const [];
+    _audioSel = null;
+    _subs = const [ETrack('no')];
+    _subSel = const ETrack('no');
+    try {
+      await _ready;
+    } catch (e) {
+      _errMsg = 'VLC başlatılamadı: $e';
+      _errC.add(_errMsg);
+      return;
+    }
+    if (_disposed) return;
+    final hwSet = _hwFor(url);
+    final hw = hwSet == 'no'
+        ? 'no'
+        : (hwSet == 'auto' ? 'auto' : 'force');
+    // Önbellek (ms): canlıda ayardaki başlangıç tamponu, film/dizide performans moduna göre.
+    final perf = !app.b('perf_off');
+    final cache = live ? liveStartMs() + 500 : (perf ? 8000 : 4000);
+    await VlcPlayer.open(
+      _id,
+      url: url,
+      headers: headers,
+      live: live,
+      cacheMs: cache,
+      hw: hw,
+      audioLang: app.s('alang'),
+      subLang: app.s('slang'),
+    );
   }
 
   @override
-  Future<void> stop() => player.stop();
+  Future<void> stop() async {
+    _playing = false;
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.stop(_id);
+  }
+
   @override
-  Future<void> seek(Duration d) => player.seek(d);
+  Future<void> seek(Duration d) async {
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.seek(_id, d.inMilliseconds);
+  }
+
   @override
-  Future<void> playOrPause() => player.playOrPause();
+  Future<void> playOrPause() async {
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.playPause(_id);
+  }
+
   @override
-  Future<void> setRate(double r) => player.setRate(r);
+  Future<void> setRate(double r) async {
+    _rate = r;
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.setRate(_id, r);
+  }
 
   @override
   Future<void> setAudio(ETrack t) async {
-    for (final x in player.state.tracks.audio) {
-      if (x.id == t.id) {
-        await player.setAudioTrack(x);
-        return;
-      }
-    }
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.selectTrack(_id, 'audio', t.id);
   }
 
   @override
   Future<void> setSubtitle(ETrack t) async {
-    for (final x in player.state.tracks.subtitle) {
-      if (x.id == t.id) {
-        await player.setSubtitleTrack(x);
-        return;
-      }
-    }
+    await _ready;
+    if (_disposed) return;
+    await VlcPlayer.selectTrack(_id, 'text', t.id);
   }
 
   @override
   Future<Map<String, String>> stats() async {
-    dynamic p;
+    Map<String, String> m;
     try {
-      p = player.platform;
+      await _ready;
+      if (_disposed) return const <String, String>{};
+      m = await VlcPlayer.stats(_id);
     } catch (_) {
       return const <String, String>{};
     }
-    Future<String> get(String k) async {
-      try {
-        final v = '${await p.getProperty(k)}'.trim();
-        return v.isEmpty ? '-' : v;
-      } catch (_) {
-        return '-';
-      }
-    }
-
-    final v = await Future.wait([
-      get('hwdec-current'),
-      get('current-vo'),
-      get('video-codec'),
-      get('video-params/w'),
-      get('video-params/h'),
-      get('container-fps'),
-      get('estimated-vf-fps'),
-      get('frame-drop-count'),
-      get('decoder-frame-drop-count'),
-      get('vo-delayed-frame-count'),
-      get('avsync'),
-      get('demuxer-cache-duration'),
-      get('audio-params/channel-count'),
-      get('video-format'),
-      get('audio-codec-name'),
-      get('audio-params/samplerate'),
-      get('time-pos'),
-      get('core-idle'),
-      get('paused-for-cache'),
-      get('current-ao'),
-    ]);
+    final fps = m['fps'] ?? '0';
     return <String, String>{
-      'decoder': v[0],
-      'vo': v[1],
-      'codec': v[2],
-      'w': v[3],
-      'h': v[4],
-      'srcfps': v[5],
-      'fps': v[6],
-      'dropped': v[7],
-      'ddropped': v[8],
-      'delayed': v[9],
-      'avsync': v[10],
-      'buffer': v[11],
-      'ach': v[12],
-      'vfmt': v[13],
-      'acodec': v[14],
-      'asr': v[15],
-      'tpos': v[16],
-      'idle': v[17],
-      'pfc': v[18],
-      'ao': v[19],
+      'decoder': m['decoder'] ?? '-',
+      'vo': 'Flutter Texture (VLC)',
+      'codec': m['codec'] ?? '-',
+      'w': m['w'] ?? '-',
+      'h': m['h'] ?? '-',
+      'srcfps': m['srcfps'] ?? fps,
+      'fps': fps,
+      'dropped': m['dropped'] ?? '-',
+      'ddropped': '-',
+      'delayed': '-',
+      'avsync': '0',
+      'buffer': '-',
+      'ach': m['ach'] ?? '0',
+      'vfmt': '',
+      'acodec': m['acodec'] ?? '',
+      'asr': m['asr'] ?? '0',
+      'tpos': '${_pos.inSeconds}',
+      'pstate': m['pstate'] ?? '',
       'aunsup': '',
     };
   }
 
   @override
   Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
-    return Video(
-      controller: controller,
-      controls: NoVideoControls,
-      fit: fit,
-      aspectRatio: ratio,
-      subtitleViewConfiguration: subCfg(),
+    final tv = VlcTextureView(
+      key: const ValueKey('vlcflutter'),
+      texture: _tex,
+      fit: ratio != null ? BoxFit.fill : fit,
+      size: _vsize,
     );
+    return ratio != null
+        ? Center(child: AspectRatio(aspectRatio: ratio, child: tv))
+        : tv;
   }
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     _bg?.dispose();
-    if (owned) await player.dispose();
+    await _sub?.cancel();
+    try {
+      await _ready;
+    } catch (_) {}
+    try {
+      await VlcPlayer.release(_id);
+    } catch (_) {}
+    await _posC.close();
+    await _durC.close();
+    await _playC.close();
+    await _bufC.close();
+    await _doneC.close();
+    await _errC.close();
   }
 }
 

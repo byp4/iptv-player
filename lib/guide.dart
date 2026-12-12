@@ -93,7 +93,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Channel? _prev; // küçük ekranda oynayan kanal
   bool _full = false; // tam ekran açıkken küçük ekran çizilmez
   Future<List<Programme>> _panelF = Future.value(const <Programme>[]);
-  PEngine? _eng; // küçük ekranın oynatıcısı (Media3 ya da mpv)
+  PEngine? _eng; // küçük ekranın oynatıcısı (Media3 ya da VLC)
   bool _forceMpvPrev = false;
   StreamSubscription<String>? _errSub;
   Timer? _tPanel;
@@ -270,10 +270,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       });
       return e;
     }
-    return MpvEngine.create(64 * 1024 * 1024);
+    return VlcEngine();
   }
 
-  // Media3 bu yayını açamazsa küçük ekran mpv ile devam eder.
+  // Media3 bu yayını açamazsa küçük ekran VLC ile devam eder.
   Future<void> _fallbackPreview() async {
     final c = _prev;
     _forceMpvPrev = true;
@@ -425,7 +425,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       _syncFromPlayer();
       setState(() => _full = false);
       _focusPlayed();
-      // Tam ekran oynatıcıyı değiştirip durdurduysa (ör. ses için mpv'ye geçildi) önizlemeyi yenile.
+      // Tam ekran oynatıcıyı değiştirip durdurduysa (ör. ses için VLC'ye geçildi) önizlemeyi yenile.
       final e = _eng;
       final p = _prev;
       if (e != null && p != null && !e.playing && !e.buffering) _startPreview(p);

@@ -155,39 +155,6 @@ String aspectOf(Channel c) {
   return ta > to ? _aspMode(all) : _aspMode(own);
 }
 
-SubtitleViewConfiguration subCfg() {
-  final size = {
-        'small': 28.0,
-        'medium': 40.0,
-        'large': 56.0,
-        'xlarge': 72.0
-      }[app.s('sub_size', 'medium')] ??
-      40.0;
-  final colors = <String, Color>{
-    'white': Colors.white,
-    'yellow': Colors.yellow,
-    'green': Colors.lightGreenAccent,
-    'cyan': Colors.cyanAccent,
-  };
-  final color = colors[app.s('sub_color', 'white')] ?? Colors.white;
-  final style = app.s('sub_style', 'box');
-  final outline = app.s('sub_outline', 'on') == 'on';
-  return SubtitleViewConfiguration(
-    style: TextStyle(
-      height: 1.4,
-      fontSize: size,
-      color: color,
-      fontWeight: style == 'bold' ? FontWeight.bold : FontWeight.normal,
-      backgroundColor: style == 'box' ? const Color(0xAA000000) : null,
-      shadows: outline
-          ? const [Shadow(blurRadius: 4, color: Colors.black, offset: Offset(1, 1))]
-          : null,
-    ),
-    padding: EdgeInsets.fromLTRB(
-        16, 16, 16, app.s('sub_pos', 'low') == 'high' ? 90 : 24),
-  );
-}
-
 String _fmtPlayerDur(Duration d) {
   final h = d.inHours;
   final m = (d.inMinutes % 60).toString().padLeft(2, '0');
@@ -282,7 +249,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final se = widget.sharedEngine;
     if (se != null && !_leftShared) return se; // rehberin oynatıcısı aynen kullanılır
     final mpv = _mpvOverride ?? _wantMpvFor(_cur.url);
-    return mpv ? MpvEngine.create(_bufBytes()) : Media3Engine();
+    return mpv ? VlcEngine() : Media3Engine();
   }
 
   // Tampon: ayardan; 'Otomatik' = canlıda 64 MB, film/dizide 128 MB.
@@ -808,7 +775,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
     var head = eng.isMedia3
         ? 'Motor: Media3 (ExoPlayer) • FFmpeg: ${m['ffmpeg'] == 'true' ? 'VAR' : 'yok'}'
-        : 'Motor: mpv';
+        : 'Motor: VLC (LibVLC)';
     if (!eng.isMedia3) {
       if (!_owned) {
         head += ' (rehber oynatıcısı)';
@@ -826,7 +793,7 @@ class _PlayerPageState extends State<PlayerPage> {
         'Ses: ${_audioLine(m)}\n'
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
         'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn\n'
-        '${eng.isMedia3 ? 'Durum: ${g('pstate')} • ilk kare: ${g('ff')}' : 'Durum: konum ${g('tpos')} • boşta ${g('idle')} • önbellek-bekleme ${g('pfc')} • ses: ${g('ao')}'}';
+        '${eng.isMedia3 ? 'Durum: ${g('pstate')} • ilk kare: ${g('ff')}' : 'Durum: ${g('pstate')} • konum ${g('tpos')} sn • kayıp kare ${g('dropped')}'}';
     final n = _ftN;
     final ui = n == 0
         ? 'kare yok'
@@ -843,69 +810,8 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _applyProps() async {
-    final hw = _hwFor(_cur.url);
-    final perf = !app.b('perf_off');
-    final al = app.s('alang');
-    final sl = app.s('slang');
-    final lb = app.s('live_buf', 'balanced');
-    final key = '$_live|$hw|$perf|$al|$sl|$lb';
-    if (key == _propsKey) return;
-    final e = eng;
-    if (e is! MpvEngine) return; // Media3'te mpv ayarları gerekmez
-    dynamic p;
-    try {
-      p = e.player.platform;
-    } catch (_) {
-      return;
-    }
-    final jobs = <Future<void>>[];
-    void set(String k, String v) {
-      jobs.add(() async {
-        try {
-          await p.setProperty(k, v);
-        } catch (_) {}
-      }());
-    }
-
-    if (al.isNotEmpty) set('alang', al);
-    if (sl.isNotEmpty) set('slang', sl);
-    // Otomatik: önce kopyasız donanım çözücü (düşük güçlü TV kutularında 4K için şart),
-    // olmazsa kopyalı, o da olmazsa yazılım.
-    set('hwdec', hw == 'auto' ? 'mediacodec,mediacodec-copy' : hw);
-    set('network-timeout', '20');
-    set('stream-lavf-o',
-        'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4');
-    set('demuxer-readahead-secs', (!_live && perf) ? '60' : '20');
-    if (_live) {
-      // Canlı yayında açılış hızı: akışı uzun uzun analiz etme (kanal geçişi hızlanır).
-      set('demuxer-lavf-probesize', '500000');
-      set('demuxer-lavf-analyzeduration', '0.5');
-    } else {
-      set('demuxer-lavf-probesize', '5000000');
-      set('demuxer-lavf-analyzeduration', '0');
-    }
-    if (perf) {
-      // 4K / 1080p akıcılığı: daha az duraksama, daha hafif GPU işi.
-      set('cache', 'yes');
-      set('cache-pause-wait',
-          _live ? (lb == 'fast' ? '2' : (lb == 'safe' ? '8' : '4')) : '6');
-      set('demuxer-max-back-bytes', '${32 * 1024 * 1024}');
-      set('correct-downscaling', 'no');
-      set('hdr-compute-peak', 'no');
-      // Hafif görüntü işleme: zayıf ekran kartlarında (Mali-450 vb.) kare kaçırmayı azaltır.
-      set('scale', 'bilinear');
-      set('cscale', 'bilinear');
-      set('dscale', 'bilinear');
-      set('deband', 'no');
-      set('interpolation', 'no');
-      set('dither-depth', 'no');
-      set('video-sync', 'audio');
-      // Donanım çözücü devre dışı kalırsa yazılımda yükü azalt.
-      set('vd-lavc-threads', '4');
-      set('vd-lavc-skiploopfilter', 'nonref');
-    }
-    await Future.wait(jobs);
-    _propsKey = key;
+    // VLC ayarları (altyazı, önbellek, çözücü) oynatıcı açılırken VlcEngine içinde verilir.
+    _propsKey = '$_live|${_hwFor(_cur.url)}';
   }
 
   // mpv'de film: görüntü sesin çok gerisine düşüp sürekli kare atlıyorsa (cihazın donanım
@@ -1441,7 +1347,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
-          if (tracks.length <= (eng.isMedia3 ? 1 : 2))
+          if (tracks.length <= 1)
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: Text('Bu yayında altyazı parçası bulunamadı.',
@@ -1469,7 +1375,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   : null,
               onTap: () => Navigator.pop(ctx, x),
             ),
-          if (tracks.length <= (eng.isMedia3 ? 1 : 2))
+          if (tracks.length <= 1)
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
               child: Text('Bu yayında farklı bir ses parçası bulunamadı.',
@@ -1604,7 +1510,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _engineInner() async {
     const o = {
       'media3': 'Media3 (ExoPlayer) – önerilen, 4K için hızlı',
-      'mpv': 'mpv – yedek (Media3 bozuk görüntü verirse)',
+      'mpv': 'VLC – yedek (SD, eski kodek ve 4K uyumu yüksek)',
     };
     final cur = eng.isMedia3 ? 'media3' : 'mpv';
     final v = await showDialog<String>(
@@ -1693,7 +1599,7 @@ class _PlayerPageState extends State<PlayerPage> {
             _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
           _PItem(Icons.developer_board, 'Oynatıcı motoru',
-              eng.isMedia3 ? 'Media3 (ExoPlayer)' : 'mpv', _engineInner),
+              eng.isMedia3 ? 'Media3 (ExoPlayer)' : 'VLC', _engineInner),
           if (_live)
             _PItem(Icons.hourglass_bottom, 'Canlı yayın tamponu', _liveBufName(),
                 _liveBufInner),
