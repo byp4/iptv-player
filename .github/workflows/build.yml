@@ -144,6 +144,19 @@ jobs:
           mkdir -p ~/.android
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
+      - name: VLC eklenti dosyalarini yerlestir
+        run: |
+          D=packages/vlc_player/android/src/main/java/com/iptvplayer/vlc
+          mkdir -p "$D" packages/vlc_player/lib
+          if [ ! -f "$D/VlcPlugin.java" ]; then
+            F=$(find . -name VlcPlugin.java -not -path './build/*' | head -n 1)
+            if [ -n "$F" ]; then cp "$F" "$D/VlcPlugin.java"; else echo "HATA: VlcPlugin.java depoda yok"; exit 1; fi
+          fi
+          if [ ! -f packages/vlc_player/lib/vlc_player.dart ]; then
+            F=$(find . -name vlc_player.dart -not -path './build/*' | head -n 1)
+            if [ -n "$F" ]; then cp "$F" packages/vlc_player/lib/vlc_player.dart; else echo "HATA: vlc_player.dart depoda yok"; exit 1; fi
+          fi
+          ls -R packages/vlc_player
       - run: flutter pub get
       - run: flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
       - uses: softprops/action-gh-release@v2
