@@ -254,12 +254,15 @@ class Media3Underlay extends StatefulWidget {
 }
 
 class _Media3UnderlayState extends State<Media3Underlay> {
+  // Ölçek/oran değişince eski ve yeni görünüm kısa süre iç içe yaşar: canlı sayısı tutulur.
+  static int _live = 0;
   Rect? _sent;
 
   @override
   void initState() {
     super.initState();
     widget.size.addListener(_changed);
+    _live++;
     _Media3TextureViewState._awake++; // ortak sayaç
     Media3Player.keepAwake(true).catchError((_) {});
   }
@@ -303,13 +306,19 @@ class _Media3UnderlayState extends State<Media3Underlay> {
   @override
   void dispose() {
     widget.size.removeListener(_changed);
-    Media3Player.underlay(false).catchError((_) {});
+    _live--;
+    // Yerine yenisi geldiyse alt katmanı kaldırma; yeni görünüm yerini günceller.
+    if (_live <= 0) {
+      _live = 0;
+      Media3Player.underlay(false).catchError((_) {});
+    }
     if (--_Media3TextureViewState._awake <= 0) {
       _Media3TextureViewState._awake = 0;
       Media3Player.keepAwake(false).catchError((_) {});
     }
+    // Saydam zemin yalnızca hiç alt katman kalmadıysa kapanır (aksi halde ekran siyaha döner).
     WidgetsBinding.instance.addPostFrameCallback(
-        (_) => media3UnderlayActive.value = false);
+        (_) => media3UnderlayActive.value = _live > 0);
     super.dispose();
   }
 }
