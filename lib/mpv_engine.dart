@@ -173,11 +173,16 @@ class HybridEngine implements PEngine {
   Future<Map<String, String>> stats() => _e.stats();
 
   @override
-  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false}) {
     return ValueListenableBuilder<PEngine>(
       valueListenable: _active,
       builder: (context, e, _) =>
-          e.buildVideo(fit: fit, ratio: ratio, live: live),
+          e.buildVideo(
+          fit: fit, ratio: ratio, live: live, underlay: underlay),
     );
   }
 
@@ -378,7 +383,11 @@ class MpvEngine implements PEngine {
   }
 
   @override
-  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false}) {
     return mkv.Video(
       key: ObjectKey(this),
       controller: _c,

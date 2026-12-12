@@ -1284,7 +1284,8 @@ class _PlayerPageState extends State<PlayerPage> {
         fit = BoxFit.cover;
         break;
     }
-    Widget v = eng.buildVideo(fit: fit, ratio: ratio, live: _live);
+    Widget v = eng.buildVideo(
+        fit: fit, ratio: ratio, live: _live, underlay: true);
     if (scale != 1) {
       v = FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
     }
@@ -1869,8 +1870,10 @@ class _PlayerPageState extends State<PlayerPage> {
           _root.requestFocus();
         }
       },
-      child: Scaffold(
-        backgroundColor: Colors.black,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: media3UnderlayActive,
+        builder: (context, under, _) => Scaffold(
+        backgroundColor: under ? Colors.transparent : Colors.black,
         body: Focus(
           focusNode: _root,
           autofocus: true,
@@ -2099,6 +2102,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

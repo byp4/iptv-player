@@ -44,7 +44,11 @@ abstract class PEngine {
   // Ortak anahtarlar: decoder, vo, codec, w, h, srcfps, fps, dropped, ddropped,
   // delayed, avsync, buffer, ach
   Future<Map<String, String>> stats();
-  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false});
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false});
   Future<void> dispose();
 }
 
@@ -110,6 +114,7 @@ class Media3Engine implements PEngine {
   _BgGuard? _bg;
   Map<String, String> _hdrs = const <String, String>{};
   // Videonun gerçek boyutu (Flutter Texture modunda en-boy oranı için).
+  final ValueNotifier<bool> _isHdr = ValueNotifier<bool>(false);
   final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
   // Flutter Texture modunda altyazı metni (native onCues'tan gelir).
   final ValueNotifier<String> _cue = ValueNotifier<String>('');
@@ -168,6 +173,7 @@ class Media3Engine implements PEngine {
         }
         break;
       case 'size':
+        _isHdr.value = m['hdr'] == true;
         final sw = (m['w'] as num?)?.toDouble() ?? 0;
         final sh = (m['h'] as num?)?.toDouble() ?? 0;
         final par = (m['par'] as num?)?.toDouble() ?? 1.0;
@@ -353,14 +359,24 @@ class Media3Engine implements PEngine {
   }
 
   @override
-  Widget buildVideo({required BoxFit fit, double? ratio, bool live = false}) {
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false}) {
     final vs = app.s('vsurf', 'flutter');
-    if (vs == 'flutter') {
+    if (vs != 'texture') {
       // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
-      final tv = Media3TextureView(
-        key: const ValueKey('m3flutter'),
-        fit: ratio != null ? BoxFit.fill : fit,
-        size: _vsize,
+      // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
+      final tv = ValueListenableBuilder<bool>(
+        valueListenable: _isHdr,
+        builder: (context, hdr, _) {
+          final f = ratio != null ? BoxFit.fill : fit;
+          return underlay && (hdr || vs == 'surface')
+              ? Media3Underlay(fit: f, size: _vsize)
+              : Media3TextureView(
+                  key: const ValueKey('m3flutter'), fit: f, size: _vsize);
+        },
       );
       final Widget core = ratio != null
           ? Center(child: AspectRatio(aspectRatio: ratio, child: tv))
