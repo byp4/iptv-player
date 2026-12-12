@@ -2106,22 +2106,7 @@ class _PlayerPageState extends State<PlayerPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_live)
-                  Container(
-                    width: 96 * u,
-                    height: 96 * u,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14 * u),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14 * u),
-                      child: Padding(
-                        padding: EdgeInsets.all(6 * u),
-                        child: FittedBox(
-                            fit: BoxFit.contain, child: logoBox(ch.logo, 96)),
-                      ),
-                    ),
-                  )
+                  channelLogoPlate(ch.logo, 96 * u, 14 * u, 6 * u)
                 else
                   DecoratedBox(
                     decoration: BoxDecoration(

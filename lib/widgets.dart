@@ -227,18 +227,69 @@ class _FocusTileState extends State<FocusTile> {
   }
 }
 
-Widget logoBox(String? logo, double size) {
+/// Logosu olmayan (veya yüklenemeyen) kanallar için standart TV görseli.
+/// Düz dolgu + ince kenarlık: liste satırlarında bile ucuz.
+Widget tvLogoFallback(double size, {double? radius}) {
   return SizedBox(
     width: size,
     height: size,
-    child: logo == null
-        ? const Icon(Icons.tv)
-        : Image.network(
-            logo,
-            fit: BoxFit.contain,
-            cacheWidth: 96,
-            errorBuilder: (_, __, ___) => const Icon(Icons.tv),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFF222D42),
+        borderRadius: BorderRadius.circular(radius ?? size * 0.22),
+        border: Border.all(color: const Color(0x33FFFFFF)),
+      ),
+      child: Center(
+        child: Icon(Icons.tv_rounded,
+            size: size * 0.58, color: const Color(0xFFE3E9F4)),
+      ),
+    ),
+  );
+}
+
+bool _hasLogo(String? l) => l != null && l.trim().isNotEmpty;
+
+Widget logoBox(String? logo, double size) {
+  if (!_hasLogo(logo)) return tvLogoFallback(size);
+  return SizedBox(
+    width: size,
+    height: size,
+    child: Image.network(
+      logo!.trim(),
+      fit: BoxFit.contain,
+      cacheWidth: 96,
+      errorBuilder: (_, __, ___) => tvLogoFallback(size),
+    ),
+  );
+}
+
+/// Oynatıcı üst çubuğundaki logo kutusu: kanalın kendi logosu varsa beyaz
+/// zemin üstünde gösterilir; yoksa / yüklenemezse standart TV görseli çıkar
+/// (eskiden beyaz kutu içinde beyaz ikon görünmez oluyordu).
+Widget channelLogoPlate(String? logo, double size, double radius, double pad) {
+  if (!_hasLogo(logo)) return tvLogoFallback(size, radius: radius);
+  return SizedBox(
+    width: size,
+    height: size,
+    child: Image.network(
+      logo!.trim(),
+      fit: BoxFit.contain,
+      cacheWidth: 192,
+      frameBuilder: (context, child, frame, sync) {
+        if (frame == null && !sync) return tvLogoFallback(size, radius: radius);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(radius),
           ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: Padding(padding: EdgeInsets.all(pad), child: child),
+          ),
+        );
+      },
+      errorBuilder: (_, __, ___) => tvLogoFallback(size, radius: radius),
+    ),
   );
 }
 
