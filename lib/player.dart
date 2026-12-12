@@ -153,6 +153,7 @@ class _PlayerPageState extends State<PlayerPage> {
   int _retries = 0;
   String? _epgNow;
   String? _err;
+  String? _mediaProblem; // cihaz bu yayının görüntü/ses biçimini çözemiyor
   Timer? _nameTimer;
   Timer? _hideTimer;
   Timer? _retryTimer;
@@ -219,6 +220,7 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _subs.clear();
+    _subs.add(eng.audioFailStream.listen(_onMediaProblem));
     // Oynatıcı bazen oynatma sürerken de uyarı verir (ör. bozuk bir altyazı/ses
     // karesi). Konum 3 sn içinde ilerliyorsa bunu hata saymayız.
     _subs.add(eng.errorStream.listen((e) {
@@ -252,6 +254,16 @@ class _PlayerPageState extends State<PlayerPage> {
         app.clearProgress(_cur.url);
       }
     }));
+  }
+
+  // Tek motor Media3 olduğu için yedek yok: çözülemeyen biçim ekranda açıkça bildirilir.
+  void _onMediaProblem(String p) {
+    if (!mounted) return;
+    final video = p.startsWith('video:');
+    final mime = video ? p.substring(6).split('|').first : p;
+    setState(() => _mediaProblem = video
+        ? 'Görüntü biçimi (${mime.isEmpty ? '?' : mime}) bu cihazda çözülemiyor'
+        : 'Ses biçimi (${mime.isEmpty ? '?' : mime}) bu cihazda çözülemiyor');
   }
 
   @override
@@ -450,7 +462,13 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       if (_vodFails < 2) {
         _vodFails++;
+        final pos = _scrubTo ?? eng.position;
         await _open(_cur);
+        if (pos > const Duration(seconds: 5)) {
+          Future.delayed(const Duration(milliseconds: 1500), () {
+            if (mounted) eng.seek(pos);
+          });
+        }
       }
     } finally {
       _wdBusy = false;
@@ -573,7 +591,8 @@ class _PlayerPageState extends State<PlayerPage> {
         'Ses: ${_audioLine(m)}\n'
         'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
         'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn\n'
-        'Durum: ${g('pstate')} • ilk kare: ${g('ff')}';
+        'Durum: ${g('pstate')} • ilk kare: ${g('ff')}'
+        '${(m['vunsup'] ?? '').isNotEmpty ? '\nGörüntü: ÇÖZÜLEMEDİ (${m['vunsup']})' : ''}';
     final n = _ftN;
     final ui = n == 0
         ? 'kare yok'
@@ -689,6 +708,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _holdTimer?.cancel();
     _scrubTo = null;
     _epgNow = null;
+    _mediaProblem = null;
     _vodStill = 0;
     _vodPos = Duration.zero;
     _wdStill = 0;
@@ -1925,6 +1945,22 @@ class _PlayerPageState extends State<PlayerPage> {
                               color: Colors.white54, fontSize: 11),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              if (_mediaProblem != null)
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: _ui ? (_live ? 210 : 250) : 40,
+                  child: IgnorePointer(
+                    child: Text(
+                      _mediaProblem ?? '',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 16,
+                          shadows: [Shadow(blurRadius: 6, color: Colors.black)]),
                     ),
                   ),
                 ),
