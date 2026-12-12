@@ -33,8 +33,6 @@ import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.Renderer;
-import androidx.media3.exoplayer.video.VideoRendererEventListener;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
@@ -327,15 +325,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // ham gönderimde Android ses seviyesi işlemez (Mi Box 1. kademede bile yüksek çıkar).
         DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext) {
             @Override
-            protected void buildVideoRenderers(Context context, int extensionMode,
-                    MediaCodecSelector selector, boolean fallback, Handler handler,
-                    VideoRendererEventListener listener, long joinMs, ArrayList<Renderer> out) {
-                super.buildVideoRenderers(context, extensionMode, selector, fallback, handler,
-                        listener, joinMs, out);
-                out.add(new Mpeg4Renderer(joinMs, handler, listener));
-            }
-
-            @Override
             protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput,
                                                boolean enableAudioTrackPlaybackParams) {
                 return new DefaultAudioSink.Builder(context)
@@ -348,13 +337,17 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
-                // MPEG-4 Part 2: MediaCodec atlanır, Mpeg4Renderer (FFmpeg) çözer.
+                // MPEG-4 Part 2 (XviD/DivX, "mp4v-es"): Amlogic donanım çözücüsü görüntü vermiyor/takılıyor.
+                // Yazılım çözücü (OMX.google / c2.android) öne alınır; SD videoda işlemciye yük olmaz.
+                // Yazılım çözücü açılamazsa çözücü yedeği donanıma geçer.
                 .setMediaCodecSelector((mimeType, requiresSecure, requiresTunneling) -> {
-                    if (MimeTypes.VIDEO_MP4V.equals(mimeType) && Mpeg4Renderer.available()) {
-                        return new ArrayList<MediaCodecInfo>();
-                    }
-                    return MediaCodecSelector.DEFAULT
+                    List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
                             .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
+                    if (!MimeTypes.VIDEO_MP4V.equals(mimeType) || all.size() < 2) return all;
+                    List<MediaCodecInfo> out = new ArrayList<>();
+                    for (MediaCodecInfo i : all) if (i.softwareOnly) out.add(i);
+                    for (MediaCodecInfo i : all) if (!i.softwareOnly) out.add(i);
+                    return out;
                 })
                 // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) kare düşürmeyi azaltır.
                 .forceEnableMediaCodecAsynchronousQueueing();
