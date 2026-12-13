@@ -62,6 +62,12 @@ String tr(String s) {
 }
 
 String _trDyn(String s) {
+  // Teşhis metinleri (EPG durumu, liste açılış süresi, oynatma bilgisi) uzun olabilir.
+  if (s.startsWith('EPG veritabanı') ||
+      s.startsWith('Motor: ') ||
+      RegExp(r'(^|• )(ilk açılış|canlı \d+|\d+ içerik)').hasMatch(s)) {
+    return _trFrag(s);
+  }
   if (s.length > 220) return s;
   String? r;
   if ((r = _pre(s, 'Hata: ')) != null) return 'Error: ${tr(r!)}';
@@ -98,11 +104,155 @@ String _trDyn(String s) {
       return '"${r!.substring(1)}" hidden. You can turn it back on under Settings > IPTV.';
     }
   }
+
+  // --- yeni: dinamik metinler ---
+  if ((r = _pre(s, 'Canlı Yayınlar\n')) != null) {
+    return 'Live TV\n${r!.replaceAll(' Kanal • Yayın Akışı', ' Channels • Schedule')}';
+  }
+  if ((r = _pre(s, 'Bağlantı: ')) != null) return 'Connections: $r';
+  if ((r = _pre(s, 'Portal yanıtı: ')) != null) return 'Portal response: $r';
+  if ((r = _pre(s, 'Kaldığın yerden devam: ')) != null) return 'Resume from: $r';
+  if ((r = _pre(s, 'Premium aktif · ')) != null) return 'Premium active · ${_trParts(r!)}';
+  if ((r = _pre(s, 'Aktif · ')) != null) return 'Active · ${_trParts(r!)}';
+  if ((r = _pre(s, 'Satın al · ')) != null) return 'Buy · ${_trParts(r!)}';
+  if ((r = _pre(s, 'Deneme: ')) != null && s.endsWith(' gün kaldı · Paketleri gör')) {
+    return 'Trial: ${r!.substring(0, r!.length - ' gün kaldı · Paketleri gör'.length)} days left · View plans';
+  }
+  if ((r = _pre(s, 'Deneme süresi: ')) != null && s.endsWith(' gün kaldı')) {
+    return 'Trial: ${r!.substring(0, r!.length - ' gün kaldı'.length)} days left';
+  }
+  if ((r = _suf(s, ' günlük deneme süren sona erdi')) != null) return 'Your $r-day trial has ended';
+  if ((r = _pre(s, 'Yardım: ')) != null) return 'Help: $r';
+  if ((r = _pre(s, 'Sürüm: ')) != null) return 'Version: $r';
+  if ((r = _pre(s, 'Sürüm ')) != null) return 'Version $r';
+  if (s.startsWith('DENEME ') && s.endsWith(' GÜN')) {
+    return 'TRIAL ${s.substring(7, s.length - 4)} DAYS';
+  }
+  if ((r = _pre(s, 'Bölüm ')) != null && RegExp(r'^\d+$').hasMatch(r!)) return 'Episode $r';
+  if ((r = _pre(s, 'Başla S')) != null) {
+    final m2 = RegExp(r'^(\d+)B(\d+)$').firstMatch(r!);
+    if (m2 != null) return 'Start S${m2.group(1)}E${m2.group(2)}';
+  }
+  if ((r = _pre(s, 'Sıradaki: ')) != null) return 'Next: $r';
+  if (s.startsWith('ŞİMDİ  •  ')) return 'NOW  •  ${s.substring(10).replaceAll(' dk', ' min')}';
+  if (s.startsWith('SIRADAKİ  •  ')) return 'NEXT  •  ${s.substring(13)}';
+  if ((r = _pre(s, 'Yükleniyor (%')) != null && s.endsWith(')')) {
+    return 'Loading (${r!.substring(0, r!.length - 1)}%)';
+  }
+  if ((r = _pre(s, 'Program rehberi hazırlanıyor… ')) != null) {
+    return 'Preparing the program guide… ${_trFrag(r!)}';
+  }
+  if ((r = _pre(s, 'ÇÖZÜLEMEDİ (')) != null) return 'CANNOT DECODE ($r';
+  if ((r = _pre(s, 'Görüntü biçimi (')) != null && s.endsWith(') bu cihazda çözülemiyor')) {
+    return 'Video format (${r!.substring(0, r!.length - ') bu cihazda çözülemiyor'.length)}) cannot be decoded on this device';
+  }
+  if ((r = _pre(s, 'Ses biçimi (')) != null && s.endsWith(') bu cihazda çözülemiyor')) {
+    return 'Audio format (${r!.substring(0, r!.length - ') bu cihazda çözülemiyor'.length)}) cannot be decoded on this device';
+  }
+  if ((r = _suf(s, '\n(IMDB puanına göre yüksekten düşüğe)')) != null) {
+    return '${tr(r!)}\n(highest to lowest IMDB rating)';
+  }
+  if ((r = _pre(s, 'Film • ')) != null) return 'Movie • $r';
+  if ((r = _pre(s, 'Dizi • ')) != null) return 'Series • $r';
+  if ((r = _pre(s, 'Canlı • ')) != null) return 'Live • $r';
+  if ((r = _pre(s, 'Otomatik (ŞU AN: ')) != null && s.endsWith('). Rehber ileri ise geri alınır.')) {
+    return 'Automatic (CURRENT: ${r!.substring(0, r!.length - '). Rehber ileri ise geri alınır.'.length)}). If the guide is ahead it is moved back.';
+  }
+  if ((r = _pre(s, 'Gemini sunucusuna bağlanılamadı. İnternet bağlantını, VPN/DNS ayarını kontrol et. (')) != null) {
+    return 'Could not reach the Gemini server. Check your internet connection and VPN/DNS settings. ($r';
+  }
+  if ((r = _pre(s, 'Yapay zeka modeline şu an ulaşılamıyor, biraz sonra tekrar dene. (')) != null) {
+    return 'The AI model is unavailable right now, try again shortly. ($r';
+  }
+  final qm = RegExp(r'^Bugünkü (\d+) (ücretsiz )?sorgu hakkın doldu\. (.*)$').firstMatch(s);
+  if (qm != null) {
+    final n = qm.group(1);
+    return qm.group(2) != null
+        ? "You've used all $n free queries for today. Get Premium for 15 queries a day or try again tomorrow."
+        : "You've used all $n queries for today. Try again tomorrow.";
+  }
+  if (s.startsWith('EPG veritabanı') ||
+      RegExp(r'(^|• )(ilk açılış|canlı \d+|\d+ içerik)').hasMatch(s) ||
+      s.startsWith('Motor: ')) {
+    return _trFrag(s);
+  }
   if (s.startsWith('S') && s.contains(' B')) {
     final m = _epLabel.firstMatch(s);
     if (m != null) return 'S${m.group(1)} E${m.group(2)}${m.group(3)}';
   }
   return s;
+}
+
+
+/// "A · B · C" biçimli birleşik metinlerin her parçasını ayrı çevirir.
+String _trParts(String s) => s.split(' · ').map(tr).join(' · ');
+
+/// Teşhis metinlerinde (EPG durumu, liste açılış süresi, oynatma bilgisi) bilinen
+/// Türkçe parçaları İngilizceye çevirir. Yalnızca bu metinlere uygulanır.
+const List<List<String>> _kFrag = [
+  ['EPG veritabanı AÇILAMADI', 'EPG database COULD NOT BE OPENED'],
+  ['EPG veritabanı okunamadı', 'EPG database could not be read'],
+  ['EPG veritabanı tamam', 'EPG database OK'],
+  ['liste yüklenirken indiriliyor…', 'downloading while the list loads…'],
+  ['liste hazırlanıyor, EPG bekliyor…', 'preparing the list, waiting for EPG…'],
+  ['oynatıcı açık, sonra denenecek', 'player is open, will retry later'],
+  ['stalker: portal toplu rehber vermedi (kanal bazlı çalışır)', 'stalker: portal gave no bulk guide (works per channel)'],
+  ['stalker rehberi indiriliyor…', 'downloading stalker guide…'],
+  ['stalker rehberi hazır:', 'stalker guide ready:'],
+  ['stalker rehberi alınamadı:', 'stalker guide failed:'],
+  ['otomatik saat farkı:', 'automatic time offset:'],
+  ['indiriliyor…', 'downloading…'],
+  ['işleniyor…', 'processing…'],
+  ['başlıyor…', 'starting…'],
+  ['indirme ', 'download '],
+  ['Son hata:', 'Last error:'],
+  ['hata:', 'error:'],
+  ['açılış:', 'open:'],
+  ['dosya ', 'file '],
+  [' program', ' programs'],
+  [' dk', ' min'],
+  ['ilk açılış', 'first open'],
+  ['okuma+çözme', 'read+parse'],
+  ['gruplama', 'grouping'],
+  ['toplam', 'total'],
+  ['canlı ', 'live '],
+  [' içerik', ' items'],
+  ['Motor:', 'Engine:'],
+  ['Çözücü:', 'Decoder:'],
+  ['Kodek:', 'Codec:'],
+  ['Çözünürlük:', 'Resolution:'],
+  ['HDR: EVET', 'HDR: YES'],
+  ['HDR: HAYIR', 'HDR: NO'],
+  ['FFmpeg: VAR', 'FFmpeg: YES'],
+  ['FFmpeg: YOK', 'FFmpeg: NO'],
+  ['Kare/sn:', 'FPS:'],
+  ['kaynak', 'source'],
+  ['Ses:', 'Audio:'],
+  ['Atlanan: ekran', 'Dropped: display'],
+  ['çözücü', 'decoder'],
+  ['geciken', 'late'],
+  ['A/V farkı:', 'A/V offset:'],
+  ['Tampon:', 'Buffer:'],
+  ['Durum:', 'State:'],
+  ['hazır/çalıyor', 'ready/playing'],
+  ['hazır/duraklatıldı', 'ready/paused'],
+  ['çalıyor', 'playing'],
+  ['duraklatıldı', 'paused'],
+  ['ilk kare:', 'first frame:'],
+  ['Arayüz:', 'UI:'],
+  ['kare yok', 'no frames'],
+  ['kare/sn', 'fps'],
+  ['en uzun', 'longest'],
+  ['takılan', 'janks'],
+  [' sn', ' s'],
+];
+
+String _trFrag(String s) {
+  var o = s;
+  for (final p in _kFrag) {
+    o = o.replaceAll(p[0], p[1]);
+  }
+  return o;
 }
 
 /// Telefona sunulan QR yükleme sayfasını seçili dile çevirir.
@@ -578,6 +728,96 @@ const Map<String, String> _kEn = {
   "En az 4 rakam gir": "Enter at least 4 digits",
   "PIN'ler aynı değil": "PINs do not match",
   "Kanal listesi alınamadı (MAC adresi kayıtlı mı?)": "Could not get the channel list (is the MAC address registered?)",
+  "Türkçe": "Turkish",
+  "Flutter Texture (varsayılan, metin altyazı)": "Flutter Texture (default, text subtitles)",
+  "Oynatıcı": "Player",
+  "Yok": "None",
+  "EPG saat farkı": "EPG time offset",
+  "Rehber gerçek yayından ileride ise (sırası gelmemiş program \"şimdi\" görünüyorsa) eksi değer ver.": "If the guide is ahead of the real broadcast (an upcoming program shows as \"now\"), use a negative value.",
+  "Profil değiştir": "Switch profile",
+  "EPG'yi yenile": "Refresh EPG",
+  "Rehberi baştan indirir ve işler": "Re-downloads and processes the guide from scratch",
+  "EPG yenileniyor, birkaç dakika sürebilir…": "Refreshing the EPG, this may take a few minutes…",
+  "Elle ayarlandı. Rehber ileride görünüyorsa − değer ver.": "Set manually. If the guide appears ahead, use a negative value.",
+  "Video yüzeyi (Media3)": "Video surface (Media3)",
+  "Varsayılan Flutter Texture. Görüntü/altyazı sorunu olursa TextureView veya SurfaceView dene; sonra içeriği yeniden aç": "Default is Flutter Texture. If you have picture or subtitle problems, try TextureView or SurfaceView, then reopen the content",
+  "Cam efekti (bulanıklık)": "Glass effect (blur)",
+  "Oynatıcı arayüzünde bulanık cam görünümü. Zayıf cihazda takılırsa kapat": "Blurred glass look in the player UI. Turn it off if it stutters on a weak device",
+  "Arayüz stili": "Interface style",
+  "Neon (varsayılan) • dokununca Cam olur": "Neon (default) • tap to switch to Glass",
+  "Cam (sade, akıcı) • dokununca Neon olur": "Glass (simple, smooth) • tap to switch to Neon",
+  "Cam": "Glass",
+  "Neon": "Neon",
+  "Yapay zekayı sınırlarına kadar kullan ✨": "Push AI to its limits ✨",
+  "Ücretsiz günlük 5 sorgu hakkın var. Premium satın al, günde 15 sorguyla yapay zekayla keşfetmeye daha çok devam et.": "You get 5 free queries a day. Get Premium for 15 queries a day and keep exploring with AI.",
+  "Liste açılış süresi": "List load time",
+  "Henüz ölçülmedi (liste önbellekten açılınca görünür)": "Not measured yet (shown once the list opens from cache)",
+  "EPG durumu": "EPG status",
+  "Açık kaynak lisansları": "Open-source licenses",
+  "Film ve dizi bilgileri (açıklama, oyuncular, görseller) TMDB API kullanılarak sağlanır. Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.": "Movie and series information (descriptions, cast, images) is provided using the TMDB API. This product uses the TMDB API but is not endorsed or certified by TMDB.",
+  "Süresiz": "Lifetime",
+  "Ömür boyu": "Lifetime",
+  "Geçersiz yanıt": "Invalid response",
+  "Satın alma Telegram üzerinden yapılır. Aşağıdaki mesajı @giyotinX hesabına gönder, ödeme bilgisini sana iletelim; ödemeden sonra Premium cihazına tanımlanır.": "Purchases are made via Telegram. Send the message below to @giyotinX, we will send you the payment details; after payment Premium is assigned to your device.",
+  "Telefonunla QR kodu okutarak sohbeti telefonunda da açabilirsin.": "Scan the QR code with your phone to open the chat on your phone too.",
+  "Telegram'da aç": "Open in Telegram",
+  "Mesaj kopyalandı": "Message copied",
+  "Mesajı kopyala": "Copy message",
+  "Cihaz kimliği kopyalandı": "Device ID copied",
+  "Satın alma Telegram üzerinden yapılır. Premium bu cihaz kimliğine tanımlanır.": "Purchases are made via Telegram. Premium is assigned to this device ID.",
+  "Bu cihaz için aktif Premium bulunamadı": "No active Premium found for this device",
+  "Hesap kontrol ediliyor…": "Checking account…",
+  "Son İzlenen": "Recently Watched",
+  "Canlı Yayınlar\nYayın Akışı": "Live TV\nSchedule",
+  "Tüm Filmler • Kategoriler • 4K Ultra HD": "All Movies • Categories • 4K Ultra HD",
+  "Yabancı": "Foreign",
+  "Popüler": "Popular",
+  "Suç": "Crime",
+  "Kategoriyi gizle": "Hide category",
+  "Afişleri sırala": "Sort posters",
+  "Film": "Movie",
+  "Yaratıcı": "Creator",
+  "Güncelleme Gerekli": "Update Required",
+  "Yeni Bir Güncelleme Mevcut": "A New Update Is Available",
+  "İndiriliyor… lütfen bekleyin": "Downloading… please wait",
+  "Korku filmleri": "Horror movies",
+  "Aksiyon": "Action",
+  "Bilim kurgu": "Sci-fi",
+  "Dizi öner": "Recommend a series",
+  "Korku filmleri öner": "Recommend horror movies",
+  "Aksiyon filmleri öner": "Recommend action movies",
+  "Bilim kurgu filmleri öner": "Recommend sci-fi movies",
+  "Merhaba! Ben senin AI asistanınım. \"Korku filmleri öner\" yaz; seçili listendeki o türün en yüksek IMDB puanlı 3 filmini getireyim. Her \"öner\" dediğinde sıradaki 3 filmi veririm.": "Hi! I'm your AI assistant. Type \"Recommend horror movies\" and I'll bring the 3 highest IMDB-rated movies of that genre from your selected list. Each time you say \"recommend\" I give you the next 3.",
+  "Örn: korku filmleri öner": "e.g. recommend horror movies",
+  "Gemini tarafından desteklenmektedir · Yapay zeka hata yapabilir.": "Powered by Gemini · AI can make mistakes.",
+  "İşte spor kanalları:": "Here are the sports channels:",
+  "Seçili listede bu türe uygun film bulamadım. Başka bir tür dene.": "I couldn't find a matching movie for this genre in the selected list. Try another genre.",
+  "Seçili listede bu türe uygun dizi bulamadım. Başka bir tür dene.": "I couldn't find a matching series for this genre in the selected list. Try another genre.",
+  "Bu türdeki tüm önerileri gösterdim. Tekrar \"öner\" dersen en yüksek puanlıdan yeniden başlarım.": "I've shown all suggestions for this genre. If you say \"recommend\" again I'll start over from the highest rated.",
+  "İşte bu listeden önerilerim": "Here are my picks from this list",
+  "Sıradaki 3 öneri (IMDB puanına göre):": "Next 3 picks (by IMDB rating):",
+  "Gemini yanıt vermedi (zaman aşımı). İnternet bağlantını ve VPN/DNS ayarını kontrol edip tekrar dene.": "Gemini did not respond (timeout). Check your internet connection and VPN/DNS settings and try again.",
+  "Yapay zekâdan boş yanıt geldi, tekrar dene.": "The AI returned an empty response, please try again.",
+  "Gemini şu an yoğun, tüm modeller denendi. Birkaç saniye sonra tekrar dene.": "Gemini is busy right now, all models were tried. Try again in a few seconds.",
+  "Yapay zeka şu an kullanılamıyor (uygulamada anahtar tanımlı değil).": "AI is unavailable right now (no key is configured in the app).",
+  "Oynat/Durdur": "Play/Pause",
+  "donmuş": "frozen",
+  "kaldığın yerden devam ediliyor": "resuming where you left off",
+  "kare yok": "no frames",
+  "5 sn geri": "5 s back",
+  "5 sn ileri": "5 s forward",
+  "Hızlı (az bekleme)": "Fast (short wait)",
+  "Güvenli (takılmaya karşı)": "Safe (anti-stutter)",
+  "Dengeli": "Balanced",
+  "Hızlı – kanal hemen açılır, takılma olabilir": "Fast – the channel opens right away, may stutter",
+  "Dengeli – önerilen": "Balanced – recommended",
+  "Güvenli – kanal geç açılır ama takılma azalır": "Safe – the channel opens later but stuttering is reduced",
+  "Canlı yayın tamponu": "Live stream buffer",
+  "Oynatma bilgisi": "Playback info",
+  "Okunuyor…": "Reading…",
+  "Baştan başlat (Tamam)": "Start over (OK)",
+  "Baştan başlat ▼": "Start over ▼",
+  "CANLI": "LIVE",
 };
 
 const List<List<String>> _kPage = [

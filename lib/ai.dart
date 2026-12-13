@@ -294,10 +294,20 @@ class _AiSheetState extends State<AiSheet> {
 
   Map<String, dynamic>? _localIntent(String q) {
     final f = foldTr(q);
-    const again = ['tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine', 'diger', 'sonraki'];
-    const recW = ['oner', 'tavsiye', 'izlemelik', 'oneri'];
+    const again = ['tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine', 'diger', 'sonraki', 'again', 'another', 'more', 'next', 'continue'];
+    const recW = ['oner', 'tavsiye', 'izlemelik', 'oneri', 'recommend', 'suggest'];
     const genreMap = <String, List<String>>{
       'korku': ['korku', 'horror', 'gerilim', 'thriller'],
+      'horror': ['korku', 'horror', 'gerilim', 'thriller'],
+      'thriller': ['korku', 'horror', 'gerilim', 'thriller'],
+      'action': ['aksiyon', 'action', 'macera', 'adventure'],
+      'comedy': ['komedi', 'comedy'],
+      'drama': ['dram', 'drama'],
+      'romance': ['romantik', 'romance'],
+      'animation': ['animasyon', 'animation', 'cocuk', 'family'],
+      'documentary': ['belgesel', 'documentary'],
+      'crime': ['suc', 'crime'],
+      'mystery': ['gizem', 'mystery'],
       'aksiyon': ['aksiyon', 'action', 'macera', 'adventure'],
       'komedi': ['komedi', 'comedy'],
       'bilim kurgu': _sciFi,
@@ -317,8 +327,8 @@ class _AiSheetState extends State<AiSheet> {
       'western': ['western', 'vahsi bati'],
     };
     final hasRec = recW.any(f.contains);
-    final isSeries = f.contains('dizi');
-    final isMovie = f.contains('film');
+    final isSeries = f.contains('dizi') || f.contains('series') || f.contains('tv show');
+    final isMovie = f.contains('film') || f.contains('movie');
     final genres = <String>[];
     genreMap.forEach((k, v) {
       if (f.contains(foldTr(k))) genres.addAll(v);
@@ -606,7 +616,7 @@ class _AiSheetState extends State<AiSheet> {
       final fq = foldTr(q);
       const repeatWords = [
         'tekrar', 'bir daha', 'baska', 'devam', 'daha fazla', 'yine',
-        'diger', 'sonraki'
+        'diger', 'sonraki', 'again', 'another', 'more', 'next', 'continue'
       ];
       final noGenres = !(r['genres'] is List) || (r['genres'] as List).isEmpty;
       if (_lastRecKey.isNotEmpty &&
@@ -800,7 +810,7 @@ class _AiSheetState extends State<AiSheet> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
                           focusColor: Colors.white24,
-                          onTap: () => _send(c[2] as String),
+                          onTap: () => _send(tr(c[2] as String)),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 8),

@@ -157,12 +157,15 @@ class _NeonPicTileState extends State<NeonPicTile> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
+    _watchLang(context);
+    // Kart görsellerindeki yazılar resmin içinde; İngilizce için _en sürümü kullanılır.
+    final en = isEn ? '_en' : '';
     return Stack(
       fit: StackFit.expand,
       children: [
         RepaintBoundary(
           child: Image.asset(
-            'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}.webp',
+            'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}$en.webp',
             fit: BoxFit.fill,
             gaplessPlayback: true,
             filterQuality: FilterQuality.low,
