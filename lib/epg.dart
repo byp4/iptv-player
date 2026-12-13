@@ -212,13 +212,39 @@ Future<int> epgImportFile(List<Object> args) async {
 
     var pending = 0;
     var total = 0;
-    void bump() {
-      if (++pending >= 3000) {
-        db.execute('COMMIT');
-        db.execute('BEGIN IMMEDIATE');
+    // Satırlar önce bellekte birikir; yazma kilidi yalnızca kısa toplu yazma sırasında tutulur
+    // (eskiden ayrıştırma boyunca tutuluyordu ve diğer yazarlar "database is locked" alıyordu).
+    final chRows = <List<Object?>>[];
+    final prRows = <List<Object?>>[];
+    void flush() {
+      if (chRows.isEmpty && prRows.isEmpty) {
         pending = 0;
+        return;
       }
+      db.execute('BEGIN IMMEDIATE');
+      try {
+        for (final r in chRows) {
+          insCh.execute(r);
+        }
+        for (final r in prRows) {
+          insPr.execute(r);
+        }
+        db.execute('COMMIT');
+      } catch (_) {
+        try {
+          db.execute('ROLLBACK');
+        } catch (_) {}
+        rethrow;
+      }
+      chRows.clear();
+      prRows.clear();
+      pending = 0;
     }
+
+    void bump() {
+      if (++pending >= 3000) flush();
+    }
+    final pausePath = '$dbPath.pause';
 
     final idToKey = <String, String>{};
 
@@ -226,12 +252,11 @@ Future<int> epgImportFile(List<Object> args) async {
       final key = _epgKey(display, id);
       final bar = key.indexOf('|');
       idToKey[id] = key;
-      insCh.execute(
+      chRows.add(
           [gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
       bump();
     }
 
-    db.execute('BEGIN IMMEDIATE');
     try {
       var buf = '';
       final sw = Stopwatch();
@@ -321,7 +346,7 @@ Future<int> epgImportFile(List<Object> args) async {
           var desc = _xmlPick(
               _reDesc.allMatches(body).toList(), prefs, chLang != null)[0];
           if (desc.length > 500) desc = desc.substring(0, 500);
-          insPr.execute([gen, chId, st, en, tp[0], desc, tp[1]]);
+          prRows.add([gen, chId, st, en, tp[0], desc, tp[1]]);
           total++;
           bump();
         }
@@ -331,12 +356,13 @@ Future<int> epgImportFile(List<Object> args) async {
         // 1× (güçlü cihaz) / 2× (≤4 çekirdek) kadarı (en çok 60 ms) dinlen.
         final us = sw.elapsedMicroseconds * rest;
         await Future.delayed(Duration(microseconds: us > 60000 ? 60000 : us));
+        // Oynatıcı açıkken içe aktarma durur (kasmayı önler); kilit bu sırada tutulmaz.
+        while (File(pausePath).existsSync()) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
       }
-      db.execute('COMMIT');
+      flush();
     } catch (_) {
-      try {
-        db.execute('ROLLBACK');
-      } catch (_) {}
       rethrow;
     } finally {
       insCh.dispose();
@@ -1056,7 +1082,19 @@ class EpgService {
 
   static bool _bgBusy = false;
   // Oynatıcı açıkken büyük XMLTV indirme/içe aktarma yapılmaz (kasmayı önler).
-  static bool playerActive = false;
+  static bool _playerActive = false;
+  static bool get playerActive => _playerActive;
+  static set playerActive(bool v) {
+    _playerActive = v;
+    try {
+      final f = File('${AppDb.path}.pause');
+      if (v) {
+        f.writeAsStringSync('1');
+      } else if (f.existsSync()) {
+        f.deleteSync();
+      }
+    } catch (_) {}
+  }
 
   // Eldeki (bayat) veriyle hemen cevap verip yenisini arkada indirir.
   static void _refreshXmltv(String url) {
@@ -1098,7 +1136,16 @@ class EpgService {
   }
 
   // Dosyaya akıtarak indirir (RAM'e almaz), sonra ayrı isolate'ta veritabanına işler.
-  static Future<void> _downloadXmltv(String url) async {
+  static Future<void>? _dlRun;
+  static Future<void> _downloadXmltv(String url) {
+    // _loadXmltv ve _refreshXmltv aynı anda iki içe aktarma isolate'ı başlatıp
+    // birbirinin yazma kilidini bekletiyordu: tek seferde yalnız biri çalışır.
+    final r = _dlRun;
+    if (r != null) return r;
+    return _dlRun = _downloadXmltv0(url).whenComplete(() => _dlRun = null);
+  }
+
+  static Future<void> _downloadXmltv0(String url) async {
     if (!AppDb.ok) return;
     final dir = await getApplicationSupportDirectory();
     final gen = DateTime.now().millisecondsSinceEpoch;

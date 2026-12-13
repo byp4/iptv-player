@@ -85,6 +85,10 @@ class AppDb {
     }
     path = '${dir.path}/epg.db';
     try {
+      final pf = File('$path.pause'); // çökmeden kalan duraklatma işareti
+      if (pf.existsSync()) pf.deleteSync();
+    } catch (_) {}
+    try {
       _db = openAt(path, migrate: true);
     } catch (e) {
       lastError = 'açılış: $e';
@@ -113,7 +117,7 @@ class AppDb {
       db.execute('PRAGMA journal_mode = WAL');
       db.execute('PRAGMA synchronous = NORMAL');
       db.execute('PRAGMA journal_size_limit = 16777216');
-      db.execute('PRAGMA busy_timeout = ${migrate ? 300 : 8000}');
+      db.execute('PRAGMA busy_timeout = ${migrate ? 300 : 60000}');
       db.execute('PRAGMA temp_store = MEMORY');
       if (migrate) _migrate(db);
     } catch (_) {

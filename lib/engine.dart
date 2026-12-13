@@ -288,6 +288,7 @@ class Media3Engine implements PEngine {
     _live = live;
     _url = url;
     _hdrs = headers;
+    _isHdr.value = false; // önceki HDR filmin bayrağı yeni açılışa (özellikle canlıya) taşınmasın
     _audioFailSent = false;
     _audioProb = '';
     _pos = Duration.zero;
@@ -390,7 +391,9 @@ class Media3Engine implements PEngine {
         builder: (context, _) {
           final hdr = _isHdr.value || _hdrHint;
           final f = ratio != null ? BoxFit.fill : fit;
-          return underlay && (hdr || vs == 'surface')
+          // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
+          // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
+          return underlay && ((hdr && !live) || vs == 'surface')
               ? Media3Underlay(fit: f, size: _vsize)
               : Media3TextureView(
                   key: const ValueKey('m3flutter'), fit: f, size: _vsize);
