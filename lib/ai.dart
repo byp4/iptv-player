@@ -2,6 +2,9 @@ part of 'main.dart';
 
 // Varsayılan model: "-latest" takma adı Google tarafında hep güncel modele işaret eder.
 // Model adı bulunamazsa (404) sırayla aşağıdaki yedekler denenir.
+// Günlük yapay zeka sorgu hakkı: ücretsiz 5, Premium 15.
+int get aiDailyLimit => lic.premium ? 15 : 5;
+
 const String kGeminiModel = 'gemini-flash-latest';
 const List<String> kGeminiFallbacks = [
   'gemini-flash-latest',
@@ -260,7 +263,7 @@ class _AiSheetState extends State<AiSheet> {
     final t = '$lastErr';
     if (t.contains('Zaman aşımı')) {
       throw Exception(
-          'Gemini yanıt vermedi (zaman aşımı). İnternet bağlantını ve VPN/DNS ayarını kontrol et; sürerse Ayarlar > Yapay Zeka > Model alanını "gemini-flash-lite-latest" yap.');
+          'Gemini yanıt vermedi (zaman aşımı). İnternet bağlantını ve VPN/DNS ayarını kontrol edip tekrar dene.');
     }
     throw lastErr ?? Exception('Gemini modeline ulaşılamadı');
   }
@@ -558,7 +561,7 @@ class _AiSheetState extends State<AiSheet> {
       return 'API anahtarı geçersiz veya yetkisiz olabilir. ($s)';
     }
     if (s.startsWith('404')) {
-      return 'Gemini modeli bulunamadı. Ayarlar > Yapay Zeka > Model alanını "gemini-flash-latest" yap. ($s)';
+      return 'Yapay zeka modeline şu an ulaşılamıyor, biraz sonra tekrar dene. ($s)';
     }
     if (s.startsWith('429')) return 'İstek limiti aşıldı, biraz sonra tekrar dene.';
     if (s.startsWith('503') || s.startsWith('500') || s.startsWith('502') || s.startsWith('504')) {
@@ -580,10 +583,12 @@ class _AiSheetState extends State<AiSheet> {
       _down();
       return;
     }
-    if (_used >= 50) {
+    if (_used >= aiDailyLimit) {
       setState(() {
         _msgs.add(_Msg(true, q));
-        _msgs.add(_Msg(false, 'Bugünkü 50 sorgu hakkın doldu. Yarın tekrar dene.'));
+        _msgs.add(_Msg(false, lic.premium
+            ? 'Bugünkü $aiDailyLimit sorgu hakkın doldu. Yarın tekrar dene.'
+            : 'Bugünkü $aiDailyLimit ücretsiz sorgu hakkın doldu. Premium ile günde 15 sorgu hakkı kazan ya da yarın tekrar dene.'));
         _ctrl.clear();
       });
       return;
@@ -764,7 +769,7 @@ class _AiSheetState extends State<AiSheet> {
                       fontWeight: FontWeight.bold,
                       color: Colors.white)),
               const Spacer(),
-              Text('$_used/50',
+              Text('$_used/$aiDailyLimit',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
               IconButton(
                 iconSize: 20,

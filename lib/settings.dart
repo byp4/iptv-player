@@ -346,8 +346,6 @@ class _SettingsViewState extends State<SettingsView> {
             final p = app.profile;
             if (p != null) _push(context, ProfileEditPage(edit: p));
           }),
-          _row(Icons.description_outlined, 'Açık kaynak lisansları',
-              onTap: () => showLicensePage(context: context)),
           _row(Icons.family_restroom, 'Ebeveyn kontrolü',
               sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
               onTap: () => _push(context, const ParentalPage())),
@@ -490,15 +488,68 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 7:
         return [
-          _row(Icons.smart_toy_outlined, 'Model',
-              sub: 'Varsayılan: gemini-flash-latest',
-              trailing: _pill(app.s('gemini_model', kGeminiModel)),
-              onTap: () => _textDialog(
-                  context, 'Gemini modeli', 'gemini_model', kGeminiModel)),
           _row(Icons.bolt, 'Bugünkü kullanım',
               trailing: _pill(
-                  '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/50'),
+                  '${app.s('ai_day') == '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}' ? app.s('ai_count', '0') : '0'}/$aiDailyLimit'),
               onTap: () {}),
+          if (!lic.premium)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: FocusCard(
+                onTap: () => _push(context, const PremiumScreen()),
+                radius: 16,
+                padding: const EdgeInsets.all(2),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0x668E5BFF), Color(0x66FF5BC8), Color(0x663FC8FF)],
+                    ),
+                    border: Border.all(color: const Color(0x55FFFFFF)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                              colors: [Color(0xFFFFD36B), Color(0xFFFF8A5B)]),
+                        ),
+                        child: const Icon(Icons.auto_awesome,
+                            color: Colors.white, size: 26),
+                      ),
+                      const SizedBox(width: 16),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Yapay zekayı sınırlarına kadar kullan ✨',
+                                style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800)),
+                            SizedBox(height: 4),
+                            Text(
+                                'Ücretsiz günlük 5 sorgu hakkın var. Premium satın al, günde 15 sorguyla yapay zekayla keşfetmeye daha çok devam et.',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.35,
+                                    color: Colors.white70)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Icon(Icons.workspace_premium,
+                          color: Color(0xFFFFD36B), size: 30),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ];
       default:
         final mq = MediaQuery.of(context);
@@ -534,6 +585,8 @@ class _SettingsViewState extends State<SettingsView> {
             ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('MAC adresi kopyalandı')));
           }),
+          _row(Icons.description_outlined, 'Açık kaynak lisansları',
+              onTap: () => showLicensePage(context: context)),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
             child: Text(
