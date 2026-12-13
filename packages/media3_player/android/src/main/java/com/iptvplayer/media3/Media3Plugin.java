@@ -105,6 +105,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private boolean firstFrame = false;
     // HDR: son bildirilen durum (-1 bilinmiyor, 0 SDR, 1 HDR) ve teşhis metni.
     private int lastHdr = -1;
+    // HDR film/dizi: çözücü, SurfaceView (underlay) geçerli yüzeyiyle mi açıldı?
+    private volatile boolean underlayReady = false;
+    private volatile boolean decoderInited = false;
+    private volatile boolean decoderOnUnderlay = false;
     // Çözücünün GERÇEK çıkış biçiminden (MediaFormat) okunan renk bilgisi: dosya etiketsiz olsa da akıştaki VUI'yi görür.
     private volatile boolean codecHdr = false;
     private volatile String codecInfo = "";
@@ -269,7 +273,29 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         lp.leftMargin = l;
                         lp.topMargin = t;
                         if (underlay == null) {
+                            // Canlı yayına asla dokunma: alt katman yalnızca film/dizide kurulur.
+                            if (liveMode) {
+                                result.success(null);
+                                break;
+                            }
                             underlay = new android.view.SurfaceView(activity);
+                            underlayReady = false;
+                            underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                                @Override
+                                public void surfaceCreated(android.view.SurfaceHolder holder) {
+                                    underlayReady = true;
+                                    restartOnUnderlayIfNeeded();
+                                }
+
+                                @Override
+                                public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int h) {
+                                }
+
+                                @Override
+                                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                                    underlayReady = false;
+                                }
+                            });
                             ((android.view.ViewGroup) activity.findViewById(android.R.id.content))
                                     .addView(underlay, 0, lp);
                             if (player != null) player.setVideoSurfaceView(underlay);
@@ -559,6 +585,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                                   long initializedTimestampMs, long initializationDurationMs) {
                 decoderName = name;
                 videoInitAt = SystemClock.uptimeMillis();
+                decoderInited = true;
+                decoderOnUnderlay = underlay != null && underlayReady;
             }
         });
 
@@ -567,6 +595,27 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         else if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
         main.removeCallbacks(ticker);
         main.postDelayed(ticker, 500);
+    }
+
+    /**
+     * HDR film/dizi: çözücü Flutter dokusuyla açıldıysa (HDR bilgisi ancak ilk karelerde belli olur)
+     * yüzeyi çalışırken değiştirmek çözücüyü HDR moduna almaz. Bu yüzden SurfaceView hazır olunca
+     * oynatma kaldığı yerden yeniden hazırlanır; çözücü baştan SurfaceView ile kurulur.
+     */
+    private void restartOnUnderlayIfNeeded() {
+        if (player == null || liveMode || underlay == null || !underlayReady) return;
+        if (!decoderInited || decoderOnUnderlay) return;
+        int st = player.getPlaybackState();
+        if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return;
+        long pos = player.getCurrentPosition();
+        boolean play = player.getPlayWhenReady();
+        decoderInited = false;
+        decoderOnUnderlay = false;
+        lastOutFmt = null;
+        player.stop();
+        player.prepare();
+        player.seekTo(pos);
+        player.setPlayWhenReady(play);
     }
 
     private void removeUnderlay() {
@@ -597,10 +646,13 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                       String alang, String slang, int liveStartMs) {
         if (url == null) return;
         String key = live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
+        if (live) removeUnderlay(); // canlıda her zaman Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
             playerKey = key;
         }
+        decoderInited = false;
+        decoderOnUnderlay = false;
         // Basliklar (User-Agent dahil) bir sonraki yuklemelere uygulanir.
         Map<String, String> props = new HashMap<>();
         if (headers != null) {
