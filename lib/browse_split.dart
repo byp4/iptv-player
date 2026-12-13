@@ -451,6 +451,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         key: ValueKey('grid$_sel$full'),
         controller: full ? _gridCtl : null,
         addAutomaticKeepAlives: false,
+        cacheExtent: 600, // sonraki satırların afişleri önceden yüklensin
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,

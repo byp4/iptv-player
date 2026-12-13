@@ -136,21 +136,26 @@ class ProBadge extends StatelessWidget {
   }
 }
 
+// TMDB afişleri çoğu panelde "original" boyutta gelir (1-3 MB). Izgara için w342 yeter.
+final RegExp _tmdbBig =
+    RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280|w780|w500)/');
+
 Widget posterImg(String? url, {int cacheWidth = 240}) {
   final ph = Container(
     color: const Color(0xFF1B1B25),
     child: const Center(
         child: Icon(Icons.movie_outlined, color: Colors.white24, size: 36)),
   );
-  if (url == null) return ph;
-  return Image.network(
-    url,
+  if (url == null || url.isEmpty) return ph;
+  final u = cacheWidth <= 400 ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/') : url;
+  return Image(
+    image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
     fit: BoxFit.cover,
-    cacheWidth: cacheWidth, // küçük doku = daha az GPU/bellek
     filterQuality: FilterQuality.low,
     gaplessPlayback: true,
     errorBuilder: (_, __, ___) => ph,
-    loadingBuilder: (c, w, p) => p == null ? w : ph,
+    frameBuilder: (c, child, frame, sync) =>
+        (frame == null && !sync) ? ph : child,
   );
 }
 

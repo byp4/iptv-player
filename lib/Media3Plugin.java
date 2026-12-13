@@ -1,0 +1,1121 @@
+package com.iptvplayer.media3;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.LayoutInflater;
+import android.view.Surface;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.ColorInfo;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DecoderCounters;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.audio.AudioCapabilities;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import io.flutter.embedding.engine.plugins.FlutterPlugin;
+import io.flutter.embedding.engine.plugins.activity.ActivityAware;
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
+import io.flutter.plugin.common.EventChannel;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.MethodChannel;
+import io.flutter.plugin.common.StandardMessageCodec;
+import io.flutter.plugin.platform.PlatformView;
+import io.flutter.plugin.platform.PlatformViewFactory;
+import io.flutter.view.TextureRegistry;
+
+/**
+ * IPTV Player icin AndroidX Media3 (ExoPlayer) koprusu.
+ * Tek bir oynatici ornegi tutar; goruntu SurfaceView'a dogrudan cizilir (kopyasiz).
+ */
+@UnstableApi
+public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+
+    private Context appContext;
+    // Flutter Texture modu (platform view'sız): video doğrudan Flutter'ın dokusuna çizilir.
+    private TextureRegistry textures;
+    private TextureRegistry.SurfaceTextureEntry texEntry;
+    private Surface texSurface;
+    // HDR: Flutter yüzeyinin ARKASINA konan gerçek SurfaceView.
+    private android.view.SurfaceView underlay;
+    private boolean texStale = false; // önceki oturum bitti: sıradaki createTexture taze doku üretir
+    private Activity activity;
+    private MethodChannel channel;
+    private EventChannel events;
+    private EventChannel.EventSink sink;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private ExoPlayer player;
+    private String playerKey = "";
+    private boolean liveMode = false;
+    // Arama gibi ekranlarda video decoder'ini durdurmak icin (ses devam eder).
+    private boolean videoEnabled = true;
+    private DefaultHttpDataSource.Factory httpFactory;
+    private final List<PlayerView> views = new ArrayList<>();
+    private String resizeMode = "fit";
+    private long dropped = 0;
+    private String decoderName = "-";
+    private String currentUrl = null;
+    private String audioProblem = "";
+    private String audioDecoder = "-";
+    private boolean hlsTried = false;
+    private long lastRendered = 0;
+    private long lastRenderTime = 0;
+    private double measuredFps = 0;
+    // Film/dizide görüntü gelmiyor mu? (video izi var, ses çalıyor ama hiç kare çizilmiyor)
+    private boolean firstFrame = false;
+    // HDR: son bildirilen durum (-1 bilinmiyor, 0 SDR, 1 HDR) ve teşhis metni.
+    private int lastHdr = -1;
+    // HDR film/dizi: çözücü, SurfaceView (underlay) geçerli yüzeyiyle mi açıldı?
+    private volatile boolean underlayReady = false;
+    private volatile boolean decoderInited = false;
+    private volatile boolean decoderOnUnderlay = false;
+    // Çözücünün GERÇEK çıkış biçiminden (MediaFormat) okunan renk bilgisi: dosya etiketsiz olsa da akıştaki VUI'yi görür.
+    private volatile boolean codecHdr = false;
+    private volatile String codecInfo = "";
+    private android.media.MediaFormat lastOutFmt = null;
+    private String hdrInfo = "";
+    private boolean videoSeen = false;
+    private String videoMime = "";
+    private long noFrameSince = 0;
+    private boolean videoProblemSent = false;
+    private boolean videoUnsupported = false; // video izi var ama hiçbiri çözücüye verilemedi
+    private long videoInitAt = 0; // video çözücü açıldığı an
+    private long readySince = 0; // kesintisiz 'hazır ve çalıyor' penceresi başlangıcı
+    private long readyRendered = 0; // pencerenin başındaki çizilmiş kare sayısı
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            sendPos();
+            checkVideo();
+            main.postDelayed(this, 500);
+        }
+    };
+
+    // ------------------------------------------------------------ eklenti
+
+    @Override
+    public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
+        appContext = binding.getApplicationContext();
+        textures = binding.getTextureRegistry();
+        channel = new MethodChannel(binding.getBinaryMessenger(), "iptv/media3");
+        channel.setMethodCallHandler(this);
+        events = new EventChannel(binding.getBinaryMessenger(), "iptv/media3/events");
+        events.setStreamHandler(this);
+        binding.getPlatformViewRegistry().registerViewFactory("iptv/media3_view", new ViewFactory());
+    }
+
+    @Override
+    public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+        releasePlayer();
+        try {
+            if (texSurface != null) texSurface.release();
+            if (texEntry != null) texEntry.release();
+        } catch (Throwable ignored) {
+        }
+        texSurface = null;
+        texEntry = null;
+        if (channel != null) channel.setMethodCallHandler(null);
+        if (events != null) events.setStreamHandler(null);
+        channel = null;
+        events = null;
+    }
+
+    @Override
+    public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
+        activity = binding.getActivity();
+    }
+
+    @Override
+    public void onDetachedFromActivityForConfigChanges() {
+        activity = null;
+    }
+
+    @Override
+    public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
+        activity = binding.getActivity();
+    }
+
+    @Override
+    public void onDetachedFromActivity() {
+        activity = null;
+    }
+
+    private void keepAwake(boolean on) {
+        if (activity == null) return;
+        if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override
+    public void onListen(Object arguments, EventChannel.EventSink eventSink) {
+        sink = eventSink;
+    }
+
+    @Override
+    public void onCancel(Object arguments) {
+        sink = null;
+    }
+
+    private void emit(Map<String, Object> m) {
+        if (sink != null) sink.success(m);
+    }
+
+    // ------------------------------------------------------------ yontemler
+
+    @Override
+    public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        try {
+            switch (call.method) {
+                case "open": {
+                    videoEnabled = true; // yeni oynatma: video her zaman açık başlar
+                    String url = call.argument("url");
+                    Map<String, String> headers = call.argument("headers");
+                    Boolean live = call.argument("live");
+                    Integer bufMb = call.argument("bufferMb");
+                    String alang = call.argument("audioLang");
+                    String slang = call.argument("subLang");
+                    Integer liveStart = call.argument("liveStartMs");
+                    open(url, headers, live != null && live, bufMb == null ? 64 : bufMb,
+                            alang == null ? "" : alang, slang == null ? "" : slang,
+                            liveStart == null ? 1500 : liveStart);
+                    result.success(null);
+                    break;
+                }
+                case "playPause": {
+                    if (player != null) {
+                        if (player.getPlaybackState() == Player.STATE_ENDED) {
+                            player.seekToDefaultPosition();
+                            player.setPlayWhenReady(true);
+                        } else {
+                            player.setPlayWhenReady(!player.getPlayWhenReady());
+                        }
+                    }
+                    result.success(null);
+                    break;
+                }
+                case "seek": {
+                    Number ms = call.argument("ms");
+                    if (player != null && ms != null) player.seekTo(ms.longValue());
+                    result.success(null);
+                    break;
+                }
+                case "setRate": {
+                    Number r = call.argument("rate");
+                    if (player != null && r != null) player.setPlaybackSpeed(r.floatValue());
+                    result.success(null);
+                    break;
+                }
+                case "selectTrack": {
+                    selectTrack((String) call.argument("type"), (String) call.argument("id"));
+                    result.success(null);
+                    break;
+                }
+                case "setResize": {
+                    String mode = call.argument("mode");
+                    resizeMode = mode == null ? "fit" : mode;
+                    for (PlayerView v : views) applyResize(v);
+                    result.success(null);
+                    break;
+                }
+                case "stats": {
+                    result.success(stats());
+                    break;
+                }
+                case "underlay": {
+                    Boolean on = call.argument("on");
+                    if (on != null && on && activity != null) {
+                        int l = call.argument("l"), t = call.argument("t");
+                        int w = call.argument("w"), h = call.argument("h");
+                        android.widget.FrameLayout.LayoutParams lp =
+                                new android.widget.FrameLayout.LayoutParams(w, h,
+                                        android.view.Gravity.TOP | android.view.Gravity.LEFT);
+                        lp.leftMargin = l;
+                        lp.topMargin = t;
+                        if (underlay == null) {
+                            // Canlı yayına asla dokunma: alt katman yalnızca film/dizide kurulur.
+                            if (liveMode) {
+                                result.success(null);
+                                break;
+                            }
+                            underlay = new android.view.SurfaceView(activity);
+                            underlayReady = false;
+                            underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                                @Override
+                                public void surfaceCreated(android.view.SurfaceHolder holder) {
+                                    underlayReady = true;
+                                    restartOnUnderlayIfNeeded();
+                                }
+
+                                @Override
+                                public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int h) {
+                                }
+
+                                @Override
+                                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                                    underlayReady = false;
+                                }
+                            });
+                            ((android.view.ViewGroup) activity.findViewById(android.R.id.content))
+                                    .addView(underlay, 0, lp);
+                            if (player != null) player.setVideoSurfaceView(underlay);
+                        } else {
+                            underlay.setLayoutParams(lp);
+                        }
+                    } else {
+                        removeUnderlay();
+                    }
+                    result.success(null);
+                    break;
+                }
+                case "createTexture": {
+                    Surface oldSurface = null;
+                    TextureRegistry.SurfaceTextureEntry oldEntry = null;
+                    if (texEntry != null && texStale && textures != null) {
+                        oldSurface = texSurface;
+                        oldEntry = texEntry;
+                        texSurface = null;
+                        texEntry = null;
+                    }
+                    texStale = false;
+                    if (texEntry == null && textures != null) {
+                        texEntry = textures.createSurfaceTexture();
+                        texSurface = new Surface(texEntry.surfaceTexture());
+                    }
+                    if (player != null && texSurface != null && underlay == null) player.setVideoSurface(texSurface);
+                    // Eski dokuyu, oynatıcı yeni yüzeye geçtikten sonra bırak.
+                    try {
+                        if (oldSurface != null) oldSurface.release();
+                        if (oldEntry != null) oldEntry.release();
+                    } catch (Throwable ignored) {
+                    }
+                    result.success(texEntry == null ? null : texEntry.id());
+                    break;
+                }
+                case "setVideoEnabled": {
+                    Boolean on = call.argument("on");
+                    videoEnabled = on == null || on;
+                    if (player != null) {
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
+                                .buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled)
+                                .build());
+                    }
+                    result.success(null);
+                    break;
+                }
+                case "keepAwake": {
+                    Boolean on = call.argument("on");
+                    keepAwake(on != null && on);
+                    result.success(null);
+                    break;
+                }
+                case "stop": {
+                    if (player != null) {
+                        player.stop();
+                        player.clearMediaItems();
+                    }
+                    result.success(null);
+                    break;
+                }
+                case "release": {
+                    releasePlayer();
+                    // Oynatıcı kapanırken arkadaki SurfaceView asılı kalmasın (tüm uygulamayı yavaşlatır).
+                    removeUnderlay();
+                    // Flutter Texture modunda doku uygulama boyunca yaşar: kapanan filmin son karesi
+                    // bir sonraki oturumda görünmesin diye, bir sonraki createTexture'da taze doku verilir.
+                    texStale = true;
+                    result.success(null);
+                    break;
+                }
+                default:
+                    result.notImplemented();
+            }
+        } catch (Throwable t) {
+            result.error("media3", String.valueOf(t.getMessage()), null);
+        }
+    }
+
+    // ------------------------------------------------------------ oynatici
+
+    private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
+        releasePlayer();
+        liveMode = live;
+        dropped = 0;
+        decoderName = "-";
+
+        // Ses her zaman PCM'e çözülür (AC3/E-AC3/DTS HDMI'dan TV'ye ham gönderilmez):
+        // ham gönderimde Android ses seviyesi işlemez (Mi Box 1. kademede bile yüksek çıkar).
+        DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext) {
+            @Override
+            protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput,
+                                               boolean enableAudioTrackPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build();
+            }
+        }
+                // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                .setEnableDecoderFallback(true)
+                // MPEG-4 Part 2 (XviD/DivX, "mp4v-es"): Amlogic donanım çözücüsü görüntü vermiyor/takılıyor.
+                // Yazılım çözücü (OMX.google / c2.android) öne alınır; SD videoda işlemciye yük olmaz.
+                // Yazılım çözücü açılamazsa çözücü yedeği donanıma geçer.
+                .setMediaCodecSelector((mimeType, requiresSecure, requiresTunneling) -> {
+                    List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
+                            .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
+                    if (!MimeTypes.VIDEO_MP4V.equals(mimeType) || all.size() < 2) return all;
+                    List<MediaCodecInfo> out = new ArrayList<>();
+                    for (MediaCodecInfo i : all) if (i.softwareOnly) out.add(i);
+                    for (MediaCodecInfo i : all) if (!i.softwareOnly) out.add(i);
+                    return out;
+                })
+                // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) kare düşürmeyi azaltır.
+                .forceEnableMediaCodecAsynchronousQueueing();
+
+        int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
+        // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
+        int afterRebuffer = Math.round(liveStartMs * 1.5f);
+        int liveMin = Math.max(10000, afterRebuffer);
+        int liveMax = Math.max(30000, liveMin + 10000);
+        DefaultLoadControl lc = live
+                ? new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(liveMin, liveMax, liveStartMs, afterRebuffer)
+                        .setTargetBufferBytes(maxBytes)
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build()
+                : new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(20000, 60000, 2000, 5000)
+                        .setTargetBufferBytes(maxBytes)
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build();
+
+        httpFactory = new DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(12000)
+                .setReadTimeoutMs(live ? 10000 : 15000)
+                .setUserAgent("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36");
+
+        // Canli MPEG-TS: yalnizca gercek (IDR) anahtar karelerden baslanir. IDR olmayan kareleri
+        // anahtar kare saymak, kare atlandiginda goruntunun blok blok bozulmasina yol aciyordu.
+        DefaultExtractorsFactory extractors = new DefaultExtractorsFactory();
+
+        DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(
+                new DefaultDataSource.Factory(appContext, httpFactory), extractors);
+        msf.setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(6));
+
+        player = new ExoPlayer.Builder(appContext, rf)
+                .setMediaSourceFactory(msf)
+                .setLoadControl(lc)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(), true)
+                .setHandleAudioBecomingNoisy(false)
+                .build();
+
+        TrackSelectionParameters.Builder tp = player.getTrackSelectionParameters().buildUpon();
+        if (!alang.isEmpty()) tp.setPreferredAudioLanguage(alang);
+        if (!slang.isEmpty()) tp.setPreferredTextLanguage(slang);
+        tp.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled);
+        // Çözücünün çıkış biçimi (renk aktarımı / standart) her karede değil, biçim değişince okunur.
+        player.setVideoFrameMetadataListener(new VideoFrameMetadataListener() {
+            @Override
+            public void onVideoFrameAboutToBeRendered(long presentationTimeUs, long releaseTimeNs,
+                                                      Format format, android.media.MediaFormat mf) {
+                if (mf == null || mf == lastOutFmt) return;
+                lastOutFmt = mf;
+                try {
+                    int tr = mf.containsKey(android.media.MediaFormat.KEY_COLOR_TRANSFER)
+                            ? mf.getInteger(android.media.MediaFormat.KEY_COLOR_TRANSFER) : -1;
+                    int st = mf.containsKey(android.media.MediaFormat.KEY_COLOR_STANDARD)
+                            ? mf.getInteger(android.media.MediaFormat.KEY_COLOR_STANDARD) : -1;
+                    boolean hasStatic = mf.containsKey(android.media.MediaFormat.KEY_HDR_STATIC_INFO);
+                    boolean h = tr == android.media.MediaFormat.COLOR_TRANSFER_ST2084
+                            || tr == android.media.MediaFormat.COLOR_TRANSFER_HLG || hasStatic;
+                    codecInfo = "out(transfer=" + tr + " std=" + st + (hasStatic ? " static" : "") + ")";
+                    if (h != codecHdr) {
+                        codecHdr = h;
+                        main.post(new Runnable() {
+                            public void run() { emitHdrIfChanged(); }
+                        });
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        player.setTrackSelectionParameters(tp.build());
+
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onRenderedFirstFrame() {
+                firstFrame = true;
+                emitHdrIfChanged();
+            }
+
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                emitState();
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                emitState();
+            }
+
+            @Override
+            public void onTracksChanged(@NonNull Tracks tracks) {
+                emitTracks();
+                emitHdrIfChanged();
+            }
+
+            // Flutter Texture modunda PlayerView'ın SubtitleView'ı yok: metin altyazıları Flutter'a gider.
+            @Override
+            public void onCues(@NonNull CueGroup cueGroup) {
+                StringBuilder sb = new StringBuilder();
+                for (Cue c : cueGroup.cues) {
+                    if (c.text == null) continue;
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(c.text.toString());
+                }
+                Map<String, Object> m = new HashMap<>();
+                m.put("t", "cues");
+                m.put("text", sb.toString());
+                emit(m);
+            }
+
+            @Override
+            public void onVideoSizeChanged(@NonNull VideoSize size) {
+                Map<String, Object> m = new HashMap<>();
+                m.put("t", "size");
+                boolean hdr = currentHdr();
+                lastHdr = hdr ? 1 : 0;
+                m.put("hdr", hdr);
+                m.put("w", size.width);
+                m.put("h", size.height);
+                m.put("par", (double) size.pixelWidthHeightRatio);
+                emit(m);
+            }
+
+            @Override
+            public void onPlayerError(@NonNull PlaybackException e) {
+                if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && player != null) {
+                    player.seekToDefaultPosition();
+                    player.prepare();
+                    return;
+                }
+                // Uzantisiz adres aslinda HLS (m3u8) olabilir: bir kez HLS olarak dene.
+                if (e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                        && !hlsTried && currentUrl != null && player != null) {
+                    hlsTried = true;
+                    player.setMediaItem(new MediaItem.Builder()
+                            .setUri(currentUrl)
+                            .setMimeType(MimeTypes.APPLICATION_M3U8)
+                            .build());
+                    player.prepare();
+                    player.setPlayWhenReady(true);
+                    return;
+                }
+                Map<String, Object> m = new HashMap<>();
+                m.put("t", "error");
+                m.put("code", e.errorCode);
+                m.put("msg", e.getErrorCodeName() + ": " + e.getMessage());
+                emit(m);
+            }
+        });
+
+        player.addAnalyticsListener(new AnalyticsListener() {
+            public void onDroppedVideoFrames(AnalyticsListener.EventTime eventTime, int droppedFrames, long elapsedMs) {
+                dropped += droppedFrames;
+            }
+
+            public void onAudioDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
+                                                  long initializedTimestampMs, long initializationDurationMs) {
+                audioDecoder = name;
+            }
+
+            public void onVideoInputFormatChanged(AnalyticsListener.EventTime eventTime, Format format,
+                                                  androidx.media3.exoplayer.DecoderReuseEvaluation reuse) {
+                emitHdrIfChanged();
+            }
+
+            public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
+                                                  long initializedTimestampMs, long initializationDurationMs) {
+                decoderName = name;
+                videoInitAt = SystemClock.uptimeMillis();
+                decoderInited = true;
+                decoderOnUnderlay = underlay != null && underlayReady;
+            }
+        });
+
+        for (PlayerView v : views) v.setPlayer(player);
+        if (underlay != null) player.setVideoSurfaceView(underlay);
+        else if (views.isEmpty() && texSurface != null) player.setVideoSurface(texSurface);
+        main.removeCallbacks(ticker);
+        main.postDelayed(ticker, 500);
+    }
+
+    /**
+     * HDR film/dizi: çözücü Flutter dokusuyla açıldıysa (HDR bilgisi ancak ilk karelerde belli olur)
+     * yüzeyi çalışırken değiştirmek çözücüyü HDR moduna almaz. Bu yüzden SurfaceView hazır olunca
+     * oynatma kaldığı yerden yeniden hazırlanır; çözücü baştan SurfaceView ile kurulur.
+     */
+    private void restartOnUnderlayIfNeeded() {
+        if (player == null || liveMode || underlay == null || !underlayReady) return;
+        if (!decoderInited || decoderOnUnderlay) return;
+        int st = player.getPlaybackState();
+        if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return;
+        long pos = player.getCurrentPosition();
+        boolean play = player.getPlayWhenReady();
+        decoderInited = false;
+        decoderOnUnderlay = false;
+        lastOutFmt = null;
+        player.stop();
+        player.prepare();
+        player.seekTo(pos);
+        player.setPlayWhenReady(play);
+    }
+
+    private void removeUnderlay() {
+        if (underlay == null) return;
+        if (player != null) {
+            player.clearVideoSurfaceView(underlay);
+            if (texSurface != null) player.setVideoSurface(texSurface);
+        }
+        android.view.ViewParent p = underlay.getParent();
+        if (p instanceof android.view.ViewGroup) ((android.view.ViewGroup) p).removeView(underlay);
+        underlay = null;
+    }
+
+    private void releasePlayer() {
+        main.removeCallbacks(ticker);
+        for (PlayerView v : views) v.setPlayer(null);
+        if (player != null) {
+            try {
+                player.release();
+            } catch (Throwable ignored) {
+            }
+            player = null;
+        }
+        playerKey = "";
+    }
+
+    private void open(String url, Map<String, String> headers, boolean live, int bufMb,
+                      String alang, String slang, int liveStartMs) {
+        if (url == null) return;
+        String key = live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
+        if (live) removeUnderlay(); // canlıda her zaman Flutter Texture
+        if (player == null || !key.equals(playerKey)) {
+            buildPlayer(live, bufMb, alang, slang, liveStartMs);
+            playerKey = key;
+        }
+        decoderInited = false;
+        decoderOnUnderlay = false;
+        // Basliklar (User-Agent dahil) bir sonraki yuklemelere uygulanir.
+        Map<String, String> props = new HashMap<>();
+        if (headers != null) {
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                if ("User-Agent".equalsIgnoreCase(e.getKey())) {
+                    httpFactory.setUserAgent(e.getValue());
+                } else {
+                    props.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        httpFactory.setDefaultRequestProperties(props);
+
+        MediaItem.Builder mib = new MediaItem.Builder().setUri(url);
+        if (url.toLowerCase().contains(".m3u8")) mib.setMimeType(MimeTypes.APPLICATION_M3U8);
+        if (live) {
+            mib.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                    .setMinPlaybackSpeed(1.0f)
+                    .setMaxPlaybackSpeed(1.0f)
+                    .build());
+        }
+        dropped = 0;
+        audioProblem = "";
+        audioDecoder = "-";
+        currentUrl = url;
+        hlsTried = url.toLowerCase().contains(".m3u8");
+        lastRendered = 0;
+        lastRenderTime = 0;
+        measuredFps = 0;
+        firstFrame = false;
+        lastHdr = -1;
+        hdrInfo = "";
+        codecHdr = false;
+        codecInfo = "";
+        lastOutFmt = null;
+        videoSeen = false;
+        videoMime = "";
+        noFrameSince = 0;
+        videoProblemSent = false;
+        videoUnsupported = false;
+        videoInitAt = 0;
+        readySince = 0;
+        readyRendered = 0;
+        player.setPlaybackSpeed(1.0f);
+        player.setMediaItem(mib.build());
+        player.prepare();
+        player.setPlayWhenReady(true);
+    }
+
+    private void emitState() {
+        if (player == null) return;
+        int st = player.getPlaybackState();
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "state");
+        m.put("playing", player.getPlayWhenReady() && st != Player.STATE_ENDED);
+        m.put("buffering", st == Player.STATE_BUFFERING);
+        m.put("ended", st == Player.STATE_ENDED);
+        emit(m);
+    }
+
+    private void sendPos() {
+        if (player == null || sink == null) return;
+        long d = player.getDuration();
+        if (d == C.TIME_UNSET || d < 0 || player.isCurrentMediaItemLive()) d = 0;
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "pos");
+        m.put("p", Math.max(0L, player.getCurrentPosition()));
+        m.put("d", d);
+        m.put("b", Math.max(0L, player.getBufferedPosition()));
+        emit(m);
+    }
+
+    // ------------------------------------------------------------ izler
+
+    private String titleOf(Format f, int type) {
+        List<String> parts = new ArrayList<>();
+        if (f.label != null && !f.label.isEmpty()) parts.add(f.label);
+        if (type == C.TRACK_TYPE_AUDIO) {
+            String codec = shortMime(f.sampleMimeType);
+            if (!codec.isEmpty()) parts.add(codec);
+            if (f.channelCount > 0) {
+                parts.add(f.channelCount == 6 ? "5.1" : (f.channelCount == 8 ? "7.1" : f.channelCount + "ch"));
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) sb.append(" ");
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------ HDR tespiti
+
+    /** Tek bir video biçiminin HDR olup olmadığına karar verir; nedeni info'ya yazar. */
+    private boolean formatIsHdr(Format f, StringBuilder info) {
+        if (f == null) return false;
+        ColorInfo ci = f.colorInfo;
+        int tr = ci == null ? Format.NO_VALUE : ci.colorTransfer;
+        int cs = ci == null ? Format.NO_VALUE : ci.colorSpace;
+        int bd = ci == null ? Format.NO_VALUE : ci.lumaBitdepth;
+        String codecs = f.codecs == null ? "" : f.codecs.toLowerCase();
+        String mime = f.sampleMimeType == null ? "" : f.sampleMimeType;
+        info.append("mime=").append(shortMime(mime)).append(" codecs=").append(codecs.isEmpty() ? "-" : codecs)
+                .append(" transfer=").append(tr).append(" space=").append(cs).append(" bit=").append(bd);
+        // 1) Açık HDR işareti.
+        if (tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG) return true;
+        // 2) Dolby Vision (profil 5 ayrı mime, profil 7/8 hevc içinde dvh1/dvhe).
+        if ("video/dolby-vision".equals(mime) || codecs.startsWith("dvh1") || codecs.startsWith("dvhe")
+                || codecs.startsWith("dav1")) return true;
+        // 3) Açıkça SDR işaretli ve geniş renk uzayı değilse: SDR (10 bit SDR dahil).
+        boolean explicitSdr = tr == C.COLOR_TRANSFER_SDR || tr == C.COLOR_TRANSFER_GAMMA_2_2
+                || tr == C.COLOR_TRANSFER_LINEAR;
+        if (explicitSdr && cs != C.COLOR_SPACE_BT2020) return false;
+        // 4) BT.2020 renk uzayı: HDR kabul edilir.
+        if (cs == C.COLOR_SPACE_BT2020) return true;
+        // 5) Transfer bilinmiyor: 10 bit içerik HDR sayılır (HEVC Main10, VP9 profil 2/3, AV1 10 bit).
+        boolean ten = (bd != Format.NO_VALUE && bd > 8)
+                || codecs.startsWith("hvc1.2") || codecs.startsWith("hev1.2")
+                || codecs.startsWith("vp09.02") || codecs.startsWith("vp09.03")
+                || codecs.startsWith("vp9.2") || codecs.startsWith("vp9.3")
+                || (codecs.startsWith("av01") && codecs.matches("^av01\\.\\d\\.\\d+[mh]\\.1[02].*"));
+        return ten;
+    }
+
+    /** Çalan videonun HDR olup olmadığı: önce çözücü biçimi, yoksa seçili video izi. */
+    private boolean currentHdr() {
+        if (player == null) return false;
+        StringBuilder info = new StringBuilder();
+        boolean hdr = formatIsHdr(player.getVideoFormat(), info);
+        if (!hdr) {
+            try {
+                for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+                    if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+                    for (int i = 0; i < g.length; i++) {
+                        if (!g.isTrackSelected(i)) continue;
+                        StringBuilder t = new StringBuilder();
+                        if (formatIsHdr(g.getTrackFormat(i), t)) {
+                            hdr = true;
+                            info.setLength(0);
+                            info.append(t);
+                        } else if (info.length() == 0) {
+                            info.append(t);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (codecHdr) hdr = true;
+        hdrInfo = info.toString() + (codecInfo.isEmpty() ? "" : " " + codecInfo);
+        return hdr;
+    }
+
+    /** HDR durumu değiştiyse Dart'a haber verir (video boyutu değişmese de). */
+    private void emitHdrIfChanged() {
+        boolean hdr = currentHdr();
+        int v = hdr ? 1 : 0;
+        if (v == lastHdr) return;
+        lastHdr = v;
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "hdr");
+        m.put("hdr", hdr);
+        emit(m);
+    }
+
+    private String shortMime(String mime) {
+        if (mime == null) return "";
+        switch (mime) {
+            case MimeTypes.AUDIO_AC3: return "AC3";
+            case MimeTypes.AUDIO_E_AC3: return "E-AC3";
+            case MimeTypes.AUDIO_AAC: return "AAC";
+            case MimeTypes.AUDIO_MPEG: return "MP3";
+            case MimeTypes.AUDIO_DTS: return "DTS";
+            case MimeTypes.AUDIO_OPUS: return "Opus";
+            case MimeTypes.VIDEO_H264: return "h264";
+            case MimeTypes.VIDEO_H265: return "hevc";
+            case MimeTypes.VIDEO_VP9: return "vp9";
+            case MimeTypes.VIDEO_AV1: return "av1";
+            case MimeTypes.VIDEO_MPEG2: return "mpeg2";
+            default: return mime.substring(mime.indexOf('/') + 1);
+        }
+    }
+
+    // Film/dizide: video izi var, oynatma hazır ve çalıyor ama 4 sn'dir tek kare bile çizilmedi
+    // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez).
+    private void checkVideo() {
+        if (player == null || liveMode || videoProblemSent || !videoSeen) return;
+        long now = SystemClock.uptimeMillis();
+        boolean playing = player.getPlayWhenReady();
+        boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
+
+        // (1) Asıl kontrol: oynatma "hazır ve çalıyor" iken ekrana gerçekten kare çizilmiyor mu?
+        // Ses geldiği için oynatıcı çalışıyor görünür; ama çözücü kare vermiyorsa görüntü yoktur.
+        // (İlk kare bir kez çizilmiş olsa bile, sonrası gelmiyorsa yakalanır.)
+        DecoderCounters dc = player.getVideoDecoderCounters();
+        long rendered = 0;
+        if (dc != null) {
+            dc.ensureUpdated();
+            rendered = dc.renderedOutputBufferCount;
+        }
+        if (!ready) {
+            readySince = 0;
+        } else if (readySince == 0) {
+            readySince = now;
+            readyRendered = rendered;
+        } else if (now - readySince >= 2500) {
+            Format vf = player.getVideoFormat();
+            double src = (vf == null || vf.frameRate <= 0) ? 24.0 : Math.min(vf.frameRate, 30.0);
+            int h = vf == null ? 0 : vf.height;
+            double secs = (now - readySince) / 1000.0;
+            long got = rendered - readyRendered;
+            // SD/HD'de beklenen kare sayısının dörtte birinden azsa bozuk say; daha büyük
+            // videoda (4K) yalnızca neredeyse hiç kare yoksa (yavaş cihaz ile karıştırma).
+            double need = (h > 0 && h <= 1080) ? Math.max(2.0, src * secs * 0.25) : 2.0;
+            if (got < need) {
+                sendVideoProblem();
+                return;
+            }
+            // Sağlıklı: pencereyi kaydır (sonradan donarsa da yakalanır).
+            readySince = now;
+            readyRendered = rendered;
+        }
+
+        // (2) Çözücü açıldı ama 5 sn'dir tek kare çizilmedi (durumdan bağımsız).
+        if (!firstFrame && videoInitAt != 0) {
+            if (!playing) {
+                videoInitAt = now;
+            } else if (now - videoInitAt >= 5000) {
+                sendVideoProblem();
+            }
+        }
+
+        // (3) Çözücü açık, oynatma istendi, ama 7 sn'dir (neredeyse) hiç kare çizilmedi: durum "yükleniyor"
+        // kalsa da, ilk kare bir kez çizilmiş olsa da yakalanır (XviD/MPEG-4 gibi bozuk çıkışlar).
+        // Çözücü ancak veri geldikten sonra açıldığı için bu, yavaş ağ ile karışmaz.
+        if (firstFrame && videoInitAt != 0) {
+            if (!playing) {
+                videoInitAt = now;
+            } else if (now - videoInitAt >= 7000 && rendered < 2) {
+                sendVideoProblem();
+            }
+        }
+    }
+
+    private void sendVideoProblem() {
+        videoProblemSent = true;
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "videoProblem");
+        m.put("mime", videoMime);
+        Format vf = player == null ? null : player.getVideoFormat();
+        m.put("h", vf == null ? 0 : vf.height);
+        emit(m);
+    }
+
+    private void emitTracks() {
+        if (player == null) return;
+        List<Map<String, Object>> audio = new ArrayList<>();
+        List<Map<String, Object>> text = new ArrayList<>();
+        List<Tracks.Group> groups = player.getCurrentTracks().getGroups();
+        boolean audioSeen = false;
+        boolean audioSelected = false;
+        String audioMime = "";
+        int videoGroups = 0;
+        boolean videoSelected = false;
+        int videoH = 0;
+        for (int gi = 0; gi < groups.size(); gi++) {
+            Tracks.Group g = groups.get(gi);
+            int type = g.getType();
+            if (type == C.TRACK_TYPE_VIDEO && g.length > 0) {
+                videoSeen = true;
+                videoGroups++;
+                if (g.isSelected()) videoSelected = true;
+                if (videoH == 0) videoH = g.getTrackFormat(0).height;
+                if (videoMime.isEmpty()) videoMime = shortMime(g.getTrackFormat(0).sampleMimeType);
+                continue;
+            }
+            if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) continue;
+            for (int ti = 0; ti < g.length; ti++) {
+                Format f = g.getTrackFormat(ti);
+                if (type == C.TRACK_TYPE_AUDIO) {
+                    audioSeen = true;
+                    if (audioMime.isEmpty()) audioMime = shortMime(f.sampleMimeType);
+                    if (g.isTrackSelected(ti)) audioSelected = true;
+                }
+                if (!g.isTrackSupported(ti, true)) continue;
+                Map<String, Object> t = new HashMap<>();
+                t.put("id", gi + ":" + ti);
+                t.put("title", titleOf(f, type));
+                t.put("lang", f.language == null ? "" : f.language);
+                t.put("sel", g.isTrackSelected(ti));
+                if (type == C.TRACK_TYPE_AUDIO) audio.add(t); else text.add(t);
+            }
+        }
+        // Ses parçası var ama hiçbiri çalınmıyor: cihaz bu ses biçimini çözemiyor (sessiz yayın).
+        audioProblem = (audioSeen && !audioSelected) ? audioMime : "";
+        // Video izi var ama hiçbiri seçilmedi (cihazda bu biçim için çözücü yok): ses çalar, görüntü gelmez.
+        videoUnsupported = videoGroups > 0 && !videoSelected && videoEnabled;
+        if (videoUnsupported && !videoProblemSent) {
+            videoProblemSent = true;
+            Map<String, Object> vp = new HashMap<>();
+            vp.put("t", "videoProblem");
+            vp.put("mime", videoMime);
+            vp.put("h", videoH);
+            emit(vp);
+        }
+        Map<String, Object> m = new HashMap<>();
+        m.put("t", "tracks");
+        m.put("audio", audio);
+        m.put("text", text);
+        m.put("audioProblem", audioProblem);
+        emit(m);
+    }
+
+    private void selectTrack(String type, String id) {
+        if (player == null || type == null || id == null) return;
+        int tt = "audio".equals(type) ? C.TRACK_TYPE_AUDIO : C.TRACK_TYPE_TEXT;
+        TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon();
+        if ("no".equals(id)) {
+            b.setTrackTypeDisabled(tt, true);
+        } else if ("auto".equals(id)) {
+            b.setTrackTypeDisabled(tt, false);
+            b.clearOverridesOfType(tt);
+        } else {
+            String[] p = id.split(":");
+            if (p.length != 2) return;
+            int gi = Integer.parseInt(p[0]);
+            int ti = Integer.parseInt(p[1]);
+            List<Tracks.Group> groups = player.getCurrentTracks().getGroups();
+            if (gi < 0 || gi >= groups.size()) return;
+            Tracks.Group g = groups.get(gi);
+            b.setTrackTypeDisabled(tt, false);
+            b.setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), ti));
+        }
+        player.setTrackSelectionParameters(b.build());
+    }
+
+    // ------------------------------------------------------------ bilgi
+
+    private boolean ffmpegAvailable() {
+        try {
+            Class.forName("androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer");
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private double snapFps(double f) {
+        double[] common = {23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
+        for (double c : common) {
+            if (Math.abs(f - c) / c < 0.025) return c;
+        }
+        return 0;
+    }
+
+    private Map<String, Object> stats() {
+        Map<String, Object> m = new HashMap<>();
+        if (player == null) return m;
+        Format vf = player.getVideoFormat();
+        Format af = player.getAudioFormat();
+        m.put("decoder", decoderName);
+        m.put("codec", vf == null ? "-" : shortMime(vf.sampleMimeType));
+        m.put("w", vf == null ? 0 : vf.width);
+        m.put("h", vf == null ? 0 : vf.height);
+        double fmtFps = vf == null || vf.frameRate <= 0 ? 0.0 : (double) vf.frameRate;
+        long dropCount = dropped;
+        DecoderCounters dc = player.getVideoDecoderCounters();
+        if (dc != null) {
+            dc.ensureUpdated();
+            long now = SystemClock.elapsedRealtime();
+            long r = dc.renderedOutputBufferCount;
+            if (lastRenderTime > 0 && now - lastRenderTime >= 900) {
+                measuredFps = (r - lastRendered) * 1000.0 / (now - lastRenderTime);
+                lastRendered = r;
+                lastRenderTime = now;
+            } else if (lastRenderTime == 0) {
+                lastRendered = r;
+                lastRenderTime = now;
+            }
+            dropCount = Math.max(dropCount, dc.droppedBufferCount);
+        }
+        m.put("fps", measuredFps > 0 ? measuredFps : fmtFps);
+        m.put("srcfps", fmtFps > 0 ? fmtFps : snapFps(measuredFps));
+        m.put("dropped", dropCount);
+        m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
+        m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
+        m.put("aunsup", audioProblem);
+        m.put("vunsup", videoUnsupported ? (videoMime.isEmpty() ? "?" : videoMime) : "");
+        m.put("adec", audioDecoder);
+        m.put("ffmpeg", ffmpegAvailable());
+        m.put("vfmt", vf == null ? "" : shortMime(vf.sampleMimeType));
+        m.put("hdr", currentHdr());
+        m.put("hdrinfo", hdrInfo);
+        m.put("acodec", af == null ? "" : shortMime(af.sampleMimeType).toLowerCase().replace("-", ""));
+        m.put("asr", af == null || af.sampleRate <= 0 ? 0 : af.sampleRate);
+        m.put("live", liveMode);
+        String ps = "?";
+        switch (player.getPlaybackState()) {
+            case Player.STATE_IDLE: ps = "boşta"; break;
+            case Player.STATE_BUFFERING: ps = "yükleniyor"; break;
+            case Player.STATE_READY: ps = "hazır"; break;
+            case Player.STATE_ENDED: ps = "bitti"; break;
+        }
+        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı"));
+        m.put("ff", firstFrame);
+        return m;
+    }
+
+    // ------------------------------------------------------------ gorunum
+
+    private void applyResize(PlayerView v) {
+        int mode = AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        if ("fill".equals(resizeMode)) mode = AspectRatioFrameLayout.RESIZE_MODE_FILL;
+        else if ("zoom".equals(resizeMode)) mode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+        v.setResizeMode(mode);
+    }
+
+    private class ViewFactory extends PlatformViewFactory {
+        ViewFactory() {
+            super(StandardMessageCodec.INSTANCE);
+        }
+
+        @NonNull
+        @Override
+        public PlatformView create(Context context, int viewId, @Nullable Object args) {
+            boolean tex = false;
+            if (args instanceof Map) {
+                Object r = ((Map<?, ?>) args).get("resize");
+                if (r instanceof String) resizeMode = (String) r;
+                Object t = ((Map<?, ?>) args).get("texture");
+                if (t instanceof Boolean) tex = (Boolean) t;
+            }
+            return new Media3View(context, tex);
+        }
+    }
+
+    private class Media3View implements PlatformView {
+        private final PlayerView pv;
+
+        Media3View(Context context, boolean texture) {
+            // texture=true: TextureView (Flutter ile uyumlu, eski/zayıf TV kutularında akıcı olabilir).
+            pv = (PlayerView) LayoutInflater.from(context).inflate(
+                    texture ? R.layout.media3_player_view_texture : R.layout.media3_player_view, null);
+            pv.setFocusable(false);
+            pv.setFocusableInTouchMode(false);
+            pv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            pv.setKeepContentOnPlayerReset(true); // yeniden açılırken son kare kalsın (siyah ekran/titreme yok)
+            pv.setKeepScreenOn(true); // yayın izlerken ekran kapanmasın / kilitlenmesin
+            applyResize(pv);
+            views.add(pv);
+            if (player != null) pv.setPlayer(player);
+        }
+
+        @Override
+        public View getView() {
+            return pv;
+        }
+
+        @Override
+        public void dispose() {
+            views.remove(pv);
+            pv.setPlayer(null);
+        }
+    }
+}
