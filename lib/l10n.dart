@@ -734,7 +734,6 @@ const Map<String, String> _kEn = {
   "Yok": "None",
   "EPG saat farkı": "EPG time offset",
   "Rehber gerçek yayından ileride ise (sırası gelmemiş program \"şimdi\" görünüyorsa) eksi değer ver.": "If the guide is ahead of the real broadcast (an upcoming program shows as \"now\"), use a negative value.",
-  "Profil değiştir": "Switch profile",
   "EPG'yi yenile": "Refresh EPG",
   "Rehberi baştan indirir ve işler": "Re-downloads and processes the guide from scratch",
   "EPG yenileniyor, birkaç dakika sürebilir…": "Refreshing the EPG, this may take a few minutes…",
