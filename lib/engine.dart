@@ -364,7 +364,8 @@ class Media3Engine implements PEngine {
       'buffer': m['buffer'] ?? '-',
       'ach': m['ach'] ?? '0',
       'vfmt': m['vfmt'] ?? '',
-      'hdr': (m['hdr'] == 'true' || _isHdr.value || _hdrHint) ? '1' : '0',
+      // Rozet yalnızca gerçek tespite dayanır (çözücü/format); addaki "HDR" yazısı sayılmaz.
+      'hdr': (m['hdr'] == 'true' || _isHdr.value) ? '1' : '0',
       'hdrinfo': m['hdrinfo'] ?? '',
       'acodec': m['acodec'] ?? '',
       'asr': m['asr'] ?? '0',

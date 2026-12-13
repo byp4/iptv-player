@@ -1704,7 +1704,7 @@ class _PlayerPageState extends State<PlayerPage> {
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white)),
                         ),
-                      if (_hdrOn) _vodPill('HDR', u),
+                      if (_hdrOn && !_live) _vodPill('HDR', u), // canlıda HDR rozeti gösterilmez
                       if (quality.isNotEmpty) _vodPill(quality, u),
                       if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
                       if (audio.isNotEmpty) _vodPill(audio, u),
