@@ -758,6 +758,147 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
     return KeyEventResult.handled;
   }
 
+  // --- Önek ile toplu seçim (ör. DE, AU, TR) ---
+  static final RegExp _pfxLead = RegExp(r'^[^\p{L}\p{N}]+', unicode: true);
+  static final RegExp _pfxTok = RegExp(r'^[\p{L}\p{N}]+', unicode: true);
+  static final RegExp _alnum = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+  // Baştaki simge/ayraçları atar: "|TR| Spor", "🇩🇪 DE ☀ Film" -> "TR| Spor", "DE ☀ Film".
+  String _core(String g) => g.replaceFirst(_pfxLead, '').toUpperCase();
+
+  List<String> _parsePrefixes(String t) => t
+      .toUpperCase()
+      .split(RegExp(r'[,;\s]+'))
+      .where((e) => e.isNotEmpty)
+      .toList();
+
+  // Kısa önekler (<=3 harf, ör. TR/DE) kelime sınırı ister: "DE" -> "DEUTSCH"i yakalamaz.
+  bool _matches(String g, List<String> ps) {
+    final c = _core(g);
+    for (final p in ps) {
+      if (!c.startsWith(p)) continue;
+      if (p.length > 3 || c.length == p.length) return true;
+      if (!_alnum.hasMatch(c[p.length])) return true;
+    }
+    return false;
+  }
+
+  Future<void> _prefixDialog() async {
+    final lock = widget.kind == null;
+    final counts = <String, int>{};
+    for (final g in _groups) {
+      final m = _pfxTok.firstMatch(_core(g));
+      if (m != null) {
+        final k = m.group(0)!;
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
+    }
+    final keys = counts.keys.where((k) => counts[k]! >= 2).toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    final ctl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dc) => StatefulBuilder(builder: (dc, setD) {
+        final ps = _parsePrefixes(ctl.text);
+        final n = ps.isEmpty ? 0 : _groups.where((g) => _matches(g, ps)).length;
+        return AlertDialog(
+          title: const Text('Önek ile kategori seç'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: ctl,
+                    autofocus: true,
+                    decoration:
+                        InputDecoration(hintText: tr('Önek (örn. DE, AU, TR)')),
+                    onChanged: (_) => setD(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Eşleşen: $n kategori',
+                      style: const TextStyle(color: Colors.white70)),
+                  if (keys.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Algılanan önekler',
+                        style: TextStyle(color: Colors.white54)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final k in keys.take(60))
+                          ActionChip(
+                            label: Text('$k (${counts[k]})'),
+                            backgroundColor:
+                                ps.contains(k) ? kAccent.withOpacity(0.45) : null,
+                            onPressed: () {
+                              final cur = _parsePrefixes(ctl.text);
+                              if (!cur.remove(k)) cur.add(k);
+                              ctl.text = cur.join(', ');
+                              ctl.selection = TextSelection.collapsed(
+                                  offset: ctl.text.length);
+                              setD(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: ps.isEmpty
+                  ? null
+                  : () {
+                      setState(() =>
+                          _sel.addAll(_groups.where((g) => _matches(g, ps))));
+                      Navigator.pop(dc);
+                    },
+              child: Text(lock ? 'Bunları kilitle' : 'Bunları işaretle (gizle)'),
+            ),
+            TextButton(
+              onPressed: ps.isEmpty
+                  ? null
+                  : () {
+                      setState(() =>
+                          _sel.removeWhere((g) => _matches(g, ps)));
+                      Navigator.pop(dc);
+                    },
+              child: Text(lock
+                  ? 'Bunların kilidini kaldır'
+                  : 'Bunların işaretini kaldır (göster)'),
+            ),
+            TextButton(
+              onPressed: ps.isEmpty
+                  ? null
+                  : () {
+                      setState(() {
+                        _sel
+                          ..clear()
+                          ..addAll(_groups.where((g) => !_matches(g, ps)));
+                      });
+                      Navigator.pop(dc);
+                    },
+              child: Text(lock
+                  ? 'Sadece bunlar açık kalsın (diğerlerini kilitle)'
+                  : 'Sadece bunları göster (diğerlerini gizle)'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dc),
+              child: const Text('Vazgeç'),
+            ),
+          ],
+        );
+      }),
+    );
+    ctl.dispose();
+  }
+
   List<String> _loadGroups() {
     final seen = <String>{};
     final l = <String>[];
@@ -780,6 +921,11 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
           scrolledUnderElevation: 0,
           title: Text(widget.title),
           actions: [
+            IconButton(
+              tooltip: tr('Önek ile işaretle'),
+              icon: const Icon(Icons.filter_alt_outlined),
+              onPressed: _prefixDialog,
+            ),
             IconButton(
               tooltip: tr('Tümünü işaretle'),
               icon: const Icon(Icons.select_all),

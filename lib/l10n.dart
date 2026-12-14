@@ -106,6 +106,9 @@ String _trDyn(String s) {
   }
 
   // --- yeni: dinamik metinler ---
+  if ((r = _pre(s, 'Eşleşen: ')) != null && s.endsWith(' kategori')) {
+    return 'Matches: ${r!.substring(0, r!.length - ' kategori'.length)} categories';
+  }
   if ((r = _pre(s, 'Canlı Yayınlar\n')) != null) {
     return 'Live TV\n${r!.replaceAll(' Kanal • Yayın Akışı', ' Channels • Schedule')}';
   }
@@ -817,6 +820,16 @@ const Map<String, String> _kEn = {
   "Baştan başlat (Tamam)": "Start over (OK)",
   "Baştan başlat ▼": "Start over ▼",
   "CANLI": "LIVE",
+  "Önek ile işaretle": "Select by prefix",
+  "Önek ile kategori seç": "Select categories by prefix",
+  "Önek (örn. DE, AU, TR)": "Prefix (e.g. DE, AU, TR)",
+  "Algılanan önekler": "Detected prefixes",
+  "Bunları işaretle (gizle)": "Select these (hide)",
+  "Bunların işaretini kaldır (göster)": "Deselect these (show)",
+  "Sadece bunları göster (diğerlerini gizle)": "Show only these (hide the rest)",
+  "Bunları kilitle": "Lock these",
+  "Bunların kilidini kaldır": "Unlock these",
+  "Sadece bunlar açık kalsın (diğerlerini kilitle)": "Keep only these open (lock the rest)",
 };
 
 const List<List<String>> _kPage = [
