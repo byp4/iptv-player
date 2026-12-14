@@ -801,93 +801,98 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
       builder: (dc) => StatefulBuilder(builder: (dc, setD) {
         final ps = _parsePrefixes(ctl.text);
         final n = ps.isEmpty ? 0 : _groups.where((g) => _matches(g, ps)).length;
+        // Yatay telefonda yükseklik az: eylem butonları actions'ta alt alta dizilince
+        // içerik 0'a sıkışıyordu. Bu yüzden her şey kaydırılabilir içerikte, butonlar Wrap'te.
+        Widget act(String label, IconData icon, VoidCallback fn) => OutlinedButton.icon(
+              onPressed: ps.isEmpty ? null : fn,
+              icon: Icon(icon, size: 18),
+              label: Text(label),
+            );
         return AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           title: const Text('Önek ile kategori seç'),
           content: SizedBox(
             width: 560,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: ctl,
-                    autofocus: true,
-                    decoration:
-                        InputDecoration(hintText: tr('Önek (örn. DE, AU, TR)')),
-                    onChanged: (_) => setD(() {}),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: ctl,
+                  decoration:
+                      InputDecoration(hintText: tr('Önek (örn. DE, AU, TR)')),
+                  onChanged: (_) => setD(() {}),
+                ),
+                const SizedBox(height: 8),
+                Text('Eşleşen: $n kategori',
+                    style: const TextStyle(color: Colors.white70)),
+                if (keys.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('Algılanan önekler',
+                      style: TextStyle(color: Colors.white54)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final k in keys.take(60))
+                        ActionChip(
+                          label: Text('$k (${counts[k]})'),
+                          backgroundColor:
+                              ps.contains(k) ? kAccent.withOpacity(0.45) : null,
+                          onPressed: () {
+                            final cur = _parsePrefixes(ctl.text);
+                            if (!cur.remove(k)) cur.add(k);
+                            ctl.text = cur.join(', ');
+                            ctl.selection = TextSelection.collapsed(
+                                offset: ctl.text.length);
+                            setD(() {});
+                          },
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text('Eşleşen: $n kategori',
-                      style: const TextStyle(color: Colors.white70)),
-                  if (keys.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text('Algılanan önekler',
-                        style: TextStyle(color: Colors.white54)),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final k in keys.take(60))
-                          ActionChip(
-                            label: Text('$k (${counts[k]})'),
-                            backgroundColor:
-                                ps.contains(k) ? kAccent.withOpacity(0.45) : null,
-                            onPressed: () {
-                              final cur = _parsePrefixes(ctl.text);
-                              if (!cur.remove(k)) cur.add(k);
-                              ctl.text = cur.join(', ');
-                              ctl.selection = TextSelection.collapsed(
-                                  offset: ctl.text.length);
-                              setD(() {});
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
                 ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: ps.isEmpty
-                  ? null
-                  : () {
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    act(lock ? 'Bunları kilitle' : 'Bunları işaretle (gizle)',
+                        Icons.check_box_outlined, () {
                       setState(() =>
                           _sel.addAll(_groups.where((g) => _matches(g, ps))));
                       Navigator.pop(dc);
-                    },
-              child: Text(lock ? 'Bunları kilitle' : 'Bunları işaretle (gizle)'),
-            ),
-            TextButton(
-              onPressed: ps.isEmpty
-                  ? null
-                  : () {
-                      setState(() =>
-                          _sel.removeWhere((g) => _matches(g, ps)));
+                    }),
+                    act(
+                        lock
+                            ? 'Bunların kilidini kaldır'
+                            : 'Bunların işaretini kaldır (göster)',
+                        Icons.check_box_outline_blank, () {
+                      setState(() => _sel.removeWhere((g) => _matches(g, ps)));
                       Navigator.pop(dc);
-                    },
-              child: Text(lock
-                  ? 'Bunların kilidini kaldır'
-                  : 'Bunların işaretini kaldır (göster)'),
-            ),
-            TextButton(
-              onPressed: ps.isEmpty
-                  ? null
-                  : () {
+                    }),
+                    act(
+                        lock
+                            ? 'Sadece bunlar açık kalsın (diğerlerini kilitle)'
+                            : 'Sadece bunları göster (diğerlerini gizle)',
+                        Icons.filter_alt, () {
                       setState(() {
                         _sel
                           ..clear()
                           ..addAll(_groups.where((g) => !_matches(g, ps)));
                       });
                       Navigator.pop(dc);
-                    },
-              child: Text(lock
-                  ? 'Sadece bunlar açık kalsın (diğerlerini kilitle)'
-                  : 'Sadece bunları göster (diğerlerini gizle)'),
+                    }),
+                  ],
+                ),
+              ],
             ),
+          ),
+          actions: [
             TextButton(
               onPressed: () => Navigator.pop(dc),
               child: const Text('Vazgeç'),
