@@ -174,11 +174,10 @@ class StalkerClient {
     if (_ajax.containsKey(portal) || u.endsWith('.php')) return;
     for (final base in [u, if (!u.contains('stalker_portal')) '$u/stalker_portal']) {
       try {
-        final res = await http
-            .get(Uri.parse('$base/c/xpcom.common.js'), headers: _h)
-            .timeout(const Duration(seconds: 10));
-        if (res.statusCode != 200) continue;
-        final js = utf8.decode(res.bodyBytes, allowMalformed: true);
+        final (status, js) =
+            await _get(Uri.parse('$base/c/xpcom.common.js'), 10);
+        _log('xpcom.common.js $status ${js.length}b');
+        if (status != 200) continue;
         for (final m in RegExp(r'ajax_loader\s*=([^;\n]+)').allMatches(js)) {
           final p = RegExp(r'''['"]/?([A-Za-z0-9_/\-]*?(portal|load)\.php)['"]''')
               .firstMatch(m.group(1)!)
@@ -193,16 +192,54 @@ class StalkerClient {
     _ajax[portal] = ''; // bulunamadı: bilinen adresler denenir
   }
 
+  /// Son denemenin istek kaydı (tanı için; MAC ve token gizlenir).
+  static final List<String> trace = [];
+
+  void _log(String line) {
+    final clean = line
+        .replaceAll(RegExp(RegExp.escape(mac), caseSensitive: false), '<mac>')
+        .replaceAll(RegExp(r'"(token|random|password)":"[^"]*"'), '"…":"…"')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (trace.length < 120) trace.add(clean);
+  }
+
+  // Dart'ın http paketi başlık adlarını küçük harfe çevirir ("authorization").
+  // Bazı paneller yalnızca "Authorization" / "Cookie" yazımını tanır.
+  Future<(int, String)> _get(Uri uri, int seconds) async {
+    final client = HttpClient()..userAgent = null;
+    try {
+      Future<(int, String)> run() async {
+        final req = await client.getUrl(uri);
+        _h.forEach(
+            (k, v) => req.headers.set(k, v, preserveHeaderCase: true));
+        final res = await req.close();
+        final bytes = await res.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+        return (res.statusCode, utf8.decode(bytes, allowMalformed: true));
+      }
+
+      return await run().timeout(Duration(seconds: seconds));
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<dynamic> _call(String api, Map<String, String> q,
       {int seconds = 25}) async {
     final uri = Uri.parse(api)
         .replace(queryParameters: {...q, 'JsHttpRequest': '1-xml'});
-    final res =
-        await http.get(uri, headers: _h).timeout(Duration(seconds: seconds));
-    if (res.statusCode != 200) {
-      throw Exception('Portal hatası: ${res.statusCode}');
+    int status;
+    String body;
+    try {
+      (status, body) = await _get(uri, seconds);
+    } catch (e) {
+      _log('$_modelName ${uri.path} ${q['action']} HATA $e');
+      rethrow;
     }
-    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    _log(
+        '$_modelName ${uri.path} ${q['action']} $status ${body.length}b ${body.length > 90 ? body.substring(0, 90) : body}');
+    if (status != 200) {
+      throw Exception('Portal hatası: $status');
+    }
     try {
       final j = jsonDecode(body);
       return j is Map ? j['js'] : null;
@@ -328,6 +365,9 @@ class StalkerClient {
     Object? error;
     var empty = false;
     var stop = false;
+    trace
+      ..clear()
+      ..add('stalker-v4');
     await _discover();
     for (final model in _modelOrder()) {
         for (final api in _ordered()) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io'
     show
+        HttpClient,
         HttpServer,
         HttpRequest,
         InternetAddress,

@@ -324,13 +324,20 @@ class AccountChecker {
         return _netError(e2, what: 'Portal');
       }
     }
+    // Başarısız olursa istek kaydı panoya alınır (destek için).
+    Future<String> log() async {
+      await Clipboard.setData(
+          ClipboardData(text: StalkerClient.trace.join('\n')));
+      return tr('Tanı kaydı panoya kopyalandı.');
+    }
+
     List data;
     try {
       data = await c.allChannels().timeout(const Duration(seconds: 180));
     } catch (e) {
       if (e is FormatException) {
         return _fail('MAC adresi kabul edilmedi',
-            '${tr('Portal bağlantıyı kabul etti ama kanal listesi yerine geçersiz bir yanıt verdi. Bu MAC adresi sağlayıcıda kayıtlı olmayabilir ya da abonelik süresi dolmuş olabilir.')}\n\n${e.message}');
+            '${tr('Portal bağlantıyı kabul etti ama kanal listesi yerine geçersiz bir yanıt verdi. Bu MAC adresi sağlayıcıda kayıtlı olmayabilir ya da abonelik süresi dolmuş olabilir.')}\n\n${e.message}\n\n${await log()}');
       }
       if (e.toString().contains('Portal hatası')) {
         return _fail('Portal hata döndürdü',
@@ -342,7 +349,7 @@ class AccountChecker {
       return _ok('MAC aktif', 'Portala bağlanıldı • ${data.length} kanal bulundu.');
     }
     return _fail('MAC adresi aktif değil',
-        'Portal çalışıyor ama bu MAC adresi (${a.mac}) için kanal listesi gelmedi. MAC adresi sağlayıcıda kayıtlı olmayabilir, yanlış yazılmış olabilir ya da abonelik süresi dolmuş olabilir.');
+        '${tr('Portal çalışıyor ama bu MAC adresi için kanal listesi gelmedi. MAC adresi sağlayıcıda kayıtlı olmayabilir, yanlış yazılmış olabilir ya da abonelik süresi dolmuş olabilir.')}\n\n${await log()}');
   }
 
   // ------------------------------------------------------------- ARAYÜZ
