@@ -87,7 +87,11 @@ class _ShellState extends State<Shell> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           // İçerik modunda (film/dizi) görsel durum çubuğunun ve kenarların altına da uzanır.
-          body: ValueListenableBuilder<bool>(
+          // Yükleme ekranı SafeArea'nın dışında: arka planı durum çubuğunun arkasına da uzanır.
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              ValueListenableBuilder<bool>(
             valueListenable: browseFull,
             builder: (context, edge, child) => SafeArea(
                 top: !edge,
@@ -152,11 +156,20 @@ class _ShellState extends State<Shell> {
                         );
                       }),
                     ),
-                    if (app.loading) const Positioned.fill(child: LoadingView()),
                   ],
                 );
               },
             ),
+          ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: app,
+                  builder: (context, _) => app.loading
+                      ? const LoadingView()
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ],
           ),
         ),
       ),
