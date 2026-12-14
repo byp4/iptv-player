@@ -91,6 +91,7 @@ class StalkerClient {
     ['MAG524', '4', '2116'],
   ];
   int _model = 0;
+  String _random = ''; // el sıkışmada portalın verdiği değer (varsa)
   String get _modelName => _models[_model][0];
   String get _ua {
     final m = _models[_model];
@@ -193,6 +194,10 @@ class StalkerClient {
       'client_type': 'STB',
       'image_version': '218',
       'video_out': 'hdmi',
+      'hw_version': '1.7-BD-00',
+      'ver':
+          'ImageDescription: 0.2.18-r14-pub-250; ImageDate: Fri Jan 15 15:20:44 EET 2016; PORTAL version: 5.1.0; API Version: JS API version: 328; STB API version: 134; Player Engine version: 0x566',
+      'timestamp': '${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
     };
     if (_ids) {
       // MAG kutularının gönderdiği cihaz kimliği; MAC'ten türetilir (sabit kalır).
@@ -204,6 +209,14 @@ class StalkerClient {
       q['device_id2'] = dev;
       q['signature'] =
           sha256.convert(utf8.encode('$sn$mac')).toString().toUpperCase();
+      q['metrics'] = jsonEncode({
+        'mac': mac.toUpperCase(),
+        'sn': sn,
+        'model': _modelName,
+        'type': 'STB',
+        'uid': dev,
+        'random': _random,
+      });
     }
     return q;
   }
@@ -233,6 +246,7 @@ class StalkerClient {
           if (js is Map && js['token'] != null) {
             _api = api;
             _token = js['token'].toString();
+            _random = '${js['random'] ?? ''}';
             try {
               await _call(api, _profileQuery);
             } catch (_) {}
