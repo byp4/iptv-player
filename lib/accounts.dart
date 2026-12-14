@@ -140,18 +140,6 @@ class AccountsPage extends StatelessWidget {
                                             ],
                                           ),
                                         ),
-                                      // Geçici tanı: bitiş bulunamazsa portalın yanıtı.
-                                      if (a.type == 'stalker' &&
-                                          app.expiryOf(a).isEmpty &&
-                                          (app.expiryDebug[a.id] ?? '').isNotEmpty)
-                                        Text(
-                                          'Portal yanıtı: ${app.expiryDebug[a.id]}',
-                                          maxLines: 8,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontSize: 11,
-                                              color: Colors.white38),
-                                        ),
                                     ],
                                   ),
                                 ),

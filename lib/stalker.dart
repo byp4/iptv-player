@@ -13,7 +13,11 @@ class StalkerClient {
   Future<String?> connectionInfo() async {
     if (_api == null) await handshake();
     final qs = <Map<String, String>>[
-      {'type': 'account_info', 'action': 'get_main_info'},
+      {
+        'type': 'account_info',
+        'action': 'get_main_info',
+        'mac': mac.toUpperCase(),
+      },
       {
         'type': 'stb',
         'action': 'get_profile',
@@ -441,7 +445,11 @@ class StalkerClient {
       'expiry_date',
     ];
     final qs = <Map<String, String>>[
-      {'type': 'account_info', 'action': 'get_main_info'},
+      {
+        'type': 'account_info',
+        'action': 'get_main_info',
+        'mac': mac.toUpperCase(),
+      },
       {
         'type': 'stb',
         'action': 'get_profile',
