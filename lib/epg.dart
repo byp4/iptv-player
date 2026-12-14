@@ -889,8 +889,10 @@ class EpgService {
       {bool strict = false}) async {
     final url =
         '$base/player_api.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}&action=get_short_epg&stream_id=$id&limit=12';
-    final res =
-        await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+    final res = await withPanelUa(
+        url,
+        (ua) => http.get(Uri.parse(url),
+            headers: {'User-Agent': ua}).timeout(const Duration(seconds: 15)));
     final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
     final list = j is Map ? j['epg_listings'] : null;
     if (list is! List) {
@@ -1154,7 +1156,8 @@ class EpgService {
     _importing = true;
     try {
       final res = await client
-          .send(http.Request('GET', Uri.parse(url)))
+          .send(http.Request('GET', Uri.parse(url))
+            ..headers.addAll(panelHeaders(url)))
           .timeout(const Duration(seconds: 240)); // bazı paneller dosyayı istek anında üretir
       if (res.statusCode != 200) return;
       final sink = tmp.openWrite();

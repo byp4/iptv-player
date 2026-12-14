@@ -10,6 +10,7 @@ import 'dart:io'
         ContentType,
         File,
         HandshakeException,
+        HttpException,
         SocketException,
         gzip,
         Platform,

@@ -1,5 +1,92 @@
 part of 'main.dart';
 
+// ---- Panel isteklerinde User-Agent ----------------------------------------------
+// Bazı paneller "Mozilla/5.0" gibi sade kimlikleri ya da Dart'ın varsayılanını
+// sessizce reddeder (bağlantıyı kapatır); TiviMate vb. uygulamalar ise geçer.
+// Bağlantı koparsa bilinen IPTV istemci kimlikleriyle sırayla yeniden denenir;
+// işe yarayan kimlik o sunucu için hatırlanır.
+final Map<String, String> _panelUaOk = {};
+
+const List<String> _kPanelUas = [
+  'Mozilla/5.0',
+  'VLC/3.0.20 LibVLC/3.0.20',
+  'IPTVSmartersPro',
+  'okhttp/4.12.0',
+  'TiviMate/5.0.4 (Android 12)',
+  'Lavf/60.3.100',
+  'Dalvik/2.1.0 (Linux; U; Android 13; MIBOX4 Build/TP1A.220624.014)',
+  'Kodi/20.2 (Linux; Android 13) Android/13 Sys_CPU/aarch64 App_Bitness/32',
+  'OTT Navigator/1.7.0.0',
+  'Perfect Player IPTV/1.6.0',
+  'XCIPTV/6.0',
+  'GSE SMART IPTV/7.8',
+  'IPTV Smarters Pro',
+  'ExoPlayerLib/2.18.7',
+  'Mozilla/5.0 (Linux; Android 13; Mi Box) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  'curl/8.4.0',
+];
+
+String? _userUa() {
+  switch (app.s('ua', 'default')) {
+    case 'vlc':
+      return 'VLC/3.0.20 LibVLC/3.0.20';
+    case 'chrome':
+      return 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+    case 'exo':
+      return 'ExoPlayerLib/2.18.7';
+  }
+  return null;
+}
+
+/// Uzun indirmelerde (tek deneme) kullanılacak başlık: hatırlanan ya da ilk aday.
+Map<String, String> panelHeaders(String url) {
+  final host = Uri.tryParse(url)?.host ?? '';
+  return {'User-Agent': _panelUaOk[host] ?? _userUa() ?? _kPanelUas.first};
+}
+
+bool _isConnDrop(Object e) {
+  if (e is TimeoutException) return false;
+  final s = e.toString().toLowerCase();
+  if (s.contains('failed host lookup') ||
+      s.contains('no address associated') ||
+      s.contains('connection refused') ||
+      s.contains('network is unreachable') ||
+      s.contains('no route to host') ||
+      s.contains('certificate') ||
+      s.contains('handshake')) {
+    return false;
+  }
+  return e is SocketException || e is HttpException || e is http.ClientException;
+}
+
+/// [run] her denemede o denemenin User-Agent'ı ile çağrılır. Yalnızca bağlantı
+/// kopması / sıfırlanması durumunda sıradaki kimlik denenir.
+Future<T> withPanelUa<T>(String url, Future<T> Function(String ua) run) async {
+  final host = Uri.tryParse(url)?.host ?? '';
+  final ok = _panelUaOk[host];
+  final user = _userUa();
+  final order = <String>[
+    if (ok != null) ok,
+    if (user != null && user != ok) user,
+    for (final u in _kPanelUas)
+      if (u != ok && u != user) u,
+  ];
+  Object? last;
+  for (final ua in order) {
+    try {
+      final r = await run(ua);
+      _panelUaOk[host] = ua;
+      return r;
+    } catch (e) {
+      last = e;
+      if (!_isConnDrop(e)) rethrow;
+    }
+  }
+  throw last!;
+}
+
 dynamic decodeJsonBytes(Uint8List b) =>
     jsonDecode(utf8.decode(b, allowMalformed: true));
 
@@ -69,10 +156,12 @@ class XtreamApi {
       });
 
   Future<Uint8List> raw(String action, [Map<String, String>? q]) async {
-    final res = await http.get(_uri(action, q),
-        headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-      const Duration(seconds: 150),
-    );
+    final uri = _uri(action, q);
+    final res = await withPanelUa(
+        uri.toString(),
+        (ua) => http.get(uri, headers: {'User-Agent': ua}).timeout(
+              const Duration(seconds: 150),
+            ));
     if (res.statusCode != 200) {
       throw Exception('Sunucu hatası: ${res.statusCode}');
     }

@@ -1162,10 +1162,12 @@ class AppState extends ChangeNotifier {
     if (a.url.startsWith('file://')) {
       bytes = await File(a.url.substring(7)).readAsBytes();
     } else {
-      final res = await http.get(Uri.parse(a.playlistUrl),
-          headers: {'User-Agent': 'Mozilla/5.0'}).timeout(
-        const Duration(seconds: 180),
-      );
+      final res = await withPanelUa(
+          a.playlistUrl,
+          (ua) => http.get(Uri.parse(a.playlistUrl),
+                  headers: {'User-Agent': ua}).timeout(
+                const Duration(seconds: 180),
+              ));
       if (res.statusCode != 200) {
         throw Exception('Sunucu hatası: ${res.statusCode}');
       }
@@ -1555,7 +1557,10 @@ class AppState extends ChangeNotifier {
     if (apiUrl == null) return;
 
     try {
-      final res = await http.get(Uri.parse(apiUrl)).timeout(const Duration(seconds: 15));
+      final res = await withPanelUa(
+          apiUrl,
+          (ua) => http.get(Uri.parse(apiUrl),
+              headers: {'User-Agent': ua}).timeout(const Duration(seconds: 15)));
       final j = jsonDecode(utf8.decode(res.bodyBytes));
       if (j is Map && j['user_info'] is Map) {
         final e = (j['user_info'] as Map)['exp_date'];

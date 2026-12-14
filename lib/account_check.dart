@@ -119,12 +119,23 @@ class AccountChecker {
 
   // Yanıtın yalnızca ilk kısmını okur: büyük M3U dosyasının tamamı inmesin.
   static Future<_AcProbe> _probe(String url,
-      {Map<String, String>? headers, int maxBytes = 16384}) async {
+      {Map<String, String>? headers, int maxBytes = 16384}) {
+    // Çağıran kendi User-Agent'ını verdiyse (Stalker) tek deneme; değilse
+    // bağlantı koparsa başka istemci kimlikleriyle yeniden dene.
+    if (headers != null && headers.containsKey('User-Agent')) {
+      return _probeOnce(url, _ua, headers, maxBytes);
+    }
+    return withPanelUa(
+        url, (ua) => _probeOnce(url, ua, headers, maxBytes));
+  }
+
+  static Future<_AcProbe> _probeOnce(String url, String ua,
+      Map<String, String>? headers, int maxBytes) async {
     final client = http.Client();
     StreamSubscription<List<int>>? sub;
     try {
       final req = http.Request('GET', Uri.parse(url));
-      req.headers.addAll({'User-Agent': _ua, ...?headers});
+      req.headers.addAll({'User-Agent': ua, ...?headers});
       final resp = await client.send(req).timeout(_timeout);
       final buf = <int>[];
       final done = Completer<void>();
