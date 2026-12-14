@@ -87,7 +87,7 @@ class LiveGuideView extends StatefulWidget {
 }
 
 class _LiveGuideViewState extends State<LiveGuideView> {
-  String? _group; // null = Tümü, '__fav', '__recent' veya kategori adı
+  String? _group = '__recent'; // '__fav', '__recent' veya kategori adı (Tümü yok; Son İzlenenler ile açılır)
   DateTime _t0 = _gdRoundNow();
   Channel? _shown; // üzerinde durulan kanal (program ayrıntısı)
   Channel? _prev; // küçük ekranda oynayan kanal
@@ -442,13 +442,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
             builder: (_) =>
                 CategoryPickerPage(title: 'Kategorileri gizle', kind: Kind.live)));
     if (!mounted) return;
-    // Seçili kategori gizlendiyse "Tümü"ne dön.
+    // Seçili kategori gizlendiyse Son İzlenenler'e dön.
     final g = _group;
     if (g != null &&
         g != '__fav' &&
         g != '__recent' &&
         !app.categories(Kind.live).any((c) => c.name == g)) {
-      setState(() => _group = null);
+      setState(() => _group = '__recent');
     }
   }
 
@@ -490,7 +490,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     {
       return ListView.builder(
         padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
-        itemCount: cats.length + 3,
+        itemCount: cats.length + 2,
         itemBuilder: (context, i) {
           String? key;
           String label;
@@ -502,11 +502,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           } else if (i == 1) {
             key = '__recent';
             label = 'Son İzlenenler';
-          } else if (i == 2) {
-            key = null;
-            label = 'Tümü';
           } else {
-            cat = cats[i - 3];
+            cat = cats[i - 2];
             key = cat.name;
             label = cat.name;
           }
