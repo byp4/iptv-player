@@ -373,9 +373,17 @@ class _SettingsViewState extends State<SettingsView> {
                   ? 'Otomatik'
                   : _shiftLabel(EpgService.shiftMin)),
               onTap: () => _shiftDialog(context)),
+          _row(Icons.storage, 'EPG durumu',
+              sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
+              onTap: () {}),
           _choice(context, Icons.update, 'Liste yenileme sıklığı',
               'Liste açılışta ne zaman güncellensin', 'refresh', kRefreshOpts,
               'daily'),
+          _row(Icons.speed, 'Liste açılış süresi',
+              sub: app.loadTiming.isEmpty
+                  ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
+                  : app.loadTiming,
+              onTap: () {}),
           _choice(context, Icons.sensors, 'Canlı yayın formatı',
               'Xtream için TS veya HLS (M3U8)', 'live_format', kFormatOpts, 'ts',
               reload: true),
@@ -560,14 +568,6 @@ class _SettingsViewState extends State<SettingsView> {
               trailing: _pill(kBuildName), onTap: () {}),
           _row(Icons.inventory_2_outlined, 'Paket adı',
               sub: 'com.akincilarplayer.iptvplayer', onTap: () {}),
-          _row(Icons.speed, 'Liste açılış süresi',
-              sub: app.loadTiming.isEmpty
-                  ? 'Henüz ölçülmedi (liste önbellekten açılınca görünür)'
-                  : app.loadTiming,
-              onTap: () {}),
-          _row(Icons.storage, 'EPG durumu',
-              sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
-              onTap: () {}),
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
               trailing: _pill(res), onTap: () {}),
           _row(Icons.workspace_premium, 'Premium',
