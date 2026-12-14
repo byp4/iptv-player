@@ -73,18 +73,18 @@ class StalkerClient {
     return answered ? '1/1' : null;
   }
   String? _token;
-  bool _ids = false; // get_profile'a cihaz kimliği (sn, device_id) eklensin mi
   StalkerClient(this.portal, this.mac);
 
   // Kanal listesini gerçekten veren adres ve yöntem (portal|mac başına).
   static final Map<String, String> _goodApi = {};
-  static final Map<String, bool> _goodIds = {};
+  // Portalın xpcom.common.js dosyasından okunan API yolu (portal başına).
+  static final Map<String, String> _ajax = {};
   static final Map<String, int> _goodModel = {};
 
   // Sırayla denenen MAG kimlikleri: [model, stbapp ver, rev].
   static const List<List<String>> _models = [
-    ['MAG250', '2', '250'], // varsayılan (User-Agent'ta MAG200 yazar)
-    ['MAG254', '4', '2721'],
+    ['MAG254', '4', '2721'], // çalışan oynatıcıların gönderdiği biçim
+    ['MAG250', '2', '250'], // eski davranış (User-Agent'ta MAG200 yazar)
     ['MAG270', '4', '2721'],
     ['MAG322', '4', '2116'],
     ['MAG420', '4', '2116'],
@@ -95,8 +95,9 @@ class StalkerClient {
   String get _modelName => _models[_model][0];
   String get _ua {
     final m = _models[_model];
-    final name = _model == 0 ? 'MAG200' : m[0];
-    return 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) $name stbapp ver: ${m[1]} rev: ${m[2]} Safari/533.3';
+    final name = _model < 2 ? 'MAG200' : m[0];
+    final mobile = _model == 0 ? 'Mobile ' : '';
+    return 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) $name stbapp ver: ${m[1]} rev: ${m[2]} ${mobile}Safari/533.3';
   }
 
   List<int> _modelOrder() {
@@ -121,7 +122,6 @@ class StalkerClient {
 
   void _remember(String api) {
     _goodApi[_key] = api;
-    _goodIds[_key] = _ids;
     _goodModel[_key] = _model;
   }
   String get _key => '$portal|${mac.toUpperCase()}';
@@ -130,7 +130,9 @@ class StalkerClient {
         'User-Agent': _ua,
         'X-User-Agent': 'Model: $_modelName; Link: WiFi',
         'Cookie':
-            'mac=${mac.toUpperCase()}; stb_lang=en; timezone=Europe%2FIstanbul',
+            'mac=${Uri.encodeComponent(mac.toUpperCase())}; stb_lang=en; timezone=Europe%2FParis',
+        'Accept-Language': 'en-US,*',
+        'Accept-Charset': 'UTF-8,*;q=0.8',
         'Accept': '*/*',
         'Referer': _referer,
         if (_token != null) 'Authorization': 'Bearer $_token',
@@ -146,19 +148,49 @@ class StalkerClient {
     return '$u/';
   }
 
-  List<String> _candidates() {
+  String get _root {
     var u = portal.trim();
     if (!u.startsWith('http')) u = 'http://$u';
-    while (u.endsWith('/')) {
-      u = u.substring(0, u.length - 1);
-    }
-    if (u.endsWith('.php')) return [u];
+    u = u.replaceAll(RegExp(r'/+$'), '');
     if (u.endsWith('/c')) u = u.substring(0, u.length - 2);
-    final out = <String>['$u/portal.php', '$u/server/load.php'];
-    if (!u.contains('stalker_portal')) {
-      out.add('$u/stalker_portal/server/load.php');
+    return u;
+  }
+
+  List<String> _candidates() {
+    var u = _root;
+    if (u.endsWith('.php')) return [u];
+    final found = _ajax[portal];
+    return {
+      if (found != null && found.isNotEmpty) found,
+      '$u/portal.php',
+      '$u/server/load.php',
+      if (!u.contains('stalker_portal')) '$u/stalker_portal/server/load.php',
+    }.toList();
+  }
+
+  // MAG kutusu gibi: API adresini portalın xpcom.common.js dosyasından oku.
+  Future<void> _discover() async {
+    var u = _root;
+    if (_ajax.containsKey(portal) || u.endsWith('.php')) return;
+    for (final base in [u, if (!u.contains('stalker_portal')) '$u/stalker_portal']) {
+      try {
+        final res = await http
+            .get(Uri.parse('$base/c/xpcom.common.js'), headers: _h)
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode != 200) continue;
+        final js = utf8.decode(res.bodyBytes, allowMalformed: true);
+        for (final m in RegExp(r'ajax_loader\s*=([^;\n]+)').allMatches(js)) {
+          final p = RegExp(r'''['"]/?([A-Za-z0-9_/\-]*?(portal|load)\.php)['"]''')
+              .firstMatch(m.group(1)!)
+              ?.group(1);
+          if (p != null) {
+            _ajax[portal] = '$base/$p';
+            return;
+          }
+        }
+      } catch (_) {}
     }
-    return out;
+    _ajax[portal] = ''; // bulunamadı: bilinen adresler denenir
   }
 
   Future<dynamic> _call(String api, Map<String, String> q,
@@ -184,41 +216,48 @@ class StalkerClient {
   }
 
   Map<String, String> get _profileQuery {
-    final q = <String, String>{
+    if (_model == 1) {
+      return {
+        'type': 'stb',
+        'action': 'get_profile',
+        'hd': '1',
+        'auth_second_step': '1',
+        'num_banks': '2',
+        'stb_type': _modelName,
+        'client_type': 'STB',
+        'image_version': '218',
+        'video_out': 'hdmi',
+      };
+    }
+    // Seri no / cihaz kimliği boş gönderilir: uydurma bir değer, paneli MAC'i
+    // o kimliğe kilitlemeye yöneltebilir.
+    return {
       'type': 'stb',
       'action': 'get_profile',
+      'mac': mac.toUpperCase(),
+      'random': _random,
       'hd': '1',
-      'auth_second_step': '1',
-      'num_banks': '2',
-      'stb_type': _modelName,
+      'sn': '',
+      'stb_type': 'MAG250',
       'client_type': 'STB',
       'image_version': '218',
-      'video_out': 'hdmi',
+      'device_id': '',
       'hw_version': '1.7-BD-00',
-      'ver':
-          'ImageDescription: 0.2.18-r14-pub-250; ImageDate: Fri Jan 15 15:20:44 EET 2016; PORTAL version: 5.1.0; API Version: JS API version: 328; STB API version: 134; Player Engine version: 0x566',
-      'timestamp': '${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
-    };
-    if (_ids) {
-      // MAG kutularının gönderdiği cihaz kimliği; MAC'ten türetilir (sabit kalır).
-      final m = utf8.encode(mac.toUpperCase());
-      final sn = md5.convert(m).toString().substring(0, 13).toUpperCase();
-      final dev = sha256.convert(m).toString().toUpperCase();
-      q['sn'] = sn;
-      q['device_id'] = dev;
-      q['device_id2'] = dev;
-      q['signature'] =
-          sha256.convert(utf8.encode('$sn$mac')).toString().toUpperCase();
-      q['metrics'] = jsonEncode({
+      'hw_version_2': '',
+      'auth_second_step': '1',
+      'video_out': 'hdmi',
+      'num_banks': '2',
+      'metrics': jsonEncode({
         'mac': mac.toUpperCase(),
-        'sn': sn,
+        'sn': '',
         'model': _modelName,
         'type': 'STB',
-        'uid': dev,
+        'uid': '',
         'random': _random,
-      });
-    }
-    return q;
+      }),
+      'ver':
+          'ImageDescription: 0.2.18-r14-pub-250; ImageDate: Fri Jan 15 15:20:44 EET 2016; PORTAL version: 5.6.1; API Version: JS API version: 328; STB API version: 134; Player Engine version: 0x566',
+    };
   }
 
   /// Aday adresler; daha önce işe yarayan varsa en başta.
@@ -234,7 +273,7 @@ class StalkerClient {
   /// model ve adresler sırayla denenir.
   Future<void> handshake([String? only]) async {
     Object? last;
-    if (only == null) _ids = _goodIds[_key] ?? false;
+    if (only == null) await _discover();
     for (final model in only != null ? [_model] : _modelOrder()) {
       _model = model;
       var hopeless = false;
@@ -289,11 +328,9 @@ class StalkerClient {
     Object? error;
     var empty = false;
     var stop = false;
-    for (final ids in [false, true]) {
-      var connected = false;
-      for (final model in _modelOrder()) {
+    await _discover();
+    for (final model in _modelOrder()) {
         for (final api in _ordered()) {
-          _ids = ids;
           _model = model;
           try {
             await handshake(api);
@@ -302,7 +339,6 @@ class StalkerClient {
             if (_hopeless(e)) stop = true;
             continue;
           }
-          connected = true;
           for (final paged in [false, true]) {
             try {
               List? data;
@@ -327,8 +363,6 @@ class StalkerClient {
           }
         }
         if (stop) break;
-      }
-      if (stop || !connected) break;
     }
     if (empty) return [];
     throw error ?? Exception('Portala bağlanılamadı');
@@ -449,10 +483,9 @@ class StalkerClient {
       if (r != null) return r;
     }
     // Uygulama yeniden açıldıysa hangi adresin çalıştığı bilinmez: sırayla dene.
-    for (final ids in [false, true]) {
-      for (final model in _modelOrder()) {
+    await _discover();
+    for (final model in _modelOrder()) {
         for (final api in _ordered()) {
-          _ids = ids;
           _model = model;
           try {
             await handshake(api);
@@ -467,7 +500,6 @@ class StalkerClient {
           }
         }
       }
-    }
     return null;
   }
 }
