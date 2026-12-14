@@ -877,6 +877,22 @@ class AppState extends ChangeNotifier {
       : _memo('grp_${k.name}_$g',
           () => itemsOf(k).where((c) => groupOf(c) == g).toList());
 
+  // +18 / yetişkin işaretli içerik (kategori veya ad regex'i ya da bilinen yaş sınırı 18+).
+  bool isAdultItem(Channel c) =>
+      _adultRe.hasMatch('${groupOf(c)} ${c.name}') || ageCached(c) == '18+';
+
+  // Oynatma listesine en son eklenen n içerik (+18 hariç). Panel "eklenme tarihi"
+  // vermiyorsa listenin sonundakiler en yeni sayılır.
+  List<Channel> newest(Kind k, {int n = 10}) => _memo('new_${k.name}', () {
+        final l = itemsOf(k).where((c) => !isAdultItem(c)).toList();
+        if (l.isEmpty) return <Channel>[];
+        if (l.any((c) => c.added > 0)) {
+          l.sort((a, b) => b.added.compareTo(a.added));
+          return l.take(n).toList();
+        }
+        return l.reversed.take(n).toList();
+      });
+
   List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
         final l = [...itemsOf(k)];
         if (l.isEmpty) return <Channel>[];
@@ -1744,9 +1760,13 @@ class AppState extends ChangeNotifier {
     SharedPreferences.getInstance().then((p) => p.setStringList(key, data));
   }
 
+  // Gizlenen kategorilerdeki içerikler "Kaldığın yerden devam et"te de görünmez.
   List<Channel> continueItems(Kind k) => [
         for (final e in watchProgress)
-          if (e['k'] == k.index && resumeOf('${e['u']}') != null)
+          if (e['k'] == k.index &&
+              resumeOf('${e['u']}') != null &&
+              !hiddenOf(k).contains(
+                  '${e['g'] ?? ''}'.isEmpty ? 'Diğer' : '${e['g']}'))
             Channel('${e['n']}', '${e['u']}', e['l'] as String?,
                 '${e['g'] ?? ''}', k)
       ];

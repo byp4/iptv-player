@@ -284,8 +284,23 @@ class CategoriesView extends StatelessWidget {
             final j = i - off;
             if (j == 0) return _header(context);
             if (j == 1) {
-              return _row(context, 'Tümü', total,
-                  () => _push(context, ItemsPage(kind: kind)),
+              if (kind == Kind.live) {
+                return _row(context, 'Tümü', total,
+                    () => _push(context, ItemsPage(kind: kind)),
+                    accent: true);
+              }
+              final nw = app.newest(kind);
+              if (nw.isEmpty) return const SizedBox.shrink();
+              return _row(
+                  context,
+                  'Son Eklenenler',
+                  nw.length,
+                  () => _push(
+                      context,
+                      ItemsPage(
+                          kind: kind,
+                          special: 'new',
+                          title: 'Son Eklenenler')),
                   accent: true);
             }
             final c = cats[j - 2];
@@ -539,6 +554,7 @@ class _ItemsPageState extends State<ItemsPage> {
 
   List<Channel> _base() {
     if (widget.trend) return app.trend(widget.kind);
+    if (widget.special == 'new') return app.newest(widget.kind);
     if (widget.special == 'fav') {
       return app.channels
           .where((c) => c.kind == widget.kind && app.isFav(c.url))
@@ -554,7 +570,9 @@ class _ItemsPageState extends State<ItemsPage> {
     var l = _base();
     final q = foldTr(_q.trim());
     if (q.isNotEmpty) l = l.where((c) => foldedName(c).contains(q)).toList();
-    if (sort == 'rating') {
+    if (widget.special == 'new') {
+      // Son Eklenenler: sıra zaten en yeniden eskiye, kullanıcı sıralaması uygulanmaz.
+    } else if (sort == 'rating') {
       l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));
     } else if (sort == 'new') {
       l = [...l]..sort((a, b) => b.added.compareTo(a.added));

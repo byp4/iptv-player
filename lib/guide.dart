@@ -426,11 +426,69 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // ------------------------------------------------------------- sol: kategoriler
 
+  // Kategori listesinin üstündeki arama / gizleme butonları.
+  Future<void> _searchCats() async {
+    // Arama sayfası video yüzeyini durdurur; küçük ekrandaki yayını önce kapat.
+    await _closePreview();
+    if (!mounted) return;
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => ItemsPage(kind: Kind.live, searchFirst: true)));
+  }
+
+  Future<void> _hideCats() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                CategoryPickerPage(title: 'Kategorileri gizle', kind: Kind.live)));
+    if (!mounted) return;
+    // Seçili kategori gizlendiyse "Tümü"ne dön.
+    final g = _group;
+    if (g != null &&
+        g != '__fav' &&
+        g != '__recent' &&
+        !app.categories(Kind.live).any((c) => c.name == g)) {
+      setState(() => _group = null);
+    }
+  }
+
+  Widget _catTools() {
+    Widget btn(IconData icon, String tip, VoidCallback fn) => IconButton(
+          tooltip: tip,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+          focusColor: _gdAmber.withOpacity(0.35),
+          icon: Icon(icon, size: 22),
+          onPressed: fn,
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+      child: Row(
+        children: [
+          btn(Icons.search, tr('Kategorilerde ara'), _searchCats),
+          btn(Icons.visibility_off_outlined, tr('Kategorileri gizle / göster'),
+              _hideCats),
+        ],
+      ),
+    );
+  }
+
   Widget _cats(double w) {
     final cats = app.categories(Kind.live);
     return SizedBox(
       width: w,
-      child: ListView.builder(
+      child: Column(
+        children: [
+          _catTools(),
+          Expanded(child: _catList(cats)),
+        ],
+      ),
+    );
+  }
+
+  Widget _catList(List<CatInfo> cats) {
+    {
+      return ListView.builder(
         padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
         itemCount: cats.length + 3,
         itemBuilder: (context, i) {
@@ -470,8 +528,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
             ),
           );
         },
-      ),
-    );
+      );
+    }
   }
 
   // ------------------------------------------------------------- orta: çizelge

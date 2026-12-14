@@ -54,7 +54,8 @@ class SplitBrowseView extends StatefulWidget {
 }
 
 class _SplitBrowseViewState extends State<SplitBrowseView> {
-  String _sel = '__all';
+  // Filmler/Diziler: "Son Eklenenler" ile açılır. Canlı TV'de "Tümü" kalır.
+  late String _sel = widget.kind == Kind.live ? '__all' : '__new';
   String? _pendingCat;
   Timer? _catT;
   Timer? _hoverT;
@@ -251,12 +252,14 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     List<Channel> l;
     if (_sel == '__cont') {
       l = cont;
+    } else if (_sel == '__new') {
+      l = app.newest(widget.kind);
     } else if (_sel == '__all') {
       l = app.inGroup(widget.kind, null);
     } else {
       l = app.inGroup(widget.kind, _sel);
     }
-    if (_sel != '__cont') {
+    if (_sel != '__cont' && _sel != '__new') {
       if (sort == 'rating') {
         l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));
       } else if (sort == 'new') {
@@ -292,11 +295,19 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         final cats = app.categories(widget.kind);
         final cont = app.continueItems(widget.kind);
         // Seçili kategori gizlendi / devam listesi boşaldı ise "Tümü"ne dön.
-        if (_sel == '__cont' && cont.isEmpty) _sel = '__all';
+        final dflt = widget.kind == Kind.live ? '__all' : '__new';
+        if (_sel == '__cont' && cont.isEmpty) _sel = dflt;
         if (_sel != '__cont' &&
             _sel != '__all' &&
+            _sel != '__new' &&
             !cats.any((c) => c.name == _sel)) {
-          _sel = '__all';
+          _sel = dflt;
+        }
+        // Son Eklenenler boşsa (hepsi +18 vb.) ilk kategoriye geç.
+        if (_sel == '__new' &&
+            app.newest(widget.kind).isEmpty &&
+            cats.isNotEmpty) {
+          _sel = cats.first.name;
         }
         final items = _items(cont);
         return LayoutBuilder(builder: (context, box) {
@@ -352,7 +363,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   Widget _catPane(List<CatInfo> cats, List<Channel> cont, int total) {
     final rows = <_CatRow>[
       if (cont.isNotEmpty) _CatRow('__cont', 'Kaldığın Yerden Devam Et', cont.length),
-      _CatRow('__all', 'Tümü', total),
+      if (widget.kind == Kind.live)
+        _CatRow('__all', 'Tümü', total)
+      else if (app.newest(widget.kind).isNotEmpty)
+        _CatRow('__new', 'Son Eklenenler', app.newest(widget.kind).length),
       for (final c in cats) _CatRow(c.name, c.name, c.count, c),
     ];
     final kind = widget.kind;
