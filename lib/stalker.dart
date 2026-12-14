@@ -83,8 +83,8 @@ class StalkerClient {
 
   // Sırayla denenen MAG kimlikleri: [model, stbapp ver, rev].
   static const List<List<String>> _models = [
-    ['MAG254', '4', '2721'], // çalışan oynatıcıların gönderdiği biçim
-    ['MAG250', '2', '250'], // eski davranış (User-Agent'ta MAG200 yazar)
+    ['MAG250', '2', '250'], // referans oynatıcının varsayılan profili
+    ['MAG254', '4', '2721'], // referans oynatıcının yedek profili
     ['MAG270', '4', '2721'],
     ['MAG322', '4', '2116'],
     ['MAG420', '4', '2116'],
@@ -96,7 +96,7 @@ class StalkerClient {
   String get _ua {
     final m = _models[_model];
     final name = _model < 2 ? 'MAG200' : m[0];
-    final mobile = _model == 0 ? 'Mobile ' : '';
+    final mobile = _model == 1 ? 'Mobile ' : '';
     return 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) $name stbapp ver: ${m[1]} rev: ${m[2]} ${mobile}Safari/533.3';
   }
 
@@ -131,10 +131,15 @@ class StalkerClient {
         'X-User-Agent': 'Model: $_modelName; Link: WiFi',
         'Cookie':
             'mac=${Uri.encodeComponent(mac.toUpperCase())}; stb_lang=en; timezone=Europe%2FParis',
-        'Accept-Language': 'en-US,*',
-        'Accept-Charset': 'UTF-8,*;q=0.8',
-        'Accept': '*/*',
-        'Referer': _referer,
+        if (_model == 1) ...{
+          'Accept': '*/*',
+          'Referer': _referer,
+          'Accept-Language': 'en-US,*',
+          'Accept-Charset': 'UTF-8,*;q=0.8',
+        } else ...{
+          'Referrer': _referer, // yazım referans uygulamadaki gibi
+          'Cache-Control': 'no-cache',
+        },
         if (_token != null) 'Authorization': 'Bearer $_token',
       };
 
@@ -225,8 +230,18 @@ class StalkerClient {
 
   Future<dynamic> _call(String api, Map<String, String> q,
       {int seconds = 25}) async {
-    final uri = Uri.parse(api)
-        .replace(queryParameters: {...q, 'JsHttpRequest': '1-xml'});
+    final action = q['action'];
+    final plain = const {
+          'get_all_channels',
+          'get_genres',
+          'get_ordered_list',
+          'create_link',
+        }.contains(action) ||
+        (action == 'get_profile' && q.containsKey('ver'));
+    final uri = Uri.parse(api).replace(queryParameters: {
+      ...q,
+      if (!plain) 'JsHttpRequest': '1-xml',
+    });
     int status;
     String body;
     try {
@@ -253,34 +268,39 @@ class StalkerClient {
   }
 
   Map<String, String> get _profileQuery {
+    // Seri no / cihaz kimliği boş gönderilir (referans uygulamanın varsayılanı).
     if (_model == 1) {
       return {
         'type': 'stb',
         'action': 'get_profile',
         'hd': '1',
-        'auth_second_step': '1',
         'num_banks': '2',
-        'stb_type': _modelName,
-        'client_type': 'STB',
-        'image_version': '218',
+        'not_valid_token': '0',
+        'auth_second_step': '0',
         'video_out': 'hdmi',
+        'client_type': 'STB',
+        'metrics': jsonEncode({
+          'mac': mac.toUpperCase(),
+          'sn': '',
+          'model': 'MAG254',
+          'type': 'stb',
+          'uid': '',
+        }),
       };
     }
-    // Seri no / cihaz kimliği boş gönderilir: uydurma bir değer, paneli MAC'i
-    // o kimliğe kilitlemeye yöneltebilir.
     return {
-      'type': 'stb',
       'action': 'get_profile',
-      'mac': mac.toUpperCase(),
       'random': _random,
+      'mac': mac.toUpperCase(),
+      'type': 'stb',
       'hd': '1',
       'sn': '',
-      'stb_type': 'MAG250',
+      'stb_type': _modelName,
       'client_type': 'STB',
       'image_version': '218',
       'device_id': '',
       'hw_version': '1.7-BD-00',
-      'hw_version_2': '',
+      'hw_version_2': '1.7-BD-00',
       'auth_second_step': '1',
       'video_out': 'hdmi',
       'num_banks': '2',
@@ -367,7 +387,7 @@ class StalkerClient {
     var stop = false;
     trace
       ..clear()
-      ..add('stalker-v4');
+      ..add('stalker-v5');
     await _discover();
     for (final model in _modelOrder()) {
         for (final api in _ordered()) {
