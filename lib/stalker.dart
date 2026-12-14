@@ -18,7 +18,7 @@ class StalkerClient {
         'type': 'stb',
         'action': 'get_profile',
         'hd': '1',
-        'stb_type': 'MAG250',
+        'stb_type': _modelName,
         'client_type': 'STB',
       },
     ];
@@ -73,17 +73,77 @@ class StalkerClient {
     return answered ? '1/1' : null;
   }
   String? _token;
+  bool _ids = false; // get_profile'a cihaz kimliği (sn, device_id) eklensin mi
   StalkerClient(this.portal, this.mac);
 
+  // Kanal listesini gerçekten veren adres ve yöntem (portal|mac başına).
+  static final Map<String, String> _goodApi = {};
+  static final Map<String, bool> _goodIds = {};
+  static final Map<String, int> _goodModel = {};
+
+  // Sırayla denenen MAG kimlikleri: [model, stbapp ver, rev].
+  static const List<List<String>> _models = [
+    ['MAG250', '2', '250'], // varsayılan (User-Agent'ta MAG200 yazar)
+    ['MAG254', '4', '2721'],
+    ['MAG270', '4', '2721'],
+    ['MAG322', '4', '2116'],
+    ['MAG420', '4', '2116'],
+    ['MAG524', '4', '2116'],
+  ];
+  int _model = 0;
+  String get _modelName => _models[_model][0];
+  String get _ua {
+    final m = _models[_model];
+    final name = _model == 0 ? 'MAG200' : m[0];
+    return 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) $name stbapp ver: ${m[1]} rev: ${m[2]} Safari/533.3';
+  }
+
+  List<int> _modelOrder() {
+    final good = _goodModel[_key];
+    return [
+      if (good != null) good,
+      for (var i = 0; i < _models.length; i++)
+        if (i != good) i,
+    ];
+  }
+
+  // Sunucuya hiç ulaşılamıyorsa ya da "çok fazla istek" diyorsa başka kimlik denenmez.
+  bool _hopeless(Object e) {
+    if (e is TimeoutException) return true;
+    final t = e.toString().toLowerCase();
+    return t.contains('failed host lookup') ||
+        t.contains('connection refused') ||
+        t.contains('network is unreachable') ||
+        t.contains('no route to host') ||
+        t.contains('429');
+  }
+
+  void _remember(String api) {
+    _goodApi[_key] = api;
+    _goodIds[_key] = _ids;
+    _goodModel[_key] = _model;
+  }
+  String get _key => '$portal|${mac.toUpperCase()}';
+
   Map<String, String> get _h => {
-        'User-Agent':
-            'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3',
-        'X-User-Agent': 'Model: MAG250; Link: WiFi',
+        'User-Agent': _ua,
+        'X-User-Agent': 'Model: $_modelName; Link: WiFi',
         'Cookie':
             'mac=${mac.toUpperCase()}; stb_lang=en; timezone=Europe%2FIstanbul',
         'Accept': '*/*',
+        'Referer': _referer,
         if (_token != null) 'Authorization': 'Bearer $_token',
       };
+
+  String get _referer {
+    var u = portal.trim();
+    if (!u.startsWith('http')) u = 'http://$u';
+    u = u.replaceAll(RegExp(r'/+$'), '');
+    u = u.replaceAll(RegExp(r'/(portal|load)\.php$'), '');
+    u = u.replaceAll(RegExp(r'/server$'), '');
+    if (!u.endsWith('/c')) u = '$u/c';
+    return '$u/';
+  }
 
   List<String> _candidates() {
     var u = portal.trim();
@@ -100,48 +160,164 @@ class StalkerClient {
     return out;
   }
 
-  Future<dynamic> _call(String api, Map<String, String> q) async {
+  Future<dynamic> _call(String api, Map<String, String> q,
+      {int seconds = 25}) async {
     final uri = Uri.parse(api)
         .replace(queryParameters: {...q, 'JsHttpRequest': '1-xml'});
     final res =
-        await http.get(uri, headers: _h).timeout(const Duration(seconds: 25));
+        await http.get(uri, headers: _h).timeout(Duration(seconds: seconds));
     if (res.statusCode != 200) {
       throw Exception('Portal hatası: ${res.statusCode}');
     }
-    final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
-    return j is Map ? j['js'] : null;
+    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    try {
+      final j = jsonDecode(body);
+      return j is Map ? j['js'] : null;
+    } on FormatException {
+      // Tanı için sunucunun ne dediğini sakla ("Authorization failed." gibi).
+      var t = body.trim();
+      if (t.length > 100) t = t.substring(0, 100);
+      throw FormatException(
+          '${uri.path} • ${q['action']} → ${t.isEmpty ? '(boş yanıt)' : t}');
+    }
   }
 
-  Future<void> handshake() async {
+  Map<String, String> get _profileQuery {
+    final q = <String, String>{
+      'type': 'stb',
+      'action': 'get_profile',
+      'hd': '1',
+      'auth_second_step': '1',
+      'num_banks': '2',
+      'stb_type': _modelName,
+      'client_type': 'STB',
+      'image_version': '218',
+      'video_out': 'hdmi',
+    };
+    if (_ids) {
+      // MAG kutularının gönderdiği cihaz kimliği; MAC'ten türetilir (sabit kalır).
+      final m = utf8.encode(mac.toUpperCase());
+      final sn = md5.convert(m).toString().substring(0, 13).toUpperCase();
+      final dev = sha256.convert(m).toString().toUpperCase();
+      q['sn'] = sn;
+      q['device_id'] = dev;
+      q['device_id2'] = dev;
+      q['signature'] =
+          sha256.convert(utf8.encode('$sn$mac')).toString().toUpperCase();
+    }
+    return q;
+  }
+
+  /// Aday adresler; daha önce işe yarayan varsa en başta.
+  List<String> _ordered() {
+    final good = _goodApi[_key];
+    return [
+      if (good != null) good,
+      ..._candidates().where((c) => c != good),
+    ];
+  }
+
+  /// [only] verilirse o adres, seçili modelle denenir; verilmezse tüm
+  /// model ve adresler sırayla denenir.
+  Future<void> handshake([String? only]) async {
     Object? last;
-    for (final api in _candidates()) {
-      try {
-        final js = await _call(
-            api, {'type': 'stb', 'action': 'handshake', 'token': ''});
-        if (js is Map && js['token'] != null) {
-          _api = api;
-          _token = js['token'].toString();
-          try {
-            await _call(api, {
-              'type': 'stb',
-              'action': 'get_profile',
-              'hd': '1',
-              'auth_second_step': '1',
-              'num_banks': '2',
-              'stb_type': 'MAG250',
-              'client_type': 'STB',
-              'image_version': '218',
-              'video_out': 'hdmi',
-            });
-          } catch (_) {}
-          return;
+    if (only == null) _ids = _goodIds[_key] ?? false;
+    for (final model in only != null ? [_model] : _modelOrder()) {
+      _model = model;
+      var hopeless = false;
+      for (final api in only != null ? [only] : _ordered()) {
+        try {
+          _token = null;
+          final js = await _call(
+              api, {'type': 'stb', 'action': 'handshake', 'token': ''});
+          if (js is Map && js['token'] != null) {
+            _api = api;
+            _token = js['token'].toString();
+            try {
+              await _call(api, _profileQuery);
+            } catch (_) {}
+            return;
+          }
+        } catch (e) {
+          last = e;
+          if (_hopeless(e)) hopeless = true;
         }
-      } catch (e) {
-        last = e;
       }
+      if (hopeless) break;
     }
     throw Exception(
         'Portala bağlanılamadı${last != null ? ' ($last)' : ''}');
+  }
+
+  // get_all_channels kapalı panellerde liste sayfa sayfa istenir.
+  Future<List> _pagedChannels(String api) async {
+    final all = [];
+    for (var p = 1; p <= 2000; p++) {
+      final js = await _call(api, {
+        'type': 'itv',
+        'action': 'get_ordered_list',
+        'genre': '*',
+        'sortby': 'number',
+        'p': '$p',
+      });
+      final data = js is Map ? js['data'] : null;
+      if (data is! List || data.isEmpty) break;
+      all.addAll(data);
+      final total = int.tryParse('${(js as Map)['total_items']}') ?? 0;
+      if (all.length >= total) break;
+    }
+    return all;
+  }
+
+  /// Ham kanal listesi. Bir adres/yöntem el sıkışmayı kabul edip liste vermezse
+  /// sıradaki denenir. Hepsi boşsa [] döner, hepsi hata verirse hata fırlatır.
+  Future<List> allChannels() async {
+    Object? error;
+    var empty = false;
+    var stop = false;
+    for (final ids in [false, true]) {
+      var connected = false;
+      for (final model in _modelOrder()) {
+        for (final api in _ordered()) {
+          _ids = ids;
+          _model = model;
+          try {
+            await handshake(api);
+          } catch (e) {
+            error ??= e;
+            if (_hopeless(e)) stop = true;
+            continue;
+          }
+          connected = true;
+          for (final paged in [false, true]) {
+            try {
+              List? data;
+              if (paged) {
+                data = await _pagedChannels(api);
+              } else {
+                final js = await _call(
+                    api, {'type': 'itv', 'action': 'get_all_channels'},
+                    seconds: 60);
+                final d = js is Map ? js['data'] : null;
+                if (d is List) data = d;
+              }
+              if (data != null && data.isNotEmpty) {
+                _remember(api);
+                return data;
+              }
+              empty = true;
+            } catch (e) {
+              error = e;
+              if (_hopeless(e)) stop = true;
+            }
+          }
+        }
+        if (stop) break;
+      }
+      if (stop || !connected) break;
+    }
+    if (empty) return [];
+    throw error ?? Exception('Portala bağlanılamadı');
   }
 
   /// Portaldan bitiş tarihi olabilecek alanları (öncelik sırasıyla) getirir.
@@ -162,7 +338,7 @@ class StalkerClient {
         'type': 'stb',
         'action': 'get_profile',
         'hd': '1',
-        'stb_type': 'MAG250',
+        'stb_type': _modelName,
         'client_type': 'STB',
       },
     ];
@@ -208,7 +384,10 @@ class StalkerClient {
   }
 
   Future<List<Channel>> loadChannels() async {
-    await handshake();
+    final data = await allChannels();
+    if (data.isEmpty) {
+      throw Exception('Kanal listesi alınamadı (MAC adresi kayıtlı mı?)');
+    }
     final api = _api!;
     final genres = <String, String>{};
     try {
@@ -219,11 +398,6 @@ class StalkerClient {
         }
       }
     } catch (_) {}
-    final js = await _call(api, {'type': 'itv', 'action': 'get_all_channels'});
-    final data = js is Map ? js['data'] : null;
-    if (data is! List) {
-      throw Exception('Kanal listesi alınamadı (MAC adresi kayıtlı mı?)');
-    }
     final out = <Channel>[];
     for (final e in data) {
       if (e is! Map) continue;
@@ -238,9 +412,8 @@ class StalkerClient {
   }
 
   Future<String?> createLink(String cmd) async {
-    for (int attempt = 0; attempt < 2; attempt++) {
+    Future<String?> ask() async {
       try {
-        if (_api == null || attempt == 1) await handshake();
         final js = await _call(_api!, {
           'type': 'itv',
           'action': 'create_link',
@@ -251,9 +424,35 @@ class StalkerClient {
           'download': '0',
         });
         final u = js is Map ? '${js['cmd'] ?? ''}' : '';
-        final m = RegExp(r'https?://\S+').firstMatch(u);
-        if (m != null) return m.group(0);
-      } catch (_) {}
+        return RegExp(r'https?://\S+').firstMatch(u)?.group(0);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    if (_api != null) {
+      final r = await ask();
+      if (r != null) return r;
+    }
+    // Uygulama yeniden açıldıysa hangi adresin çalıştığı bilinmez: sırayla dene.
+    for (final ids in [false, true]) {
+      for (final model in _modelOrder()) {
+        for (final api in _ordered()) {
+          _ids = ids;
+          _model = model;
+          try {
+            await handshake(api);
+          } catch (e) {
+            if (_hopeless(e)) return null;
+            continue;
+          }
+          final r = await ask();
+          if (r != null) {
+            _remember(api);
+            return r;
+          }
+        }
+      }
     }
     return null;
   }
