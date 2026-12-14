@@ -613,7 +613,7 @@ class AppHeader extends StatelessWidget {
                   border: cols.first,
                   padding: EdgeInsets.symmetric(horizontal: 18 * u),
                   child: Center(
-                    child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
+                    child: Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,
@@ -722,7 +722,7 @@ class AppHeader extends StatelessWidget {
                   border: bg,
                   padding: EdgeInsets.symmetric(horizontal: 18 * u),
                   child: Center(
-                    child: Text(pro ? 'PREMIUM' : 'DENEME ${lic.trialDaysLeft} GÜN',
+                    child: Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,

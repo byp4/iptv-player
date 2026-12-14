@@ -830,6 +830,10 @@ const Map<String, String> _kEn = {
   "Bunları kilitle": "Lock these",
   "Bunların kilidini kaldır": "Unlock these",
   "Sadece bunlar açık kalsın (diğerlerini kilitle)": "Keep only these open (lock the rest)",
+  "SINIRSIZ": "UNLIMITED",
+  "AYLIK": "MONTHLY",
+  "YILLIK": "YEARLY",
+  "Deneme": "Trial",
 };
 
 const List<List<String>> _kPage = [

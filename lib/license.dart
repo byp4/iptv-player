@@ -98,16 +98,40 @@ class LicenseState extends ChangeNotifier {
   bool get allowed => premium || trialActive;
 
   String get planTitle {
+    if (plan == 'trial') return 'Deneme';
     for (final p in kPlans) {
       if (p.id == plan) return p.title;
     }
     return 'Premium';
   }
 
+  /// Ana ekran sağ üstteki rozet: ömür boyu = SINIRSIZ, aylık/yıllık = paket adı,
+  /// yöneticiden verilen deneme = DENEME N GÜN.
+  String get badgeText {
+    switch (plan) {
+      case 'lifetime':
+        return 'SINIRSIZ';
+      case 'monthly':
+        return 'AYLIK';
+      case 'yearly':
+        return 'YILLIK';
+      case 'trial':
+        final u = until;
+        final d = u == null ? 1 : (u.difference(now).inHours / 24).ceil();
+        return 'DENEME ${d < 1 ? 1 : d} GÜN';
+      default:
+        return 'PREMIUM';
+    }
+  }
+
   String get untilLabel {
     final u = until;
     if (plan == 'lifetime' || u == null) return 'Süresiz';
     String t(int v) => v.toString().padLeft(2, '0');
+    final l = u.toLocal();
+    if (plan == 'trial') {
+      return '${t(l.day)}.${t(l.month)}.${l.year} ${t(l.hour)}:${t(l.minute)}';
+    }
     return '${t(u.day)}.${t(u.month)}.${u.year}';
   }
 
