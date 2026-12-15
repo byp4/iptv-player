@@ -331,7 +331,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
           // ---- İÇERİK modu: büyük arka plan + bilgi üstte, afişler altta.
           // Güvenli alan kapalı: görsel durum çubuğunun altına uzanır, yazılar içeride kalır.
           final pad = MediaQuery.of(context).padding;
-          final topH = (box.maxHeight * 0.42).clamp(150.0, 340.0).toDouble();
+          final topH = (box.maxHeight * 0.50).clamp(170.0, 340.0).toDouble();
           final shown = _selected ?? _hover ?? (items.isNotEmpty ? items.first : null);
           return Stack(
             fit: StackFit.expand,
@@ -455,8 +455,14 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     final contMode = _sel == '__cont';
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final cols = full ? 6 : math.min(8, math.max(3, (w / 150).floor()));
       const gap = 12.0;
+      // İçerik modunda bilgi alanı büyük: sütun sayısı, afiş tam sığacak şekilde seçilir.
+      final cols = full
+          ? ((w - 8 + gap) / (math.max(60.0, (box.maxHeight - 8) / 1.5) + gap))
+              .ceil()
+              .clamp(6, 10)
+              .toInt()
+          : math.min(8, math.max(3, (w / 150).floor()));
       final cellW = (w - 8 - gap * (cols - 1)) / cols;
       final aspect = cellW / (cellW * 1.5 + 44);
       _cols = cols;
@@ -760,63 +766,62 @@ class _HeroLayerState extends State<_HeroLayer> {
           child: SizedBox(
             height: widget.topH + widget.pad.top,
             child: FractionallySizedBox(
-              widthFactor: widget.locked ? 0.92 : 0.62,
+              widthFactor: widget.locked ? 0.92 : 0.78,
               alignment: Alignment.topLeft,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(24 + widget.pad.left, 14 * u + widget.pad.top, 8, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 26 * u,
+                            height: 1.1,
+                            fontWeight: FontWeight.w800,
+                            shadows: const [
+                              Shadow(blurRadius: 8, color: Colors.black87)
+                            ])),
+                    SizedBox(height: 4 * u),
+                    _dMeta(
+                      isSeries ? 'Dizi' : 'Film',
+                      '',
+                      _fmtDur(m?.runtimeMinutes ?? ''),
+                      _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
+                    ),
+                    _genreLine(m == null ? '' : m.genres.join(', ')),
+                    // Düğmeler açıkken yer açıklamaya kalsın (kadro "Detay"da var).
+                    if (!widget.locked && m != null && m.cast.isNotEmpty)
+                      _kv('Oyuncular', m.cast.take(5).join(', '), 13 * u),
+                    if (!widget.locked && m != null && m.director.isNotEmpty)
+                      _kv(isSeries ? 'Yaratıcı' : 'Yönetmen',
+                          m.director.join(', '), 13 * u),
+                    // Açıklama kalan yüksekliğe göre: yarım satır kesilmez.
                     Expanded(
-                      child: ClipRect(
-                        child: SingleChildScrollView(
-                          physics: const NeverScrollableScrollPhysics(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 30 * u,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w800,
-                                      shadows: const [
-                                        Shadow(blurRadius: 8, color: Colors.black87)
-                                      ])),
-                              SizedBox(height: 8 * u),
-                              _dMeta(
-                                isSeries ? 'Dizi' : 'Film',
-                                '',
-                                _fmtDur(m?.runtimeMinutes ?? ''),
-                                _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
-                              ),
-                              _genreLine(m == null ? '' : m.genres.join(', ')),
-                              if (m != null && m.cast.isNotEmpty)
-                                _kv('Oyuncular', m.cast.take(5).join(', '), 14 * u),
-                              if (m != null && m.director.isNotEmpty)
-                                _kv(isSeries ? 'Yaratıcı' : 'Yönetmen',
-                                    m.director.join(', '), 14 * u),
-                              if (plot.isNotEmpty)
-                                Padding(
-                                  padding: EdgeInsets.only(top: 10 * u),
-                                  child: Text(plot,
-                                      maxLines: widget.locked ? 3 : 5,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 14.5 * u,
-                                          height: 1.35,
-                                          color: Colors.white,
-                                          shadows: const [
-                                            Shadow(
-                                                blurRadius: 6,
-                                                color: Colors.black87)
-                                          ])),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      child: LayoutBuilder(builder: (context, c) {
+                        final fs = 12.5 * u;
+                        final line =
+                            MediaQuery.textScalerOf(context).scale(fs) * 1.3;
+                        final lines = ((c.maxHeight - 6) / line).floor();
+                        if (plot.isEmpty || lines < 1) {
+                          return const SizedBox();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(plot,
+                              maxLines: lines,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: fs,
+                                  height: 1.3,
+                                  color: Colors.white,
+                                  shadows: const [
+                                    Shadow(
+                                        blurRadius: 6, color: Colors.black87)
+                                  ])),
+                        );
+                      }),
                     ),
                     if (widget.locked)
                       Padding(
