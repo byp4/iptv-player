@@ -938,21 +938,59 @@ class AppState extends ChangeNotifier {
 
   // Oynatma listesine en son eklenen n içerik (+18 hariç). Panel "eklenme tarihi"
   // vermiyorsa listenin sonundakiler en yeni sayılır.
+  // Tüm listeyi sıralamadan en yüksek 'added' değerli m öğeyi (azalan) seçer: O(n).
+  // Eskiden her önbellek yenilemesinde on binlerce öğe sıralanıyor ve +18 denetimi
+  // (regex) HER öğeye uygulanıyordu; zayıf TV kutularında ana iş parçacığını kilitliyordu.
+  static List<Channel> _topByAdded(List<Channel> src, int m) {
+    final buf = <Channel>[];
+    for (final c in src) {
+      if (buf.length >= m && c.added <= buf.last.added) continue;
+      var i = buf.length;
+      buf.add(c);
+      while (i > 0 && buf[i - 1].added < c.added) {
+        buf[i] = buf[i - 1];
+        i--;
+      }
+      buf[i] = c;
+      if (buf.length > m) buf.removeLast();
+    }
+    return buf;
+  }
+
   List<Channel> newest(Kind k, {int n = 10}) => _memo('new_${k.name}', () {
-        final l = itemsOf(k).where((c) => !isAdultItem(c)).toList();
-        if (l.isEmpty) return <Channel>[];
-        if (l.any((c) => c.added > 0)) {
+        final all = itemsOf(k);
+        if (all.isEmpty) return <Channel>[];
+        var hasAdded = false;
+        for (final c in all) {
+          if (c.added > 0) {
+            hasAdded = true;
+            break;
+          }
+        }
+        if (hasAdded) {
+          // +18 denetimi yalnızca en yeni adaylara uygulanır.
+          final out = <Channel>[
+            for (final c in _topByAdded(all, 80))
+              if (!isAdultItem(c)) c
+          ];
+          if (out.length >= n || all.length <= 80) return out.take(n).toList();
+          // Aday havuzunun çoğu +18 ise (nadir): eski, tam yöntem.
+          final l = all.where((c) => !isAdultItem(c)).toList();
           l.sort((a, b) => b.added.compareTo(a.added));
           return l.take(n).toList();
         }
-        return l.reversed.take(n).toList();
+        // Tarih yoksa listenin sonundakiler en yeni: sondan başla, n tane bulunca dur.
+        final out = <Channel>[];
+        for (var i = all.length - 1; i >= 0 && out.length < n; i--) {
+          if (!isAdultItem(all[i])) out.add(all[i]);
+        }
+        return out;
       });
 
   List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
-        final l = [...itemsOf(k)];
-        if (l.isEmpty) return <Channel>[];
-        l.sort((a, b) => b.added.compareTo(a.added));
-        final recentItems = l.take(400).toList();
+        final all = itemsOf(k);
+        if (all.isEmpty) return <Channel>[];
+        final recentItems = _topByAdded(all, 400);
         recentItems.sort((a, b) => b.rating.compareTo(a.rating));
         return recentItems.take(15).where((c) => c.logo != null).toList();
       });

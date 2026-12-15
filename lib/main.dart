@@ -81,16 +81,17 @@ void main() async {
     ..maximumSizeBytes = 180 << 20;
   registerOssLicenses();
   
-  // YENİ: Sadece yatay moda zorla
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
-
-  await AppDb.init(); // yalnızca EPG için SQLite
-  await loadSavedTheme();
-  app.init();
+  // Açılışta seri beklemeler yerine paralel: yön, SQLite (EPG) ve tema birlikte hazırlanır.
+  app.init(); // ayarları/hesapları okumaya hemen başlar (beklenmez)
   lic.init();
+  await Future.wait([
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]),
+    AppDb.init(), // yalnızca EPG için SQLite
+    loadSavedTheme(),
+  ]);
   Future.delayed(const Duration(seconds: 6), () => checkForUpdate());
   app.startConnWatch();
   runApp(const IptvApp());
@@ -147,12 +148,12 @@ class _RootState extends State<Root> {
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(milliseconds: 1400), () {
+    Timer(const Duration(milliseconds: 450), () {
       _timerDone = true;
       _leaveSplash();
     });
     // Arka plan görseli gelmezse yine de aç (en fazla 3 sn bekle).
-    Timer(const Duration(seconds: 3), () {
+    Timer(const Duration(milliseconds: 1500), () {
       _bgReady = true;
       _leaveSplash();
     });
@@ -177,6 +178,32 @@ class _RootState extends State<Root> {
       _bgReady = true;
       _leaveSplash();
     });
+    _warmHomeTiles(context);
+  }
+
+  // Ana ekran kartlarının büyük görselleri splash/profil ekranı açıkken çözülür;
+  // ana ekran açılınca kartlar boş görünmesin.
+  Future<void> _warmHomeTiles(BuildContext context) async {
+    var tries = 0;
+    while (!app.ready && tries++ < 60) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    if (!mounted) return;
+    final scr = MediaQuery.of(context).size;
+    final wide = scr.height < 480 && scr.width / scr.height > 1.9;
+    final en = isEn ? '_en' : '';
+    final w = wide ? '_w' : '';
+    for (final id in const ['live', 'movie', 'series']) {
+      for (final name in [
+        'pic_$id$w$en.webp',
+        'pic_$id${w}_focus.webp',
+        'pic_$id${w}_refl.webp',
+      ]) {
+        if (!mounted) return;
+        await precacheImage(AssetImage('assets/Gen/$name'), context,
+            onError: (_, __) {});
+      }
+    }
   }
 
   void _leaveSplash() {
