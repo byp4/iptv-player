@@ -471,7 +471,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         key: ValueKey('grid$_sel$full'),
         controller: full ? _gridCtl : null,
         addAutomaticKeepAlives: false,
-        cacheExtent: 600, // sonraki satırların afişleri önceden yüklensin
+        cacheExtent: 900, // sonraki satırların afişleri önceden yüklensin
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
@@ -719,10 +719,18 @@ class _HeroLayerState extends State<_HeroLayer> {
       children: [
         const ColoredBox(color: Color(0xFF0B0B10)),
         if (bg.isNotEmpty)
-          Image.network(bg,
+          // Diskte önbelleklenir, küçük (w780) boyut iner, 1024 px'e çözülür: gezinirken
+          // her odakta tam boy arka plan indirilip çözülmesin.
+          Image(
+              image: ResizeImage(
+                  DiskImage(bg.replaceFirstMapped(
+                      RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
+                      (m) => '${m[1]}w780/')),
+                  width: 1024),
               fit: BoxFit.cover,
               alignment: Alignment.topRight,
-              cacheWidth: 1280,
+              filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
               errorBuilder: (_, __, ___) => const SizedBox()),
         // Soldan sağa: yazılar okunsun.
         const DecoratedBox(

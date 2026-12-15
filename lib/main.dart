@@ -75,6 +75,10 @@ part 'update.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   mk.MediaKit.ensureInitialized();
+  // Afiş doku önbelleği: geri dönülen satırlar yeniden çözülmesin (varsayılan 100 MB / 1000).
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 800
+    ..maximumSizeBytes = 180 << 20;
   registerOssLicenses();
   
   // YENİ: Sadece yatay moda zorla

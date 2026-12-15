@@ -453,6 +453,61 @@ Future<void> writeCacheLive(List<Object?> args) async {
   await tmp.rename(path);
 }
 
+/// Film VEYA dizi için ayrı önbellek (v3 biçimi). Açılışta her tür kendi dosyasından
+/// paralel okunur; film sayfası, dizi/tüm önbellek okunmasını beklemeden açılır.
+/// args: [dosya yolu, List<Channel> gruplu liste, Map<String,List<Channel>> bölümler, Kind indeksi]
+Future<void> writeCacheKind(List<Object?> args) async {
+  final path = args[0] as String;
+  final list = args[1] as List<Channel>;
+  final eps = args[2] as Map<String, List<Channel>>;
+  final kind = Kind.values[args[3] as int];
+  final tmp = File('$path.tmp');
+  final sink = tmp.openWrite();
+  sink.write('#v3\n');
+  final sb = StringBuffer();
+  var n = 0;
+  void row(Channel c, String ek) {
+    sb
+      ..write(_tsvSafe(c.name))
+      ..write('\t')
+      ..write(_tsvSafe(c.url))
+      ..write('\t')
+      ..write(_tsvSafe(c.logo ?? ''))
+      ..write('\t')
+      ..write(_tsvSafe(c.group))
+      ..write('\t')
+      ..write(c.kind.index)
+      ..write('\t')
+      ..write(_tsvSafe(c.id))
+      ..write('\t')
+      ..write(c.rating)
+      ..write('\t')
+      ..write(c.added)
+      ..write('\t')
+      ..write(_tsvSafe(ek))
+      ..write('\n');
+    if (++n % 2000 == 0) {
+      sink.write(sb.toString());
+      sb.clear();
+    }
+  }
+
+  for (final c in list) {
+    if (c.kind == kind) row(c, '');
+  }
+  if (kind == Kind.series) {
+    for (final e in eps.entries) {
+      for (final c in e.value) {
+        row(c, e.key);
+      }
+    }
+  }
+  sink.write(sb.toString());
+  await sink.flush();
+  await sink.close();
+  await tmp.rename(path);
+}
+
 /// Önbellek dosyasını okur. v3 ise gruplama yapmadan döner; eski biçimler (JSON/v2) okunup gruplanır.
 Future<GroupedList> loadCacheAndGroup(String path) async {
   final sw = Stopwatch()..start();
@@ -989,6 +1044,15 @@ class AppState extends ChangeNotifier {
       try {
         await compute(writeCacheLive, <Object?>['${f.path}.live', grouped]);
       } catch (_) {}
+      // Film ve dizi ayrı dosyalara da yazılır: açılışta paralel/artımlı okunur.
+      try {
+        await Future.wait([
+          compute(writeCacheKind,
+              <Object?>['${f.path}.movie', grouped, eps, Kind.movie.index]),
+          compute(writeCacheKind,
+              <Object?>['${f.path}.series', grouped, eps, Kind.series.index]),
+        ]);
+      } catch (_) {}
       await compute(writeCacheV3, <Object?>[f.path, grouped, eps]);
       final p = await SharedPreferences.getInstance();
       await p.setInt('ct_${a.id}', DateTime.now().millisecondsSinceEpoch);
@@ -1001,6 +1065,10 @@ class AppState extends ChangeNotifier {
       if (await f.exists()) await f.delete();
       final lf = File('${f.path}.live');
       if (await lf.exists()) await lf.delete();
+      for (final x in const ['.movie', '.series']) {
+        final xf = File('${f.path}$x');
+        if (await xf.exists()) await xf.delete();
+      }
     } catch (_) {}
     final p = await SharedPreferences.getInstance();
     await p.remove('ct_${a.id}');
@@ -1289,21 +1357,45 @@ class AppState extends ChangeNotifier {
     var migrated = true;
     int? qMs; // canlı listenin açıldığı an (ms)
     var hadLive = true; // hızlı canlı önbelleği var mı (eski kurulumlarda yok)
+    var hadSplit = false; // film/dizi ayrı önbellekleri var mı (eski kurulumlarda yok)
     softLoading = true;
     error = null;
     notifyListeners();
     try {
       final sw = Stopwatch()..start();
       await _loadScoped(a);
-      // Tam önbellek (canlı + film + dizi) arka planda okunmaya başlar...
-      final fullF = compute(loadCacheAndGroup, f.path);
-      fullF.ignore(); // hata aşağıda await edilince yakalanır
-      // ...bu arada küçük canlı-yayın önbelleği varsa liste HEMEN açılır.
       final lf = File('${f.path}.live');
+      final mf = File('${f.path}.movie');
+      final sf = File('${f.path}.series');
       hadLive = await lf.exists();
-      if (hadLive) {
+      hadSplit = hadLive && await mf.exists() && await sf.exists();
+      // Üç dosya birbirini beklemeden okunmaya başlar. Hazır olan hemen ekrana gelir:
+      // önce canlı (küçük), sonra film, sonra dizi. Dizi/film beklemeden açılır.
+      Future<GroupedList>? liveF, movF, serF, fullF;
+      if (hadSplit) {
+        liveF = compute(loadCacheAndGroup, lf.path);
+        movF = compute(loadCacheAndGroup, mf.path);
+        serF = compute(loadCacheAndGroup, sf.path);
+        movF.ignore();
+        serF.ignore();
+      } else {
+        // Eski önbellek: tam dosya arka planda okunur, canlı küçük dosya varsa hemen açılır.
+        fullF = compute(loadCacheAndGroup, f.path);
+        fullF.ignore();
+        if (hadLive) liveF = compute(loadCacheAndGroup, lf.path);
+      }
+      var liveL = <Channel>[];
+      var movL = <Channel>[];
+      var serL = <Channel>[];
+      void publish() {
+        channels = [...liveL, ...movL, ...serL];
+        _invalidate();
+        notifyListeners();
+      }
+
+      if (liveF != null) {
         try {
-          final q = await compute(loadCacheAndGroup, lf.path);
+          final q = await liveF;
           if (my != _token) return;
           if (q.list.isNotEmpty) {
             if (a.type == 'stalker') {
@@ -1311,24 +1403,41 @@ class AppState extends ChangeNotifier {
                 await StalkerProxy.start(StalkerClient(a.portal, a.mac));
               } catch (_) {}
             }
-            channels = q.list;
-            _invalidate();
+            liveL = q.list;
             qMs = sw.elapsedMilliseconds;
             loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
-            notifyListeners(); // softLoading açık kalır: film/dizi sayfaları "yükleniyor" gösterir
+            publish(); // softLoading açık kalır: henüz gelmemiş bölümler "yükleniyor" gösterir
           }
         } catch (_) {}
       }
-      final g = await fullF;
-      if (my != _token) return;
-      if (g.list.isEmpty) throw Exception('boş');
-      mSeriesEps = g.eps;
-      channels = g.list;
-      migrated = g.fromV3;
-      _invalidate();
-      loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
-          ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
-          ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
+      if (hadSplit) {
+        final mg = await movF!;
+        if (my != _token) return;
+        movL = mg.list;
+        publish();
+        final tMov = sw.elapsedMilliseconds;
+        final sg = await serF!;
+        if (my != _token) return;
+        serL = sg.list;
+        mSeriesEps = sg.eps;
+        if (liveL.isEmpty && movL.isEmpty && serL.isEmpty) throw Exception('boş');
+        publish();
+        migrated = true;
+        loadTiming = '${qMs != null ? 'canlı ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}'
+            'film ${(tMov / 1000).toStringAsFixed(1)} sn • '
+            '${channels.length} içerik • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
+      } else {
+        final g = await fullF!;
+        if (my != _token) return;
+        if (g.list.isEmpty) throw Exception('boş');
+        mSeriesEps = g.eps;
+        channels = g.list;
+        migrated = g.fromV3;
+        _invalidate();
+        loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
+            ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
+            ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
+      }
       if (a.type == 'stalker') {
         // Kanal adresleri yerel yönlendiriciden geçer; önbellekten açılınca da başlat.
         try {
@@ -1346,7 +1455,7 @@ class AppState extends ChangeNotifier {
     Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
     if (!fresh) {
       _refreshQuiet(a, my);
-    } else if (!migrated || !hadLive) {
+    } else if (!migrated || !hadLive || !hadSplit) {
       // Eski biçimli önbelleği (veya canlı-hızlı önbelleği olmayanı) bir kereliğine yeniden yaz: sonraki açılışlar hızlı olur.
       _writeCache(a, channels, mSeriesEps);
     }

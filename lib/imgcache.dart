@@ -50,7 +50,9 @@ class DiskImageCache {
 
   static void _release() {
     if (_waiters.isNotEmpty) {
-      _waiters.removeAt(0).complete(); // sıra bir sonrakine geçer (sayaç aynı kalır)
+      // LIFO: en son istenen (şu an ekranda olan) afiş önce iner; hızlı kaydırırken
+      // ekrandan çıkmış eski afişler kuyrukta öne geçmez. Sayaç aynı kalır.
+      _waiters.removeLast().complete();
     } else {
       _active--;
     }

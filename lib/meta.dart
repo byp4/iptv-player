@@ -151,7 +151,7 @@ void prefetchRatings(List<Channel> items, {int count = 36}) {
 
 // ---- Eksik film/dizi bilgisini Cinemeta ile tamamlama -----------------------------
 // Afiş, arka plan, puan, tür, oyuncu, yönetmen, süre ve fragman Cinemeta'dan gelir.
-// Açıklamayı panel verdiyse (Türkçe) o korunur; yoksa Cinemeta'nın açıklaması kullanılır.
+// Açıklama cmFull sırasına (TMDB tr > panel > Cinemeta) göre belirlenir; liste ekranıyla aynıdır.
 Future<Map<String, dynamic>> withExtraInfo(
     Channel c, Map<String, dynamic> info) async {
   if (c.kind == Kind.live) return info;
@@ -173,7 +173,8 @@ Future<Map<String, dynamic>> withExtraInfo(
   put('genre', m.genres.join(', '), force: true);
   put('cast', m.cast.join(', '), force: true);
   put('director', m.director.join(', '), force: true);
-  put('plot', m.desc);
+  // Liste ekranıyla aynı açıklama (TMDB tr > panel > Cinemeta) gösterilsin diye zorla.
+  put('plot', m.desc, force: true);
   put('duration', m.runtimeMinutes);
   put('youtube_trailer', m.trailer, force: true);
   return changed ? out : info;

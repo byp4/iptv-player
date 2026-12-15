@@ -234,7 +234,7 @@ void _cmSave() {
 CmMeta? cmCached(Channel c) {
   if (c.kind == Kind.live) return null;
   final k = _metaKey(c);
-  return _cmFullCache[k] ?? _cmCache[k];
+  return _cmFullCache['$k|${isEn ? 'en' : 'tr'}'] ?? _cmCache[k];
 }
 
 bool cmKnown(Channel c) => c.kind == Kind.live || _cmCache.containsKey(_metaKey(c));
@@ -357,7 +357,7 @@ String _tmdbKey() => kBuiltInTmdbKey.trim();
 Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
   final uri = Uri.https('api.themoviedb.org', '/3/$path', {
     'api_key': _tmdbKey(),
-    'language': 'tr-TR',
+    'language': isEn ? 'en-US' : 'tr-TR',
     ...q,
   });
   final r = await http
@@ -376,7 +376,7 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
   final yr = int.tryParse(sp[1]) ?? 0;
   const append = {
     'append_to_response': 'credits,videos',
-    'include_video_language': 'tr,en,null',
+    'include_video_language': isEn ? 'en,null' : 'tr,en,null',
   };
   Map? d;
   // a) panel TMDB kimliği verdiyse doğrudan
@@ -463,8 +463,8 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
     for (final v in vr) {
       if (v is! Map || v['site'] != 'YouTube') continue;
       if (v['type'] == 'Trailer') {
-        if (best == null || v['iso_639_1'] == 'tr') best = v;
-        if (v['iso_639_1'] == 'tr') break;
+        if (best == null || v['iso_639_1'] == (isEn ? 'en' : 'tr')) best = v;
+        if (v['iso_639_1'] == (isEn ? 'en' : 'tr')) break;
       }
     }
     best ??= vr.firstWhere((v) => v is Map && v['site'] == 'YouTube',
@@ -542,7 +542,7 @@ CmMeta? _panelAsMeta(Map<String, dynamic> p) {
 // bu yüzden açıklama ve kişi listeleri Türkçe kaynaktan, görseller/puan en iyi bulunandan gelir.
 Future<CmMeta?> cmFull(Channel c) async {
   if (c.kind == Kind.live) return null;
-  final key = _metaKey(c);
+  final key = '${_metaKey(c)}|${isEn ? 'en' : 'tr'}';
   final hit = _cmFullCache[key];
   if (hit != null) return hit;
   return _cmFullPending.putIfAbsent(key, () async {
@@ -565,7 +565,8 @@ Future<CmMeta?> cmFull(Channel c) async {
     } catch (_) {}
     final pm = _panelAsMeta(panel);
     CmMeta? out;
-    for (final x in [tm, pm, cm]) {
+    // Türkçe: TMDB > panel > Cinemeta. İngilizce: TMDB(en) > Cinemeta(en) > panel.
+    for (final x in (isEn ? [tm, cm, pm] : [tm, pm, cm])) {
       if (x == null) continue;
       out = out == null ? x : out.fillFrom(x);
     }
