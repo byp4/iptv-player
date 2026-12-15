@@ -27,10 +27,10 @@ void metaFocus(Channel c) {
 
 bool _isFocus(Channel c) => c.kind != Kind.live && _focusKey == _metaKey(c);
 
-// Detay sayfasında yaş araması bitti mi? (rozetteki küçük yükleniyor göstergesi için)
+// Detay sayfasında meta araması bitti mi?
 final Set<String> _metaDoneKeys = {};
 
-// ---- Panel bilgisi (Xtream / Xtream biçimli M3U linki): puan + yaş tek istekte -----
+// ---- Panel bilgisi (Xtream / Xtream biçimli M3U linki): puan tek istekte -----
 // Detay sayfası puanı buradan alır; afişler de aynı kaynağı kullanır ki ikisi tutarlı olsun.
 class _Sem {
   int n = 0;
@@ -72,7 +72,7 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
   if (a == null || c.kind == Kind.live) {
     return Future.value(<String, dynamic>{});
   }
-  final key = _ageKey(c);
+  final key = _itemKey(c);
   final hit = _panelCache[key];
   if (hit != null) return Future.value(hit);
   return _panelPending.putIfAbsent(key, () async {
@@ -120,7 +120,7 @@ double ratingCached(Channel c) {
   final m = cmCached(c);
   if (m != null && m.rating > 0) return m.rating;
   if (c.rating > 0 && c.rating < 10) return c.rating;
-  final p = _panelRate[_ageKey(c)];
+  final p = _panelRate[_itemKey(c)];
   return (p != null && p > 0) ? p : 0;
 }
 

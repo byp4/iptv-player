@@ -46,7 +46,7 @@ class PerkInfo {
 const List<PerkInfo> kPerks = [
   PerkInfo(Icons.playlist_play, 'Sınırsız oynatma listesi'),
   PerkInfo(Icons.auto_awesome, 'Yapay zeka ile arama ve öneri'),
-  PerkInfo(Icons.star_rate_rounded, 'IMDb puanları ve yaş bilgisi'),
+  PerkInfo(Icons.star_rate_rounded, 'IMDb puanları'),
   PerkInfo(Icons.group, 'Çoklu profil'),
   PerkInfo(Icons.event_note, 'TV rehberi (EPG)'),
   PerkInfo(Icons.system_update, 'Tüm güncellemeler dahil'),

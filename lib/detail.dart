@@ -278,9 +278,9 @@ class _DHero extends StatelessWidget {
 
 
 // Detay sayfası açılınca Cinemeta puanını arar; bulunca sayfa yenilenir.
-extension _AgeKick on State {
-  void ageKick(Channel it) {
-    // Detay sayfası açılınca (kullanıcı filme tıkladı) yaş + simgeler + puan çekilir.
+extension _DetailKick on State {
+  void detailKick(Channel it) {
+    // Detay sayfası açılınca (kullanıcı filme tıkladı) puan çekilir.
     void refresh() {
       // ignore: invalid_use_of_protected_member
       if (mounted) setState(() {});
@@ -290,153 +290,12 @@ extension _AgeKick on State {
     // kalan bekleyen istekler bu noktada iptal olur, bunun istekleri sıra beklemez.
     metaFocus(it);
 
-    // Yalnızca IMDb puanı (listede yoksa). Yaş sınıflandırması kaldırıldı.
+    // Yalnızca IMDb puanı (listede yoksa).
     if (it.rating <= 0) ratingFor(it).then((_) => refresh());
   }
 }
 
-// Detay sayfası: panel bilgisi > önbellek/ad. Bulunursa önbelleğe de yazar (afişler kullansın).
-String _detailAge(Channel it, Map<String, dynamic> info) {
-  final a = _ageFromInfo(info);
-  if (a.isNotEmpty) {
-    if (_ageCache[_ageKey(it)] != a) _ageStore(it, a);
-    return a;
-  }
-  final v = ageCached(it);
-  // Tahmin ("Genel" vb.) gösterilmez: bilgi gelene kadar boş, bulunamazsa da boş.
-  return v.startsWith('~') ? '' : v;
-}
-
-// Yaş bilgisi hâlâ aranıyor mu? (rozet yerinde küçük yükleniyor göstergesi için)
-bool _detailAgeLoading(Channel it, String age) =>
-    age.isEmpty && !_metaDoneKeys.contains(_metaKey(it));
-
-// ---- Yaş sınırı (PG-13, TV-MA, 16+ ...) ----------------------------------------
-// Önce panelin verdiği alan (mpaa_rating / age / certification), yoksa
-// ad veya kategori içindeki "18+" gibi işaretler. Sonuç önbelleğe alınır ve
-// telefona kaydedilir; afişlerde yalnızca ekrana gelen kartlar için istenir.
-final Map<String, String> _ageCache = {}; // anahtar -> yaş ('' = bilgi yok)
-final Map<String, Future<String>> _agePending = {};
-bool _ageLoaded = false;
-bool _ageDirty = false;
-int _ageRunning = 0;
-final List<Completer<void>> _ageWaiters = [];
-
-// ---- Türkiye sınıflandırması: Genel / 6+ / 10+ / 13+ / 16+ / 18+ ----------------
-// ABD (G, PG, PG-13, R, TV-MA ...), FSK ve düz yaş değerleri Türkiye
-// işaretlerine çevrilir. Zaten Türkiye biçimindeyse aynen döner (idempotent).
-String trAge(String raw) {
-  final t = raw.trim();
-  if (t.isEmpty) return '';
-  final low = t.toLowerCase();
-  if (low == 'genel' || low == 'genel izleyici') return 'Genel';
-  final up = t.toUpperCase();
-  switch (up) {
-    case 'ALL':
-    case 'G':
-    case 'TV-G':
-    case 'TV-Y':
-      return 'Genel';
-    case 'TV-Y7':
-      return '6+';
-    case 'PG':
-    case 'TV-PG':
-      return '10+';
-    case 'PG-13':
-      return '13+';
-    case 'TV-14':
-      return '13+';
-    case 'R':
-      return '16+';
-    case 'NC-17':
-    case 'TV-MA':
-      return '18+';
-  }
-  final m = RegExp(r'^\+?(\d{1,2})[A\+]?$').firstMatch(up);
-  if (m != null) {
-    final n = int.parse(m.group(1)!);
-    if (n <= 0) return 'Genel';
-    if (n <= 6) return '6+';
-    if (n <= 10) return '10+';
-    if (n <= 13) return '13+';
-    if (n <= 16) return '16+';
-    return '18+';
-  }
-  return '';
-}
-
-String _normAge(String raw) {
-  var t = raw.trim();
-  if (t.isEmpty) return '';
-  final low = t.toLowerCase();
-  const none = ['0', 'nr', 'n/a', 'na', 'null', 'unrated', 'not rated', 'none', '-', 'ur'];
-  if (none.contains(low)) return '';
-  if (t.length > 10) return ''; // cümle gibi bir şey geldiyse gösterme
-  return trAge(t);
-}
-
-String _ageFromInfo(Map<String, dynamic> m) {
-  for (final k in const [
-    'mpaa_rating', 'mpaa', 'certification', 'age_rating', 'age',
-    'content_rating', 'contentRating', 'parental_rating', 'rated',
-  ]) {
-    final v = _normAge(_ms(m, [k]));
-    if (v.isNotEmpty) return v;
-  }
-  return '';
-}
-
-String _ageFromTitle(Channel c) {
-  final re = RegExp(
-      r'(?:^|[\s\[\(\|])(?:\+\s?(7|10|12|13|14|15|16|17|18|21)|(7|10|12|13|14|15|16|17|18|21)\s?\+)(?=$|[\s\]\)\|])');
-  for (final s in [c.name, c.group]) {
-    final m = re.firstMatch(s);
-    if (m != null) return trAge('${m.group(1) ?? m.group(2)}');
-  }
-  return '';
-}
-
-String _ageKey(Channel c) => '${app.active?.id ?? ''}|${c.url}';
-
-Future<void> _ageLoad() async {
-  if (_ageLoaded) return;
-  _ageLoaded = true;
-  try {
-    final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('age_cache_v7') ?? '{}');
-    if (j is Map) {
-      j.forEach((k, v) => _ageCache.putIfAbsent('$k', () => '$v'));
-    }
-  } catch (_) {}
-}
-
-void _ageSave() {
-  if (_ageDirty) return;
-  _ageDirty = true;
-  Timer(const Duration(seconds: 5), () async {
-    _ageDirty = false;
-    try {
-      final p = await SharedPreferences.getInstance();
-      var m = _ageCache;
-      if (m.length > 6000) {
-        m = Map.fromEntries(m.entries.skip(m.length - 6000));
-      }
-      await p.setString('age_cache_v7', jsonEncode(m));
-    } catch (_) {}
-  });
-}
-
-void _ageStore(Channel c, String age) {
-  _ageCache[_ageKey(c)] = age;
-  _ageSave();
-}
-
-// Önbellekteki / addan çıkarılabilen yaş (ağ isteği yapmaz).
-String ageCached(Channel c) {
-  final v = _ageCache[_ageKey(c)];
-  if (v != null && v.isNotEmpty) return v;
-  return _ageFromTitle(c);
-}
+String _itemKey(Channel c) => '${app.active?.id ?? ''}|${c.url}'; // panel/puan önbellek anahtarı
 
 // Sağlayıcı dışı kaynaklar (Wikidata / IMDb) kaldırıldı: tek meta kaynağı Cinemeta (cinemeta.dart).
 
@@ -466,37 +325,8 @@ List<String> _splitTitle(String raw) {
 String _normT(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
-// Türkiye işaretine benzer yuvarlak yaş rozeti (afiş ve detay için).
-Widget ageBadge(String age, {double size = 11, bool dark = true}) {
-  final est = age.startsWith('~'); // tahmin: soluk çerçeve
-  final raw = est ? age.substring(1) : age;
-  final a = raw == '?' ? '?' : trAge(raw);
-  if (a.isEmpty) return const SizedBox.shrink();
-  final d = size * 2.3;
-  final genel = a == 'Genel';
-  return Container(
-    width: genel ? null : d,
-    height: d,
-    alignment: Alignment.center,
-    padding: genel ? EdgeInsets.symmetric(horizontal: size * 0.6) : null,
-    decoration: BoxDecoration(
-      color: dark ? const Color(0xE6000000) : const Color(0x33000000),
-      shape: genel ? BoxShape.rectangle : BoxShape.circle,
-      borderRadius: genel ? BorderRadius.circular(d / 2) : null,
-      border: Border.all(color: est ? Colors.white54 : Colors.white, width: 1.6),
-    ),
-    child: fm.Text(a,
-        style: TextStyle(
-            fontSize: genel ? size * 0.85 : size,
-            fontWeight: FontWeight.w800,
-            height: 1.0,
-            color: est ? Colors.white70 : Colors.white)),
-  );
-}
-
 // "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
-Widget _dMeta(String type, String date, String dur, String rating,
-    [String age = '', String desc = '', bool ageLoading = false]) {
+Widget _dMeta(String type, String date, String dur, String rating) {
   final parts = <Widget>[];
   void add(Widget w) {
     if (parts.isNotEmpty) {
@@ -805,7 +635,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     super.initState();
     _readyT = Timer(const Duration(milliseconds: 1500), _markReady); // sunucu yavaşsa takılma
     _fetch();
-    ageKick(widget.item);
+    detailKick(widget.item);
   }
 
   @override
@@ -827,7 +657,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     }
     setState(() => _busy = true);
     try {
-      // Yaş/puan araması da aynı paneli kullanır: tek ortak istek (ikinci kez atılmaz).
+      // Puan araması da aynı paneli kullanır: tek ortak istek (ikinci kez atılmaz).
       final i = await _panelInfo(widget.item, high: true);
       if (mounted) setState(() => _info = i);
       if (mounted) await _preloadHero(context, _info, widget.item);
@@ -1191,7 +1021,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     super.initState();
     _readyT = Timer(const Duration(milliseconds: 1500), _markReady);
     _fetch();
-    ageKick(widget.item);
+    detailKick(widget.item);
   }
 
   @override

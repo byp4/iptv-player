@@ -104,6 +104,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       _hover = null;
     });
     browseFull.value = true;
+    // Kategori bu çağrıda değiştiyse güncel liste bir sonraki karede hazır olur.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _full) _warm(_cl);
+    });
     _focusGrid();
   }
 
@@ -270,12 +274,18 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     }
     _ck = key;
     _cl = l;
+    // Sol listede gezerken (önizleme) ağ isteği yok; ön yükleme yalnızca tam ekranda.
+    if (_full) _warm(l);
+    return l;
+  }
+
+  // Tam ekran ızgara için afiş indirme + Cinemeta puan sorguları (önizlemede çalışmaz).
+  void _warm(List<Channel> l) {
     prefetchPosters(l);
     // Puan sorguları afişlerin indirilmesiyle yarışmasın: biraz sonra başlar.
     Future.delayed(const Duration(milliseconds: 900), () {
-      if (mounted && _ck == key) prefetchRatings(l, count: 24);
+      if (mounted && _full && identical(_cl, l)) prefetchRatings(l, count: 24);
     });
-    return l;
   }
 
   // ---- görünüm ----------------------------------------------------------------
@@ -307,7 +317,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             !cats.any((c) => c.name == _sel)) {
           _sel = dflt;
         }
-        // Son Eklenenler boşsa (hepsi +18 vb.) ilk kategoriye geç.
+        // Son Eklenenler boşsa (hepsi gizli kategorilerdeyse) ilk kategoriye geç.
         if (_sel == '__new' &&
             app.newest(widget.kind).isEmpty &&
             cats.isNotEmpty) {
@@ -490,6 +500,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             key: ValueKey(c.url),
             item: c,
             cacheWidth: 300,
+            fetchMeta: full, // önizlemede Cinemeta araması yok (yalnızca önbellek)
             progress: contMode ? app.progressFrac(c.url) : null,
             focusNode: i == 0 ? _gridFirst : null,
             onKey: (i % cols == 0) ? _gridLeft : null,
@@ -712,7 +723,7 @@ class _HeroLayerState extends State<_HeroLayer> {
     final baseTitle = sp[0].isNotEmpty ? sp[0] : it.name;
     final year = (m != null && m.year.isNotEmpty) ? m.year : sp[1];
     final title = year.isEmpty ? baseTitle : '$baseTitle ($year)';
-    final panel = _panelCache[_ageKey(it)] ?? <String, dynamic>{};
+    final panel = _panelCache[_itemKey(it)] ?? <String, dynamic>{};
     final plot = (m != null && m.desc.isNotEmpty)
         ? m.desc
         : _ms(panel, ['plot', 'description']);

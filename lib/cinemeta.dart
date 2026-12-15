@@ -291,7 +291,7 @@ Future<CmMeta?> _cmFind(Channel c) async {
   final title = sp[0];
   final yr = int.tryParse(sp[1]) ?? 0;
   final type = _cmType(c);
-  final info = _panelCache[_ageKey(c)] ?? <String, dynamic>{};
+  final info = _panelCache[_itemKey(c)] ?? <String, dynamic>{};
 
   // 1) Sağlayıcının kendi IMDb kimliği varsa doğrudan o kayıt.
   final direct =

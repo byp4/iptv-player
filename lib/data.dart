@@ -932,15 +932,10 @@ class AppState extends ChangeNotifier {
       : _memo('grp_${k.name}_$g',
           () => itemsOf(k).where((c) => groupOf(c) == g).toList());
 
-  // +18 / yetişkin işaretli içerik (kategori veya ad regex'i ya da bilinen yaş sınırı 18+).
-  bool isAdultItem(Channel c) =>
-      _adultRe.hasMatch('${groupOf(c)} ${c.name}') || ageCached(c) == '18+';
-
-  // Oynatma listesine en son eklenen n içerik (+18 hariç). Panel "eklenme tarihi"
-  // vermiyorsa listenin sonundakiler en yeni sayılır.
+  // Oynatma listesine en son eklenen n içerik. Gizlenen kategoriler itemsOf() içinde
+  // zaten elendiği için ek bir +18 / regex denetimi yapılmaz (eskiden zayıf TV'de kasıyordu).
+  // Panel "eklenme tarihi" vermiyorsa listenin sonundakiler en yeni sayılır.
   // Tüm listeyi sıralamadan en yüksek 'added' değerli m öğeyi (azalan) seçer: O(n).
-  // Eskiden her önbellek yenilemesinde on binlerce öğe sıralanıyor ve +18 denetimi
-  // (regex) HER öğeye uygulanıyordu; zayıf TV kutularında ana iş parçacığını kilitliyordu.
   static List<Channel> _topByAdded(List<Channel> src, int m) {
     final buf = <Channel>[];
     for (final c in src) {
@@ -957,7 +952,7 @@ class AppState extends ChangeNotifier {
     return buf;
   }
 
-  List<Channel> newest(Kind k, {int n = 10}) => _memo('new_${k.name}', () {
+  List<Channel> newest(Kind k, {int n = 5}) => _memo('new_${k.name}', () {
         final all = itemsOf(k);
         if (all.isEmpty) return <Channel>[];
         var hasAdded = false;
@@ -967,22 +962,11 @@ class AppState extends ChangeNotifier {
             break;
           }
         }
-        if (hasAdded) {
-          // +18 denetimi yalnızca en yeni adaylara uygulanır.
-          final out = <Channel>[
-            for (final c in _topByAdded(all, 80))
-              if (!isAdultItem(c)) c
-          ];
-          if (out.length >= n || all.length <= 80) return out.take(n).toList();
-          // Aday havuzunun çoğu +18 ise (nadir): eski, tam yöntem.
-          final l = all.where((c) => !isAdultItem(c)).toList();
-          l.sort((a, b) => b.added.compareTo(a.added));
-          return l.take(n).toList();
-        }
-        // Tarih yoksa listenin sonundakiler en yeni: sondan başla, n tane bulunca dur.
+        if (hasAdded) return _topByAdded(all, n);
+        // Tarih yoksa listenin sonundakiler en yeni.
         final out = <Channel>[];
         for (var i = all.length - 1; i >= 0 && out.length < n; i--) {
-          if (!isAdultItem(all[i])) out.add(all[i]);
+          out.add(all[i]);
         }
         return out;
       });
@@ -1913,6 +1897,7 @@ class AppState extends ChangeNotifier {
   }
 
   // Gizlenen kategorilerdeki içerikler "Kaldığın yerden devam et"te de görünmez.
+  // En son izlenen 5 içerik (liste yeni → eski sıralı).
   List<Channel> continueItems(Kind k) => [
         for (final e in watchProgress)
           if (e['k'] == k.index &&
@@ -1921,7 +1906,7 @@ class AppState extends ChangeNotifier {
                   '${e['g'] ?? ''}'.isEmpty ? 'Diğer' : '${e['g']}'))
             Channel('${e['n']}', '${e['u']}', e['l'] as String?,
                 '${e['g'] ?? ''}', k)
-      ];
+      ].take(5).toList();
 
   void addRecent(String url) {
     // Profil kartında "Son İzlenen" için adı sakla.

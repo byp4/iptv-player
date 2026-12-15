@@ -344,7 +344,7 @@ const Map<String, String> _kEn = {
   'Bir kez öde, hep kullan': 'Pay once, use forever',
   'Sınırsız oynatma listesi': 'Unlimited playlists',
   'Yapay zeka ile arama ve öneri': 'AI search and recommendations',
-  'IMDb puanları ve yaş bilgisi': 'IMDb ratings and age info',
+  'IMDb puanları': 'IMDb ratings',
   'Çoklu profil': 'Multiple profiles',
   'TV rehberi (EPG)': 'TV guide (EPG)',
   'Tüm güncellemeler dahil': 'All updates included',
