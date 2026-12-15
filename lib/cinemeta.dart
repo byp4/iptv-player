@@ -374,7 +374,7 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
   final kind = isTv ? 'tv' : 'movie';
   final sp = _splitTitle(c.name);
   final yr = int.tryParse(sp[1]) ?? 0;
-  const append = {
+  final append = {
     'append_to_response': 'credits,videos',
     'include_video_language': isEn ? 'en,null' : 'tr,en,null',
   };
