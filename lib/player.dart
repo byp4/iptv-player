@@ -622,6 +622,15 @@ class _PlayerPageState extends State<PlayerPage> {
       r'(?<![a-z0-9])(hdr10\+?|hdr|dolby\s*vision|dovi|hlg)(?![a-z0-9])',
       caseSensitive: false);
   bool _nameHdr(Channel c) => _hdrName.hasMatch('${c.name} ${c.group}');
+  // 4K/UHD filmlerde HDR olma ihtimali yüksek: çözücü baştan SurfaceView (alt katman) ile
+  // kurulsun. Aksi halde HDR ilk karelerde anlaşılınca oynatma durdurulup yeniden hazırlanıyor
+  // (stop/prepare/seek) ve 4K filmler ~3 sn kasarak açılıyordu. SDR 4K film SurfaceView'da da
+  // sorunsuz oynar; HDR rozeti bundan etkilenmez (yalnızca gerçek algılamadan gelir).
+  static final RegExp _name4k = RegExp(
+      r'(?<![a-z0-9])(4k|uhd|2160p)(?![a-z0-9])',
+      caseSensitive: false);
+  bool _name4kHint(Channel c) =>
+      !_live && _name4k.hasMatch('${c.name} ${c.group}');
 
   // Gerçek kare hızı, ses kanalı ve çözünürlük (oynatıcı istatistiklerinden).
   Future<void> _readInfo() async {
@@ -741,7 +750,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _qual = '';
     _hdrOn = false;
     _acodec = '';
-    eng.hdrHint = _nameHdr(c);
+    eng.hdrHint = _nameHdr(c) || (c.kind != Kind.live && _name4kHint(c));
     _scrubTimer?.cancel();
     _holdTimer?.cancel();
     _scrubTo = null;
