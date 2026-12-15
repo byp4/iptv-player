@@ -1123,12 +1123,13 @@ class EpgService {
   static bool get playerActive => _playerActive;
   static set playerActive(bool v) {
     _playerActive = v;
+    // Ana thread'i bloklamasın: işaret dosyası eşzamansız yazılır/silinir.
     try {
       final f = File('${AppDb.path}.pause');
       if (v) {
-        f.writeAsStringSync('1');
-      } else if (f.existsSync()) {
-        f.deleteSync();
+        f.writeAsString('1').then((_) {}, onError: (_) {});
+      } else {
+        f.delete().then((_) {}, onError: (_) {});
       }
     } catch (_) {}
   }

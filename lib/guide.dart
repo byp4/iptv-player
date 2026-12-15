@@ -154,8 +154,11 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // Tam ekrandan dönünce: en son izlenen kanalı listede bul, ortaya kaydır ve seç.
   void _focusPlayed() {
-    if (!mounted || app.recent.isEmpty) return;
-    final url = app.recent.first;
+    if (!mounted) return;
+    // Son oynatılan kanal: oynatıcının eşzamanlı kaydı (app.recent 6 sn gecikmeli, bayat kalıyordu
+    // ve seçici başka satıra kayıyordu).
+    final url = PlayerPage.lastUrl ?? (app.recent.isEmpty ? null : app.recent.first);
+    if (url == null) return;
     final l = _channels();
     final i = l.indexWhere((c) => c.url == url);
     if (i < 0) return;

@@ -125,6 +125,9 @@ class PlayerPage extends StatefulWidget {
     this.sharedEngine,
     this.alreadyPlaying = false,
   });
+  // Son açılan kanalın adresi (eşzamanlı). Rehber, tam ekrandan dönünce seçiciyi buna taşır;
+  // app.recent 6 sn gecikmeli güncellendiği için ona güvenilemez.
+  static String? lastUrl;
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
@@ -208,7 +211,7 @@ class _PlayerPageState extends State<PlayerPage> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     EpgService.playerActive = true;
     _bindEngine();
-    _open(_cur, reopen: !widget.alreadyPlaying);
+    _open(_cur, reopen: !widget.alreadyPlaying, first: true);
     _flashName();
     _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readInfo());
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _watchdogTick());
@@ -706,7 +709,30 @@ class _PlayerPageState extends State<PlayerPage> {
     _progArmed = true;
   }
 
-  Future<void> _open(Channel c, {bool reopen = true}) async {
+  // Sayfa geçiş animasyonu bitene kadar bekler (en çok 700 ms). Media3 başlatma (kod çözücü,
+  // doku) animasyonla aynı anda çalışınca Mi Box'ta saniyelik takılma yapıyordu.
+  Future<void> _afterTransition() async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final a = ModalRoute.of(context)?.animation;
+    if (a == null || a.status == AnimationStatus.completed) return;
+    final done = Completer<void>();
+    void l(AnimationStatus st) {
+      if ((st == AnimationStatus.completed || st == AnimationStatus.dismissed) &&
+          !done.isCompleted) {
+        done.complete();
+      }
+    }
+
+    a.addStatusListener(l);
+    try {
+      await done.future.timeout(const Duration(milliseconds: 700));
+    } catch (_) {}
+    a.removeStatusListener(l);
+  }
+
+  Future<void> _open(Channel c, {bool reopen = true, bool first = false}) async {
+    PlayerPage.lastUrl = c.url;
     _progArmed = false;
     _staleDur = eng.duration;
     _resumeFrom = null;
@@ -729,6 +755,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _wdGrace = _wdGraceTicks;
     await _applyProps();
     if (!mounted) return;
+    if (first && reopen) {
+      await _afterTransition();
+      if (!mounted) return;
+    }
     if (reopen) {
       try {
         await eng.open(c.url, _hdr() ?? const <String, String>{}, live: _live);
@@ -744,7 +774,14 @@ class _PlayerPageState extends State<PlayerPage> {
     Future.delayed(const Duration(seconds: 6), () => app.addRecent(c.url));
     if (!_live && reopen) _resumeFlow(c);
     if (!_live) _ensureVodMeta(c);
-    if (_live) EpgService.forChannel(c).then((l) {
+    // EPG sorgusu ana isolate'ta senkron SQLite okuması yapar: kod çözücü ilk kareleri
+    // üretirken çalışıp kasmasın diye başlangıçtan biraz sonra.
+    if (_live) Future<void>.delayed(const Duration(milliseconds: 1800))
+        .then<List<Programme>?>((_) {
+      if (!mounted || _cur != c) return null;
+      return EpgService.forChannel(c);
+    }).then((l) {
+      if (l == null) return;
       if (!mounted || _cur != c) return;
       final now = DateTime.now();
       String? t;
