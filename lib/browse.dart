@@ -1,14 +1,24 @@
 part of 'main.dart';
 
+// Detay geçişi: sayfa hazır olana kadar saydam kalır (alttaki ekran görünür),
+// sonra yumuşakça belirir; arada siyah ekran olmaz.
+Route<void> _softRoute(Widget page) => PageRouteBuilder<void>(
+      opaque: false,
+      transitionDuration: const Duration(milliseconds: 300),
+      reverseTransitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeInOut),
+          child: child),
+    );
+
 void openItem(BuildContext context, List<Channel> list, int i) {
   final c = list[i];
   if (c.kind == Kind.movie) {
-    Navigator.push(context,
-        MaterialPageRoute(builder: (_) => MovieDetailPage(item: c)));
+    Navigator.push(context, _softRoute(MovieDetailPage(item: c)));
   } else if (c.kind == Kind.series &&
       (c.url.startsWith('series://') || c.url.startsWith('mseries://'))) {
-    Navigator.push(context,
-        MaterialPageRoute(builder: (_) => SeriesDetailPage(item: c)));
+    Navigator.push(context, _softRoute(SeriesDetailPage(item: c)));
   } else {
     openChannel(context, list, i);
   }

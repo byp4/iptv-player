@@ -661,21 +661,6 @@ class _HeroLayerState extends State<_HeroLayer> {
     super.dispose();
   }
 
-  Widget _kv(String k, String v, double fs) => Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: fm.Text.rich(
-          TextSpan(children: [
-            TextSpan(
-                text: '$k:  ',
-                style: const TextStyle(color: Colors.white54)),
-            TextSpan(text: v),
-          ]),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: fs, color: Colors.white),
-        ),
-      );
-
   Widget _actions(BuildContext context, Channel it, CmMeta? cm) {
     final isSeries = it.kind == Kind.series;
     return ListenableBuilder(
@@ -766,7 +751,7 @@ class _HeroLayerState extends State<_HeroLayer> {
           child: SizedBox(
             height: widget.topH + widget.pad.top,
             child: FractionallySizedBox(
-              widthFactor: widget.locked ? 0.92 : 0.78,
+              widthFactor: 0.92,
               alignment: Alignment.topLeft,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(24 + widget.pad.left, 14 * u + widget.pad.top, 8, 4),
@@ -791,12 +776,6 @@ class _HeroLayerState extends State<_HeroLayer> {
                       _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
                     ),
                     _genreLine(m == null ? '' : m.genres.join(', ')),
-                    // Düğmeler açıkken yer açıklamaya kalsın (kadro "Detay"da var).
-                    if (!widget.locked && m != null && m.cast.isNotEmpty)
-                      _kv('Oyuncular', m.cast.take(5).join(', '), 13 * u),
-                    if (!widget.locked && m != null && m.director.isNotEmpty)
-                      _kv(isSeries ? 'Yaratıcı' : 'Yönetmen',
-                          m.director.join(', '), 13 * u),
                     // Açıklama kalan yüksekliğe göre: yarım satır kesilmez.
                     Expanded(
                       child: LayoutBuilder(builder: (context, c) {
@@ -823,11 +802,11 @@ class _HeroLayerState extends State<_HeroLayer> {
                         );
                       }),
                     ),
-                    if (widget.locked)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: _actions(context, it, m),
-                      ),
+                    // Afişin üzerine gelince de görünür; OK'a basınca odak buraya geçer.
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _actions(context, it, m),
+                    ),
                   ],
                 ),
               ),

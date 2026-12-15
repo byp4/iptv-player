@@ -803,7 +803,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   @override
   void initState() {
     super.initState();
-    _readyT = Timer(const Duration(seconds: 4), _markReady); // sunucu yavaşsa takılma
+    _readyT = Timer(const Duration(milliseconds: 1500), _markReady); // sunucu yavaşsa takılma
     _fetch();
     ageKick(widget.item);
   }
@@ -852,7 +852,12 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
       rating = ratingCached(it).toStringAsFixed(1);
     }
-    return Bg(
+    // Hazır olana kadar saydam: alttaki ekran görünmeye devam eder.
+    return AnimatedOpacity(
+      opacity: _ready ? 1 : 0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+      child: Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
@@ -938,6 +943,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -1188,7 +1194,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   @override
   void initState() {
     super.initState();
-    _readyT = Timer(const Duration(seconds: 4), _markReady);
+    _readyT = Timer(const Duration(milliseconds: 1500), _markReady);
     _fetch();
     ageKick(widget.item);
   }
@@ -1404,7 +1410,11 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
         ? (size.width * 0.36).clamp(260.0, 420.0).toDouble()
         : size.width * 0.78;
     final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
-    return Bg(
+    return AnimatedOpacity(
+      opacity: _ready ? 1 : 0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+      child: Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
@@ -1540,6 +1550,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
           ],
         ),
       ),
+    ),
     );
   }
 }
