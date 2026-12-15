@@ -170,7 +170,7 @@ final RegExp _reDesc = RegExp(
     dotAll: true);
 
 /// args: [dbYolu, src, gen, uygulamaDili, dosyaYolu]. Saklanan program sayısını döner.
-Future<int> epgImportFile(List<Object> args) async {
+Future<List<int>> epgImportFile(List<Object> args) async {
   final dbPath = args[0] as String;
   final src = args[1] as String;
   final gen = args[2] as int;
@@ -179,6 +179,15 @@ Future<int> epgImportFile(List<Object> args) async {
 
   final db = AppDb.openAt(dbPath);
   try {
+    db.execute('PRAGMA temp_store = FILE'); // zayıf kutuda RAM'i şişirme
+    // Yarıda kalmış önceki aktarımların satırlarını temizle (veritabanı büyümesin).
+    try {
+      db.execute('DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
+      db.execute('DELETE FROM epg_chan WHERE gen NOT IN (SELECT gen FROM epg_src)');
+    } catch (_) {}
+    // Elde rehber varken yapılan yenileme acele etmez.
+    final hasData = db
+        .select('SELECT 1 FROM epg_src WHERE src = ?', [src]).isNotEmpty;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final from = nowMs - 3 * 3600 * 1000;
     final to = nowMs + 36 * 3600 * 1000;
@@ -194,7 +203,9 @@ Future<int> epgImportFile(List<Object> args) async {
     final dayFrom = ymd(from - 24 * 3600 * 1000);
     final dayTo = ymd(to + 24 * 3600 * 1000);
     // Zayıf (≤4 çekirdek) TV kutularında arayüze daha çok pay bırak.
-    final rest = Platform.numberOfProcessors <= 4 ? 2 : 1;
+    final weak = Platform.numberOfProcessors <= 4;
+    final rest = (weak ? 2 : 1) * (hasData ? 2 : 1);
+    final slowPath = '$dbPath.slow'; // küçük ekranda yayın oynuyor
 
     final f = File(filePath);
     final raf = await f.open();
@@ -216,11 +227,17 @@ Future<int> epgImportFile(List<Object> args) async {
     // (eskiden ayrıştırma boyunca tutuluyordu ve diğer yazarlar "database is locked" alıyordu).
     final chRows = <List<Object?>>[];
     final prRows = <List<Object?>>[];
+    // Tanı: toplam, yazma ve bekleme süreleri ayrı ölçülür.
+    final swAll = Stopwatch()..start();
+    final swWrite = Stopwatch();
+    var workUs = 0;
+    var waitUs = 0;
     void flush() {
       if (chRows.isEmpty && prRows.isEmpty) {
         pending = 0;
         return;
       }
+      swWrite.start();
       db.execute('BEGIN IMMEDIATE');
       try {
         for (final r in chRows) {
@@ -239,10 +256,11 @@ Future<int> epgImportFile(List<Object> args) async {
       chRows.clear();
       prRows.clear();
       pending = 0;
+      swWrite.stop();
     }
 
     void bump() {
-      if (++pending >= 3000) flush();
+      if (++pending >= 1000) flush();
     }
     final pausePath = '$dbPath.pause';
 
@@ -354,12 +372,18 @@ Future<int> epgImportFile(List<Object> args) async {
         if (buf.length > 8 * 1024 * 1024) buf = ''; // bozuk/dev tek parça: vazgeç
         // Arayüzü boğmamak için görev döngüsü: her parçanın işlenme süresinin
         // 1× (güçlü cihaz) / 2× (≤4 çekirdek) kadarı (en çok 60 ms) dinlen.
-        final us = sw.elapsedMicroseconds * rest;
-        await Future.delayed(Duration(microseconds: us > 60000 ? 60000 : us));
-        // Oynatıcı açıkken içe aktarma durur (kasmayı önler); kilit bu sırada tutulmaz.
-        while (File(pausePath).existsSync()) {
-          await Future.delayed(const Duration(milliseconds: 500));
+        final spent = sw.elapsedMicroseconds;
+        workUs += spent;
+        final us = spent * rest;
+        var wait = us > 200000 ? 200000 : us;
+        if (File(slowPath).existsSync()) wait = wait * 2 + 50000;
+        // Tam ekran yayın açıkken durmaz, çok yavaş ilerler (yayına pay kalsın).
+        if (File(pausePath).existsSync()) {
+          wait = spent * 8 > 150000 ? spent * 8 : 150000;
         }
+        final swWait = Stopwatch()..start();
+        await Future.delayed(Duration(microseconds: wait));
+        waitUs += swWait.elapsedMicroseconds;
       }
       flush();
     } catch (_) {
@@ -370,6 +394,8 @@ Future<int> epgImportFile(List<Object> args) async {
     }
 
     // Yeni sürümü yayına al, eskisini ve yetim kayıtları temizle (tek işlem).
+    final loopWriteMs = swWrite.elapsedMilliseconds;
+    swWrite.start();
     db.execute('BEGIN IMMEDIATE');
     try {
       db.execute(
@@ -392,7 +418,12 @@ Future<int> epgImportFile(List<Object> args) async {
     try {
       db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (_) {}
-    return total;
+    swWrite.stop();
+    final writeMs = swWrite.elapsedMilliseconds;
+    // Son temizlik döngü dışında olduğundan ayrıştırma payı sıfırın altına inmesin.
+    var parseMs = workUs ~/ 1000 - loopWriteMs;
+    if (parseMs < 0) parseMs = 0;
+    return [total, swAll.elapsedMilliseconds, parseMs, writeMs, waitUs ~/ 1000];
   } finally {
     db.dispose();
   }
@@ -1098,9 +1129,48 @@ class EpgService {
     } catch (_) {}
   }
 
+  // Rehber ekranındaki küçük oynatıcı açıkken içe aktarma yavaşlar (durmaz).
+  static set previewActive(bool v) {
+    try {
+      final f = File('${AppDb.path}.slow');
+      if (v) {
+        f.writeAsStringSync('1');
+      } else if (f.existsSync()) {
+        f.deleteSync();
+      }
+    } catch (_) {}
+  }
+
+  // Önceki aktarım bitmeden uygulama kapandıysa (işaret kalır) hemen yeniden
+  // denenmez; aksi halde her açılışta aynı ağır iş tekrar kapanmaya yol açar.
+  static File get _runMark => File('${AppDb.path}.running');
+  static bool _interrupted(Duration wait) {
+    if (_importing) return false;
+    try {
+      return _runMark.existsSync() &&
+          DateTime.now().difference(_runMark.lastModifiedSync()) < wait;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Timer? _ticker; // uygulama açık kaldıkça bayatlığı denetler
+  static bool _scheduled = false;
+  // Açılışla yarışmasın: arka plan yenilemesi uygulama oturduktan sonra başlar.
+  static void _refreshLater(String url) {
+    if (_scheduled) return;
+    _scheduled = true;
+    Future.delayed(const Duration(seconds: 90), () {
+      _scheduled = false;
+      _refreshXmltv(url);
+    });
+  }
+
   // Eldeki (bayat) veriyle hemen cevap verip yenisini arkada indirir.
   static void _refreshXmltv(String url) {
-    if (_bgBusy || playerActive) return;
+    if (_bgBusy || _interrupted(const Duration(hours: 2))) {
+      return;
+    }
     _bgBusy = true;
     _downloadXmltv(url).catchError((_) {}).whenComplete(() => _bgBusy = false);
   }
@@ -1125,15 +1195,18 @@ class EpgService {
   }
 
   static Future<void> _loadXmltv(String url) async {
-    // Veritabanında taze kopya varsa AÇILIŞTA ayrıştırma / indirme yok.
+    // Eski kopya varsa hemen o kullanılır; 6 saati geçtiyse yenisi arkada hazırlanır.
     if (_attach(url)) {
-      final age = DateTime.now().difference(_xmltvAt!);
-      if (age.inHours < 24) {
-        if (age.inHours >= 3) _refreshXmltv(url);
-        return;
-      }
+      if (DateTime.now().difference(_xmltvAt!).inHours >= 6) _refreshLater(url);
+      _ticker ??= Timer.periodic(const Duration(minutes: 15), (_) {
+        final u = _xmltvUrl, at = _xmltvAt;
+        if (u != null && at != null && DateTime.now().difference(at).inHours >= 6) {
+          _refreshXmltv(u);
+        }
+      });
+      return;
     }
-    if (playerActive) return;
+    if (_interrupted(const Duration(minutes: 30))) return;
     await _downloadXmltv(url);
   }
 
@@ -1155,6 +1228,9 @@ class EpgService {
     final client = http.Client();
     _importing = true;
     try {
+      _runMark.writeAsStringSync('1');
+    } catch (_) {}
+    try {
       final res = await client
           .send(http.Request('GET', Uri.parse(url))
             ..headers.addAll(panelHeaders(url)))
@@ -1171,6 +1247,12 @@ class EpgService {
           total += chunk.length;
           if (total > 250 * 1024 * 1024) throw Exception('EPG çok büyük');
           return chunk;
+        }).asyncMap((chunk) async {
+          // Yayın izlenirken indirme ~500 KB/sn ile sınırlanır.
+          if (playerActive) {
+            await Future.delayed(Duration(milliseconds: chunk.length ~/ 512));
+          }
+          return chunk;
         }));
       } finally {
         await sink.close();
@@ -1178,7 +1260,7 @@ class EpgService {
       final dlSec = swDl.elapsed.inSeconds;
       status = 'işleniyor… (${(total / 1048576).toStringAsFixed(1)} MB, indirme $dlSec sn)';
       final swImp = Stopwatch()..start();
-      final n = await compute(epgImportFile, <Object>[
+      final r = await compute(epgImportFile, <Object>[
         AppDb.path,
         _srcOf(url),
         gen,
@@ -1188,18 +1270,23 @@ class EpgService {
       _xmltvUrl = url;
       _xmltvAt = DateTime.now();
       _gen = gen;
-      // Yükleme sırasında "bilgi yok" diye önbelleğe düşen kanalları temizle ve ekranı uyar.
-      _cache.removeWhere((k, v) => v.isEmpty);
-      _cacheAt.removeWhere((k, v) => !_cache.containsKey(k));
+      // Eski rehberden gelen önbellekleri at: ekran yeni programları göstersin.
+      _cache.clear();
+      _cacheAt.clear();
+      AppDb.exec('DELETE FROM epg_short');
       ready.value++;
       status =
-          'hazır: $n program • indirme $dlSec sn (${(total / 1048576).toStringAsFixed(1)} MB) • işleme ${swImp.elapsed.inSeconds} sn';
+          'hazır: ${r[0]} program • indirme $dlSec sn (${(total / 1048576).toStringAsFixed(1)} MB) • işleme ${swImp.elapsed.inSeconds} sn'
+          '\nayrıştırma ${r[2] ~/ 1000} sn • yazma ${r[3] ~/ 1000} sn • bekleme ${r[4] ~/ 1000} sn • diğer ${(r[1] - r[2] - r[3] - r[4]) ~/ 1000} sn';
     } catch (e) {
       status = 'hata: $e';
       AppDb.lastError = 'EPG: $e';
       rethrow;
     } finally {
       _importing = false;
+      try {
+        if (_runMark.existsSync()) _runMark.deleteSync();
+      } catch (_) {}
       client.close();
       try {
         if (await tmp.exists()) await tmp.delete();

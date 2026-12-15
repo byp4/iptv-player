@@ -84,6 +84,19 @@ class AppDb {
       } catch (_) {}
     }
     path = '${dir.path}/epg.db';
+    // Uygulama içe aktarma sırasında kapandıysa geçici EPG dosyaları kalır (50+ MB).
+    try {
+      for (final e in dir.listSync()) {
+        final n = e.path.split('/').last;
+        if (e is File && n.startsWith('epg_dl_') && n.endsWith('.tmp')) {
+          e.deleteSync();
+        }
+      }
+    } catch (_) {}
+    try {
+      final sf = File('$path.slow');
+      if (sf.existsSync()) sf.deleteSync();
+    } catch (_) {}
     try {
       final pf = File('$path.pause'); // çökmeden kalan duraklatma işareti
       if (pf.existsSync()) pf.deleteSync();

@@ -145,6 +145,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _tPanel?.cancel();
     _infoT?.cancel();
     _eng?.dispose();
+    EpgService.previewActive = false;
     _idleT?.cancel();
     _sc.dispose();
     _focusUrl.dispose();
@@ -261,6 +262,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   Future<void> _startPreview(Channel c) async {
     try {
       _eng ??= _makeEngine();
+      EpgService.previewActive = true;
       if (mounted) setState(() => _prev = c);
       _info = '';
       _armIdle();
@@ -340,6 +342,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _infoT?.cancel();
     try {
       await _eng?.stop();
+      EpgService.previewActive = false;
     } catch (_) {}
     if (mounted) {
       setState(() {
@@ -399,6 +402,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       // Önizleme kapalıyken ya da başka kanalken: ayrı oynatıcı.
       try {
         await _eng?.stop();
+      EpgService.previewActive = false;
       } catch (_) {}
       if (mounted) setState(() => _prev = null);
       if (!mounted) return;
