@@ -111,6 +111,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private volatile boolean decoderOnUnderlay = false;
     // Çözücünün GERÇEK çıkış biçiminden (MediaFormat) okunan renk bilgisi: dosya etiketsiz olsa da akıştaki VUI'yi görür.
     private volatile boolean codecHdr = false;
+    // Çözücü çıkışı açıkça SDR bildirdiyse (transfer=SDR_VIDEO) biçimden gelen tahminler yok sayılır.
+    private volatile boolean codecSdr = false;
     private volatile String codecInfo = "";
     private android.media.MediaFormat lastOutFmt = null;
     private String hdrInfo = "";
@@ -473,8 +475,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     int st = mf.containsKey(android.media.MediaFormat.KEY_COLOR_STANDARD)
                             ? mf.getInteger(android.media.MediaFormat.KEY_COLOR_STANDARD) : -1;
                     boolean hasStatic = mf.containsKey(android.media.MediaFormat.KEY_HDR_STATIC_INFO);
+                    boolean sdrOut = tr == android.media.MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+                            || tr == android.media.MediaFormat.COLOR_TRANSFER_LINEAR;
                     boolean h = tr == android.media.MediaFormat.COLOR_TRANSFER_ST2084
-                            || tr == android.media.MediaFormat.COLOR_TRANSFER_HLG || hasStatic;
+                            || tr == android.media.MediaFormat.COLOR_TRANSFER_HLG
+                            || (hasStatic && !sdrOut);
+                    codecSdr = sdrOut && !h;
                     codecInfo = "out(transfer=" + tr + " std=" + st + (hasStatic ? " static" : "") + ")";
                     if (h != codecHdr) {
                         codecHdr = h;
@@ -686,6 +692,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         lastHdr = -1;
         hdrInfo = "";
         codecHdr = false;
+        codecSdr = false;
         codecInfo = "";
         lastOutFmt = null;
         videoSeen = false;
@@ -763,19 +770,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // 2) Dolby Vision (profil 5 ayrı mime, profil 7/8 hevc içinde dvh1/dvhe).
         if ("video/dolby-vision".equals(mime) || codecs.startsWith("dvh1") || codecs.startsWith("dvhe")
                 || codecs.startsWith("dav1")) return true;
-        // 3) Açıkça SDR işaretli ve geniş renk uzayı değilse: SDR (10 bit SDR dahil).
+        // 3) Açıkça SDR işaretliyse: SDR (10 bit ve BT.2020 SDR dahil).
         boolean explicitSdr = tr == C.COLOR_TRANSFER_SDR || tr == C.COLOR_TRANSFER_GAMMA_2_2
                 || tr == C.COLOR_TRANSFER_LINEAR;
-        if (explicitSdr && cs != C.COLOR_SPACE_BT2020) return false;
-        // 4) BT.2020 renk uzayı: HDR kabul edilir.
-        if (cs == C.COLOR_SPACE_BT2020) return true;
-        // 5) Transfer bilinmiyor: 10 bit içerik HDR sayılır (HEVC Main10, VP9 profil 2/3, AV1 10 bit).
-        boolean ten = (bd != Format.NO_VALUE && bd > 8)
-                || codecs.startsWith("hvc1.2") || codecs.startsWith("hev1.2")
-                || codecs.startsWith("vp09.02") || codecs.startsWith("vp09.03")
-                || codecs.startsWith("vp9.2") || codecs.startsWith("vp9.3")
-                || (codecs.startsWith("av01") && codecs.matches("^av01\\.\\d\\.\\d+[mh]\\.1[02].*"));
-        return ten;
+        if (explicitSdr) return false;
+        // 4) HDR statik üstveri (mastering / MaxCLL) varsa HDR.
+        if (ci != null && ci.hdrStaticInfo != null) return true;
+        // Yalnızca "10 bit" ya da "BT.2020" HDR kanıtı sayılmaz: 10 bit SDR 4K filmler yaygındır
+        // ve eskiden hepsi yanlışlıkla HDR rozeti alıyordu. Kesin bilgi ilk karede çözücü
+        // çıkışından (PQ/HLG) gelir.
+        return false;
     }
 
     /** Çalan videonun HDR olup olmadığı: önce çözücü biçimi, yoksa seçili video izi. */
@@ -803,6 +807,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             }
         }
         if (codecHdr) hdr = true;
+        else if (codecSdr) hdr = false; // çözücü çıkışı SDR dedi: biçim tahminini geçersiz kıl
         hdrInfo = info.toString() + (codecInfo.isEmpty() ? "" : " " + codecInfo);
         return hdr;
     }
