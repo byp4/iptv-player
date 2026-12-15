@@ -84,6 +84,19 @@ class AppDb {
       } catch (_) {}
     }
     path = '${dir.path}/epg.db';
+    // Android'de SQLite'ın varsayılan geçici klasörü yok. temp_store=FILE iken (içe aktarma
+    // isolate'ı) büyük alt sorgular "disk I/O error (6410 = GETTEMPPATH)" verir. Süreç genelinde
+    // (tüm isolate'lar için) geçerli bir geçici klasör veriyoruz; HİÇBİR bağlantı açılmadan önce.
+    try {
+      final td = Directory('${dir.path}/sqlite_tmp');
+      if (!td.existsSync()) td.createSync(recursive: true);
+      for (final e in td.listSync()) {
+        try {
+          e.deleteSync(recursive: true); // önceki oturumdan kalan geçici dosyalar
+        } catch (_) {}
+      }
+      sq.sqlite3.tempDirectory = td.path;
+    } catch (_) {}
     // Uygulama içe aktarma sırasında kapandıysa geçici EPG dosyaları kalır (50+ MB).
     try {
       for (final e in dir.listSync()) {

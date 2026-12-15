@@ -401,13 +401,6 @@ Future<List<int>> epgImportFile(List<Object> args) async {
       db.execute(
           'INSERT OR REPLACE INTO epg_src(src, gen, ts, lang, n) VALUES(?,?,?,?,?)',
           [src, gen, nowMs, appLang, total]);
-      db.execute(
-          'DELETE FROM epg_src WHERE src NOT IN '
-          '(SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3)');
-      db.execute(
-          'DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
-      db.execute(
-          'DELETE FROM epg_chan WHERE gen NOT IN (SELECT gen FROM epg_src)');
       db.execute('COMMIT');
     } catch (_) {
       try {
@@ -415,6 +408,17 @@ Future<List<int>> epgImportFile(List<Object> args) async {
       } catch (_) {}
       rethrow;
     }
+    // Eski sürüm temizliği YAYINDAN AYRI: burada hata olsa bile yeni rehber yayında kalır
+    // (eskiden aynı işlemdeydi; temizlik düşünce yayın da geri alınıp rehber boş kalıyordu).
+    try {
+      db.execute(
+          'DELETE FROM epg_src WHERE src NOT IN '
+          '(SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3)');
+      db.execute(
+          'DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
+      db.execute(
+          'DELETE FROM epg_chan WHERE gen NOT IN (SELECT gen FROM epg_src)');
+    } catch (_) {}
     try {
       db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (_) {}
