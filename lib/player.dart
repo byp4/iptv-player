@@ -1418,7 +1418,10 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   // ---- Cam efekti (glassmorphism): bulanık arka plan + yarı saydam koyu dolgu + ince kenar.
-  bool get _blurOn => !app.b('no_glass_blur');
+  // Performans modu (Ayarlar): 4K / 1080p'de arayüz efektlerini hafifletir.
+  bool get _perfOn => !app.b('perf_off');
+  bool get _hiRes => _qual == '4K' || _qual == 'FHD';
+  bool get _blurOn => !app.b('no_glass_blur') && !_perfOn;
 
   Widget _glass({
     required double r,
@@ -1815,6 +1818,8 @@ class _PlayerPageState extends State<PlayerPage> {
                     bw: 1.3,
                     child: Stack(
                     children: [
+                    // Performans modu açıkken 4K/1080p'de köşe ışıkları çizilmez.
+                    if (!(_perfOn && _hiRes))
                     Positioned.fill(
                       child: IgnorePointer(
                         child: RepaintBoundary(

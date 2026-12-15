@@ -673,7 +673,7 @@ const Map<String, String> _kEn = {
   "Harici oynatıcı": "External player",
   "Yayınları başka bir uygulamada aç": "Open streams in another app",
   "Performans modu": "Performance mode",
-  "4K ve 1080p takılmalarını azaltır": "Reduces stuttering in 4K and 1080p",
+  "4K/1080p: oynatıcıda ışık ve cam efektlerini kapatır, tamponu büyütür, EPG işlemini yayında durdurur": "4K/1080p: turns off glow and glass effects in the player, enlarges the buffer, pauses EPG processing while playing",
   "Görüntü bozuksa \"Donanım (kopyalı)\" dene": "If the picture is broken, try \"Hardware (copy)\"",
   "Tampon boyutu": "Buffer size",
   "Otomatik: canlıda 64 MB, filmde 128 MB": "Auto: 64 MB for live, 128 MB for movies",

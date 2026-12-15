@@ -437,7 +437,7 @@ class _SettingsViewState extends State<SettingsView> {
           _switchRow(
               Icons.bolt,
               'Performans modu',
-              '4K ve 1080p takılmalarını azaltır',
+              '4K/1080p: oynatıcıda ışık ve cam efektlerini kapatır, tamponu büyütür, EPG işlemini yayında durdurur',
               !app.b('perf_off'),
               () => app.setB('perf_off', !app.b('perf_off'))),
           _choice(context, Icons.storage, 'Tampon boyutu',

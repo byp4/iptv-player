@@ -300,7 +300,11 @@ class Media3Engine implements PEngine {
     _subs = const [ETrack('no')];
     _subSel = const ETrack('no');
     final n = int.tryParse(app.s('buffer', 'auto'));
-    final mb = n != null ? n.clamp(16, 96).toInt() : (live ? 32 : 64);
+    // Performans modu (varsayılan açık): otomatik tamponu büyütür (4K/1080p akıcılığı).
+    final perf = !app.b('perf_off');
+    final mb = n != null
+        ? n.clamp(16, 96).toInt()
+        : (live ? (perf ? 48 : 32) : (perf ? 96 : 64));
     return Media3Player.open(
       url: url,
       headers: headers,

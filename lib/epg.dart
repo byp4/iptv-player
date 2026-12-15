@@ -380,6 +380,21 @@ Future<List<int>> epgImportFile(List<Object> args) async {
         // Tam ekran yayın açıkken durmaz, çok yavaş ilerler (yayına pay kalsın).
         if (File(pausePath).existsSync()) {
           wait = spent * 8 > 150000 ? spent * 8 : 150000;
+          // Performans modu ('2'): oynatıcı kapanana kadar tamamen bekle (en çok 30 dk).
+          var held = 0;
+          while (held < 1800) {
+            final pf = File(pausePath);
+            String c = '';
+            try {
+              if (!pf.existsSync()) break;
+              c = pf.readAsStringSync();
+            } catch (_) {
+              break;
+            }
+            if (c != '2') break;
+            await Future.delayed(const Duration(seconds: 1));
+            held++;
+          }
         }
         final swWait = Stopwatch()..start();
         await Future.delayed(Duration(microseconds: wait));
@@ -1127,7 +1142,8 @@ class EpgService {
     try {
       final f = File('${AppDb.path}.pause');
       if (v) {
-        f.writeAsString('1').then((_) {}, onError: (_) {});
+        // '2' = performans modu: içe aktarma oynatıcı açıkken tamamen bekler.
+        f.writeAsString(app.b('perf_off') ? '1' : '2').then((_) {}, onError: (_) {});
       } else {
         f.delete().then((_) {}, onError: (_) {});
       }
@@ -1255,7 +1271,9 @@ class EpgService {
         }).asyncMap((chunk) async {
           // Yayın izlenirken indirme ~500 KB/sn ile sınırlanır.
           if (playerActive) {
-            await Future.delayed(Duration(milliseconds: chunk.length ~/ 512));
+            // Performans modunda ~128 KB/sn, değilse ~500 KB/sn.
+            final div = app.b('perf_off') ? 512 : 128;
+            await Future.delayed(Duration(milliseconds: chunk.length ~/ div));
           }
           return chunk;
         }));
