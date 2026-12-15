@@ -198,7 +198,9 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
-  // Kategoriye odak gelince kısa beklemeyle seçilir (hızlı gezinirken ızgara yenilenmesin).
+  // Kategoriye odak gelince 300 ms beklemeyle seçilir (TiviMate gibi): hızlı gezinirken
+  // aradaki kategorilerin ızgarası hiç kurulmaz; ızgara ad + gri kutularla anında gelir,
+  // afişler sonradan yüklenir.
   void _selectCat(String key, {bool immediate = false}) {
     _catT?.cancel();
     _setHover(null);
@@ -212,7 +214,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       _applySel(key);
       return;
     }
-    _catT = Timer(const Duration(milliseconds: 220), () {
+    _catT = Timer(const Duration(milliseconds: 300), () {
       final p = _pendingCat;
       if (p != null) _applySel(p);
     });
