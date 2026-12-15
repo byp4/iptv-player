@@ -18,7 +18,7 @@ class DiskImageCache {
   static final Map<String, Future<Uint8List>> _pending = {};
   static int _active = 0;
   static final List<Completer<void>> _waiters = [];
-  static const int _maxParallel = 8;
+  static const int _maxParallel = 12;
   static const int _maxBytes = 250 * 1024 * 1024;
   static bool _pruned = false;
 
@@ -56,6 +56,13 @@ class DiskImageCache {
     } else {
       _active--;
     }
+  }
+
+  /// Düşük öncelikli ön yükleme: indirme yuvaları doluysa atlanır (ekrandaki afişlerin
+  /// yerini almaz). Sonraki satırlar / kategori gezinirken boş kutu görünmesin diye.
+  static void prefetch(String url) {
+    if (_active >= _maxParallel - 4 || _pending.containsKey(url)) return;
+    get(url).then((_) {}, onError: (_) {});
   }
 
   static Future<Uint8List> get(String url) {

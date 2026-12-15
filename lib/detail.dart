@@ -878,11 +878,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
-                      child: LinearProgressIndicator(minHeight: 2),
-                    ),
                   // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
                   _DPlot(_ms(_info, ['plot', 'description'])),
                   const SizedBox(height: 4),
@@ -1435,11 +1430,6 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
-                      child: LinearProgressIndicator(minHeight: 2),
-                    ),
                   // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
                   _DPlot(_ms(_info, ['plot', 'description'])),
                   const SizedBox(height: 4),

@@ -146,7 +146,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       return;
     }
     // Hızlı gezinirken her afişte istek atılmasın.
-    _hoverT = Timer(const Duration(milliseconds: 160), () {
+    _hoverT = Timer(const Duration(milliseconds: 280), () {
       if (mounted) setState(() => _hover = c);
     });
   }
@@ -270,7 +270,11 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     }
     _ck = key;
     _cl = l;
-    prefetchRatings(l, count: 24);
+    prefetchPosters(l);
+    // Puan sorguları afişlerin indirilmesiyle yarışmasın: biraz sonra başlar.
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (mounted && _ck == key) prefetchRatings(l, count: 24);
+    });
     return l;
   }
 

@@ -1338,7 +1338,8 @@ class EpgService {
       // biraz bekle (kullanıcı bu sırada rehbere girerse istek zaten kendisi başlatır).
       if (_xmltvUrl != url && !_attach(url)) {
         status = 'başlıyor…';
-        await Future.delayed(const Duration(seconds: 2));
+        // Ağır indirme/içe aktarma, açılışta gezinmeyi yavaşlatmasın: biraz sonra başlar.
+        await Future.delayed(const Duration(seconds: 25));
         if (playerActive) {
           status = 'oynatıcı açık, sonra denenecek';
           return;

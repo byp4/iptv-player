@@ -159,6 +159,18 @@ Widget posterImg(String? url, {int cacheWidth = 240}) {
   );
 }
 
+/// Kategori açılınca ekranın hemen altındaki afişleri arka planda diske indirir.
+void prefetchPosters(List<Channel> l, {int from = 12, int to = 44, int cacheWidth = 300}) {
+  for (var i = from; i < to && i < l.length; i++) {
+    final url = l[i].logo;
+    if (url == null || url.isEmpty) continue;
+    final u = cacheWidth <= 400
+        ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/')
+        : url;
+    DiskImageCache.prefetch(u);
+  }
+}
+
 class PosterCard extends StatefulWidget {
   final Channel item;
   final VoidCallback onTap;
