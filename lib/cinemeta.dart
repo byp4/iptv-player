@@ -349,19 +349,26 @@ Future<CmMeta?> cmLite(Channel c,
 //   1) TMDB tr-TR  (kullanıcı ücretsiz API anahtarı girdiyse; en iyi Türkçe içerik)
 //   2) Panelin (Xtream) kendi bilgisi (çoğu panel zaten TMDB'den doldurur)
 //   3) Cinemeta (İngilizce; anahtar gerekmez, yedek)
-// APK'ya derleme sırasında gömülür: --dart-define=TMDB_API_KEY=...
-// (GitHub Actions'ta 'TMDB_API_KEY' secret'ından gelir; depoda görünmez.)
-const String kBuiltInTmdbKey = String.fromEnvironment('TMDB_API_KEY');
-String _tmdbKey() => kBuiltInTmdbKey.trim();
-
-Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
-  final uri = Uri.https('api.themoviedb.org', '/3/$path', {
-    'api_key': _tmdbKey(),
+// Gerçek TMDB anahtarı artık APK'ya hiç gömülmez: mevcut lisans Worker'ı
+// (worker/license-worker.js) üzerinden vekil (proxy) kullanılır. Worker, lisans kontrolünde
+// zaten gönderilen cihaz kimliğini (mac) devices tablosunda kontrol eder, anahtarı kendi
+// Secrets'ından ekleyip TMDB'ye iletir. kLicenseApi ('.../license') ile aynı origin'i kullanır.
+Uri _tmdbUri(String path, Map<String, String> q) {
+  final base = Uri.parse(kLicenseApi);
+  final params = {
     'language': isEn ? 'en-US' : 'tr-TR',
     ...q,
-  });
-  final r = await http
-      .get(uri, headers: {'User-Agent': _metaUA}).timeout(const Duration(seconds: 10));
+    'mac': lic.mac,
+  };
+  return base.replace(path: '/tmdb/3/$path', queryParameters: params);
+}
+
+Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
+  if (lic.mac.isEmpty) return null;
+  final uri = _tmdbUri(path, q);
+  final r = await http.get(uri, headers: {
+    'User-Agent': _metaUA,
+  }).timeout(const Duration(seconds: 10));
   if (r.statusCode != 200) return null;
   final j = await _decodeBody(r.bodyBytes);
   return j is Map ? j : null;
@@ -369,7 +376,7 @@ Future<Map?> _tmdbGet(String path, Map<String, String> q) async {
 
 Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
     Map<String, dynamic> panel) async {
-  if (_tmdbKey().isEmpty) return null;
+  if (lic.mac.isEmpty) return null;
   final isTv = c.kind == Kind.series;
   final kind = isTv ? 'tv' : 'movie';
   final sp = _splitTitle(c.name);

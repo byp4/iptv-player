@@ -13,14 +13,10 @@ const List<String> kGeminiFallbacks = [
   'gemini-flash-lite-latest',
 ];
 
-// APK'ya derleme sırasında gömülür: --dart-define=GEMINI_API_KEY=...
-// (GitHub Actions'ta 'GEMINI_API_KEY' secret'ından gelir; depoda görünmez.)
-const String kBuiltInGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
-
-/// Kullanıcının girdiği anahtar varsa o, yoksa APK'ya gömülü olan.
-String geminiKey() {
-  return kBuiltInGeminiKey.trim();
-}
+/// Kullanıcının kendi girdiği anahtar varsa o (bu durumda Gemini'ye doğrudan gidilir,
+/// Worker/lisans sunucusu hiç devreye girmez). Yoksa boş döner: istek mevcut lisans
+/// Worker'ı üzerinden (mac ile) gider, APK'ya gömülü sabit bir anahtar artık YOK.
+String geminiKey() => app.s('gemini_key').trim();
 
 class _Msg {
   final bool user;
@@ -183,11 +179,22 @@ class _AiSheetState extends State<AiSheet> {
             if (think) 'thinkingConfig': {'thinkingBudget': 0},
           },
         });
+    // Kullanıcı kendi anahtarını girdiyse (key doluysa) doğrudan Gemini'ye gidilir. Yoksa
+    // (çoğunluk) istek mevcut lisans Worker'ı üzerinden gider: gerçek anahtar APK'ya hiç
+    // gömülmez, Worker zaten /license'ta gönderilen cihaz kimliğini (mac) kontrol eder.
+    final base = Uri.parse(kLicenseApi); // .../license
     Future<http.Response> send(String model, bool think) => http
         .post(
-          Uri.parse(
-              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent'),
-          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+          key.isNotEmpty
+              ? Uri.parse(
+                  'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent')
+              : base.replace(
+                  path: '/gemini/v1beta/models/$model:generateContent',
+                  queryParameters: {'mac': lic.mac}),
+          headers: {
+            'Content-Type': 'application/json',
+            if (key.isNotEmpty) 'x-goog-api-key': key,
+          },
           body: mkBody(think),
         )
         .timeout(const Duration(seconds: 12));
@@ -583,7 +590,7 @@ class _AiSheetState extends State<AiSheet> {
   Future<void> _send(String text) async {
     final q = text.trim();
     if (q.isEmpty || _busy) return;
-    if (geminiKey().isEmpty) {
+    if (geminiKey().isEmpty && lic.mac.isEmpty) {
       setState(() {
         _msgs.add(_Msg(true, q));
         _msgs.add(_Msg(false,
