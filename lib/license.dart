@@ -28,7 +28,32 @@ const String kContactUrl = 'https://t.me/giyotinX';
 // Bu anahtar açıkta olsa (APK'da gömülü olsa) SORUN DEĞİL: genel anahtarla imza yalnızca
 // DOĞRULANIR, ÜRETİLEMEZ. Özel anahtar (private key) yalnızca Worker'ın Secrets'ında durur.
 // Birisi kLicenseApi adresini kendi sahte sunucusuna çevirse bile, o sahte sunucu bu imzayı
-// üretemeyeceği için "active: true" yanıtı reddedilir (aşağıdaki _verifySig çağrısına bakın).
+// üretemeyeceği için "active: true" yanıtı reddedilir (aşağıdaki _verifyLicSig çağrısına bakın).
+//
+// ECDSA P-256 doğrulaması burada HARİCİ BİR PAKET OLMADAN, yalnızca dart:core BigInt ile elle
+// yazılmıştır (standart NIST P-256 eğri denklemi). Bunun nedeni: ilk denemede kullanılan
+// 'cryptography' paketi, Android'de gerçek premium kullanıcılarda doğrulamayı sessizce
+// başarısız kılıp Premium'u kaybettirdi (muhtemelen bu paketin ECDSA'yı yalnızca tarayıcı/ek
+// native eklenti ile çalıştırması, düz Android'de çalışmaması). Elle yazılmış bu sürüm,
+// Worker'ın gerçek anahtarıyla üretilmiş imzalara karşı ayrıca (Python'da, bu değişiklikten
+// önce) test edildi.
+final BigInt _p256P = BigInt.parse(
+    'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff',
+    radix: 16);
+final BigInt _p256A = _p256P - BigInt.from(3);
+final BigInt _p256B = BigInt.parse(
+    '5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b',
+    radix: 16);
+final BigInt _p256N = BigInt.parse(
+    'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551',
+    radix: 16);
+final BigInt _p256Gx = BigInt.parse(
+    '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
+    radix: 16);
+final BigInt _p256Gy = BigInt.parse(
+    '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+    radix: 16);
+
 const List<int> _kLicPubX = [
   119, 250, 166, 241, 80, 144, 177, 27, 24, 49, 44, 132, 127, 134, 176, 189,
   133, 89, 97, 81, 66, 73, 11, 197, 193, 171, 24, 162, 228, 116, 157, 69,
@@ -38,9 +63,61 @@ const List<int> _kLicPubY = [
   116, 173, 189, 156, 136, 172, 217, 140, 248, 159, 127, 157, 107, 66, 69,
 ];
 
-/// Sunucudan gelen imzayı (ECDSA P-256 / SHA-256) doğrular. [mac] cihazın KENDİ kimliği
-/// olmalı: yanıttaki "mac" alanı buna eşit değilse (başka bir cihaza ait yanıtın yeniden
-/// kullanılması ihtimaline karşı) doğrulamaya hiç girmeden reddedilir.
+BigInt _bytesToBigInt(List<int> bytes) {
+  BigInt r = BigInt.zero;
+  for (final b in bytes) {
+    r = (r << 8) | BigInt.from(b);
+  }
+  return r;
+}
+
+BigInt _modInv(BigInt x, BigInt m) {
+  // m asal (p ve n ikisi de asal) → Fermat'nın küçük teoremi: x^-1 = x^(m-2) mod m.
+  return x.modPow(m - BigInt.two, m);
+}
+
+typedef _Pt = (BigInt, BigInt)?; // null = sonsuzdaki nokta
+
+_Pt _pAdd(_Pt p1, _Pt p2) {
+  if (p1 == null) return p2;
+  if (p2 == null) return p1;
+  final (x1, y1) = p1;
+  final (x2, y2) = p2;
+  if (x1 == x2 && (y1 + y2) % _p256P == BigInt.zero) return null;
+  BigInt lam;
+  if (x1 == x2 && y1 == y2) {
+    final num_ = (BigInt.from(3) * x1 * x1 + _p256A) % _p256P;
+    final den = _modInv((BigInt.two * y1) % _p256P, _p256P);
+    lam = (num_ * den) % _p256P;
+  } else {
+    final num_ = (y2 - y1) % _p256P;
+    final den = _modInv((x2 - x1) % _p256P, _p256P);
+    lam = (num_ * den) % _p256P;
+  }
+  final x3 = (lam * lam - x1 - x2) % _p256P;
+  final y3 = (lam * (x1 - x3) - y1) % _p256P;
+  return (
+    ((x3 % _p256P) + _p256P) % _p256P,
+    ((y3 % _p256P) + _p256P) % _p256P,
+  );
+}
+
+_Pt _pMul(BigInt k, _Pt p) {
+  _Pt result;
+  var addend = p;
+  var kk = k;
+  while (kk > BigInt.zero) {
+    if (kk & BigInt.one == BigInt.one) result = _pAdd(result, addend);
+    addend = _pAdd(addend, addend);
+    kk = kk >> 1;
+  }
+  return result;
+}
+
+/// Sunucudan gelen imzayı (ECDSA P-256 / SHA-256, ham r||s — Cloudflare Workers'ın
+/// crypto.subtle.sign çıktısıyla aynı biçim) doğrular. [mac] cihazın KENDİ kimliği olmalı:
+/// yanıttaki "mac" alanı buna eşit değilse (başka bir cihaza ait yanıtın yeniden kullanılması
+/// ihtimaline karşı) doğrulamaya hiç girmeden reddedilir.
 Future<bool> _verifyLicSig({
   required String mac,
   required String respMac,
@@ -52,15 +129,22 @@ Future<bool> _verifyLicSig({
   try {
     if (respMac.trim().toUpperCase() != mac.trim().toUpperCase()) return false;
     if (sigB64.isEmpty) return false;
+    final sigBytes = base64Decode(sigB64);
+    if (sigBytes.length != 64) return false; // P-256 ham imza = 32 + 32 bayt.
+    final r = _bytesToBigInt(sigBytes.sublist(0, 32));
+    final s = _bytesToBigInt(sigBytes.sublist(32, 64));
+    if (r < BigInt.one || r >= _p256N || s < BigInt.one || s >= _p256N) {
+      return false;
+    }
     final msg = '$mac|$active|$plan|$expires';
-    final algo = crypt.Ecdsa.p256(crypt.Sha256());
-    final pub = crypt.EcPublicKey(
-      x: _kLicPubX,
-      y: _kLicPubY,
-      type: crypt.KeyPairType.p256,
-    );
-    final sig = crypt.Signature(base64Decode(sigB64), publicKey: pub);
-    return await algo.verify(utf8.encode(msg), signature: sig);
+    final z = _bytesToBigInt(sha256.convert(utf8.encode(msg)).bytes);
+    final w = _modInv(s, _p256N);
+    final u1 = (z * w) % _p256N;
+    final u2 = (r * w) % _p256N;
+    final q = (_bytesToBigInt(_kLicPubX), _bytesToBigInt(_kLicPubY));
+    final x = _pAdd(_pMul(u1, (_p256Gx, _p256Gy)), _pMul(u2, q));
+    if (x == null) return false;
+    return (x.$1 % _p256N) == (r % _p256N);
   } catch (_) {
     return false; // Bozuk/eksik imza = güvenilmez yanıt.
   }
