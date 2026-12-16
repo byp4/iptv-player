@@ -374,11 +374,15 @@ class _SettingsViewState extends State<SettingsView> {
                   : _shiftLabel(EpgService.shiftMin)),
               onTap: () => _shiftDialog(context)),
           // Ekran açıkken saniyede bir tazelenir: işlem bitince hemen görünür.
-          StreamBuilder<int>(
-            stream: Stream<int>.periodic(const Duration(seconds: 1), (i) => i),
-            builder: (context, _) => _row(Icons.storage, 'EPG durumu',
-                sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
-                onTap: () {}),
+          // Builder: satır ekrandan çıkıp geri gelince akış yeniden kurulsun;
+          // aynı tek dinleyicili akış ikinci kez dinlenirse hata verir.
+          Builder(
+            builder: (_) => StreamBuilder<int>(
+              stream: Stream<int>.periodic(const Duration(seconds: 1), (i) => i),
+              builder: (context, _) => _row(Icons.storage, 'EPG durumu',
+                  sub: '${AppDb.diag()}\nEPG: ${EpgService.status.isEmpty ? '—' : EpgService.status}',
+                  onTap: () {}),
+            ),
           ),
           _choice(context, Icons.update, 'Liste yenileme sıklığı',
               'Liste açılışta ne zaman güncellensin', 'refresh', kRefreshOpts,
