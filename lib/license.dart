@@ -18,6 +18,8 @@ part of 'main.dart';
 
 // ---- AYARLAR: kendi bilgilerinle değiştir ------------------------------
 const int kTrialDays = 7;
+// Sunucuyla en son başarılı doğrulamadan sonra internet yoksa Premium kaç gün daha çalışsın.
+const int kOfflineDays = 7;
 const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
 // Satın alma: kullanıcı Telegram'da bu hesaba yönlendirilir (cihaz kimliği + paket mesajı hazır gelir).
 const String kTelegramUser = 'giyotinX';
@@ -196,6 +198,7 @@ class LicenseState extends ChangeNotifier {
   String plan = ''; // '', monthly, yearly, lifetime
   DateTime? until; // ömür boyu için null
   DateTime? _trialStart;
+  DateTime? _verifiedAt; // sunucuyla son başarılı (imzası doğrulanmış) kontrol
   DateTime _lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime? _lastCheck;
   bool _wasAllowed = true;
@@ -218,8 +221,13 @@ class LicenseState extends ChangeNotifier {
     return (d.inHours / 24).ceil();
   }
 
+  bool get _verifiedFresh {
+    final v = _verifiedAt;
+    return v != null && now.difference(v) < const Duration(days: kOfflineDays);
+  }
+
   bool get premium {
-    if (plan.isEmpty) return false;
+    if (plan.isEmpty || !_verifiedFresh) return false;
     if (plan == 'lifetime') return true;
     final u = until;
     return u != null && now.isBefore(u);
@@ -297,11 +305,14 @@ class LicenseState extends ChangeNotifier {
     } else {
       _trialStart = DateTime.fromMillisecondsSinceEpoch(ts);
     }
-    plan = p.getString('lic_plan') ?? '';
-    final u = p.getInt('lic_until');
-    until = u == null ? null : DateTime.fromMillisecondsSinceEpoch(u);
+    // Eski sürümlerin düz metin kaydı artık güvenilmez: silinir. Eski Premium kullanıcısı
+    // bir kereliğine sunucudan yeniden doğrulanır.
+    final legacyPlan = (p.getString('lic_plan') ?? '').isNotEmpty;
+    await p.remove('lic_plan');
+    await p.remove('lic_until');
+    final hasBlob = await _loadBlob(p);
     await _touch(p);
-    if (ts == null && kLicenseApi.isNotEmpty) {
+    if ((ts == null || (legacyPlan && !hasBlob)) && kLicenseApi.isNotEmpty) {
       // İlk kurulum: sunucu bu cihazı daha önce gördüyse deneme süresi oradan gelir.
       await refresh();
     }
@@ -322,13 +333,45 @@ class LicenseState extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString('lic_plan', plan);
-    if (until == null) {
-      await p.remove('lic_until');
-    } else {
-      await p.setInt('lic_until', until!.millisecondsSinceEpoch);
+  // Sunucunun imzalı yanıtı cihazda olduğu gibi saklanır; her açılışta imzası yeniden
+  // doğrulanır. Elle değiştirilmiş (ör. plan=lifetime yazılmış) kayıt reddedilir.
+  Future<bool> _loadBlob(SharedPreferences p) async {
+    plan = '';
+    until = null;
+    _verifiedAt = null;
+    final raw = p.getString('lic_blob');
+    if (raw == null) return false;
+    try {
+      final b = jsonDecode(raw);
+      if (b is! Map) return false;
+      final n = '${b['n'] ?? ''}';
+      final ok = await _verifyLicSig(
+        mac: mac,
+        respMac: '${b['mac'] ?? ''}',
+        active: b['active'] == true,
+        plan: '${b['plan'] ?? ''}',
+        expires: '${b['expires'] ?? ''}',
+        sigB64: '${b['sig'] ?? ''}',
+        nonce: n,
+        respNonce: n,
+      );
+      if (!ok || b['active'] != true) return false;
+      final pl = '${b['plan'] ?? ''}'.toLowerCase();
+      final exs = '${b['expires'] ?? ''}'.trim();
+      var ex = DateTime.tryParse(exs);
+      if (ex != null && exs.length == 10) {
+        ex = ex.add(const Duration(hours: 23, minutes: 59));
+      }
+      if (pl != 'lifetime' && ex == null) return false;
+      plan = pl.isEmpty ? 'monthly' : pl;
+      until = pl == 'lifetime' ? null : ex;
+      final v = p.getInt('lic_verified_at');
+      _verifiedAt = v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
+      return true;
+    } catch (_) {
+      plan = '';
+      until = null;
+      return false;
     }
   }
 
@@ -428,9 +471,22 @@ class LicenseState extends ChangeNotifier {
       if (ex != null && exs.length == 10) {
         ex = ex.add(const Duration(hours: 23, minutes: 59)); // gün sonu dahil
       }
+      final prefs = await SharedPreferences.getInstance();
       if (active && (pl == 'lifetime' || ex != null)) {
         plan = pl.isEmpty ? 'monthly' : pl;
         until = pl == 'lifetime' ? null : ex;
+        _verifiedAt = DateTime.now();
+        await prefs.setString(
+            'lic_blob',
+            jsonEncode({
+              'mac': respMac,
+              'active': rawActive,
+              'plan': rawPlanStr,
+              'expires': rawExpiresStr,
+              'n': nonce,
+              'sig': sigB64,
+            }));
+        await prefs.setInt('lic_verified_at', _verifiedAt!.millisecondsSinceEpoch);
         if (manual || (silent && !wasPremium)) {
           message = 'Premium aktif! Keyifli seyirler.';
           messageOk = true;
@@ -438,12 +494,14 @@ class LicenseState extends ChangeNotifier {
       } else {
         plan = '';
         until = null;
+        _verifiedAt = null;
+        await prefs.remove('lic_blob');
+        await prefs.remove('lic_verified_at');
         if (manual) {
           message =
               'Bu cihaz için aktif Premium bulunamadı. Ödemeden sonra aktivasyon birkaç dakika sürebilir.';
         }
       }
-      await _save();
     } catch (_) {
       if (manual) {
         message = 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.';
