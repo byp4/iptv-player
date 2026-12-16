@@ -129,11 +129,13 @@ Future<bool> _verifyLicSig({
   required String sigB64,
   required String nonce,
   required String respNonce,
+  required String trialEnd,
 }) async {
   try {
     if (respMac.trim().toUpperCase() != mac.trim().toUpperCase()) return false;
     // Yanıt BU isteğin rastgele sayısını taşımalı: eski bir yanıt tekrar oynatılamaz.
     if (nonce.isEmpty || respNonce != nonce) return false;
+    if (trialEnd.isEmpty) return false;
     if (sigB64.isEmpty) return false;
     final sigBytes = base64Decode(sigB64);
     if (sigBytes.length != 64) return false; // P-256 ham imza = 32 + 32 bayt.
@@ -142,7 +144,7 @@ Future<bool> _verifyLicSig({
     if (r < BigInt.one || r >= _p256N || s < BigInt.one || s >= _p256N) {
       return false;
     }
-    final msg = '$mac|$active|$plan|$expires|$nonce';
+    final msg = '$mac|$active|$plan|$expires|$nonce|$trialEnd';
     final z = _bytesToBigInt(sha256.convert(utf8.encode(msg)).bytes);
     final w = _modInv(s, _p256N);
     final u1 = (z * w) % _p256N;
@@ -199,6 +201,7 @@ class LicenseState extends ChangeNotifier {
   DateTime? until; // ömür boyu için null
   DateTime? _trialStart;
   DateTime? _verifiedAt; // sunucuyla son başarılı (imzası doğrulanmış) kontrol
+  DateTime? _trialEnd; // sunucunun İMZALADIĞI deneme bitişi (yoksa deneme yok)
   DateTime _lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime? _lastCheck;
   bool _wasAllowed = true;
@@ -212,9 +215,8 @@ class LicenseState extends ChangeNotifier {
     return n.isAfter(_lastSeen) ? n : _lastSeen;
   }
 
-  DateTime get trialEnd =>
-      (_trialStart ?? now).add(const Duration(days: kTrialDays));
-  bool get trialActive => now.isBefore(trialEnd);
+  DateTime get trialEnd => _trialEnd ?? now;
+  bool get trialActive => _trialEnd != null && now.isBefore(_trialEnd!);
   int get trialDaysLeft {
     final d = trialEnd.difference(now);
     if (d.isNegative) return 0;
@@ -307,14 +309,17 @@ class LicenseState extends ChangeNotifier {
     }
     // Eski sürümlerin düz metin kaydı artık güvenilmez: silinir. Eski Premium kullanıcısı
     // bir kereliğine sunucudan yeniden doğrulanır.
-    final legacyPlan = (p.getString('lic_plan') ?? '').isNotEmpty;
     await p.remove('lic_plan');
     await p.remove('lic_until');
     final hasBlob = await _loadBlob(p);
     await _touch(p);
-    if ((ts == null || (legacyPlan && !hasBlob)) && kLicenseApi.isNotEmpty) {
+    if (!hasBlob && kLicenseApi.isNotEmpty) {
       // İlk kurulum: sunucu bu cihazı daha önce gördüyse deneme süresi oradan gelir.
       await refresh();
+      if (_trialEnd == null) {
+        message =
+            'Deneme ve Premium doğrulaması için internet bağlantısı gerekli. Bağlanınca otomatik devam eder.';
+      }
     }
     loaded = true;
     _wasAllowed = allowed;
@@ -333,18 +338,21 @@ class LicenseState extends ChangeNotifier {
     }
   }
 
-  // Sunucunun imzalı yanıtı cihazda olduğu gibi saklanır; her açılışta imzası yeniden
-  // doğrulanır. Elle değiştirilmiş (ör. plan=lifetime yazılmış) kayıt reddedilir.
+  // Sunucunun imzalı yanıtı (deneme bitişi + Premium durumu) cihazda olduğu gibi saklanır;
+  // her açılışta imzası yeniden doğrulanır. Elle değiştirilmiş kayıt reddedilir.
+  // Dönüş: geçerli imzalı kayıt var mı.
   Future<bool> _loadBlob(SharedPreferences p) async {
     plan = '';
     until = null;
     _verifiedAt = null;
+    _trialEnd = null;
     final raw = p.getString('lic_blob');
     if (raw == null) return false;
     try {
       final b = jsonDecode(raw);
-      if (b is! Map) return false;
+      if (b is! Map || b['v'] != 2) return false;
       final n = '${b['n'] ?? ''}';
+      final te = '${b['te'] ?? ''}';
       final ok = await _verifyLicSig(
         mac: mac,
         respMac: '${b['mac'] ?? ''}',
@@ -354,23 +362,28 @@ class LicenseState extends ChangeNotifier {
         sigB64: '${b['sig'] ?? ''}',
         nonce: n,
         respNonce: n,
+        trialEnd: te,
       );
-      if (!ok || b['active'] != true) return false;
+      final teSec = int.tryParse(te);
+      if (!ok || teSec == null) return false;
+      _trialEnd = DateTime.fromMillisecondsSinceEpoch(teSec * 1000);
+      final v = p.getInt('lic_verified_at');
+      _verifiedAt = v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
+      if (b['active'] != true) return true; // imzalı ama Premium yok: yalnızca deneme
       final pl = '${b['plan'] ?? ''}'.toLowerCase();
       final exs = '${b['expires'] ?? ''}'.trim();
       var ex = DateTime.tryParse(exs);
       if (ex != null && exs.length == 10) {
         ex = ex.add(const Duration(hours: 23, minutes: 59));
       }
-      if (pl != 'lifetime' && ex == null) return false;
+      if (pl != 'lifetime' && ex == null) return true;
       plan = pl.isEmpty ? 'monthly' : pl;
       until = pl == 'lifetime' ? null : ex;
-      final v = p.getInt('lic_verified_at');
-      _verifiedAt = v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
       return true;
     } catch (_) {
       plan = '';
       until = null;
+      _trialEnd = null;
       return false;
     }
   }
@@ -429,28 +442,22 @@ class LicenseState extends ChangeNotifier {
       final nonce = base64UrlEncode(List<int>.generate(16, (_) => rnd.nextInt(256)))
           .replaceAll('=', '');
       final uri = base.replace(
-          queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce});
+          queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce, 'v': '2'});
       final r = await http
           .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
           .timeout(const Duration(seconds: 12));
       if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (j is! Map) throw Exception('Geçersiz yanıt');
-      final ts = _parseTs(j['trial_start']);
-      if (ts != null && (_trialStart == null || ts.isBefore(_trialStart!))) {
-        _trialStart = ts; // daha eski tarih geçerli: deneme uzatılamaz
-        final sp = await SharedPreferences.getInstance();
-        await sp.setInt('lic_trial_start', ts.millisecondsSinceEpoch);
-      }
-      // İmza doğrulamadan geçmeyen yanıt tamamen reddedilir (fail-closed): bu, kLicenseApi
-      // adresi tersine mühendislikle sahte bir sunucuya çevrilse bile "active: true" uydurma
-      // yanıtının premium açmasını engeller. Gerçek özel anahtar yalnızca Worker'da.
+      // İmza doğrulamadan geçmeyen yanıt tamamen reddedilir (fail-closed): sahte sunucu ne
+      // Premium ne deneme verebilir. Gerçek özel anahtar yalnızca Worker'da.
       final rawActive = j['active'] == true;
       final rawPlanStr = '${j['plan'] ?? ''}';
       final rawExpiresRaw = j['expires'];
       final rawExpiresStr = rawExpiresRaw == null ? '' : '$rawExpiresRaw';
       final respMac = '${j['mac'] ?? ''}';
       final sigB64 = '${j['sig'] ?? ''}';
+      final respTe = '${j['trial_end'] ?? ''}';
       final sigOk = await _verifyLicSig(
         mac: mac,
         respMac: respMac,
@@ -460,33 +467,38 @@ class LicenseState extends ChangeNotifier {
         sigB64: sigB64,
         nonce: nonce,
         respNonce: '${j['n'] ?? ''}',
+        trialEnd: respTe,
       );
       if (kDebugMode && !sigOk) {
         debugPrint('LİSANS İMZASI GEÇERSİZ — sunucu adresi/anahtar uyuşmuyor olabilir.');
       }
-      final active = sigOk && rawActive;
-      final pl = sigOk ? rawPlanStr.toLowerCase() : '';
-      final exs = sigOk ? rawExpiresStr.trim() : '';
+      final teSec = int.tryParse(respTe);
+      if (!sigOk || teSec == null) throw Exception('Geçersiz imza');
+      final pl = rawPlanStr.toLowerCase();
+      final exs = rawExpiresStr.trim();
       var ex = DateTime.tryParse(exs);
       if (ex != null && exs.length == 10) {
         ex = ex.add(const Duration(hours: 23, minutes: 59)); // gün sonu dahil
       }
       final prefs = await SharedPreferences.getInstance();
-      if (active && (pl == 'lifetime' || ex != null)) {
+      _trialEnd = DateTime.fromMillisecondsSinceEpoch(teSec * 1000);
+      _verifiedAt = DateTime.now();
+      await prefs.setString(
+          'lic_blob',
+          jsonEncode({
+            'v': 2,
+            'mac': respMac,
+            'active': rawActive,
+            'plan': rawPlanStr,
+            'expires': rawExpiresStr,
+            'n': nonce,
+            'te': respTe,
+            'sig': sigB64,
+          }));
+      await prefs.setInt('lic_verified_at', _verifiedAt!.millisecondsSinceEpoch);
+      if (rawActive && (pl == 'lifetime' || ex != null)) {
         plan = pl.isEmpty ? 'monthly' : pl;
         until = pl == 'lifetime' ? null : ex;
-        _verifiedAt = DateTime.now();
-        await prefs.setString(
-            'lic_blob',
-            jsonEncode({
-              'mac': respMac,
-              'active': rawActive,
-              'plan': rawPlanStr,
-              'expires': rawExpiresStr,
-              'n': nonce,
-              'sig': sigB64,
-            }));
-        await prefs.setInt('lic_verified_at', _verifiedAt!.millisecondsSinceEpoch);
         if (manual || (silent && !wasPremium)) {
           message = 'Premium aktif! Keyifli seyirler.';
           messageOk = true;
@@ -494,13 +506,9 @@ class LicenseState extends ChangeNotifier {
       } else {
         plan = '';
         until = null;
-        _verifiedAt = null;
-        await prefs.remove('lic_blob');
-        await prefs.remove('lic_verified_at');
-        if (manual) {
-          message =
-              'Bu cihaz için aktif Premium bulunamadı. Ödemeden sonra aktivasyon birkaç dakika sürebilir.';
-        }
+        message = manual
+            ? 'Bu cihaz için aktif Premium bulunamadı. Ödemeden sonra aktivasyon birkaç dakika sürebilir.'
+            : '';
       }
     } catch (_) {
       if (manual) {
