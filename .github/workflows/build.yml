@@ -144,10 +144,18 @@ jobs:
       - name: Sabit imza anahtari (ANDROID_ID her derlemede degismesin)
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.DEBUG_KEYSTORE_PASS }}
         run: |
           if [ -z "$KS" ]; then echo "HATA: DEBUG_KEYSTORE_B64 secret'i tanimli degil"; exit 1; fi
           mkdir -p ~/.android
           echo "$KS" | base64 -d > ~/.android/debug.keystore
+          # Secret'taki dosya ozel sifreliyse, yalnizca bu derleme icin Gradle'in bekledigi "android" sifresine cevir.
+          if [ -n "$KS_PASS" ] && ! keytool -list -keystore ~/.android/debug.keystore -storepass android >/dev/null 2>&1; then
+            F=~/.android/debug.keystore
+            keytool -storepasswd -keystore $F -storepass "$KS_PASS" -new android
+            # JKS dosyasinda anahtar sifresi ayridir; PKCS12'de ustteki komut yeterlidir.
+            keytool -keypasswd -keystore $F -storepass android -alias androiddebugkey -keypass "$KS_PASS" -new android 2>/dev/null || true
+          fi
           keytool -list -keystore ~/.android/debug.keystore -storepass android | head -4
       - name: HDR icin seffaf Flutter yuzeyi (MainActivity)
         run: |
