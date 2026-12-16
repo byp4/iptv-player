@@ -125,9 +125,13 @@ Future<bool> _verifyLicSig({
   required String plan,
   required String expires,
   required String sigB64,
+  required String nonce,
+  required String respNonce,
 }) async {
   try {
     if (respMac.trim().toUpperCase() != mac.trim().toUpperCase()) return false;
+    // Yanıt BU isteğin rastgele sayısını taşımalı: eski bir yanıt tekrar oynatılamaz.
+    if (nonce.isEmpty || respNonce != nonce) return false;
     if (sigB64.isEmpty) return false;
     final sigBytes = base64Decode(sigB64);
     if (sigBytes.length != 64) return false; // P-256 ham imza = 32 + 32 bayt.
@@ -136,7 +140,7 @@ Future<bool> _verifyLicSig({
     if (r < BigInt.one || r >= _p256N || s < BigInt.one || s >= _p256N) {
       return false;
     }
-    final msg = '$mac|$active|$plan|$expires';
+    final msg = '$mac|$active|$plan|$expires|$nonce';
     final z = _bytesToBigInt(sha256.convert(utf8.encode(msg)).bytes);
     final w = _modInv(s, _p256N);
     final u1 = (z * w) % _p256N;
@@ -378,8 +382,11 @@ class LicenseState extends ChangeNotifier {
     if (!silent) notifyListeners();
     try {
       final base = Uri.parse(kLicenseApi);
+      final rnd = math.Random.secure();
+      final nonce = base64UrlEncode(List<int>.generate(16, (_) => rnd.nextInt(256)))
+          .replaceAll('=', '');
       final uri = base.replace(
-          queryParameters: {...base.queryParameters, 'mac': mac});
+          queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce});
       final r = await http
           .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
           .timeout(const Duration(seconds: 12));
@@ -408,6 +415,8 @@ class LicenseState extends ChangeNotifier {
         plan: rawPlanStr,
         expires: rawExpiresStr,
         sigB64: sigB64,
+        nonce: nonce,
+        respNonce: '${j['n'] ?? ''}',
       );
       if (kDebugMode && !sigOk) {
         debugPrint('LİSANS İMZASI GEÇERSİZ — sunucu adresi/anahtar uyuşmuyor olabilir.');
