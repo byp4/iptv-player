@@ -24,6 +24,48 @@ const String kTelegramUser = 'giyotinX';
 const String kContactText = 'Telegram: @giyotinX';
 const String kContactUrl = 'https://t.me/giyotinX';
 
+// ---- Lisans Worker'ının yanıtını doğrulamak için genel anahtar (public key) --------------
+// Bu anahtar açıkta olsa (APK'da gömülü olsa) SORUN DEĞİL: genel anahtarla imza yalnızca
+// DOĞRULANIR, ÜRETİLEMEZ. Özel anahtar (private key) yalnızca Worker'ın Secrets'ında durur.
+// Birisi kLicenseApi adresini kendi sahte sunucusuna çevirse bile, o sahte sunucu bu imzayı
+// üretemeyeceği için "active: true" yanıtı reddedilir (aşağıdaki _verifySig çağrısına bakın).
+const List<int> _kLicPubX = [
+  119, 250, 166, 241, 80, 144, 177, 27, 24, 49, 44, 132, 127, 134, 176, 189,
+  133, 89, 97, 81, 66, 73, 11, 197, 193, 171, 24, 162, 228, 116, 157, 69,
+];
+const List<int> _kLicPubY = [
+  71, 244, 28, 51, 96, 120, 109, 90, 4, 23, 89, 192, 132, 5, 219, 176, 186,
+  116, 173, 189, 156, 136, 172, 217, 140, 248, 159, 127, 157, 107, 66, 69,
+];
+
+/// Sunucudan gelen imzayı (ECDSA P-256 / SHA-256) doğrular. [mac] cihazın KENDİ kimliği
+/// olmalı: yanıttaki "mac" alanı buna eşit değilse (başka bir cihaza ait yanıtın yeniden
+/// kullanılması ihtimaline karşı) doğrulamaya hiç girmeden reddedilir.
+Future<bool> _verifyLicSig({
+  required String mac,
+  required String respMac,
+  required bool active,
+  required String plan,
+  required String expires,
+  required String sigB64,
+}) async {
+  try {
+    if (respMac.trim().toUpperCase() != mac.trim().toUpperCase()) return false;
+    if (sigB64.isEmpty) return false;
+    final msg = '$mac|$active|$plan|$expires';
+    final algo = crypt.Ecdsa.p256(crypt.Sha256());
+    final pub = crypt.EcPublicKey(
+      x: _kLicPubX,
+      y: _kLicPubY,
+      type: crypt.KeyPairType.p256,
+    );
+    final sig = crypt.Signature(base64Decode(sigB64), publicKey: pub);
+    return await algo.verify(utf8.encode(msg), signature: sig);
+  } catch (_) {
+    return false; // Bozuk/eksik imza = güvenilmez yanıt.
+  }
+}
+
 class PlanInfo {
   final String id, title, price, per, note, badge;
   const PlanInfo(this.id, this.title, this.price, this.per, this.note,
@@ -266,9 +308,29 @@ class LicenseState extends ChangeNotifier {
         final sp = await SharedPreferences.getInstance();
         await sp.setInt('lic_trial_start', ts.millisecondsSinceEpoch);
       }
-      final active = j['active'] == true;
-      final pl = '${j['plan'] ?? ''}'.toLowerCase();
-      final exs = '${j['expires'] ?? ''}'.trim();
+      // İmza doğrulamadan geçmeyen yanıt tamamen reddedilir (fail-closed): bu, kLicenseApi
+      // adresi tersine mühendislikle sahte bir sunucuya çevrilse bile "active: true" uydurma
+      // yanıtının premium açmasını engeller. Gerçek özel anahtar yalnızca Worker'da.
+      final rawActive = j['active'] == true;
+      final rawPlanStr = '${j['plan'] ?? ''}';
+      final rawExpiresRaw = j['expires'];
+      final rawExpiresStr = rawExpiresRaw == null ? '' : '$rawExpiresRaw';
+      final respMac = '${j['mac'] ?? ''}';
+      final sigB64 = '${j['sig'] ?? ''}';
+      final sigOk = await _verifyLicSig(
+        mac: mac,
+        respMac: respMac,
+        active: rawActive,
+        plan: rawPlanStr,
+        expires: rawExpiresStr,
+        sigB64: sigB64,
+      );
+      if (kDebugMode && !sigOk) {
+        debugPrint('LİSANS İMZASI GEÇERSİZ — sunucu adresi/anahtar uyuşmuyor olabilir.');
+      }
+      final active = sigOk && rawActive;
+      final pl = sigOk ? rawPlanStr.toLowerCase() : '';
+      final exs = sigOk ? rawExpiresStr.trim() : '';
       var ex = DateTime.tryParse(exs);
       if (ex != null && exs.length == 10) {
         ex = ex.add(const Duration(hours: 23, minutes: 59)); // gün sonu dahil
