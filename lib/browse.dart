@@ -577,10 +577,16 @@ class _ItemsPageState extends State<ItemsPage> {
     final sort = app.s('sort_${widget.kind.name}', 'default');
     final key = '$_q|$sort|${app.rev}|${app.favorites.length}';
     if (key == _ck) return _cl;
-    var l = _base();
+    // Düz kategori görünümü: hazır (önbellekli) sıralı liste.
+    final plain = !widget.trend && widget.special.isEmpty;
+    var l = plain
+        ? app.sortedGroup(widget.kind, widget.group, sort)
+        : _base();
     final q = foldTr(_q.trim());
     if (q.isNotEmpty) l = l.where((c) => foldedName(c).contains(q)).toList();
-    if (widget.special == 'new') {
+    if (plain) {
+      // Zaten sıralı (filtreleme sırayı bozmaz).
+    } else if (widget.special == 'new') {
       // Son Eklenenler: sıra zaten en yeniden eskiye, kullanıcı sıralaması uygulanmaz.
     } else if (sort == 'rating') {
       l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));

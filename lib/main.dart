@@ -107,6 +107,7 @@ class IptvApp extends StatelessWidget {
       navigatorKey: navKey,
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
+      showPerformanceOverlay: const bool.fromEnvironment('PERF'),
       builder: (context, child) =>
           LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(

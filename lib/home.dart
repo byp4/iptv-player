@@ -316,7 +316,7 @@ void showAccountsMenu(BuildContext context) {
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: SafeArea(
       child: ListenableBuilder(
-        listenable: app,
+        listenable: Listenable.merge([app, app.connTick]),
         builder: (_, __) => ListView(
           shrinkWrap: true,
           children: [

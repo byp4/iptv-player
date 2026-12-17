@@ -204,7 +204,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           .toList();
       l.sort((a, b) => idx[a.url]!.compareTo(idx[b.url]!));
     } else {
-      l = sortChannels(app.inGroup(Kind.live, _group), sort);
+      l = app.sortedGroup(Kind.live, _group, sort);
     }
     _ck = key;
     _cl = l;

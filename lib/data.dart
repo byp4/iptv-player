@@ -578,10 +578,13 @@ List<String> sortStrings(List<String> l, String mode) {
   return mode == 'za' ? r.reversed.toList() : r;
 }
 
+// Küçük harfli ad her kanal için bir kez üretilir (her karşılaştırmada değil).
+final Expando<String> _lowerNames = Expando<String>();
+String _lowerName(Channel c) => _lowerNames[c] ??= c.name.toLowerCase();
+
 List<Channel> sortChannels(List<Channel> l, String mode) {
   if (mode == 'default') return l;
-  final r = [...l]
-    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  final r = [...l]..sort((a, b) => _lowerName(a).compareTo(_lowerName(b)));
   return mode == 'za' ? r.reversed.toList() : r;
 }
 
@@ -734,6 +737,9 @@ class AppState extends ChangeNotifier {
   final Map<String, String> expiries = {};
   final Map<String, String> expiryDebug = {};
   // Hesap başına bağlantı bilgisi: "etkin/en çok" (ör. 1/2). Panelden canlı güncellenir.
+  // Sık değişen ama az yerde görünen bilgiler ayrı bildirilir; tüm ekranlar yeniden kurulmaz.
+  final ValueNotifier<int> connTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> progressTick = ValueNotifier<int>(0);
   final Map<String, String> conns = {};
   final Map<String, String> connDebug = {};
   String connOf(Account a) => conns[a.id] ?? '';
@@ -789,7 +795,7 @@ class AppState extends ChangeNotifier {
           }
         } catch (_) {}
       }
-      if (changed) notifyListeners();
+      if (changed) connTick.value++;
     } finally {
       _connBusy = false;
     }
@@ -916,21 +922,42 @@ class AppState extends ChangeNotifier {
 
   int count(Kind k) => itemsOf(k).length;
 
-  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
-        final m = <String, int>{};
+  // Kategori -> içerikler. Liste her değiştiğinde tür başına TEK geçişte kurulur;
+  // kategoriye girerken tüm liste yeniden taranmaz.
+  Map<String, List<Channel>> _groups(Kind k) => _memo('gidx_${k.name}', () {
+        final m = <String, List<Channel>>{};
         for (final c in itemsOf(k)) {
-          final g = groupOf(c);
-          m[g] = (m[g] ?? 0) + 1;
+          (m[groupOf(c)] ??= <Channel>[]).add(c);
         }
-        final names =
-            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
-        return [for (final n in names) CatInfo(n, m[n]!)];
+        return m;
       });
 
-  List<Channel> inGroup(Kind k, String? g) => g == null
-      ? itemsOf(k)
-      : _memo('grp_${k.name}_$g',
-          () => itemsOf(k).where((c) => groupOf(c) == g).toList());
+  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
+        final m = _groups(k);
+        final names =
+            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        return [for (final n in names) CatInfo(n, m[n]!.length)];
+      });
+
+  List<Channel> inGroup(Kind k, String? g) =>
+      g == null ? itemsOf(k) : (_groups(k)[g] ?? <Channel>[]);
+
+  // Sıralanmış kategori: aynı liste bir kez sıralanır, sonraki girişlerde hazır gelir.
+  List<Channel> sortedGroup(Kind k, String? g, String sort) {
+    if (sort != 'rating' && sort != 'new' && sort != 'az' && sort != 'za') {
+      return inGroup(k, g);
+    }
+    return _memo('srt_${k.name}_${sort}_${g == null ? '' : '=$g'}', () {
+      final l = inGroup(k, g);
+      if (sort == 'rating') {
+        return [...l]..sort((a, b) => b.rating.compareTo(a.rating));
+      }
+      if (sort == 'new') {
+        return [...l]..sort((a, b) => b.added.compareTo(a.added));
+      }
+      return sortChannels(l, sort);
+    });
+  }
 
   // Oynatma listesine en son eklenen n içerik. Gizlenen kategoriler itemsOf() içinde
   // zaten elendiği için ek bir +18 / regex denetimi yapılmaz (eskiden zayıf TV'de kasıyordu).
@@ -1307,7 +1334,7 @@ class AppState extends ChangeNotifier {
         final list = await api.fetch(k, s('live_format', 'ts'), (f) {
           progress = (i + f) / 3;
           stageFrac[k] = f.clamp(0.0, 1.0).toDouble();
-          notifyListeners();
+          progressTick.value++;
         });
         if (my != _token) return [];
         out.addAll(list);
@@ -1578,7 +1605,7 @@ class AppState extends ChangeNotifier {
       final tick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (done || my != _token) return;
         progressLabel = 'Program rehberi hazırlanıyor… ${EpgService.status}';
-        notifyListeners();
+        progressTick.value++;
       });
       try {
         await waitEpg.timeout(const Duration(minutes: 8));

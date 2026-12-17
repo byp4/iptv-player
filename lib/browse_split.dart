@@ -255,24 +255,13 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     final sort = app.s('sort_${widget.kind.name}', 'default');
     final key = '$_sel|$sort|${app.rev}|${cont.length}';
     if (key == _ck) return _cl;
-    List<Channel> l;
+    final List<Channel> l;
     if (_sel == '__cont') {
       l = cont;
     } else if (_sel == '__new') {
       l = app.newest(widget.kind);
-    } else if (_sel == '__all') {
-      l = app.inGroup(widget.kind, null);
     } else {
-      l = app.inGroup(widget.kind, _sel);
-    }
-    if (_sel != '__cont' && _sel != '__new') {
-      if (sort == 'rating') {
-        l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));
-      } else if (sort == 'new') {
-        l = [...l]..sort((a, b) => b.added.compareTo(a.added));
-      } else if (sort == 'az' || sort == 'za') {
-        l = sortChannels(l, sort);
-      }
+      l = app.sortedGroup(widget.kind, _sel == '__all' ? null : _sel, sort);
     }
     _ck = key;
     _cl = l;

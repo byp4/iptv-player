@@ -41,7 +41,7 @@ class AccountsPage extends StatelessWidget {
           label: const Text('Oynatma listesi ekle'),
         ),
         body: ListenableBuilder(
-          listenable: app,
+          listenable: Listenable.merge([app, app.connTick]),
           builder: (context, _) {
             final list = app.accounts;
             if (list.isEmpty) {
