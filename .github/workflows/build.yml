@@ -227,16 +227,14 @@ jobs:
       - run: flutter pub get
       # --obfuscate + --split-debug-info: Dart KODU (lib/ altındaki her şey) APK'da okunaklı
       # sembol adları olmadan durur (sınıf/fonksiyon adları a,b,c... olur). Bu, Java/Kotlin
-      # tarafındaki --no-shrink'ten BAĞIMSIZ bir ayardır ve native eklentiyi etkilemez; riski yok,
-      # olduğu gibi eklendi. --no-shrink bilerek KORUNDU: R8'i açmak media3_player eklentisindeki
-      # Java kodunu (JNI/reflection ile çağrılan metodlar) proguard kuralları yazılmadan silebilir
-      # ve uygulama çalışma anında çöker; şimdilik denemedim, o yüzden dokunmadım.
+      # tarafındaki R8'den BAĞIMSIZ bir ayardır.
+      # R8 AÇIK (--no-shrink yok). Koruma kuralları: packages/media3_player/android/proguard-rules.pro
       # GEMINI_API_KEY ve TMDB_API_KEY artık burada YOK: gerçek anahtarlar APK'ya hiç gömülmüyor,
       # sadece mevcut lisans Worker'ının (worker/license-worker.js) Secrets'ında duruyor. Uygulama
       # TMDB/Gemini isteklerini zaten lisans kontrolünde kullandığı cihaz kimliğiyle (mac) o
       # Worker'a gönderiyor.
       - run: |
-          flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 \
+          flutter build apk --release --target-platform android-arm,android-arm64 \
             --obfuscate --split-debug-info=build/debug-symbols \
             --dart-define=CERT_SHA=$CERT_SHA \
             --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
@@ -250,7 +248,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: debug-symbols
-          path: build/debug-symbols
+          path: |
+            build/debug-symbols
+            build/app/outputs/mapping/release/mapping.txt
           retention-days: 90
       - name: Lisans kontrolu (GPL / nonfree olmamali)
         run: |
