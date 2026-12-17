@@ -240,6 +240,15 @@ class _Media3TextureViewState extends State<Media3TextureView> {
   }
 }
 
+class _Hole extends CustomPainter {
+  const _Hole();
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRect(Offset.zero & size, Paint()..blendMode = BlendMode.clear);
+  @override
+  bool shouldRepaint(_Hole old) => false;
+}
+
 /// Alt katman etkinken oynatıcı ekranının arka planı şeffaf olmalıdır.
 final ValueNotifier<bool> media3UnderlayActive = ValueNotifier<bool>(false);
 
@@ -247,7 +256,9 @@ final ValueNotifier<bool> media3UnderlayActive = ValueNotifier<bool>(false);
 class Media3Underlay extends StatefulWidget {
   final BoxFit fit;
   final ValueListenable<Size> size;
-  const Media3Underlay({super.key, required this.fit, required this.size});
+  final bool hole; // küçük ekran: altındaki Flutter piksellerini deler
+  const Media3Underlay(
+      {super.key, required this.fit, required this.size, this.hole = false});
 
   @override
   State<Media3Underlay> createState() => _Media3UnderlayState();
@@ -299,7 +310,9 @@ class _Media3UnderlayState extends State<Media3Underlay> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _place());
     return LayoutBuilder(builder: (context, _) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _place());
-      return const SizedBox.expand();
+      return widget.hole
+          ? const CustomPaint(painter: _Hole(), child: SizedBox.expand())
+          : const SizedBox.expand();
     });
   }
 
