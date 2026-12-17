@@ -175,8 +175,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       final max = _gridCtl.position.maxScrollExtent;
       final to = (row * _rowExtent).clamp(0.0, max).toDouble();
       if ((_gridCtl.offset - to).abs() > 1) {
-        _gridCtl.animateTo(to,
-            duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
+        _gridCtl.jumpTo(to); // kaydırma animasyonu yok
       }
     });
   }
@@ -739,42 +738,33 @@ class _HeroLayerState extends State<_HeroLayer> {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF0B0B10)),
+        // Sabit düz zemin; görsel yalnızca üst sağda (tam ekran katman yok).
         if (bg.isNotEmpty)
-          // Diskte önbelleklenir, küçük (w780) boyut iner, 1024 px'e çözülür: gezinirken
-          // her odakta tam boy arka plan indirilip çözülmesin.
-          Image(
-              image: ResizeImage(
-                  DiskImage(bg.replaceFirstMapped(
-                      RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
-                      (m) => '${m[1]}w780/')),
-                  width: 780),
-              fit: BoxFit.cover,
-              alignment: Alignment.topRight,
-              filterQuality: FilterQuality.low,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const SizedBox()),
-        // Soldan sağa: yazılar okunsun.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [Color(0xF2080810), Color(0x99080810), Color(0x22080810)],
-              stops: [0.0, 0.5, 1.0],
-            ),
+          Positioned(
+            top: 0,
+            right: 0,
+            height: widget.topH + widget.pad.top,
+            width: MediaQuery.of(context).size.width * 0.5,
+            child: Stack(fit: StackFit.expand, children: [
+              Image(
+                  image: ResizeImage(
+                      DiskImage(bg.replaceFirstMapped(
+                          RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
+                          (m) => '${m[1]}w780/')),
+                      width: 640),
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.low,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const SizedBox()),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF0B0B10), Color(0x000B0B10)],
+                  ),
+                ),
+              ),
+            ]),
           ),
-        ),
-        // Yukarıdan aşağı: alttaki afişler okunsun.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00080810), Color(0xCC080810), Color(0xF5080810)],
-              stops: [0.35, 0.62, 1.0],
-            ),
-          ),
-        ),
         Align(
           alignment: Alignment.topLeft,
           child: SizedBox(

@@ -103,14 +103,12 @@ class _SettingsViewState extends State<SettingsView> {
   void _tabFocused(BuildContext tc, int i) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_tabScroll.hasClients) return;
-      const d = Duration(milliseconds: 180);
+      const d = Duration.zero;
       final p = _tabScroll.position;
       if (i == 0) {
-        _tabScroll.animateTo(p.minScrollExtent,
-            duration: d, curve: Curves.easeOut);
+        _tabScroll.jumpTo(p.minScrollExtent);
       } else if (i == _names.length - 1) {
-        _tabScroll.animateTo(p.maxScrollExtent,
-            duration: d, curve: Curves.easeOut);
+        _tabScroll.jumpTo(p.maxScrollExtent);
       } else if (tc.mounted) {
         Scrollable.ensureVisible(tc,
             alignment: 0.5, duration: d, curve: Curves.easeOut);

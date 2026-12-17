@@ -1,3 +1,4 @@
+import 'dart:async';
 part of 'main.dart';
 
 // Projedeki tüm TextField bunu kullanır: kumandada aşağı/yukarı alan değiştirir.
@@ -148,15 +149,59 @@ Widget posterImg(String? url, {int cacheWidth = 240}) {
   );
   if (url == null || url.isEmpty) return ph;
   final u = cacheWidth <= 400 ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/') : url;
-  return Image(
-    image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
+  return _IdlePoster(
+      key: ValueKey('$u@$cacheWidth'),
+      image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
+      placeholder: ph);
+}
+
+/// Afişi ancak kart ekranda 200 ms kalırsa çözer: hızlı gezinirken geçilen
+/// kartlar hiç yüklenmez. Bellekte hazır olan afiş beklemeden çizilir.
+class _IdlePoster extends StatefulWidget {
+  final ImageProvider image;
+  final Widget placeholder;
+  const _IdlePoster({super.key, required this.image, required this.placeholder});
+  @override
+  State<_IdlePoster> createState() => _IdlePosterState();
+}
+
+class _IdlePosterState extends State<_IdlePoster> {
+  bool _go = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.image.obtainKey(ImageConfiguration.empty).then((k) {
+      if (PaintingBinding.instance.imageCache.containsKey(k)) _go = true;
+    });
+    if (!_go) {
+      _t = Timer(const Duration(milliseconds: 200), () {
+        if (mounted) setState(() => _go = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ph = widget.placeholder;
+    if (!_go) return ph;
+    return Image(
+    image: widget.image,
     fit: BoxFit.cover,
     filterQuality: FilterQuality.low,
     gaplessPlayback: true,
     errorBuilder: (_, __, ___) => ph,
     frameBuilder: (c, child, frame, sync) =>
         (frame == null && !sync) ? ph : child,
-  );
+    );
+  }
 }
 
 /// Kategori açılınca ekranın hemen altındaki afişleri arka planda diske indirir.

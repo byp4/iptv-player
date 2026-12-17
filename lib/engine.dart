@@ -398,8 +398,10 @@ class Media3Engine implements PEngine {
           final f = ratio != null ? BoxFit.fill : fit;
           // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
           // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
-          return underlay && ((hdr && !live) || vs == 'surface')
-              ? Media3Underlay(fit: f, size: _vsize)
+          // Canlı (küçük + tam ekran): video ayrı donanım katmanında, arayüz
+          // video karesi başına yeniden çizilmez.
+          return live || (underlay && (hdr || vs == 'surface'))
+              ? Media3Underlay(fit: f, size: _vsize, hole: live && !underlay)
               : Media3TextureView(
                   key: const ValueKey('m3flutter'), fit: f, size: _vsize);
         },

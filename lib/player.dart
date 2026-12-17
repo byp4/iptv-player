@@ -83,7 +83,7 @@ class _CtlBtn extends StatelessWidget {
     return GestureDetector(
       onTap: a.onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: const Duration.zero,
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -1536,7 +1536,7 @@ class _PlayerPageState extends State<PlayerPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
+              duration: const Duration.zero,
               width: 64 * u,
               height: 64 * u,
               decoration: BoxDecoration(
