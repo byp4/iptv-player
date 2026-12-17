@@ -15,7 +15,9 @@ import 'dart:io'
         SocketException,
         gzip,
         Platform,
-        Directory;
+        Directory,
+        FileSystemEntity;
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -38,6 +40,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' as sq;
 import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
+import 'package:workmanager/workmanager.dart' as wm;
 
 part 'db.dart';
 part 'data.dart';
@@ -70,6 +73,7 @@ part 'qr.dart';
 part 'l10n.dart';
 part 'license.dart';
 part 'update.dart';
+part 'bg_epg.dart';
 
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
@@ -94,6 +98,7 @@ void main() async {
   ]);
   Future.delayed(const Duration(seconds: 6), () => checkForUpdate());
   app.startConnWatch();
+  startBgEpg(); // onay verildiyse arka plan EPG görevi
   runApp(const IptvApp());
 }
 
@@ -107,6 +112,7 @@ class IptvApp extends StatelessWidget {
       navigatorKey: navKey,
       title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
+      showPerformanceOverlay: const bool.fromEnvironment('PERF'),
       builder: (context, child) =>
           LangScope(notifier: langTick, child: child ?? const SizedBox.shrink()),
       theme: ThemeData.dark(useMaterial3: true).copyWith(

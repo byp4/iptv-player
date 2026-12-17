@@ -103,14 +103,12 @@ class _SettingsViewState extends State<SettingsView> {
   void _tabFocused(BuildContext tc, int i) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_tabScroll.hasClients) return;
-      const d = Duration(milliseconds: 180);
+      const d = Duration.zero;
       final p = _tabScroll.position;
       if (i == 0) {
-        _tabScroll.animateTo(p.minScrollExtent,
-            duration: d, curve: Curves.easeOut);
+        _tabScroll.jumpTo(p.minScrollExtent);
       } else if (i == _names.length - 1) {
-        _tabScroll.animateTo(p.maxScrollExtent,
-            duration: d, curve: Curves.easeOut);
+        _tabScroll.jumpTo(p.maxScrollExtent);
       } else if (tc.mounted) {
         Scrollable.ensureVisible(tc,
             alignment: 0.5, duration: d, curve: Curves.easeOut);
@@ -353,7 +351,9 @@ class _SettingsViewState extends State<SettingsView> {
       case 2:
         return [
           _row(Icons.link, 'EPG kaynağı (XMLTV)',
-              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
+              sub: EpgService.manualUrl.isEmpty
+                  ? 'Eklenmemiş'
+                  : EpgService.manualUrl,
               onTap: () => epgSourceDialog(context)),
           _row(Icons.refresh, 'EPG\'yi yenile',
               sub: 'Rehberi baştan indirir ve işler',
@@ -365,6 +365,26 @@ class _SettingsViewState extends State<SettingsView> {
                 m.showSnackBar(SnackBar(content: Text(r)));
                 if (mounted) setState(() {});
               }),
+          _row(Icons.cloud_sync, 'EPG arka planda güncelleme',
+              sub: app.b('epg_bg')
+                  ? 'Uygulama kapalıyken de güncellenir'
+                  : 'Yalnızca uygulama açıkken güncellenir',
+              trailing: _pill(app.b('epg_bg') ? 'Açık' : 'Kapalı'),
+              onTap: () async {
+                await askBgEpg(context);
+                if (mounted) setState(() {});
+              }),
+          if (app.b('epg_bg'))
+            FutureBuilder<String>(
+              future: SharedPreferences.getInstance().then((p) async {
+                await p.reload();
+                return p.getString('s_epg_bg_info') ?? '';
+              }),
+              builder: (context, s) => _row(
+                  Icons.history_toggle_off, 'Son arka plan güncellemesi',
+                  sub: (s.data ?? '').isEmpty ? 'Henüz çalışmadı' : s.data!,
+                  onTap: () {}),
+            ),
           _row(Icons.schedule, 'EPG saat farkı',
               sub: EpgService.isAuto
                   ? 'Otomatik (ŞU AN: ${_shiftLabel(EpgService.autoShiftMin)}). Rehber ileri ise geri alınır.'
