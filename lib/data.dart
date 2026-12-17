@@ -861,6 +861,37 @@ class AppState extends ChangeNotifier {
     return v;
   }
 
+  // Yeni listeyi ekrana vermeden önce tür/kategori dizinlerini küçük parçalar halinde
+  // hazırlar (ilk Film/Dizi açılışında arayüz takılmasın). false: yükleme iptal edildi.
+  Future<bool> _publish(List<Channel> list, int my) async {
+    final startRev = rev;
+    final items = {for (final k in Kind.values) k: <Channel>[]};
+    final groups = {for (final k in Kind.values) k: <String, List<Channel>>{}};
+    final sw = Stopwatch()..start();
+    for (var i = 0; i < list.length; i++) {
+      if ((i & 127) == 0 && sw.elapsedMilliseconds >= 6) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        if (my != _token) return false;
+        sw.reset();
+      }
+      final c = list[i];
+      if (groupHidden(c)) continue;
+      items[c.kind]!.add(c);
+      (groups[c.kind]![groupOf(c)] ??= <Channel>[]).add(c);
+    }
+    if (my != _token) return false;
+    final unchanged = rev == startRev; // arada ayar/gizleme değiştiyse hazır dizin kullanılmaz
+    channels = list;
+    _invalidate();
+    if (unchanged) {
+      for (final k in Kind.values) {
+        _cache['items_${k.name}'] = items[k]!;
+        _cache['gidx_${k.name}'] = groups[k]!;
+      }
+    }
+    return true;
+  }
+
   Future<void> setS(String k, String v) async {
     _s[k] = v;
     if (k == 'lang') langTick.value++;
@@ -1436,10 +1467,10 @@ class AppState extends ChangeNotifier {
       var liveL = <Channel>[];
       var movL = <Channel>[];
       var serL = <Channel>[];
-      void publish() {
-        channels = [...liveL, ...movL, ...serL];
-        _invalidate();
+      Future<bool> publish() async {
+        if (!await _publish([...liveL, ...movL, ...serL], my)) return false;
         notifyListeners();
+        return true;
       }
 
       if (liveF != null) {
@@ -1455,7 +1486,7 @@ class AppState extends ChangeNotifier {
             liveL = q.list;
             qMs = sw.elapsedMilliseconds;
             loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
-            publish(); // softLoading açık kalır: henüz gelmemiş bölümler "yükleniyor" gösterir
+            if (!await publish()) return; // softLoading açık kalır: henüz gelmemiş bölümler "yükleniyor" gösterir
           }
         } catch (_) {}
       }
@@ -1463,14 +1494,14 @@ class AppState extends ChangeNotifier {
         final mg = await movF!;
         if (my != _token) return;
         movL = mg.list;
-        publish();
+        if (!await publish()) return;
         final tMov = sw.elapsedMilliseconds;
         final sg = await serF!;
         if (my != _token) return;
         serL = sg.list;
         mSeriesEps = sg.eps;
         if (liveL.isEmpty && movL.isEmpty && serL.isEmpty) throw Exception('boş');
-        publish();
+        if (!await publish()) return;
         migrated = true;
         loadTiming = '${qMs != null ? 'canlı ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}'
             'film ${(tMov / 1000).toStringAsFixed(1)} sn • '
@@ -1480,9 +1511,8 @@ class AppState extends ChangeNotifier {
         if (my != _token) return;
         if (g.list.isEmpty) throw Exception('boş');
         mSeriesEps = g.eps;
-        channels = g.list;
+        if (!await _publish(g.list, my)) return;
         migrated = g.fromV3;
-        _invalidate();
         loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
             ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
             ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
@@ -1529,8 +1559,7 @@ class AppState extends ChangeNotifier {
       if (my != _token || list.isEmpty) return;
       final grouped = await _grouped(list);
       if (my != _token) return;
-      channels = grouped;
-      _invalidate();
+      if (!await _publish(grouped, my)) return;
       notifyListeners();
       _loadInfo(a);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
@@ -1591,8 +1620,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       final grouped = await _grouped(list);
       if (my != _token) return;
-      channels = grouped;
-      _invalidate();
+      if (!await _publish(grouped, my)) return;
       progress = 1;
       _loadInfo(a);
       _writeCache(a, grouped, mSeriesEps);

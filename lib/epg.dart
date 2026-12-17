@@ -794,7 +794,7 @@ class EpgService {
     if (_xmltvUrl != url || _gen == 0) {
       if (!_attach(url)) return [];
     }
-    final raw = _queryProgs(c, url);
+    final raw = await _queryProgs(c, url);
     _calibrate(c, raw);
     return _xmlAuto(raw);
   }
@@ -991,7 +991,7 @@ class EpgService {
     final url =
         '${a.baseUrl}/xmltv.php?username=${Uri.encodeComponent(a.user.trim())}&password=${Uri.encodeComponent(a.pass.trim())}';
     await _ensureXmltv(url, wait: false);
-    return _xmlAuto(_progsByCid(url, epgId));
+    return _xmlAuto(await _progsByCid(url, epgId));
   }
 
   // ---- Stalker toplu rehber: liste yüklenirken portalın get_epg_info yanıtı SQLite'a yazılır.
@@ -1399,90 +1399,24 @@ class EpgService {
   static int get _from =>
       DateTime.now().millisecondsSinceEpoch - 3 * 3600 * 1000;
 
-  // XMLTV kanal kimliğiyle (tvg-id / epg_channel_id) doğrudan sorgu.
-  static List<Programme> _progsByCid(String url, String cid) {
-    final db = AppDb.db;
-    if (db == null || _xmltvUrl != url || _gen == 0) return [];
-    try {
-      final rs = db.select(
-          'SELECT title, st, en, descr FROM epg_prog '
-          'WHERE gen = ? AND cid = ? AND en > ? ORDER BY st',
-          [_gen, cid, _from]);
-      return _rows(rs.rows);
-    } catch (_) {
-      return [];
-    }
+  // Rehber sorguları arka plan isolate'ında çalışır (_EpgReader): arayüz beklemez.
+  static Future<List<Programme>> _progsByCid(String url, String cid) async {
+    if (AppDb.db == null || _xmltvUrl != url || _gen == 0) return [];
+    return _rows(await _EpgReader.run(['cid', _gen, _from, cid]));
   }
 
   // Kanal için programları veritabanından bulur: önce tvg-id, sonra ülke+ad eşleşmesi.
-  static List<Programme> _queryProgs(Channel c, String url) {
-    final db = AppDb.db;
-    if (db == null || _xmltvUrl != url || _gen == 0) return [];
+  static Future<List<Programme>> _queryProgs(Channel c, String url) async {
+    if (AppDb.db == null || _xmltvUrl != url || _gen == 0) return [];
     final n = normName(c.name);
     if (n.isEmpty) return [];
-    final cc = epgCcOfChannel(c);
-    try {
-      List<String> cids(String sql, List<Object?> p) =>
-          [for (final r in db.select(sql, p).rows) r[0] as String];
-      const base = 'SELECT cid FROM epg_chan WHERE gen = ? AND ';
-      var ids = cids('${base}ckey = ?', [_gen, '$cc|$n']);
-      if (ids.isEmpty && cc.isNotEmpty) {
-        ids = cids('${base}ckey = ?', [_gen, '|$n']); // XMLTV'de ülke eki yok
-      }
-      if (ids.isEmpty && cc.isEmpty) {
-        // Ülke bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
-        final rs = db.select(
-            'SELECT cid, ckey FROM epg_chan WHERE gen = ? AND nname = ?',
-            [_gen, n]);
-        final keys = {for (final r in rs.rows) r[1] as String};
-        if (keys.length == 1) {
-          ids = [for (final r in rs.rows) r[0] as String];
-        } else if (keys.length > 1) {
-          final want = '${isEn ? 'en' : 'tr'}|$n';
-          ids = [
-            for (final r in rs.rows)
-              if (r[1] == want) r[0] as String
-          ];
-        }
-      }
-      if (ids.isEmpty) return [];
-      // "ATV" ve "ATV HD" gibi birden çok kimlik aynı kanala eşleşirse veriler karışıp
-      // çift / kaymış program üretiyordu: şu anı kapsayan, en dolu TEK kimlik seçilir.
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      if (ids.length > 1) {
-        final ph0 = List.filled(ids.length, '?').join(',');
-        final sc = db.select(
-            'SELECT cid, SUM(CASE WHEN st <= ? AND en > ? THEN 1000 ELSE 0 END) + COUNT(*) AS sc '
-            'FROM epg_prog WHERE gen = ? AND cid IN ($ph0) AND en > ? GROUP BY cid '
-            'ORDER BY sc DESC',
-            [nowMs, nowMs, _gen, ...ids, _from]);
-        if (sc.rows.isNotEmpty) ids = [sc.rows.first[0] as String];
-      }
-      final ph = List.filled(ids.length, '?').join(',');
-      final rs = db.select(
-          'SELECT title, st, en, descr, lang FROM epg_prog '
-          'WHERE gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
-          [_gen, ...ids, _from]);
-      final chLang = _epgCcLang[cc];
-      final seen = <String>{};
-      final out = <Programme>[];
-      for (final r in rs.rows) {
-        final lang = (r[4] as String).toLowerCase();
-        if (chLang != null && lang.isNotEmpty && !lang.startsWith(chLang)) {
-          continue;
-        }
-        if (!seen.add('${r[1]}|${r[2]}')) continue;
-        out.add(_rows([r]).first);
-      }
-      return out;
-    } catch (_) {
-      return [];
-    }
+    return _rows(await _EpgReader.run(
+        ['name', _gen, _from, n, epgCcOfChannel(c), isEn ? 'en' : 'tr']));
   }
 
   static Future<List<Programme>> _fromXmltv(Channel c, String url) async {
     await _ensureXmltv(url, wait: false);
-    final raw = _queryProgs(c, url);
+    final raw = await _queryProgs(c, url);
     _calibrate(c, raw);
     return _xmlAuto(raw);
   }
@@ -1670,4 +1604,122 @@ class _EpgSheetState extends State<_EpgSheet> {
       ],
     );
   }
+}
+
+// ---- Rehber okuma isolate'ı: kendi SQLite bağlantısıyla sorgular -------------------
+class _EpgReader {
+  static Future<SendPort>? _port;
+
+  static Future<List<List<Object?>>> run(List<Object?> q) async {
+    final reply = ReceivePort();
+    try {
+      final port = await (_port ??= _spawn());
+      port.send(<Object?>[reply.sendPort, q]);
+      final r = await reply.first.timeout(const Duration(seconds: 10));
+      return (r as List).cast<List<Object?>>();
+    } catch (_) {
+      return const [];
+    } finally {
+      reply.close();
+    }
+  }
+
+  static Future<SendPort> _spawn() async {
+    final boot = ReceivePort();
+    try {
+      await Isolate.spawn(_epgReaderMain, <Object>[boot.sendPort, AppDb.path]);
+      return await boot.first.timeout(const Duration(seconds: 10)) as SendPort;
+    } catch (_) {
+      _port = null; // sonraki istekte yeniden dene
+      rethrow;
+    } finally {
+      boot.close();
+    }
+  }
+}
+
+void _epgReaderMain(List<Object> args) {
+  final inbox = ReceivePort();
+  sq.Database? db;
+  inbox.listen((m) {
+    final msg = m as List;
+    var out = const <List<Object?>>[];
+    try {
+      if (db == null) {
+        db = AppDb.openAt(args[1] as String);
+        db!.execute('PRAGMA busy_timeout = 2000');
+      }
+      out = _epgRead(db!, msg[1] as List);
+    } catch (_) {}
+    (msg[0] as SendPort).send(out);
+  });
+  (args[0] as SendPort).send(inbox.sendPort);
+}
+
+List<List<Object?>> _epgRead(sq.Database db, List q) {
+  final gen = q[1] as int;
+  final from = q[2] as int;
+  if (q[0] == 'cid') {
+    final rs = db.select(
+        'SELECT title, st, en, descr FROM epg_prog '
+        'WHERE gen = ? AND cid = ? AND en > ? ORDER BY st',
+        [gen, q[3], from]);
+    return [for (final r in rs.rows) List<Object?>.of(r)];
+  }
+  final n = q[3] as String;
+  final cc = q[4] as String;
+  final appLang = q[5] as String;
+  List<String> cids(String sql, List<Object?> p) =>
+      [for (final r in db.select(sql, p).rows) r[0] as String];
+  const base = 'SELECT cid FROM epg_chan WHERE gen = ? AND ';
+  var ids = cids('${base}ckey = ?', [gen, '$cc|$n']);
+  if (ids.isEmpty && cc.isNotEmpty) {
+    ids = cids('${base}ckey = ?', [gen, '|$n']); // XMLTV'de ülke eki yok
+  }
+  if (ids.isEmpty && cc.isEmpty) {
+    // Ülke bilinmiyor: tek varyant varsa onu, çoksa uygulama dilindekini kullan.
+    final rs = db.select(
+        'SELECT cid, ckey FROM epg_chan WHERE gen = ? AND nname = ?',
+        [gen, n]);
+    final keys = {for (final r in rs.rows) r[1] as String};
+    if (keys.length == 1) {
+      ids = [for (final r in rs.rows) r[0] as String];
+    } else if (keys.length > 1) {
+      final want = '$appLang|$n';
+      ids = [
+        for (final r in rs.rows)
+          if (r[1] == want) r[0] as String
+      ];
+    }
+  }
+  if (ids.isEmpty) return const [];
+  // "ATV" ve "ATV HD" gibi birden çok kimlik aynı kanala eşleşirse veriler karışıp
+  // çift / kaymış program üretiyordu: şu anı kapsayan, en dolu TEK kimlik seçilir.
+  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  if (ids.length > 1) {
+    final ph0 = List.filled(ids.length, '?').join(',');
+    final sc = db.select(
+        'SELECT cid, SUM(CASE WHEN st <= ? AND en > ? THEN 1000 ELSE 0 END) + COUNT(*) AS sc '
+        'FROM epg_prog WHERE gen = ? AND cid IN ($ph0) AND en > ? GROUP BY cid '
+        'ORDER BY sc DESC',
+        [nowMs, nowMs, gen, ...ids, from]);
+    if (sc.rows.isNotEmpty) ids = [sc.rows.first[0] as String];
+  }
+  final ph = List.filled(ids.length, '?').join(',');
+  final rs = db.select(
+      'SELECT title, st, en, descr, lang FROM epg_prog '
+      'WHERE gen = ? AND cid IN ($ph) AND en > ? ORDER BY st',
+      [gen, ...ids, from]);
+  final chLang = _epgCcLang[cc];
+  final seen = <String>{};
+  final out = <List<Object?>>[];
+  for (final r in rs.rows) {
+    final lang = (r[4] as String).toLowerCase();
+    if (chLang != null && lang.isNotEmpty && !lang.startsWith(chLang)) {
+      continue;
+    }
+    if (!seen.add('${r[1]}|${r[2]}')) continue;
+    out.add(List<Object?>.of(r));
+  }
+  return out;
 }

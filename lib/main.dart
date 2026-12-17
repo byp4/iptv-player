@@ -16,6 +16,7 @@ import 'dart:io'
         gzip,
         Platform,
         Directory;
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;

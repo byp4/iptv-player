@@ -1429,7 +1429,6 @@ class _PlayerPageState extends State<PlayerPage> {
   // ---- Cam efekti (glassmorphism): bulanık arka plan + yarı saydam koyu dolgu + ince kenar.
   // Performans modu (Ayarlar): 4K / 1080p'de arayüz efektlerini hafifletir.
   bool get _perfOn => !app.b('perf_off');
-  bool get _hiRes => _qual == '4K' || _qual == 'FHD';
   bool get _blurOn => !app.b('no_glass_blur') && !_perfOn;
 
   Widget _glass({
@@ -1451,11 +1450,8 @@ class _PlayerPageState extends State<PlayerPage> {
       decoration: BoxDecoration(
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circle ? null : BorderRadius.circular(r),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tint, tintEnd ?? tint],
-        ),
+        // Video üstünde degrade yerine düz dolgu (daha ucuz).
+        color: Color.lerp(tint, tintEnd ?? tint, 0.5),
         border: Border.all(color: border, width: bw),
       ),
       child: child,
@@ -1827,16 +1823,6 @@ class _PlayerPageState extends State<PlayerPage> {
                     bw: 1.3,
                     child: Stack(
                     children: [
-                    // Performans modu açıkken 4K/1080p'de köşe ışıkları çizilmez.
-                    if (!(_perfOn && _hiRes))
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: RepaintBoundary(
-                          child: CustomPaint(
-                              painter: _VodPanelGlow(34 * u, _live)),
-                        ),
-                      ),
-                    ),
                     Padding(
                     padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
                     child: Column(
@@ -2172,51 +2158,6 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 }
 
-// ---- Film oynatıcısı alt panel parıltıları (gölge / bulanıklık YOK: yalnızca gradyan, hafif) ----
-// Köşeler hafif parlak; sol üstten ortaya doğru mavi ışık; oynat düğmesinin altında yumuşak
-// mavi ışık; sağ alt köşede parlak mavi ışık.
-class _VodPanelGlow extends CustomPainter {
-  final double radius;
-  final bool live;
-  final Color glow;
-  const _VodPanelGlow(this.radius, this.live,
-      {this.glow = const Color(0x403B9BFF)});
-
-  void _blob(Canvas c, Offset center, double rx, double ry, Color col,
-      {List<double>? stops}) {
-    if (rx <= 0 || ry <= 0) return;
-    c.save();
-    c.translate(center.dx, center.dy);
-    c.scale(1, ry / rx);
-    final rect = Rect.fromCircle(center: Offset.zero, radius: rx);
-    c.drawCircle(
-        Offset.zero,
-        rx,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [col, col.withOpacity(col.opacity * 0.35), col.withOpacity(0)],
-            stops: stops ?? const [0.0, 0.45, 1.0],
-          ).createShader(rect));
-    c.restore();
-  }
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final w = s.width, h = s.height;
-    canvas.save();
-    canvas.clipRRect(
-        RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)));
-    // yalnızca sağ üst ve sol alt köşede hafif mavi ışık (tek katman, ucuz)
-    _blob(canvas, Offset(w, 0), w * 0.16, h * 0.80, glow);
-    _blob(canvas, Offset(0, h), w * 0.16, h * 0.80, glow);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _VodPanelGlow o) =>
-      o.radius != radius || o.live != live || o.glow != glow;
-}
-
 // ---- Oynatıcı menüleri / EPG: alt panelle birebir aynı cam arka plan (renk, kenar, köşe ışığı) ----
 const Color _kGlassTint = Color(0x800A0F18);
 const Color _kGlassTintEnd = Color(0x99060A10);
@@ -2225,7 +2166,7 @@ const Color _kGlassBorder = Color(0x33A8C8FF);
 double _glassUnit(BuildContext context) =>
     (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
 
-// Ortak cam yüzey: degrade dolgu + ince kenar + yalnızca sağ üst / sol alt köşe ışığı.
+// Ortak cam yüzey: düz dolgu + ince kenar.
 class _GlassSurface extends StatelessWidget {
   final double radius;
   final Widget child;
@@ -2236,39 +2177,21 @@ class _GlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_kGlassTint, _kGlassTintEnd],
-        ),
+        color: _kGlassTint,
         border: Border.all(color: _kGlassBorder, width: 1.3),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(painter: _VodPanelGlow(radius, false)),
-                ),
-              ),
-            ),
-            // Ink/odak vurgusu dolgunun üstüne çizilsin diye saydam Material.
-            Material(type: MaterialType.transparency, child: child),
-          ],
-        ),
+        child: Material(type: MaterialType.transparency, child: child),
       ),
     );
   }
 }
 
-// Siyah cam yüzey: Media Player menüleriyle aynı degrade + ince kenar + köşe ışığı,
+// Siyah cam yüzey: Media Player menüleriyle aynı dolgu + ince kenar,
 // yalnızca lacivert tonlar nötr siyah/gri yapıldı. Menü, profil ve yapay zeka ekranlarında kullanılır.
 const Color _kBlackGlassTint = Color(0xF20A0A0A);
-const Color _kBlackGlassTintEnd = Color(0xF2050505);
 const Color _kBlackGlassBorder = Color(0x33FFFFFF);
-const Color _kBlackGlassGlow = Color(0x1AFFFFFF);
 
 class BlackGlassSurface extends StatelessWidget {
   final double radius;
@@ -2283,29 +2206,12 @@ class BlackGlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: br,
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_kBlackGlassTint, _kBlackGlassTintEnd],
-        ),
+        color: _kBlackGlassTint,
         border: Border.all(color: _kBlackGlassBorder, width: 1.3),
       ),
       child: ClipRRect(
         borderRadius: br,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                      painter: _VodPanelGlow(radius, false,
-                          glow: _kBlackGlassGlow)),
-                ),
-              ),
-            ),
-            Material(type: MaterialType.transparency, child: child),
-          ],
-        ),
+        child: Material(type: MaterialType.transparency, child: child),
       ),
     );
   }
