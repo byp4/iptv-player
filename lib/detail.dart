@@ -80,7 +80,7 @@ class _CastAvatar extends StatelessWidget {
         return CircleAvatar(
           radius: 40,
           backgroundColor: const Color(0xFF26262E),
-          backgroundImage: u == null ? null : NetworkImage(u),
+          backgroundImage: u == null ? null : DiskImage(u),
           child: u == null
               ? const Icon(Icons.person_outline, size: 40, color: Colors.white54)
               : null,
@@ -152,9 +152,9 @@ Future<void> _preloadHero(
     final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
     final String? poster = pImg.startsWith('http') ? pImg : item.logo;
     final ImageProvider? p = bd.startsWith('http')
-        ? ResizeImage(NetworkImage(bd), width: 900)
+        ? ResizeImage(DiskImage(bd), width: 1280)
         : (poster != null && poster.startsWith('http')
-            ? ResizeImage(NetworkImage(poster), width: 320)
+            ? ResizeImage(DiskImage(poster), width: 1280)
             : null);
     if (p == null || !context.mounted) return;
     await precacheImage(p, context, onError: (_, __) {})
@@ -192,11 +192,11 @@ class _DFullBg extends StatelessWidget {
             ),
             child: (!ready || img == null)
                 ? const SizedBox.expand(key: ValueKey('wait'))
-                : Image.network(img,
+                : Image(
+                    image: ResizeImage(DiskImage(img), width: 1280),
                     key: ValueKey('bg$img'),
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
-                    cacheWidth: 1280,
                     frameBuilder: _fadeFrame,
                     errorBuilder: (_, __, ___) => const SizedBox.expand()),
           ),
@@ -904,9 +904,9 @@ class _EpCardState extends State<_EpCard> {
             children: [
               const ColoredBox(color: Color(0xFF1B1B25)),
               if (logo != null)
-                Image.network(logo,
+                Image(
+                    image: ResizeImage(DiskImage(logo), width: 480),
                     fit: BoxFit.cover,
-                    cacheWidth: 480,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink()),
               const DecoratedBox(
                 decoration: BoxDecoration(

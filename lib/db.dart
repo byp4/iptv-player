@@ -58,25 +58,6 @@ class AppDb {
   static sq.Database? get db => _db;
 
   /// Açılışta bir kez (main). Hata verirse uygulama çalışır; yalnızca EPG veritabanı kapanır.
-  /// WorkManager isolate'ı için: hiçbir dosyayı silmeden veritabanını açar
-  /// (uygulama aynı anda açık olabilir).
-  static Future<void> initBackground() async {
-    try {
-      if (Platform.isAndroid) {
-        await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
-      }
-      final dir = await getApplicationSupportDirectory();
-      path = '${dir.path}/epg.db';
-      final td = Directory('${dir.path}/sqlite_tmp');
-      if (!td.existsSync()) td.createSync(recursive: true);
-      sq.sqlite3.tempDirectory ??= td.path;
-      _db ??= openAt(path, migrate: true);
-      _db!.execute('PRAGMA busy_timeout = 60000');
-    } catch (e) {
-      lastError = 'arka plan açılış: $e';
-    }
-  }
-
   static Future<void> init() async {
     try {
       if (Platform.isAndroid) {
@@ -106,12 +87,10 @@ class AppDb {
     // Android'de SQLite'ın varsayılan geçici klasörü yok. temp_store=FILE iken (içe aktarma
     // isolate'ı) büyük alt sorgular "disk I/O error (6410 = GETTEMPPATH)" verir. Süreç genelinde
     // (tüm isolate'lar için) geçerli bir geçici klasör veriyoruz; HİÇBİR bağlantı açılmadan önce.
-    // Arka plan güncellemesi şu an çalışıyorsa dosyalarına dokunma.
-    final bgBusy = _freshFile('$path.running', const Duration(minutes: 15));
     try {
       final td = Directory('${dir.path}/sqlite_tmp');
       if (!td.existsSync()) td.createSync(recursive: true);
-      for (final e in bgBusy ? const <FileSystemEntity>[] : td.listSync()) {
+      for (final e in td.listSync()) {
         try {
           e.deleteSync(recursive: true); // önceki oturumdan kalan geçici dosyalar
         } catch (_) {}
@@ -120,7 +99,7 @@ class AppDb {
     } catch (_) {}
     // Uygulama içe aktarma sırasında kapandıysa geçici EPG dosyaları kalır (50+ MB).
     try {
-      for (final e in bgBusy ? const <FileSystemEntity>[] : dir.listSync()) {
+      for (final e in dir.listSync()) {
         final n = e.path.split('/').last;
         if (e is File && n.startsWith('epg_dl_') && n.endsWith('.tmp')) {
           e.deleteSync();

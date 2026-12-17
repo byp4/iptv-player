@@ -578,10 +578,13 @@ List<String> sortStrings(List<String> l, String mode) {
   return mode == 'za' ? r.reversed.toList() : r;
 }
 
+// Küçük harfli ad her kanal için bir kez üretilir (her karşılaştırmada değil).
+final Expando<String> _lowerNames = Expando<String>();
+String _lowerName(Channel c) => _lowerNames[c] ??= c.name.toLowerCase();
+
 List<Channel> sortChannels(List<Channel> l, String mode) {
   if (mode == 'default') return l;
-  final r = [...l]
-    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  final r = [...l]..sort((a, b) => _lowerName(a).compareTo(_lowerName(b)));
   return mode == 'za' ? r.reversed.toList() : r;
 }
 
@@ -734,6 +737,9 @@ class AppState extends ChangeNotifier {
   final Map<String, String> expiries = {};
   final Map<String, String> expiryDebug = {};
   // Hesap başına bağlantı bilgisi: "etkin/en çok" (ör. 1/2). Panelden canlı güncellenir.
+  // Sık değişen ama az yerde görünen bilgiler ayrı bildirilir; tüm ekranlar yeniden kurulmaz.
+  final ValueNotifier<int> connTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> progressTick = ValueNotifier<int>(0);
   final Map<String, String> conns = {};
   final Map<String, String> connDebug = {};
   String connOf(Account a) => conns[a.id] ?? '';
@@ -789,7 +795,7 @@ class AppState extends ChangeNotifier {
           }
         } catch (_) {}
       }
-      if (changed) notifyListeners();
+      if (changed) connTick.value++;
     } finally {
       _connBusy = false;
     }
@@ -855,6 +861,37 @@ class AppState extends ChangeNotifier {
     return v;
   }
 
+  // Yeni listeyi ekrana vermeden önce tür/kategori dizinlerini küçük parçalar halinde
+  // hazırlar (ilk Film/Dizi açılışında arayüz takılmasın). false: yükleme iptal edildi.
+  Future<bool> _publish(List<Channel> list, int my) async {
+    final startRev = rev;
+    final items = {for (final k in Kind.values) k: <Channel>[]};
+    final groups = {for (final k in Kind.values) k: <String, List<Channel>>{}};
+    final sw = Stopwatch()..start();
+    for (var i = 0; i < list.length; i++) {
+      if ((i & 127) == 0 && sw.elapsedMilliseconds >= 6) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        if (my != _token) return false;
+        sw.reset();
+      }
+      final c = list[i];
+      if (groupHidden(c)) continue;
+      items[c.kind]!.add(c);
+      (groups[c.kind]![groupOf(c)] ??= <Channel>[]).add(c);
+    }
+    if (my != _token) return false;
+    final unchanged = rev == startRev; // arada ayar/gizleme değiştiyse hazır dizin kullanılmaz
+    channels = list;
+    _invalidate();
+    if (unchanged) {
+      for (final k in Kind.values) {
+        _cache['items_${k.name}'] = items[k]!;
+        _cache['gidx_${k.name}'] = groups[k]!;
+      }
+    }
+    return true;
+  }
+
   Future<void> setS(String k, String v) async {
     _s[k] = v;
     if (k == 'lang') langTick.value++;
@@ -916,21 +953,42 @@ class AppState extends ChangeNotifier {
 
   int count(Kind k) => itemsOf(k).length;
 
-  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
-        final m = <String, int>{};
+  // Kategori -> içerikler. Liste her değiştiğinde tür başına TEK geçişte kurulur;
+  // kategoriye girerken tüm liste yeniden taranmaz.
+  Map<String, List<Channel>> _groups(Kind k) => _memo('gidx_${k.name}', () {
+        final m = <String, List<Channel>>{};
         for (final c in itemsOf(k)) {
-          final g = groupOf(c);
-          m[g] = (m[g] ?? 0) + 1;
+          (m[groupOf(c)] ??= <Channel>[]).add(c);
         }
-        final names =
-            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
-        return [for (final n in names) CatInfo(n, m[n]!)];
+        return m;
       });
 
-  List<Channel> inGroup(Kind k, String? g) => g == null
-      ? itemsOf(k)
-      : _memo('grp_${k.name}_$g',
-          () => itemsOf(k).where((c) => groupOf(c) == g).toList());
+  List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
+        final m = _groups(k);
+        final names =
+            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        return [for (final n in names) CatInfo(n, m[n]!.length)];
+      });
+
+  List<Channel> inGroup(Kind k, String? g) =>
+      g == null ? itemsOf(k) : (_groups(k)[g] ?? <Channel>[]);
+
+  // Sıralanmış kategori: aynı liste bir kez sıralanır, sonraki girişlerde hazır gelir.
+  List<Channel> sortedGroup(Kind k, String? g, String sort) {
+    if (sort != 'rating' && sort != 'new' && sort != 'az' && sort != 'za') {
+      return inGroup(k, g);
+    }
+    return _memo('srt_${k.name}_${sort}_${g == null ? '' : '=$g'}', () {
+      final l = inGroup(k, g);
+      if (sort == 'rating') {
+        return [...l]..sort((a, b) => b.rating.compareTo(a.rating));
+      }
+      if (sort == 'new') {
+        return [...l]..sort((a, b) => b.added.compareTo(a.added));
+      }
+      return sortChannels(l, sort);
+    });
+  }
 
   // Oynatma listesine en son eklenen n içerik. Gizlenen kategoriler itemsOf() içinde
   // zaten elendiği için ek bir +18 / regex denetimi yapılmaz (eskiden zayıf TV'de kasıyordu).
@@ -1307,7 +1365,7 @@ class AppState extends ChangeNotifier {
         final list = await api.fetch(k, s('live_format', 'ts'), (f) {
           progress = (i + f) / 3;
           stageFrac[k] = f.clamp(0.0, 1.0).toDouble();
-          notifyListeners();
+          progressTick.value++;
         });
         if (my != _token) return [];
         out.addAll(list);
@@ -1409,10 +1467,10 @@ class AppState extends ChangeNotifier {
       var liveL = <Channel>[];
       var movL = <Channel>[];
       var serL = <Channel>[];
-      void publish() {
-        channels = [...liveL, ...movL, ...serL];
-        _invalidate();
+      Future<bool> publish() async {
+        if (!await _publish([...liveL, ...movL, ...serL], my)) return false;
         notifyListeners();
+        return true;
       }
 
       if (liveF != null) {
@@ -1428,7 +1486,7 @@ class AppState extends ChangeNotifier {
             liveL = q.list;
             qMs = sw.elapsedMilliseconds;
             loadTiming = 'canlı ${q.list.length} • ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn';
-            publish(); // softLoading açık kalır: henüz gelmemiş bölümler "yükleniyor" gösterir
+            if (!await publish()) return; // softLoading açık kalır: henüz gelmemiş bölümler "yükleniyor" gösterir
           }
         } catch (_) {}
       }
@@ -1436,14 +1494,14 @@ class AppState extends ChangeNotifier {
         final mg = await movF!;
         if (my != _token) return;
         movL = mg.list;
-        publish();
+        if (!await publish()) return;
         final tMov = sw.elapsedMilliseconds;
         final sg = await serF!;
         if (my != _token) return;
         serL = sg.list;
         mSeriesEps = sg.eps;
         if (liveL.isEmpty && movL.isEmpty && serL.isEmpty) throw Exception('boş');
-        publish();
+        if (!await publish()) return;
         migrated = true;
         loadTiming = '${qMs != null ? 'canlı ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}'
             'film ${(tMov / 1000).toStringAsFixed(1)} sn • '
@@ -1453,9 +1511,8 @@ class AppState extends ChangeNotifier {
         if (my != _token) return;
         if (g.list.isEmpty) throw Exception('boş');
         mSeriesEps = g.eps;
-        channels = g.list;
+        if (!await _publish(g.list, my)) return;
         migrated = g.fromV3;
-        _invalidate();
         loadTiming = '${qMs != null ? 'ilk açılış ${(qMs / 1000).toStringAsFixed(1)} sn • ' : ''}${g.list.length} içerik • okuma+çözme ${(g.tParse / 1000).toStringAsFixed(1)} sn'
             ' • gruplama ${(g.tGroup / 1000).toStringAsFixed(1)} sn'
             ' • toplam ${(sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} sn';
@@ -1502,8 +1559,7 @@ class AppState extends ChangeNotifier {
       if (my != _token || list.isEmpty) return;
       final grouped = await _grouped(list);
       if (my != _token) return;
-      channels = grouped;
-      _invalidate();
+      if (!await _publish(grouped, my)) return;
       notifyListeners();
       _loadInfo(a);
       Future.delayed(const Duration(seconds: 1), EpgService.warmUp);
@@ -1564,8 +1620,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       final grouped = await _grouped(list);
       if (my != _token) return;
-      channels = grouped;
-      _invalidate();
+      if (!await _publish(grouped, my)) return;
       progress = 1;
       _loadInfo(a);
       _writeCache(a, grouped, mSeriesEps);
@@ -1578,7 +1633,7 @@ class AppState extends ChangeNotifier {
       final tick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (done || my != _token) return;
         progressLabel = 'Program rehberi hazırlanıyor… ${EpgService.status}';
-        notifyListeners();
+        progressTick.value++;
       });
       try {
         await waitEpg.timeout(const Duration(minutes: 8));

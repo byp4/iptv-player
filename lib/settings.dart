@@ -351,9 +351,7 @@ class _SettingsViewState extends State<SettingsView> {
       case 2:
         return [
           _row(Icons.link, 'EPG kaynağı (XMLTV)',
-              sub: EpgService.manualUrl.isEmpty
-                  ? 'Eklenmemiş'
-                  : EpgService.manualUrl,
+              sub: app.s('epg_url').isEmpty ? 'Eklenmemiş' : app.s('epg_url'),
               onTap: () => epgSourceDialog(context)),
           _row(Icons.refresh, 'EPG\'yi yenile',
               sub: 'Rehberi baştan indirir ve işler',
@@ -365,26 +363,6 @@ class _SettingsViewState extends State<SettingsView> {
                 m.showSnackBar(SnackBar(content: Text(r)));
                 if (mounted) setState(() {});
               }),
-          _row(Icons.cloud_sync, 'EPG arka planda güncelleme',
-              sub: app.b('epg_bg')
-                  ? 'Uygulama kapalıyken de güncellenir'
-                  : 'Yalnızca uygulama açıkken güncellenir',
-              trailing: _pill(app.b('epg_bg') ? 'Açık' : 'Kapalı'),
-              onTap: () async {
-                await askBgEpg(context);
-                if (mounted) setState(() {});
-              }),
-          if (app.b('epg_bg'))
-            FutureBuilder<String>(
-              future: SharedPreferences.getInstance().then((p) async {
-                await p.reload();
-                return p.getString('s_epg_bg_info') ?? '';
-              }),
-              builder: (context, s) => _row(
-                  Icons.history_toggle_off, 'Son arka plan güncellemesi',
-                  sub: (s.data ?? '').isEmpty ? 'Henüz çalışmadı' : s.data!,
-                  onTap: () {}),
-            ),
           _row(Icons.schedule, 'EPG saat farkı',
               sub: EpgService.isAuto
                   ? 'Otomatik (ŞU AN: ${_shiftLabel(EpgService.autoShiftMin)}). Rehber ileri ise geri alınır.'

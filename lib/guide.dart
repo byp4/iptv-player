@@ -100,6 +100,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   String _ck = '';
   List<Channel> _cl = const [];
   final ScrollController _sc = ScrollController(); // kanal listesi
+  // Sağ panel ayrı yenilenir: kanal üzerinde gezerken liste ve kategoriler yeniden çizilmez.
+  final ValueNotifier<int> _panelRev = ValueNotifier<int>(0);
   // AFK: bir kanal satırında 10 sn hiçbir tuşa basılmazsa o kanal tam ekrana geçer.
   static const Duration _idleFull = Duration(seconds: 10);
   Timer? _idleT;
@@ -135,7 +137,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   void _onEpgReady() {
     final c = _shown;
     if (!mounted || c == null) return;
-    setState(() => _panelF = EpgService.forChannel(c));
+    _panelF = EpgService.forChannel(c);
+    _panelRev.value++;
   }
 
   @override
@@ -149,6 +152,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _idleT?.cancel();
     _sc.dispose();
     _focusUrl.dispose();
+    _panelRev.dispose();
     super.dispose();
   }
 
@@ -204,7 +208,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           .toList();
       l.sort((a, b) => idx[a.url]!.compareTo(idx[b.url]!));
     } else {
-      l = sortChannels(app.inGroup(Kind.live, _group), sort);
+      l = app.sortedGroup(Kind.live, _group, sort);
     }
     _ck = key;
     _cl = l;
@@ -253,10 +257,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     _tPanel?.cancel();
     _tPanel = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
-      setState(() {
-        _shown = c;
-        _panelF = EpgService.forChannel(c);
-      });
+      _shown = c;
+      _panelF = EpgService.forChannel(c);
+      _panelRev.value++;
     });
   }
 
@@ -957,7 +960,12 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               children: [
                 _cats(catW),
                 Expanded(child: _grid(l, colW)),
-                _panel(panW),
+                RepaintBoundary(
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _panelRev,
+                    builder: (_, __, ___) => _panel(panW),
+                  ),
+                ),
               ],
             ),
           );
@@ -990,8 +998,7 @@ class _GCatState extends State<_GCat> {
   @override
   Widget build(BuildContext context) {
     final sel = widget.selected;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+    return Container(
       decoration: BoxDecoration(
         color: sel ? _gdSel : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
@@ -1185,6 +1192,7 @@ class _GuideRowState extends State<_GuideRow> {
           bottom: 6,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(9),
+            clipBehavior: Clip.hardEdge,
             child: Stack(
               children: [
                 Positioned.fill(
@@ -1265,8 +1273,7 @@ class _GuideRowState extends State<_GuideRow> {
     final c = widget.channel;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+      child: Container(
         decoration: BoxDecoration(
           color: _gdRow,
           borderRadius: BorderRadius.circular(16),
@@ -1299,8 +1306,7 @@ class _GuideRowState extends State<_GuideRow> {
                   width: widget.colW,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(5, 5, 2, 5),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
+                    child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       decoration: BoxDecoration(
                         color: _f ? _gdAmber : Colors.transparent,

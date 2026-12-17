@@ -254,10 +254,9 @@ Widget logoBox(String? logo, double size) {
   return SizedBox(
     width: size,
     height: size,
-    child: Image.network(
-      logo!.trim(),
+    child: Image(
+      image: ResizeImage(DiskImage(logo!.trim()), width: 96),
       fit: BoxFit.contain,
-      cacheWidth: 96,
       errorBuilder: (_, __, ___) => tvLogoFallback(size),
     ),
   );
@@ -271,10 +270,9 @@ Widget channelLogoPlate(String? logo, double size, double radius, double pad) {
   return SizedBox(
     width: size,
     height: size,
-    child: Image.network(
-      logo!.trim(),
+    child: Image(
+      image: ResizeImage(DiskImage(logo!.trim()), width: 192),
       fit: BoxFit.contain,
-      cacheWidth: 192,
       frameBuilder: (context, child, frame, sync) {
         if (frame == null && !sync) return tvLogoFallback(size, radius: radius);
         return DecoratedBox(

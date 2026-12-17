@@ -65,6 +65,13 @@ class DiskImageCache {
     get(url).then((_) {}, onError: (_) {});
   }
 
+  static Future<void> remove(String url) async {
+    try {
+      final d = _dir;
+      if (d != null) await File('${d.path}/${_name(url)}').delete();
+    } catch (_) {}
+  }
+
   static Future<Uint8List> get(String url) {
     return _pending.putIfAbsent(url, () => _fetch(url)).whenComplete(() {
       _pending.remove(url);
@@ -157,8 +164,14 @@ class DiskImage extends ImageProvider<DiskImage> {
 
   Future<ui.Codec> _load(DiskImage key, ImageDecoderCallback decode) async {
     final bytes = await DiskImageCache.get(key.url);
-    final buf = await ui.ImmutableBuffer.fromUint8List(bytes);
-    return decode(buf);
+    try {
+      final buf = await ui.ImmutableBuffer.fromUint8List(bytes);
+      return await decode(buf);
+    } catch (_) {
+      // Bozuk / resim olmayan yanıt diskte kalmasın; sonraki istekte yeniden insin.
+      await DiskImageCache.remove(key.url);
+      rethrow;
+    }
   }
 
   @override

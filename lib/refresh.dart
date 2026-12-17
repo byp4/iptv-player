@@ -165,7 +165,7 @@ class LoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: app,
+      listenable: Listenable.merge([app, app.progressTick]),
       builder: (context, _) {
         final pct = (app.progress * 100).clamp(0, 100).round();
         final acc = app.active;

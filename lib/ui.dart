@@ -1,3 +1,4 @@
+import 'dart:async';
 part of 'main.dart';
 
 // Projedeki tüm TextField bunu kullanır: kumandada aşağı/yukarı alan değiştirir.
@@ -148,15 +149,59 @@ Widget posterImg(String? url, {int cacheWidth = 240}) {
   );
   if (url == null || url.isEmpty) return ph;
   final u = cacheWidth <= 400 ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/') : url;
-  return Image(
-    image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
+  return _IdlePoster(
+      key: ValueKey('$u@$cacheWidth'),
+      image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
+      placeholder: ph);
+}
+
+/// Afişi ancak kart ekranda 200 ms kalırsa çözer: hızlı gezinirken geçilen
+/// kartlar hiç yüklenmez. Bellekte hazır olan afiş beklemeden çizilir.
+class _IdlePoster extends StatefulWidget {
+  final ImageProvider image;
+  final Widget placeholder;
+  const _IdlePoster({super.key, required this.image, required this.placeholder});
+  @override
+  State<_IdlePoster> createState() => _IdlePosterState();
+}
+
+class _IdlePosterState extends State<_IdlePoster> {
+  bool _go = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.image.obtainKey(ImageConfiguration.empty).then((k) {
+      if (PaintingBinding.instance.imageCache.containsKey(k)) _go = true;
+    });
+    if (!_go) {
+      _t = Timer(const Duration(milliseconds: 200), () {
+        if (mounted) setState(() => _go = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ph = widget.placeholder;
+    if (!_go) return ph;
+    return Image(
+    image: widget.image,
     fit: BoxFit.cover,
     filterQuality: FilterQuality.low,
     gaplessPlayback: true,
     errorBuilder: (_, __, ___) => ph,
     frameBuilder: (c, child, frame, sync) =>
         (frame == null && !sync) ? ph : child,
-  );
+    );
+  }
 }
 
 /// Kategori açılınca ekranın hemen altındaki afişleri arka planda diske indirir.
@@ -229,7 +274,8 @@ class _PosterCardState extends State<PosterCard> {
     if (c.kind == Kind.live || !widget.fetchMeta) return;
     if (cmKnown(c) && cmCached(c) != null) return;
     if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
-    Future.delayed(const Duration(milliseconds: 60), () {
+    // Hızlı kaydırmada ekrandan geçen kartlar için istek atılmaz.
+    Future.delayed(const Duration(milliseconds: 350), () {
       if (!mounted || widget.item.url != c.url) return;
       cmLite(c, alive: () => mounted && widget.item.url == c.url).then((m) {
         if (!mounted || widget.item.url != c.url) return;
@@ -271,8 +317,7 @@ class _PosterCardState extends State<PosterCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
+              child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
@@ -386,13 +431,6 @@ class _GlassTvPainter extends CustomPainter {
         Rect.fromLTWH(w * 0.16, h * 0.33, w * 0.68, h * 0.42),
         Radius.circular(w * 0.07));
 
-    // Dış parlama.
-    canvas.drawRRect(
-        body,
-        Paint()
-          ..color = violet.withOpacity(0.55)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.10));
-
     // Anten ve ayaklar.
     final line = Paint()
       ..style = PaintingStyle.stroke
@@ -478,11 +516,6 @@ class _GlassTvPainter extends CustomPainter {
       ..lineTo(c.dx + tw * 0.70, c.dy)
       ..lineTo(c.dx - tw * 0.42, c.dy + tw * 0.62)
       ..close();
-    canvas.drawPath(
-        tri,
-        Paint()
-          ..color = Colors.white.withOpacity(0.7)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.03));
     canvas.drawPath(tri, Paint()..color = Colors.white);
   }
 
@@ -529,9 +562,8 @@ class _GlowPillButtonState extends State<GlowPillButton> {
       },
       child: GestureDetector(
         onTap: widget.onTap,
-        child: AnimatedScale(
+        child: Transform.scale(
           scale: _f ? 1.06 : 1.0,
-          duration: const Duration(milliseconds: 140),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 15),
             decoration: BoxDecoration(
@@ -544,16 +576,6 @@ class _GlowPillButtonState extends State<GlowPillButton> {
                       ? Colors.white
                       : const Color(0xFFFFB3F0).withOpacity(0.75),
                   width: _f ? 2.4 : 1.6),
-              boxShadow: [
-                BoxShadow(
-                    color: const Color(0xFF8E5BFF).withOpacity(_f ? 0.85 : 0.55),
-                    blurRadius: _f ? 30 : 20,
-                    spreadRadius: _f ? 2 : 0),
-                BoxShadow(
-                    color: const Color(0xFF3FC8FF).withOpacity(_f ? 0.45 : 0.25),
-                    blurRadius: 18,
-                    offset: const Offset(-6, 0)),
-              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

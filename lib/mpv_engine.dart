@@ -436,35 +436,12 @@ class MpvEngine implements PEngine {
       double? ratio,
       bool live = false,
       bool underlay = false}) {
-    // media_kit'in Video bileşeni aspectRatio null'a dönünce eski oranı koruyordu
-    // ("Normal" seçilince bir önceki ölçek kalıyordu). Oran artık ona verilmiyor:
-    // kutu boyutunu burada hesaplıyoruz. Ağaç yapısı her modda aynı kalır.
-    return LayoutBuilder(
-      builder: (context, c) {
-        var w = c.maxWidth, h = c.maxHeight;
-        if (ratio != null) {
-          if (w / h > ratio) {
-            w = h * ratio;
-          } else {
-            h = w / ratio;
-          }
-        }
-        return ColoredBox(
-          color: Colors.black,
-          child: Center(
-            child: SizedBox(
-              width: w,
-              height: h,
-              child: mkv.Video(
-                key: ObjectKey(this),
-                controller: _c,
-                fit: ratio != null ? BoxFit.fill : fit,
-                controls: mkv.NoVideoControls,
-              ),
-            ),
-          ),
-        );
-      },
+    return mkv.Video(
+      key: ObjectKey(this),
+      controller: _c,
+      fit: ratio != null ? BoxFit.fill : fit,
+      aspectRatio: ratio,
+      controls: mkv.NoVideoControls,
     );
   }
 

@@ -1344,8 +1344,10 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     Widget v = eng.buildVideo(
         fit: fit, ratio: ratio, live: _live, underlay: true);
-    // Her modda aynı sarmalayıcı: ağaç değişmez, video bileşeni yeniden kurulmaz.
-    return FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
+    if (scale != 1) {
+      v = FractionallySizedBox(widthFactor: scale, heightFactor: scale, child: v);
+    }
+    return v;
   }
 
   // ---------------------------------------------------------------------------

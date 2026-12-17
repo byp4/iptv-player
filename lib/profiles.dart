@@ -972,32 +972,6 @@ class _GlassPainter extends CustomPainter {
     final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     canvas.save();
     canvas.clipRRect(rr);
-    // sol üst: beyaz ışık
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.85, -0.9),
-          radius: 0.95,
-          colors: [
-            Color.fromRGBO(255, 255, 255, strong ? 0.34 : 0.15),
-            const Color(0x00FFFFFF),
-          ],
-        ).createShader(rect),
-    );
-    // sağ alt: yumuşak parıltı
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0.9, 0.95),
-          radius: 0.8,
-          colors: [
-            Color.fromRGBO(255, 255, 255, strong ? 0.22 : 0.09),
-            const Color(0x00FFFFFF),
-          ],
-        ).createShader(rect),
-    );
     canvas.restore();
     // degrade kenar: köşelerde parlak, ortada silik
     final w = strong ? 1.8 : 1.3;
@@ -1444,8 +1418,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     final t =
         target.clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
     if ((t - pos.pixels).abs() < 1) return;
-    _sc.animateTo(t,
-        duration: const Duration(milliseconds: 110), curve: Curves.easeOut);
+    _sc.jumpTo(t);
   }
 
   Widget _dots(double u) {

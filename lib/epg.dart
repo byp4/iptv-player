@@ -177,8 +177,6 @@ Future<List<int>> epgImportFile(List<Object> args) async {
   final appLang = args[3] as String;
   final filePath = args[4] as String;
 
-  final fast = args.length > 5; // uygulama kapalı: arayüz için dinlenmeye gerek yok
-
   final db = AppDb.openAt(dbPath);
   try {
     db.execute('PRAGMA temp_store = FILE'); // zayıf kutuda RAM'i şişirme
@@ -376,11 +374,11 @@ Future<List<int>> epgImportFile(List<Object> args) async {
         // 1× (güçlü cihaz) / 2× (≤4 çekirdek) kadarı (en çok 60 ms) dinlen.
         final spent = sw.elapsedMicroseconds;
         workUs += spent;
-        final us = fast ? 0 : spent * rest;
+        final us = spent * rest;
         var wait = us > 200000 ? 200000 : us;
-        if (!fast && File(slowPath).existsSync()) wait = wait * 2 + 50000;
+        if (File(slowPath).existsSync()) wait = wait * 2 + 50000;
         // Tam ekran yayın açıkken durmaz, çok yavaş ilerler (yayına pay kalsın).
-        if (!fast && File(pausePath).existsSync()) {
+        if (File(pausePath).existsSync()) {
           wait = spent * 8 > 150000 ? spent * 8 : 150000;
           // Performans modu ('2'): oynatıcı kapanana kadar tamamen bekle (en çok 30 dk).
           var held = 0;
@@ -428,19 +426,13 @@ Future<List<int>> epgImportFile(List<Object> args) async {
     // Eski sürüm temizliği YAYINDAN AYRI: burada hata olsa bile yeni rehber yayında kalır
     // (eskiden aynı işlemdeydi; temizlik düşünce yayın da geri alınıp rehber boş kalıyordu).
     try {
-      db.execute('DELETE FROM epg_src WHERE ts < ?', [nowMs - 48 * 3600 * 1000]);
       db.execute(
           'DELETE FROM epg_src WHERE src NOT IN '
-          '(SELECT src FROM epg_src ORDER BY ts DESC LIMIT 8)');
+          '(SELECT src FROM epg_src ORDER BY ts DESC LIMIT 3)');
       db.execute(
           'DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
       db.execute(
           'DELETE FROM epg_chan WHERE gen NOT IN (SELECT gen FROM epg_src)');
-    } catch (_) {}
-    try {
-      final free = db.select('PRAGMA freelist_count').first.values.first as int;
-      final pages = db.select('PRAGMA page_count').first.values.first as int;
-      if (free * 3 > pages) db.execute('VACUUM');
     } catch (_) {}
     try {
       db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -486,78 +478,8 @@ class EpgService {
   static int _warmTries = 0;
   static Future<void>? _loading;
 
-  // ---- Liste ayrımı: her oynatma listesinin rehberi, ayarı ve önbelleği ayrıdır.
-  static String _hash(String v) =>
-      sha256.convert(utf8.encode(v)).toString().substring(0, 16);
-
-  /// Etkin listenin kimliği. Liste düzenlenirse (adres/MAC/kullanıcı) kimlik de değişir.
-  static String get _tag {
-    final a = app.active;
-    if (a == null) return '';
-    return _hash(
-        '${a.id}|${a.type}|${a.url}|${a.server}|${a.user}|${a.portal}|${a.mac}');
-  }
-
-  // Aynı adresin rehberi bir kez saklanır; bütün listeler ortak kullanır.
-  static String _srcOf(String url) => _hash(url);
-
-  static String _ownTag = '';
-
-  // Liste değiştiyse önceki listeden kalan bellek durumu atılır.
-  static void _check() {
-    _migrate();
-    final t = _tag;
-    if (t == _ownTag) return;
-    _ownTag = t;
-    _xmltvUrl = null;
-    _xmltvAt = null;
-    _gen = 0;
-    _loading = null;
-    _badHosts.clear();
-    _xtIds = null;
-    _xtIdsFor = null;
-    _xtIdsLoading = null;
-    _votes.clear();
-    _calDone = false;
-    _calN = 0;
-  }
-
-  // Eskiden tüm listelere ortak olan ayarlar, o an etkin listeye taşınır (bir kez).
-  // notifyListeners çağrılmaz: ekran çizilirken de güvenle çalışır.
-  static void _migrate() {
-    final a = app.active;
-    if (a == null) return;
-    for (final k in const ['epg_url', 'epg_shift_min']) {
-      final old = app._s[k] ?? '';
-      if (old.isEmpty) continue;
-      final nk = '${k}_${a.id}';
-      app._s[nk] = old;
-      app._s[k] = '';
-      SharedPreferences.getInstance().then((p) async {
-        await p.setString('s_$nk', old);
-        await p.setString('s_$k', '');
-      });
-    }
-  }
-
-  static String _key(String k) {
-    _migrate();
-    return '${k}_${app.active?.id ?? ''}';
-  }
-
-  /// Etkin listeye elle girilmiş XMLTV adresi.
-  static String get manualUrl => app.s(_key('epg_url')).trim();
-  static Future<void> setManualUrl(String v) =>
-      app.setS(_key('epg_url'), v.trim());
-
-  // StalkerProxy istemcisi gerçekten etkin listeye mi ait?
-  static bool _isActiveStalker(StalkerClient cl) {
-    final a = app.active;
-    return a != null &&
-        a.type == 'stalker' &&
-        cl.portal == a.portal &&
-        cl.mac == a.mac;
-  }
+  static String _srcOf(String url) =>
+      sha256.convert(utf8.encode(url)).toString().substring(0, 16);
 
   static void reset() {
     _badHosts.clear();
@@ -694,9 +616,9 @@ class EpgService {
   // EPG saat farkı: 'auto' (varsayılan) ya da elle girilmiş dakika.
   // Otomatik: XMLTV verisi, panelin kısa EPG'si (zaman damgası) ile karşılaştırılıp
   // aradaki fark (ör. rehber +3 saat ileride) kendiliğinden bulunur ve geri alınır.
-  static String get _shiftMode => app.s(_key('epg_shift_min'), 'auto');
+  static String get _shiftMode => app.s('epg_shift_min', 'auto');
   static bool get isAuto => _shiftMode == 'auto';
-  static int get autoShiftMin => int.tryParse(app.s(_key('epg_auto_shift'), '0')) ?? 0;
+  static int get autoShiftMin => int.tryParse(app.s('epg_auto_shift', '0')) ?? 0;
   static int get shiftMin =>
       isAuto ? autoShiftMin : (int.tryParse(_shiftMode) ?? 0);
 
@@ -717,7 +639,7 @@ class EpgService {
       isAuto ? _shiftBy(l, autoShiftMin) : l;
 
   static Future<void> setShift(String mode) async {
-    await app.setS(_key('epg_shift_min'), mode); // 'auto' ya da dakika
+    await app.setS('epg_shift_min', mode); // 'auto' ya da dakika
     _dropCaches();
     ready.value++; // açık satırlar / paneller yeniden okusun
   }
@@ -757,11 +679,10 @@ class EpgService {
     if (!isAuto || _calBusy || _calDone || _calN >= 15 || x.isEmpty) return;
     _calBusy = true;
     _calN++;
-    final tag = _tag;
     () async {
       try {
         final ref = await _reference(c);
-        if (ref == null || ref.isEmpty || tag != _tag) return;
+        if (ref == null || ref.isEmpty) return;
         for (final r in ref) {
           final k = normName(r.title);
           if (k.isEmpty) continue;
@@ -788,7 +709,7 @@ class EpgService {
           _calDone = true;
           final want = -topK; // rehber topK dakika ileride -> geri al
           if (want != autoShiftMin) {
-            await app.setS(_key('epg_auto_shift'), '$want');
+            await app.setS('epg_auto_shift', '$want');
             _dropCaches();
             ready.value++;
           }
@@ -802,7 +723,7 @@ class EpgService {
   }
 
   static String? _pickUrl() {
-    final manual = manualUrl;
+    final manual = app.s('epg_url').trim();
     if (manual.isNotEmpty) return manual;
     var n = 0;
     for (final c in app.channels) {
@@ -815,22 +736,9 @@ class EpgService {
 
   /// Ayarlar > IPTV > "EPG'yi yenile": önbelleği siler, rehberi baştan indirir.
   static Future<String> refreshNow() async {
-    _check();
     if (_importing) return 'EPG zaten güncelleniyor, biraz bekle…';
     reset();
-    var url = _pickUrl();
-    if (url != null &&
-        url != manualUrl &&
-        !_attach(url) &&
-        _coveredByShared() == true) {
-      for (final g in _sharedGuides()) {
-        final u = app.s('epgsrc_${g.src}');
-        if (u.isNotEmpty) {
-          url = u;
-          break;
-        }
-      }
-    }
+    final url = _pickUrl();
     if (url == null) return 'EPG adresi bulunamadı (M3U için XMLTV adresi ekle)';
     try {
       await _downloadXmltv(url);
@@ -840,100 +748,30 @@ class EpgService {
     return status.startsWith('hata') ? 'EPG yenilenemedi' : 'EPG yenilendi';
   }
 
-  static bool headless = false; // WorkManager isolate'ında çalışıyor
-
-  /// Uygulama kapalıyken: XMLTV (M3U / Xtream / elle adres) ve Stalker toplu rehberi.
-  static Future<String> refreshHeadless(Account a) async {
-    _check();
-    final out = <String>[];
-    var url = manualUrl;
-    if (url.isEmpty) url = app.s('epg_last2_${a.id}').trim();
-    if (url.isEmpty) {
-      url = _autoXmltvUrl(Channel('', '', null, '', Kind.live)) ?? '';
-    }
-    // Kendi kopyası hiç olmayan liste ortak rehberi kullanıyor demektir: onu tazele.
-    if (url.isNotEmpty && url != manualUrl && !_attach(url)) {
-      for (final g in _sharedGuides()) {
-        final u = app.s('epgsrc_${g.src}');
-        if (u.isNotEmpty) {
-          url = u;
-          break;
-        }
-      }
-    }
-    if (url.isNotEmpty) {
-      if (_attach(url) && DateTime.now().difference(_xmltvAt!).inHours < 5) {
-        out.add('rehber güncel');
-      } else {
-        status = '';
-        await _downloadXmltv(url);
-        out.add(status.startsWith('hazır') ? 'rehber güncellendi' : 'rehber alınamadı');
-      }
-    }
-    if (a.type == 'stalker') {
-      final cl = StalkerClient(a.portal, a.mac);
-      await cl.handshake();
-      StalkerProxy.client = cl;
-      status = '';
-      await prepareStalker(maxAgeHours: 5);
-      out.add(status.isEmpty ? 'stalker rehberi güncel' : status.split('\n').first);
-    }
-    return out.isEmpty ? 'EPG adresi bulunamadı' : out.join(' • ');
-  }
-
-  /// Arka plan görevi veritabanını yenilediyse ekrandaki rehberi ona bağlar.
-  static void syncFromDb() {
-    _check();
-    final url = _xmltvUrl;
-    final db = AppDb.db;
-    if (_importing || db == null) return;
-    if (url == null) {
-      if (app.active?.type == 'stalker') {
-        _cache.clear();
-        _cacheAt.clear();
-        ready.value++;
-      }
-      return;
-    }
-    final old = _gen;
-    if (!_attach(url) || _gen == old) return;
-    _cache.clear();
-    _cacheAt.clear();
-    AppDb.exec('DELETE FROM epg_short');
-    ready.value++;
-  }
-
   static final Map<String, Future<List<Programme>>> _inflight = {};
 
   static Future<List<Programme>> forChannel(Channel c) async =>
       _applyShift(await _forChannelRaw(c));
 
   static Future<List<Programme>> _forChannelRaw(Channel c) {
-    _check();
-    // Stalker kanal adresleri tüm portallarda aynı olabilir: anahtara liste eklenir.
-    final tag = _tag;
-    final key = '$tag|${c.url}';
-    final hit = _cache[key];
-    final at = _cacheAt[key];
+    final hit = _cache[c.url];
+    final at = _cacheAt[c.url];
     if (hit != null && at != null && _usable(hit, at)) {
       return Future.value(hit);
     }
-    final d = _readShort(key);
+    final d = _readShort(c.url);
     if (d != null) return Future.value(d);
     // Aynı kanal için satır ve sağ panel aynı isteği paylaşır.
-    return _inflight[key] ??= _forChannelNet(c, key, tag).whenComplete(() {
-      _inflight.remove(key);
+    return _inflight[c.url] ??= _forChannelNet(c).whenComplete(() {
+      _inflight.remove(c.url);
     });
   }
 
-  static Future<List<Programme>> _forChannelNet(
-      Channel c, String key, String tag) async {
+  static Future<List<Programme>> _forChannelNet(Channel c) async {
     List<Programme> out = [];
     try {
       out = await _fetch(c);
-      if (out.isEmpty && tag == _tag) out = await _fromShared(c);
     } catch (_) {}
-    if (tag != _tag) return []; // bu arada liste değişti: sonucu saklama
     out.removeWhere((p) => epgJunkTitle(p.title));
     out.sort((a, b) {
       final k = a.start.compareTo(b.start);
@@ -941,116 +779,16 @@ class EpgService {
     });
     out = _mergeSame(_fixOverlaps(out));
     final now = DateTime.now();
-    _cache[key] = out;
-    _cacheAt[key] = now;
-    if (out.isNotEmpty) _writeShort(key, out, now);
+    _cache[c.url] = out;
+    _cacheAt[c.url] = now;
+    if (out.isNotEmpty) _writeShort(c.url, out, now);
     return out;
-  }
-
-  // ---- Ortak rehber: başka listenin hazır XMLTV rehberi ülke + kanal adıyla kullanılır.
-  static const int _kSharedMaxAge = 36 * 3600 * 1000;
-
-  static List<({String src, int gen, int ts})> _sharedGuides() {
-    final db = AppDb.db;
-    if (db == null) return const [];
-    try {
-      final rs = db.select(
-          'SELECT src, gen, ts FROM epg_src WHERE lang = ? AND ts > ? '
-          'ORDER BY ts DESC LIMIT 4',
-          [
-            isEn ? 'en' : 'tr',
-            DateTime.now().millisecondsSinceEpoch - _kSharedMaxAge
-          ]);
-      return [
-        for (final r in rs)
-          (
-            src: r['src'] as String,
-            gen: (r['gen'] as num).toInt(),
-            ts: (r['ts'] as num).toInt()
-          )
-      ];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static String _covKey = '';
-  static bool _covered = false;
-
-  /// Hazır rehberler bu listenin canlı kanallarının en az %60'ını karşılıyor mu?
-  /// null = kanal listesi henüz yüklenmedi (karar sonra verilir).
-  static bool? _coveredByShared() {
-    final guides = _sharedGuides();
-    final db = AppDb.db;
-    if (guides.isEmpty || db == null) return false;
-    final live = [
-      for (final c in app.channels)
-        if (c.kind == Kind.live) c
-    ];
-    if (live.isEmpty) return null;
-    final key = '$_tag|${live.length}|${guides.map((g) => g.gen).join(',')}';
-    if (key == _covKey) return _covered;
-    final step = math.max(1, live.length ~/ 60);
-    final now = DateTime.now().millisecondsSinceEpoch;
-    var total = 0, hit = 0;
-    final used = <String>{};
-    try {
-      for (var i = 0; i < live.length && total < 60; i += step) {
-        final c = live[i];
-        final n = normName(c.name);
-        if (n.isEmpty) continue;
-        total++;
-        final cc = epgCcOfChannel(c);
-        for (final g in guides) {
-          final rs = db.select(
-              'SELECT 1 FROM epg_chan c WHERE c.gen = ? AND '
-              '${cc.isEmpty ? 'c.nname = ?' : 'c.ckey IN (?, ?)'} AND EXISTS('
-              'SELECT 1 FROM epg_prog p WHERE p.gen = c.gen AND p.cid = c.cid '
-              'AND p.en > ?) LIMIT 1',
-              [g.gen, if (cc.isEmpty) n else ...['$cc|$n', '|$n'], now]);
-          if (rs.isNotEmpty) {
-            hit++;
-            used.add(g.src);
-            break;
-          }
-        }
-      }
-    } catch (_) {
-      return false;
-    }
-    _covKey = key;
-    _covered = total > 0 && hit * 100 >= total * 60;
-    // Ödünç alınan rehber eskidiyse sahibi açılmasa da tazelensin.
-    if (_covered) {
-      for (final g in guides) {
-        if (!used.contains(g.src) || now - g.ts < 6 * 3600 * 1000) continue;
-        final u = app.s('epgsrc_${g.src}');
-        if (u.isNotEmpty) {
-          _refreshLater(u);
-          break;
-        }
-      }
-    }
-    return _covered;
-  }
-
-  // Listenin kendi kaynağında programı olmayan kanal için hazır rehberlere bakılır.
-  static Future<List<Programme>> _fromShared(Channel c) async {
-    final n = normName(c.name);
-    if (n.isEmpty) return [];
-    final cc = epgCcOfChannel(c);
-    for (final g in _sharedGuides()) {
-      final rows = await _EpgReader.run(
-          ['name', g.gen, _from, n, cc, isEn ? 'en' : 'tr']);
-      if (rows.isNotEmpty) return _xmlAuto(_rows(rows));
-    }
-    return [];
   }
 
   // Rehber veritabanında hazırsa ağa hiç çıkmadan oradan cevapla.
   static Future<List<Programme>> _fromDbFirst(Channel c) async {
     if (!AppDb.ok) return [];
-    final manual = manualUrl;
+    final manual = app.s('epg_url').trim();
     final url = manual.isNotEmpty ? manual : _autoXmltvUrl(c);
     if (url == null) return [];
     if (_xmltvUrl != url || _gen == 0) {
@@ -1100,7 +838,7 @@ class EpgService {
       if (l.isNotEmpty) return l;
     }
     // Elle girilmiş XMLTV adresi varsa önce o.
-    final manual = manualUrl;
+    final manual = app.s('epg_url').trim();
     if (manual.isNotEmpty) {
       final l = await _fromXmltv(c, manual);
       if (l.isNotEmpty) return l;
@@ -1259,12 +997,12 @@ class EpgService {
   // ---- Stalker toplu rehber: liste yüklenirken portalın get_epg_info yanıtı SQLite'a yazılır.
   static String _stSrc() {
     final a = app.active;
-    return a == null ? '' : _hash('stalker:${a.portal}');
+    return a == null ? '' : _srcOf('stalker:${a.url}');
   }
 
   /// Portal toplu rehber (get_epg_info) destekliyorsa tek istekle tüm kanalların programlarını
   /// alıp epg_prog tablosuna yazar. Desteklemiyorsa sessizce çıkar; kanal bazlı EPG sürer.
-  static Future<void> prepareStalker({int maxAgeHours = 6}) async {
+  static Future<void> prepareStalker() async {
     try {
       final a = app.active;
       final db = AppDb.db;
@@ -1273,16 +1011,14 @@ class EpgService {
           a.type != 'stalker' ||
           db == null ||
           cl == null ||
-          !_isActiveStalker(cl) ||
           cl._api == null) {
         return;
       }
       final src = _stSrc();
       final now = DateTime.now().millisecondsSinceEpoch;
-      final old = db.select('SELECT ts, gen FROM epg_src WHERE src = ?', [src]);
-      if (old.isNotEmpty && now - (old.first['ts'] as num).toInt() <
-              maxAgeHours * 3600 * 1000) {
-        return; // yeterince yeni kayıt var
+      final old = db.select('SELECT ts FROM epg_src WHERE src = ?', [src]);
+      if (old.isNotEmpty && now - (old.first['ts'] as num).toInt() < 6 * 3600 * 1000) {
+        return; // 6 saatten yeni kayıt var
       }
       status = 'stalker rehberi indiriliyor…';
       final js = await cl._call(cl._api!,
@@ -1328,9 +1064,7 @@ class EpgService {
         } catch (_) {}
         rethrow;
       }
-      if (old.isNotEmpty) {
-        db.execute('DELETE FROM epg_prog WHERE gen = ?', [old.first['gen']]);
-      }
+      db.execute('DELETE FROM epg_prog WHERE gen NOT IN (SELECT gen FROM epg_src)');
       status = 'stalker rehberi hazır: $n program';
     } catch (e) {
       status = 'stalker rehberi alınamadı: $e';
@@ -1366,7 +1100,7 @@ class EpgService {
 
   static Future<List<Programme>> _stalker(Channel c) async {
     final cl = StalkerProxy.client;
-    if (cl == null || !_isActiveStalker(cl) || cl._api == null) return [];
+    if (cl == null || cl._api == null) return [];
     final cmd = Uri.decodeQueryComponent(c.url.split('?c=').last);
     final ids = RegExp(r'\d+').allMatches(cmd).toList();
     if (ids.isEmpty) return [];
@@ -1447,10 +1181,9 @@ class EpgService {
   static void _refreshLater(String url) {
     if (_scheduled) return;
     _scheduled = true;
-    final tag = _tag;
     Future.delayed(const Duration(seconds: 90), () {
       _scheduled = false;
-      if (tag == _tag) _refreshXmltv(url);
+      _refreshXmltv(url);
     });
   }
 
@@ -1487,7 +1220,6 @@ class EpgService {
     if (_attach(url)) {
       if (DateTime.now().difference(_xmltvAt!).inHours >= 6) _refreshLater(url);
       _ticker ??= Timer.periodic(const Duration(minutes: 15), (_) {
-        _check();
         final u = _xmltvUrl, at = _xmltvAt;
         if (u != null && at != null && DateTime.now().difference(at).inHours >= 6) {
           _refreshXmltv(u);
@@ -1495,34 +1227,21 @@ class EpgService {
       });
       return;
     }
-    // Elle adres verilmediyse ve hazır rehber yetiyorsa ikinci bir kopya indirilmez.
-    if (url != manualUrl && _coveredByShared() != false) return;
     if (_interrupted(const Duration(minutes: 30))) return;
     await _downloadXmltv(url);
   }
 
   // Dosyaya akıtarak indirir (RAM'e almaz), sonra ayrı isolate'ta veritabanına işler.
-  static final Map<String, Future<void>> _dlRuns = {};
-  static Future<void> _dlChain = Future<void>.value();
+  static Future<void>? _dlRun;
   static Future<void> _downloadXmltv(String url) {
-    // Aynı liste+adres tek indirme paylaşır. Farklı listeler sırayla işlenir
-    // (iki içe aktarma aynı anda çalışırsa birbirinin kayıtlarını siler).
-    final src = _srcOf(url);
-    final r = _dlRuns[src];
+    // _loadXmltv ve _refreshXmltv aynı anda iki içe aktarma isolate'ı başlatıp
+    // birbirinin yazma kilidini bekletiyordu: tek seferde yalnız biri çalışır.
+    final r = _dlRun;
     if (r != null) return r;
-    final tag = _tag;
-    final accId = app.active?.id;
-    final f = _dlChain
-        .then((_) => _downloadXmltv0(url, src, tag, accId))
-        .whenComplete(() {
-      _dlRuns.remove(src);
-    });
-    _dlChain = f.catchError((_) {});
-    return _dlRuns[src] = f;
+    return _dlRun = _downloadXmltv0(url).whenComplete(() => _dlRun = null);
   }
 
-  static Future<void> _downloadXmltv0(
-      String url, String src, String tag, String? accId) async {
+  static Future<void> _downloadXmltv0(String url) async {
     if (!AppDb.ok) return;
     final dir = await getApplicationSupportDirectory();
     final gen = DateTime.now().millisecondsSinceEpoch;
@@ -1566,21 +1285,14 @@ class EpgService {
       final swImp = Stopwatch()..start();
       final r = await compute(epgImportFile, <Object>[
         AppDb.path,
-        src,
+        _srcOf(url),
         gen,
         isEn ? 'en' : 'tr',
-        tmp.path,
-        if (headless) 'fast'
+        tmp.path
       ]);
-      // Arka plan görevi aynı adresi kullanabilsin.
-      if (accId != null) await app.setS('epg_last2_$accId', url);
-      await app.setS('epgsrc_$src', url); // başka listeler de tazeleyebilsin
-      // Bu arada başka listeye geçildiyse onun durumuna dokunma.
-      if (tag == _tag) {
-        _xmltvUrl = url;
-        _xmltvAt = DateTime.now();
-        _gen = gen;
-      }
+      _xmltvUrl = url;
+      _xmltvAt = DateTime.now();
+      _gen = gen;
       // Eski rehberden gelen önbellekleri at: ekran yeni programları göstersin.
       _cache.clear();
       _cacheAt.clear();
@@ -1610,9 +1322,8 @@ class EpgService {
   /// yapmaz. Hata verirse sessizce geçer (yükleme asla EPG yüzünden takılmaz).
   static Future<void> prepareDuringLoad() async {
     try {
-      _check();
       if (!AppDb.ok) return;
-      final manual = manualUrl;
+      final manual = app.s('epg_url').trim();
       final url = manual.isNotEmpty
           ? manual
           : _autoXmltvUrl(Channel('', '', null, '', Kind.live));
@@ -1631,10 +1342,8 @@ class EpgService {
       return;
     }
     _warmTries = 0;
-    _check();
-    final tag = _tag;
     try {
-      final manual = manualUrl;
+      final manual = app.s('epg_url').trim();
       String? url = manual.isNotEmpty ? manual : null;
       if (url == null) {
         var n = 0;
@@ -1659,7 +1368,6 @@ class EpgService {
           return;
         }
       }
-      if (tag != _tag) return; // beklerken liste değişti
       await _ensureXmltv(url);
     } catch (_) {}
   }
@@ -1715,7 +1423,7 @@ class EpgService {
 }
 
 Future<void> epgSourceDialog(BuildContext context) async {
-  final ctrl = TextEditingController(text: EpgService.manualUrl);
+  final ctrl = TextEditingController(text: app.s('epg_url'));
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -1738,7 +1446,7 @@ Future<void> epgSourceDialog(BuildContext context) async {
     ),
   );
   if (ok == true) {
-    await EpgService.setManualUrl(ctrl.text);
+    await app.setS('epg_url', ctrl.text.trim());
     EpgService.reset();
   }
 }
