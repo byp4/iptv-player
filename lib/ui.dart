@@ -431,13 +431,6 @@ class _GlassTvPainter extends CustomPainter {
         Rect.fromLTWH(w * 0.16, h * 0.33, w * 0.68, h * 0.42),
         Radius.circular(w * 0.07));
 
-    // Dış parlama.
-    canvas.drawRRect(
-        body,
-        Paint()
-          ..color = violet.withOpacity(0.55)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.10));
-
     // Anten ve ayaklar.
     final line = Paint()
       ..style = PaintingStyle.stroke
@@ -523,11 +516,6 @@ class _GlassTvPainter extends CustomPainter {
       ..lineTo(c.dx + tw * 0.70, c.dy)
       ..lineTo(c.dx - tw * 0.42, c.dy + tw * 0.62)
       ..close();
-    canvas.drawPath(
-        tri,
-        Paint()
-          ..color = Colors.white.withOpacity(0.7)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.03));
     canvas.drawPath(tri, Paint()..color = Colors.white);
   }
 
@@ -574,9 +562,8 @@ class _GlowPillButtonState extends State<GlowPillButton> {
       },
       child: GestureDetector(
         onTap: widget.onTap,
-        child: AnimatedScale(
+        child: Transform.scale(
           scale: _f ? 1.06 : 1.0,
-          duration: const Duration(milliseconds: 140),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 15),
             decoration: BoxDecoration(
@@ -589,16 +576,6 @@ class _GlowPillButtonState extends State<GlowPillButton> {
                       ? Colors.white
                       : const Color(0xFFFFB3F0).withOpacity(0.75),
                   width: _f ? 2.4 : 1.6),
-              boxShadow: [
-                BoxShadow(
-                    color: const Color(0xFF8E5BFF).withOpacity(_f ? 0.85 : 0.55),
-                    blurRadius: _f ? 30 : 20,
-                    spreadRadius: _f ? 2 : 0),
-                BoxShadow(
-                    color: const Color(0xFF3FC8FF).withOpacity(_f ? 0.45 : 0.25),
-                    blurRadius: 18,
-                    offset: const Offset(-6, 0)),
-              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

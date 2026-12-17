@@ -41,17 +41,9 @@ class NeonBackdrop extends StatelessWidget {
 
 class _NeonBgImage extends StatelessWidget {
   const _NeonBgImage();
+  // Düz zemin: tam ekran görsel her karede yeniden çizilmesin.
   @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/Gen/neon_bg.webp',
-      fit: BoxFit.cover,
-      cacheWidth: 1280,
-      filterQuality: FilterQuality.low,
-      gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => const ColoredBox(color: kNeonSpace),
-    );
-  }
+  Widget build(BuildContext context) => const ColoredBox(color: kNeonSpace);
 }
 
 // ----------------------------------------------------------- YÜZEY / DÜĞME
