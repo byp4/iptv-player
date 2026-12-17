@@ -1,6 +1,19 @@
 name: APK derle
 on:
   workflow_dispatch:
+    inputs:
+      impeller:
+        description: 'TEST: Impeller acik'
+        type: boolean
+        default: false
+      opaque:
+        description: 'TEST: seffaf olmayan yuzey (HDR/SurfaceView calismaz)'
+        type: boolean
+        default: false
+      perf:
+        description: 'TEST: performans grafigi'
+        type: boolean
+        default: false
   push:
     branches: [main]
 concurrency:
@@ -138,7 +151,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:banner="@drawable/tv_banner" android:usesCleartextTraffic="true"|' $M
           sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
-          sed -i 's|</application>|    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>\n    </application>|' $M
+          sed -i 's|</application>|    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="${{ inputs.impeller == true }}"/>\n    </application>|' $M
           sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
           cat $M
       - name: Sabit imza anahtari (ANDROID_ID her derlemede degismesin)
@@ -169,6 +182,9 @@ jobs:
             '    override fun getRenderMode() = RenderMode.surface' \
             '    override fun getTransparencyMode() = TransparencyMode.transparent' \
             '}' > "$F"
+          if [ "${{ inputs.opaque }}" = "true" ]; then
+            sed -i '/TransparencyMode/d' "$F"
+          fi
           cat "$F"
       - name: FFmpeg ses AAR onbellegi
         id: ffcache
@@ -205,6 +221,7 @@ jobs:
           flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 \
             --obfuscate --split-debug-info=build/debug-symbols \
             --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
+            --dart-define=PERF=${{ inputs.perf == true }} \
             --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
       - name: Hata ayıklama sembollerini sakla (repoya gitmez)
         uses: actions/upload-artifact@v4
@@ -225,7 +242,14 @@ jobs:
               echo "OK: $abi/$so"
             done
           done
+      # Test derlemesi: Release YAYINLANMAZ (kullanicilara guncelleme olarak gitmesin).
+      - if: ${{ inputs.impeller == true || inputs.opaque == true || inputs.perf == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-apk-impeller-${{ inputs.impeller }}-opaque-${{ inputs.opaque }}-perf-${{ inputs.perf }}
+          path: build/app/outputs/flutter-apk/app-release.apk
       - uses: softprops/action-gh-release@v2
+        if: ${{ !(inputs.impeller == true || inputs.opaque == true || inputs.perf == true) }}
         with:
           tag_name: v0.8.${{ github.run_number }}
           name: Akincilar IPTV Player ${{ github.run_number }}
