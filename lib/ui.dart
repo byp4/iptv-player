@@ -229,7 +229,8 @@ class _PosterCardState extends State<PosterCard> {
     if (c.kind == Kind.live || !widget.fetchMeta) return;
     if (cmKnown(c) && cmCached(c) != null) return;
     if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
-    Future.delayed(const Duration(milliseconds: 60), () {
+    // Hızlı kaydırmada ekrandan geçen kartlar için istek atılmaz.
+    Future.delayed(const Duration(milliseconds: 350), () {
       if (!mounted || widget.item.url != c.url) return;
       cmLite(c, alive: () => mounted && widget.item.url == c.url).then((m) {
         if (!mounted || widget.item.url != c.url) return;
@@ -271,8 +272,7 @@ class _PosterCardState extends State<PosterCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
+              child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(

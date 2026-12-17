@@ -152,7 +152,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       return;
     }
     // Hızlı gezinirken her afişte istek atılmasın.
-    _hoverT = Timer(const Duration(milliseconds: 280), () {
+    _hoverT = Timer(const Duration(milliseconds: 450), () {
       if (mounted) _hover.value = c;
     });
   }
@@ -484,7 +484,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         key: ValueKey('grid$_sel$full'),
         controller: full ? _gridCtl : null,
         addAutomaticKeepAlives: false,
-        cacheExtent: 900, // sonraki satırların afişleri önceden yüklensin
+        cacheExtent: 400, // sonraki satırların afişleri önceden yüklensin
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
@@ -577,8 +577,7 @@ class _CatTileState extends State<_CatTile> {
             }
             return KeyEventResult.ignored;
           },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
+          child: Container(
             decoration: BoxDecoration(
               color: sel ? kSoft : Colors.transparent,
               borderRadius: BorderRadius.circular(18),
@@ -748,7 +747,7 @@ class _HeroLayerState extends State<_HeroLayer> {
                   DiskImage(bg.replaceFirstMapped(
                       RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
                       (m) => '${m[1]}w780/')),
-                  width: 1024),
+                  width: 780),
               fit: BoxFit.cover,
               alignment: Alignment.topRight,
               filterQuality: FilterQuality.low,
