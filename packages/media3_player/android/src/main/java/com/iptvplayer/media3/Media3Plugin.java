@@ -275,6 +275,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         lp.leftMargin = l;
                         lp.topMargin = t;
                         if (underlay == null) {
+                            // Canlı yayına asla dokunma: alt katman yalnızca film/dizide kurulur.
+                            if (liveMode) {
+                                result.success(null);
+                                break;
+                            }
                             underlay = new android.view.SurfaceView(activity);
                             underlayReady = false;
                             underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
@@ -647,6 +652,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                       String alang, String slang, int liveStartMs) {
         if (url == null) return;
         String key = live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
+        if (live) removeUnderlay(); // canlıda her zaman Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
             playerKey = key;
