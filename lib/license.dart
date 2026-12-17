@@ -216,7 +216,21 @@ class LicenseState extends ChangeNotifier {
   }
 
   DateTime get trialEnd => _trialEnd ?? now;
-  bool get trialActive => _trialEnd != null && now.isBefore(_trialEnd!);
+  bool tampered = false; // APK başka bir anahtarla imzalanmış
+
+  Future<void> _checkSignature() async {
+    const want = String.fromEnvironment('CERT_SHA');
+    if (want.isEmpty) return; // yerel derleme: kontrol yok
+    try {
+      final got = await const MethodChannel('akincilar/sig')
+          .invokeListMethod<String>('certs');
+      tampered = got == null || got.length != 1 || got.first != want;
+    } catch (_) {
+      // Okunamadıysa gerçek kullanıcıyı kilitleme.
+    }
+  }
+
+  bool get trialActive => !tampered && _trialEnd != null && now.isBefore(_trialEnd!);
   int get trialDaysLeft {
     final d = trialEnd.difference(now);
     if (d.isNegative) return 0;
@@ -229,7 +243,7 @@ class LicenseState extends ChangeNotifier {
   }
 
   bool get premium {
-    if (plan.isEmpty || !_verifiedFresh) return false;
+    if (tampered || plan.isEmpty || !_verifiedFresh) return false;
     if (plan == 'lifetime') return true;
     final u = until;
     return u != null && now.isBefore(u);
@@ -320,6 +334,10 @@ class LicenseState extends ChangeNotifier {
         message =
             'Deneme ve Premium doğrulaması için internet bağlantısı gerekli. Bağlanınca otomatik devam eder.';
       }
+    }
+    await _checkSignature();
+    if (tampered) {
+      message = 'Bu kopya değiştirilmiş. Lütfen orijinal uygulamayı yükleyin.';
     }
     loaded = true;
     _wasAllowed = allowed;
