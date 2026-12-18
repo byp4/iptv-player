@@ -262,8 +262,8 @@ Widget logoBox(String? logo, double size) {
   );
 }
 
-/// Oynatıcı üst çubuğundaki logo kutusu: kanalın kendi logosu varsa beyaz
-/// zemin üstünde gösterilir; yoksa / yüklenemezse standart TV görseli çıkar
+/// Oynatıcı üst çubuğundaki logo: kanalın kendi logosu varsa zeminsiz
+/// (şeffaf) gösterilir; yoksa / yüklenemezse standart TV görseli çıkar
 /// (eskiden beyaz kutu içinde beyaz ikon görünmez oluyordu).
 Widget channelLogoPlate(String? logo, double size, double radius, double pad) {
   if (!_hasLogo(logo)) return tvLogoFallback(size, radius: radius);
@@ -275,16 +275,8 @@ Widget channelLogoPlate(String? logo, double size, double radius, double pad) {
       fit: BoxFit.contain,
       frameBuilder: (context, child, frame, sync) {
         if (frame == null && !sync) return tvLogoFallback(size, radius: radius);
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(radius),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius),
-            child: Padding(padding: EdgeInsets.all(pad), child: child),
-          ),
-        );
+        // Beyaz zemin yok: sadece kanal logosu görünür.
+        return Padding(padding: EdgeInsets.all(pad), child: child);
       },
       errorBuilder: (_, __, ___) => tvLogoFallback(size, radius: radius),
     ),

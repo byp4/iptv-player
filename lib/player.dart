@@ -1457,13 +1457,13 @@ class _PlayerPageState extends State<PlayerPage> {
       const []; // neon/gölge yok (kasma yapıyordu)
 
   // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
-  Widget _vodPill(String t, double u) => Padding(
+  Widget _vodPill(String t, double u, {Color? fill}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
           r: 24 * u,
-          tint: const Color(0x4D2A303C),
-          tintEnd: const Color(0x331A1F2A),
-          border: const Color(0x2EFFFFFF),
+          tint: fill ?? const Color(0x4D2A303C),
+          tintEnd: fill ?? const Color(0x331A1F2A),
+          border: fill ?? const Color(0x2EFFFFFF),
           bw: 1.1,
           padding: EdgeInsets.symmetric(horizontal: 20 * u, vertical: 10 * u),
           child: Text(t,
@@ -1719,21 +1719,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_live)
-                        Container(
-                          margin: EdgeInsets.only(left: 12 * u),
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 18 * u, vertical: 9 * u),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFF3B5C),
-                            borderRadius: BorderRadius.circular(30 * u),
-                          ),
-                          child: Text('CANLI',
-                              style: TextStyle(
-                                  fontSize: 17 * u,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white)),
-                        ),
+                      if (_live) _vodPill('CANLI', u, fill: const Color(0xFFFF3B5C)),
                       if (_hdrOn && !_live) _vodPill('HDR', u), // canlıda HDR rozeti gösterilmez
                       if (quality.isNotEmpty) _vodPill(quality, u),
                       if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
