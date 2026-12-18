@@ -547,30 +547,47 @@ CmMeta? _panelAsMeta(Map<String, dynamic> p) {
 // Öncelik: TMDB (tr) > panel > Cinemeta; her alan sırayla boşluk doldurulur.
 // Not: Türkçe açıklama için TMDB/panel, afiş-puan-arka plan için Cinemeta güçlüdür;
 // bu yüzden açıklama ve kişi listeleri Türkçe kaynaktan, görseller/puan en iyi bulunandan gelir.
-Future<CmMeta?> cmFull(Channel c) async {
+// [partial]: tam sonuç beklenirken eldeki Türkçe açıklamayı hemen gösterir (önbelleğe yazılmaz).
+Future<CmMeta?> cmFull(Channel c, {void Function(CmMeta)? partial}) async {
   if (c.kind == Kind.live) return null;
   final key = '${_metaKey(c)}|${isEn ? 'en' : 'tr'}';
   final hit = _cmFullCache[key];
   if (hit != null) return hit;
   return _cmFullPending.putIfAbsent(key, () async {
-    CmMeta? cm;
-    try {
-      final lite = await cmLite(c, high: true);
-      cm = lite;
-      if (lite != null && lite.id.isNotEmpty && !lite.full) {
-        final f = await _cmMetaById(_cmType(c), lite.id);
-        if (f != null) cm = f.fillFrom(lite);
-      }
-    } catch (_) {}
+    // Cinemeta ve panel aynı anda istenir (önceden sırayla bekleniyordu).
+    final cineF = () async {
+      CmMeta? cm;
+      try {
+        final lite = await cmLite(c, high: true);
+        cm = lite;
+        if (lite != null && lite.id.isNotEmpty && !lite.full) {
+          final f = await _cmMetaById(_cmType(c), lite.id);
+          if (f != null) cm = f.fillFrom(lite);
+        }
+      } catch (_) {}
+      return cm;
+    }();
     Map<String, dynamic> panel = {};
     try {
       panel = await _panelInfo(c, high: true);
     } catch (_) {}
-    CmMeta? tm;
-    try {
-      tm = await _tmdbFind(c, cm, panel);
-    } catch (_) {}
     final pm = _panelAsMeta(panel);
+    if (!isEn && pm != null && pm.desc.isNotEmpty) partial?.call(pm);
+    CmMeta? tm;
+    // Panel TMDB kimliği verdiyse Cinemeta'yı beklemeden sor.
+    if (RegExp(r'^\d+$').hasMatch(_ms(panel, ['tmdb_id', 'tmdb']))) {
+      try {
+        tm = await _tmdbFind(c, null, panel);
+      } catch (_) {}
+      final t = tm;
+      if (t != null) partial?.call(pm == null ? t : t.fillFrom(pm));
+    }
+    final cm = await cineF;
+    if (tm == null) {
+      try {
+        tm = await _tmdbFind(c, cm, panel);
+      } catch (_) {}
+    }
     CmMeta? out;
     // Türkçe: TMDB > panel > Cinemeta. İngilizce: TMDB(en) > Cinemeta(en) > panel.
     for (final x in (isEn ? [tm, cm, pm] : [tm, pm, cm])) {

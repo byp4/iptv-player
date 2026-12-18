@@ -660,11 +660,13 @@ class _HeroLayerState extends State<_HeroLayer> {
   void _loadMeta() {
     final it = widget.item;
     _m = cmCached(it);
-    cmFull(it).then((m) {
-      // Geç gelen yanıt başka bir afişin üstüne yazılmasın.
-      if (mounted && m != null && widget.item.url == it.url) {
-        setState(() => _m = m);
-      }
+    // Geç gelen yanıt başka bir afişin üstüne yazılmasın.
+    void show(CmMeta m) {
+      if (mounted && widget.item.url == it.url) setState(() => _m = m);
+    }
+
+    cmFull(it, partial: show).then((m) {
+      if (m != null) show(m);
     });
   }
 
