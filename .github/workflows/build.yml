@@ -289,8 +289,8 @@ jobs:
                   return "na"
               }
           }
-          sed -i "s/__CERT__/$CERT_SHA/" "$F"
           KOTLIN
+          sed -i "s/__CERT__/$CERT_SHA/" "$F"
           cat "$F"
       - name: FFmpeg ses AAR onbellegi
         id: ffcache
