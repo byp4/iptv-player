@@ -1457,7 +1457,7 @@ class _PlayerPageState extends State<PlayerPage> {
       const []; // neon/gölge yok (kasma yapıyordu)
 
   // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
-  Widget _vodPill(String t, double u, {Color? fill, IconData? icon}) => Padding(
+  Widget _vodPill(String t, double u, {Color? fill, TablerGlyph? icon}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
           r: 24 * u,
@@ -1470,7 +1470,7 @@ class _PlayerPageState extends State<PlayerPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 22 * u, color: Colors.white),
+                TablerIcon(icon, size: 22 * u),
                 SizedBox(width: 8 * u),
               ],
               Text(t,
@@ -1730,16 +1730,16 @@ class _PlayerPageState extends State<PlayerPage> {
                     children: [
                       if (_live) _vodPill('CANLI', u,
                           fill: const Color(0xFFFF3B5C),
-                          icon: Icons.sensors_rounded),
-                      if (_hdrOn && !_live) _vodPill('HDR', u, icon: Icons.hdr_on_rounded), // canlıda HDR rozeti gösterilmez
+                          icon: TablerGlyphs.broadcast),
+                      if (_hdrOn && !_live) _vodPill('HDR', u, icon: TablerGlyphs.sunHigh), // canlıda HDR rozeti gösterilmez
                       if (quality.isNotEmpty) _vodPill(quality, u,
                           icon: quality == '4K'
-                              ? Icons.four_k_rounded
+                              ? TablerGlyphs.badge4k
                               : (quality == 'SD'
-                                  ? Icons.sd_rounded
-                                  : Icons.hd_rounded)),
-                      if (_fps.isNotEmpty) _vodPill('$_fps FPS', u, icon: Icons.speed_rounded),
-                      if (audio.isNotEmpty) _vodPill(audio, u, icon: Icons.graphic_eq_rounded),
+                                  ? TablerGlyphs.badgeSd
+                                  : TablerGlyphs.badgeHd)),
+                      if (_fps.isNotEmpty) _vodPill('$_fps FPS', u, icon: TablerGlyphs.gauge),
+                      if (audio.isNotEmpty) _vodPill(audio, u, icon: TablerGlyphs.waveSine),
                     ],
                   ),
                 ),

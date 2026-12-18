@@ -31,6 +31,7 @@ import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
 import 'imgcache.dart';
+import 'tabler_icons.dart';
 import 'package:media3_player/media3_player.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
