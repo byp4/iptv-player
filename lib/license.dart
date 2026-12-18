@@ -221,12 +221,39 @@ class LicenseState extends ChangeNotifier {
   Future<void> _checkSignature() async {
     const want = String.fromEnvironment('CERT_SHA');
     if (want.isEmpty) return; // yerel derleme: kontrol yok
+    const ch = MethodChannel('akincilar/sig');
+    // 1) İmza: okunamazsa da kilitlenir (2 deneme; geçici aksaklık kullanıcıyı kilitlemesin).
+    List<String>? got;
+    for (var i = 0; i < 2 && got == null; i++) {
+      try {
+        got = await ch.invokeListMethod<String>('certs');
+      } catch (_) {
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+    }
+    if (got == null || got.length != 1 || got.first != want) {
+      tampered = true;
+      return;
+    }
+    // 2) Ortam: hata ayıklayıcı, Frida, Xposed/LSPosed, debuggable APK.
+    //    (Yalnızca root TEK BAŞINA engellenmez: root'lu TV kutuları yaygındır.)
     try {
-      final got = await const MethodChannel('akincilar/sig')
-          .invokeListMethod<String>('certs');
-      tampered = got == null || got.length != 1 || got.first != want;
+      final env = await ch.invokeListMethod<String>('env');
+      if (env == null || env.isNotEmpty) {
+        tampered = true;
+        return;
+      }
     } catch (_) {
-      // Okunamadıysa gerçek kullanıcıyı kilitleme.
+      tampered = true;
+      return;
+    }
+    // 3) libapp.so (Dart kodu) bütünlüğü: derlemede hesaplanan parmak izi ile karşılaştırılır.
+    //    'na' = bu derlemede parmak izi yok / okunamadı → engellenmez.
+    try {
+      final r = await ch.invokeMethod<String>('integrity');
+      if (r == 'bad') tampered = true;
+    } catch (_) {
+      tampered = true;
     }
   }
 
@@ -250,6 +277,19 @@ class LicenseState extends ChangeNotifier {
   }
 
   bool get allowed => premium || trialActive;
+
+  /// İkinci, bağımsız kapı: oynatma başlarken ayrıca sorulur. `allowed` ile aynı
+  /// sonucu verir (yeni bir kilitlenme yaratmaz), ama farklı kodla yazıldığı için
+  /// tek bir getter'ı yamalamak yetmez.
+  bool get gateOk {
+    if (tampered || !loaded) return false;
+    final te = _trialEnd;
+    if (te != null && now.isBefore(te)) return true;
+    if (plan.isEmpty || !_verifiedFresh) return false;
+    if (plan == 'lifetime') return true;
+    final u = until;
+    return u != null && now.isBefore(u);
+  }
 
   String get planTitle {
     if (plan == 'trial') return 'Deneme';
