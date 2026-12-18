@@ -1427,7 +1427,6 @@ class _PlayerPageState extends State<PlayerPage> {
   // ---- Cam efekti (glassmorphism): bulanık arka plan + yarı saydam koyu dolgu + ince kenar.
   // Performans modu (Ayarlar): 4K / 1080p'de arayüz efektlerini hafifletir.
   bool get _perfOn => !app.b('perf_off');
-  bool get _blurOn => !app.b('no_glass_blur') && !_perfOn;
 
   Widget _glass({
     required double r,
@@ -1437,13 +1436,10 @@ class _PlayerPageState extends State<PlayerPage> {
     Color border = const Color(0x40FFFFFF),
     double bw = 1.2,
     List<BoxShadow>? shadow,
-    double sigma = 1.2,
-    bool blur = false, // yalnızca alt panelde: her BackdropFilter GPU'yu yorar
     EdgeInsetsGeometry? padding,
     bool circle = false,
   }) {
-    final useBlur = blur && _blurOn;
-    final inner = Container(
+    return Container(
       padding: padding,
       decoration: BoxDecoration(
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
@@ -1454,15 +1450,6 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
       child: child,
     );
-    final blurred = useBlur
-        ? BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            child: inner)
-        : inner;
-    if (!useBlur) return inner; // bulanıklık yok: kırpma / ek katman da yok (hafif)
-    return circle
-        ? ClipOval(child: blurred)
-        : ClipRRect(borderRadius: BorderRadius.circular(r), child: blurred);
   }
 
   // Kumanda odağı: beyaz halka + mavi parıltı + hafif büyüme (cam görünüm bozulmaz).
@@ -1813,8 +1800,6 @@ class _PlayerPageState extends State<PlayerPage> {
                     padding: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
                     child: _glass(
                     r: 34 * u,
-                    blur: false, // BackdropFilter video üstünde her karede GPU'yu yorar
-                    sigma: 1.2,
                     tint: _kGlassTint,
                     tintEnd: _kGlassTintEnd,
                     border: _kGlassBorder,

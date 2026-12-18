@@ -351,7 +351,7 @@ class Media3Engine implements PEngine {
     return <String, String>{
       'decoder': m['decoder'] ?? '-',
       // Gerçek video yüzeyi modu (çözücü her modda MediaCodec -> Surface'e yazar).
-      'vo': switch (app.s('vsurf', 'flutter')) {
+      'vo': switch (_kVsurf) {
         'flutter' => 'Flutter Texture',
         'texture' => 'TextureView',
         _ => 'SurfaceView',
@@ -387,7 +387,7 @@ class Media3Engine implements PEngine {
       double? ratio,
       bool live = false,
       bool underlay = false}) {
-    final vs = app.s('vsurf', 'flutter');
+    final vs = _kVsurf;
     if (vs != 'texture') {
       // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
       // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
@@ -478,3 +478,6 @@ class Media3Engine implements PEngine {
     await _failC.close();
   }
 }
+
+/// Video yüzeyi artık seçilmiyor; her cihazda Flutter Texture (HDR filmde alt katman).
+const String _kVsurf = 'flutter';
