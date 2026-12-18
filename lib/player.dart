@@ -1457,7 +1457,7 @@ class _PlayerPageState extends State<PlayerPage> {
       const []; // neon/gölge yok (kasma yapıyordu)
 
   // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
-  Widget _vodPill(String t, double u, {Color? fill}) => Padding(
+  Widget _vodPill(String t, double u, {Color? fill, IconData? icon}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: _glass(
           r: 24 * u,
@@ -1466,11 +1466,20 @@ class _PlayerPageState extends State<PlayerPage> {
           border: fill ?? const Color(0x2EFFFFFF),
           bw: 1.1,
           padding: EdgeInsets.symmetric(horizontal: 20 * u, vertical: 10 * u),
-          child: Text(t,
-              style: TextStyle(
-                  fontSize: 19 * u,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 22 * u, color: Colors.white),
+                SizedBox(width: 8 * u),
+              ],
+              Text(t,
+                  style: TextStyle(
+                      fontSize: 19 * u,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white)),
+            ],
+          ),
         ),
       );
 
@@ -1719,11 +1728,16 @@ class _PlayerPageState extends State<PlayerPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_live) _vodPill('CANLI', u, fill: const Color(0xFFFF3B5C)),
-                      if (_hdrOn && !_live) _vodPill('HDR', u), // canlıda HDR rozeti gösterilmez
-                      if (quality.isNotEmpty) _vodPill(quality, u),
-                      if (_fps.isNotEmpty) _vodPill('$_fps FPS', u),
-                      if (audio.isNotEmpty) _vodPill(audio, u),
+                      if (_live) _vodPill('CANLI', u,
+                          fill: const Color(0xFFFF3B5C),
+                          icon: Icons.sensors_rounded),
+                      if (_hdrOn && !_live) _vodPill('HDR', u, icon: Icons.hdr_on_rounded), // canlıda HDR rozeti gösterilmez
+                      if (quality.isNotEmpty) _vodPill(quality, u,
+                          icon: quality == '4K'
+                              ? Icons.four_k_rounded
+                              : Icons.hd_rounded),
+                      if (_fps.isNotEmpty) _vodPill('$_fps FPS', u, icon: Icons.speed_rounded),
+                      if (audio.isNotEmpty) _vodPill(audio, u, icon: Icons.graphic_eq_rounded),
                     ],
                   ),
                 ),
