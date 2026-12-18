@@ -1735,7 +1735,9 @@ class _PlayerPageState extends State<PlayerPage> {
                       if (quality.isNotEmpty) _vodPill(quality, u,
                           icon: quality == '4K'
                               ? Icons.four_k_rounded
-                              : Icons.hd_rounded),
+                              : (quality == 'SD'
+                                  ? Icons.sd_rounded
+                                  : Icons.hd_rounded)),
                       if (_fps.isNotEmpty) _vodPill('$_fps FPS', u, icon: Icons.speed_rounded),
                       if (audio.isNotEmpty) _vodPill(audio, u, icon: Icons.graphic_eq_rounded),
                     ],
