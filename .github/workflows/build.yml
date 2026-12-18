@@ -167,41 +167,129 @@ jobs:
           PKG=$(grep '^package ' "$F")
           printf '%s\n\n' "$PKG" > "$F"
           cat >> "$F" <<'KOTLIN'
+          import android.content.pm.ApplicationInfo
           import android.content.pm.PackageManager
           import android.os.Build
+          import android.os.Bundle
+          import android.os.Debug
+          import android.os.Process
           import io.flutter.embedding.android.FlutterActivity
           import io.flutter.embedding.android.RenderMode
           import io.flutter.embedding.android.TransparencyMode
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
+          import java.io.File
+          import java.net.InetSocketAddress
+          import java.net.Socket
           import java.security.MessageDigest
+          import java.util.zip.ZipFile
 
           class MainActivity : FlutterActivity() {
+              // Derleme sirasinda doldurulur (build.yml). Doldurulmamissa ilgili kontrol yapilmaz.
+              private val wantCert = "__CERT__"
+              private val wantApp = mapOf(
+                  "arm64-v8a" to "__APP64__",
+                  "armeabi-v7a" to "__APP32__"
+              )
+
               override fun getRenderMode() = RenderMode.surface
               override fun getTransparencyMode() = TransparencyMode.transparent
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  // Dart'tan BAGIMSIZ ikinci imza kontrolu: farkliysa uygulama kapanir.
+                  if (!wantCert.startsWith("__") && certs() != listOf(wantCert)) {
+                      finishAffinity()
+                      Process.killProcess(Process.myPid())
+                  }
+              }
 
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "akincilar/sig")
                       .setMethodCallHandler { call, result ->
-                          if (call.method == "certs") result.success(certs()) else result.notImplemented()
+                          when (call.method) {
+                              "certs" -> result.success(certs())
+                              "env" -> Thread {
+                                  val r = env()
+                                  runOnUiThread { result.success(r) }
+                              }.start()
+                              "integrity" -> Thread {
+                                  val r = libappState()
+                                  runOnUiThread { result.success(r) }
+                              }.start()
+                              else -> result.notImplemented()
+                          }
                       }
               }
 
               @Suppress("DEPRECATION")
               private fun certs(): List<String> {
-                  val list = if (Build.VERSION.SDK_INT >= 28) {
-                      packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                          .signingInfo?.apkContentsSigners
-                  } else {
-                      packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                  return try {
+                      val list = if (Build.VERSION.SDK_INT >= 28) {
+                          packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                              .signingInfo?.apkContentsSigners
+                      } else {
+                          packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                      }
+                      list?.map { s ->
+                          MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
+                              .joinToString("") { "%02x".format(it) }
+                      } ?: emptyList()
+                  } catch (_: Throwable) {
+                      emptyList()
                   }
-                  return list?.map { s ->
-                      MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
-                          .joinToString("") { "%02x".format(it) }
-                  } ?: emptyList()
+              }
+
+              // Bos liste = temiz. Root TEK BASINA engellenmez (root'lu TV kutulari yaygin).
+              private fun env(): List<String> {
+                  val f = ArrayList<String>()
+                  if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) f.add("debuggable")
+                  if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) f.add("debugger")
+                  try {
+                      File("/proc/self/maps").forEachLine { l ->
+                          val s = l.lowercase()
+                          if ((s.contains("frida") || s.contains("gum-js")) && !f.contains("frida")) f.add("frida")
+                          if ((s.contains("xposed") || s.contains("lspd") || s.contains("edxp")) && !f.contains("xposed")) f.add("xposed")
+                      }
+                  } catch (_: Throwable) {
+                  }
+                  try {
+                      Socket().use { it.connect(InetSocketAddress("127.0.0.1", 27042), 150) }
+                      if (!f.contains("frida")) f.add("frida")
+                  } catch (_: Throwable) {
+                  }
+                  return f
+              }
+
+              // libapp.so (Dart kodu) APK icinden okunup derlemede gomulen parmak iziyle karsilastirilir.
+              private fun libappState(): String {
+                  try {
+                      ZipFile(applicationInfo.sourceDir).use { z ->
+                          for (abi in Build.SUPPORTED_ABIS) {
+                              val e = z.getEntry("lib/$abi/libapp.so") ?: continue
+                              val want = wantApp[abi] ?: return "na"
+                              if (want.startsWith("__")) return "na"
+                              val md = MessageDigest.getInstance("SHA-256")
+                              z.getInputStream(e).use { s ->
+                                  val buf = ByteArray(65536)
+                                  while (true) {
+                                      val n = s.read(buf)
+                                      if (n < 0) break
+                                      md.update(buf, 0, n)
+                                  }
+                              }
+                              val got = md.digest().joinToString("") { "%02x".format(it) }
+                              return if (got == want) "ok" else "bad"
+                          }
+                      }
+                  } catch (_: Throwable) {
+                      return "na"
+                  }
+                  return "na"
               }
           }
+          sed -i "s/__CERT__/$CERT_SHA/" "$F"
           KOTLIN
           cat "$F"
       - name: FFmpeg ses AAR onbellegi
@@ -239,6 +327,32 @@ jobs:
             --dart-define=CERT_SHA=$CERT_SHA \
             --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
             --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
+      # libapp.so parmak izi: 1. derlemeden hesaplanip MainActivity'ye gomulur, 2. derleme yapilir.
+      # (Kotlin degisimi libapp.so'yu etkilemez; asagidaki adim bunu dogrular, farkliysa release YAYINLANMAZ.)
+      - name: libapp.so parmak izini gom ve yeniden derle
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          H64=$(unzip -p $APK lib/arm64-v8a/libapp.so | sha256sum | cut -d' ' -f1)
+          H32=$(unzip -p $APK lib/armeabi-v7a/libapp.so | sha256sum | cut -d' ' -f1)
+          echo "H64=$H64" >> "$GITHUB_ENV"
+          echo "H32=$H32" >> "$GITHUB_ENV"
+          F=$(find android/app/src/main -name MainActivity.kt | head -n1)
+          sed -i "s/__APP64__/$H64/; s/__APP32__/$H32/" "$F"
+          grep -n "wantApp" -A3 "$F"
+          flutter build apk --release --target-platform android-arm,android-arm64 \
+            --obfuscate --split-debug-info=build/debug-symbols \
+            --dart-define=CERT_SHA=$CERT_SHA \
+            --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
+      - name: libapp.so parmak izi dogrula (farkliysa release YAYINLANMAZ)
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          G64=$(unzip -p $APK lib/arm64-v8a/libapp.so | sha256sum | cut -d' ' -f1)
+          G32=$(unzip -p $APK lib/armeabi-v7a/libapp.so | sha256sum | cut -d' ' -f1)
+          echo "gomulu: $H64 $H32"; echo "gercek: $G64 $G32"
+          if [ "$G64" != "$H64" ] || [ "$G32" != "$H32" ]; then
+            echo "HATA: libapp.so iki derlemede ayni cikmadi; yayinlanirsa tum kullanicilar kilitlenir."; exit 1
+          fi
       # Yanlis parmak izi butun kullanicilari kilitler: uyusmazsa release YAYINLANMAZ.
       - name: APK imzasini dogrula
         run: |
