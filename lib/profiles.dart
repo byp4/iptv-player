@@ -1078,7 +1078,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     if (_hasPin) {
       final a = await showDialog<String>(
         context: context,
-        builder: (ctx) => SimpleDialog(
+        builder: (ctx) => _GlassDialog(
           title: const Text('Profil şifresi'),
           children: [
             ListTile(
@@ -1150,7 +1150,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
   Future<void> _delete() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => _SetDialog(
         title: const Text('Profili sil'),
         content: Text(
             '"${widget.edit!.name}", favorileri ve listeleri silinsin mi?'),

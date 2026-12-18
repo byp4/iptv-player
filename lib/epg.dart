@@ -1718,7 +1718,7 @@ Future<void> epgSourceDialog(BuildContext context) async {
   final ctrl = TextEditingController(text: EpgService.manualUrl);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => _SetDialog(
       title: const Text('EPG kaynağı (XMLTV)'),
       content: TextField(
         controller: ctrl,

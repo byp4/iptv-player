@@ -3,7 +3,7 @@ part of 'main.dart';
 Future<void> confirmDelete(BuildContext context, Account a) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => _SetDialog(
       title: const Text('Oynatma listesini sil'),
       content: Text('"${a.name}" silinsin mi?'),
       actions: [
@@ -296,7 +296,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: false,
-        child: AlertDialog(
+        child: _SetDialog(
           content: const Row(
             children: [
               SizedBox(

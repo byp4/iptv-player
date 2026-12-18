@@ -616,9 +616,7 @@ Future<void> chooseOption(BuildContext context, String title, String key,
             onTap: () => Navigator.pop(ctx, e.key),
           ),
       ];
-      return glass
-          ? _GlassDialog(title: Text(title), children: items)
-          : SimpleDialog(title: Text(title), children: items);
+      return _GlassDialog(title: Text(title), children: items);
     },
   );
   if (v != null && v != cur) {
@@ -726,4 +724,66 @@ void showAccountSheet(BuildContext context) {
       ),
     ),
   );
+}
+
+/// Ayarlar pencereleri: oynatıcı menüleriyle aynı cam panel, ekranın sağında.
+class _SetDialog extends StatelessWidget {
+  final Widget? title;
+  final Widget? content;
+  final List<Widget>? actions;
+  final bool scrollable; // içerik zaten her zaman kaydırılabilir
+  const _SetDialog(
+      {this.title, this.content, this.actions, this.scrollable = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _glassUnit(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      alignment: Alignment.centerRight,
+      insetPadding: const EdgeInsets.fromLTRB(40, 24, 12, 24),
+      child: _GlassSurface(
+        radius: 24 * u,
+        child: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
+                  child: DefaultTextStyle(
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600),
+                      child: title!),
+                ),
+              if (content != null)
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
+                    child: content!,
+                  ),
+                ),
+              if (actions != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions!,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

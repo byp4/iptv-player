@@ -360,7 +360,7 @@ class AccountChecker {
       {String discardLabel = 'Düzenle'}) {
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => _SetDialog(
         title: Row(
           children: [
             const Icon(Icons.error_outline, color: Colors.redAccent),

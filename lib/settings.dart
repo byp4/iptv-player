@@ -212,7 +212,7 @@ class _SettingsViewState extends State<SettingsView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
+        builder: (ctx, set) => _SetDialog(
           title: const Text('EPG saat farkı'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -275,7 +275,7 @@ class _SettingsViewState extends State<SettingsView> {
     final ctrl = TextEditingController(text: app.s(key, def));
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => _SetDialog(
         title: Text(title),
         content: TextField(controller: ctrl),
         actions: [
@@ -295,7 +295,7 @@ class _SettingsViewState extends State<SettingsView> {
       Future<void> Function() action) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => _SetDialog(
         title: Text(title),
         content: Text(msg),
         actions: [
@@ -836,12 +836,8 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
               icon: Icon(icon, size: 18),
               label: Text(label),
             );
-        return AlertDialog(
+        return _SetDialog(
           scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           title: const Text('Önek ile kategori seç'),
           content: SizedBox(
             width: 560,

@@ -34,7 +34,7 @@ Future<void> askGeminiKey(BuildContext context) async {
   final ctrl = TextEditingController(text: app.s('gemini_key'));
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => _SetDialog(
       title: const Text('Gemini API anahtarı'),
       content: TextField(
         controller: ctrl,
