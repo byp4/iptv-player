@@ -107,6 +107,12 @@ class Media3Player {
     }
   }
 
+  /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
+  static Future<Map<dynamic, dynamic>> displayMode() async {
+    final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('displayMode');
+    return r ?? <dynamic, dynamic>{};
+  }
+
   static Future<void> keepAwake(bool on) async {
     await _ch.invokeMethod<void>('keepAwake', <String, dynamic>{'on': on});
   }
