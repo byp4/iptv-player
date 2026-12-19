@@ -211,10 +211,12 @@ jobs:
                           when (call.method) {
                               "certs" -> result.success(certs())
                               "env" -> Thread {
+                                  Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                                   val r = env()
                                   runOnUiThread { result.success(r) }
                               }.start()
                               "integrity" -> Thread {
+                                  Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                                   val r = libappState()
                                   runOnUiThread { result.success(r) }
                               }.start()
