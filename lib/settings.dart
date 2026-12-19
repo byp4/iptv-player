@@ -61,6 +61,23 @@ class _SettingsViewState extends State<SettingsView> {
   final Map<int, FocusNode> _tabNodes = {};
   FocusNode _tabNode(int i) => _tabNodes.putIfAbsent(i, () => FocusNode());
 
+  // Ekranın gerçek çözünürlüğü (ör. "3840 x 2160 · 60 Hz"); alınamazsa Flutter boyutu gösterilir.
+  String? _hwRes;
+
+  @override
+  void initState() {
+    super.initState();
+    Media3Player.displayMode().then((m) {
+      final w = (m['w'] as num?)?.toInt() ?? 0;
+      final h = (m['h'] as num?)?.toInt() ?? 0;
+      final hz = (m['hz'] as num?)?.toDouble() ?? 0;
+      if (w > 0 && h > 0 && mounted) {
+        setState(() => _hwRes =
+            '$w x $h${hz > 0 ? ' · ${hz.round()} Hz' : ''}');
+      }
+    }).catchError((_) {});
+  }
+
   @override
   void dispose() {
     _tabScroll.dispose();
@@ -574,7 +591,7 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       default:
         final mq = MediaQuery.of(context);
-        final res =
+        final res = _hwRes ??
             '${(mq.size.width * mq.devicePixelRatio).round()} x ${(mq.size.height * mq.devicePixelRatio).round()}';
         return [
           _row(Icons.info_outline, 'Sürüm',
