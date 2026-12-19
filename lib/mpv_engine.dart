@@ -291,6 +291,7 @@ class MpvEngine implements PEngine {
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) async {
+    if (!lic.gateOk) throw StateError('gate'); // ikinci lisans kapısı (bkz. engine.dart)
     _url = url;
     _hdrs = headers;
     _live = live;

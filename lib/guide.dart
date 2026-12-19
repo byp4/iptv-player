@@ -1275,12 +1275,21 @@ class _GuideRowState extends State<_GuideRow> {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Container(
         decoration: BoxDecoration(
-          color: _gdRow,
+          // İzlenen kanal: satır zemini vurgu renginden belirgin şekilde tonlanır;
+          // odak (kumanda seçicisi) ise dolu kanal hücresi + kalın çerçeve ile ayrışır.
+          color: widget.playing && !_f
+              ? Color.alphaBlend(_gdAmber.withOpacity(0.18), _gdRow)
+              : _gdRow,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: _f ? _gdAmber : (widget.playing ? _gdSel : Colors.transparent),
-            width: _f ? 2 : (widget.playing ? 1.5 : 0),
+            color: _f
+                ? _gdAmber
+                : (widget.playing ? _gdAmber.withOpacity(0.85) : Colors.transparent),
+            width: _f ? 3 : (widget.playing ? 2.5 : 0),
           ),
+          boxShadow: _f
+              ? [BoxShadow(color: _gdAmber.withOpacity(0.45), blurRadius: 14)]
+              : null,
         ),
         child: Material(
           color: Colors.transparent,
@@ -1337,6 +1346,12 @@ class _GuideRowState extends State<_GuideRow> {
                             ),
                           ),
                           const SizedBox(width: 6),
+                          if (widget.playing)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(Icons.play_circle_fill_rounded,
+                                  size: 18, color: _f ? kOnAccent : _gdAmber),
+                            ),
                           Expanded(
                             child: Text(c.name,
                                 maxLines: 2,

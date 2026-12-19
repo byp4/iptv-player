@@ -285,6 +285,8 @@ class Media3Engine implements PEngine {
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
+    // İkinci, bağımsız lisans kapısı (allowed'dan farklı koddan): yalnızca tek getter'ı yamalamak yetmez.
+    if (!lic.gateOk) return Future.error(StateError('gate'));
     _live = live;
     _url = url;
     _hdrs = headers;

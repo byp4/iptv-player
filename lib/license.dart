@@ -78,42 +78,49 @@ BigInt _modInv(BigInt x, BigInt m) {
   return x.modPow(m - BigInt.two, m);
 }
 
-typedef _Pt = (BigInt, BigInt)?; // null = sonsuzdaki nokta
+// P-256 nokta işlemleri JACOBIAN koordinatlarda (X, Y, Z; Z == 0 → sonsuz nokta).
+// Eski afin sürüm her toplama/katlamada modPow ile ters alıyordu (imza başına ~770 ters):
+// zayıf TV kutularında UI izolatını DAKİKALARCA kilitliyordu. Bu sürümde tek bir ters var.
+typedef _J = (BigInt, BigInt, BigInt);
+final _J _jInf = (BigInt.one, BigInt.one, BigInt.zero);
+final BigInt _b2 = BigInt.two, _b3 = BigInt.from(3), _b4 = BigInt.from(4), _b8 = BigInt.from(8);
 
-_Pt _pAdd(_Pt p1, _Pt p2) {
-  if (p1 == null) return p2;
-  if (p2 == null) return p1;
-  final (x1, y1) = p1;
-  final (x2, y2) = p2;
-  if (x1 == x2 && (y1 + y2) % _p256P == BigInt.zero) return null;
-  BigInt lam;
-  if (x1 == x2 && y1 == y2) {
-    final num_ = (BigInt.from(3) * x1 * x1 + _p256A) % _p256P;
-    final den = _modInv((BigInt.two * y1) % _p256P, _p256P);
-    lam = (num_ * den) % _p256P;
-  } else {
-    final num_ = (y2 - y1) % _p256P;
-    final den = _modInv((x2 - x1) % _p256P, _p256P);
-    lam = (num_ * den) % _p256P;
-  }
-  final x3 = (lam * lam - x1 - x2) % _p256P;
-  final y3 = (lam * (x1 - x3) - y1) % _p256P;
-  return (
-    ((x3 % _p256P) + _p256P) % _p256P,
-    ((y3 % _p256P) + _p256P) % _p256P,
-  );
+_J _jDbl(_J pt) {
+  final (x, y, z) = pt;
+  if (z == BigInt.zero || y == BigInt.zero) return _jInf;
+  final d = (z * z) % _p256P;
+  final g = (y * y) % _p256P;
+  final be = (x * g) % _p256P;
+  final al = (_b3 * (x - d) * (x + d)) % _p256P; // a = -3 eğrisi
+  final x3 = (al * al - _b8 * be) % _p256P;
+  final z3 = ((y + z) * (y + z) - g - d) % _p256P;
+  final y3 = (al * (_b4 * be - x3) - _b8 * g * g) % _p256P;
+  return (x3, y3, z3);
 }
 
-_Pt _pMul(BigInt k, _Pt p) {
-  _Pt result;
-  var addend = p;
-  var kk = k;
-  while (kk > BigInt.zero) {
-    if (kk & BigInt.one == BigInt.one) result = _pAdd(result, addend);
-    addend = _pAdd(addend, addend);
-    kk = kk >> 1;
+_J _jAdd(_J p1, _J p2) {
+  final (x1, y1, z1) = p1;
+  final (x2, y2, z2) = p2;
+  if (z1 == BigInt.zero) return p2;
+  if (z2 == BigInt.zero) return p1;
+  final z1z1 = (z1 * z1) % _p256P;
+  final z2z2 = (z2 * z2) % _p256P;
+  final u1 = (x1 * z2z2) % _p256P;
+  final u2 = (x2 * z1z1) % _p256P;
+  final s1 = (y1 * z2 % _p256P * z2z2) % _p256P;
+  final s2 = (y2 * z1 % _p256P * z1z1) % _p256P;
+  final h = (u2 - u1) % _p256P;
+  if (h == BigInt.zero) {
+    return (s2 - s1) % _p256P == BigInt.zero ? _jDbl(p1) : _jInf;
   }
-  return result;
+  final i = ((_b2 * h) * (_b2 * h)) % _p256P;
+  final j = (h * i) % _p256P;
+  final r = (_b2 * (s2 - s1)) % _p256P;
+  final v = (u1 * i) % _p256P;
+  final x3 = (r * r - j - _b2 * v) % _p256P;
+  final y3 = (r * (v - x3) - _b2 * s1 * j) % _p256P;
+  final z3 = (((z1 + z2) * (z1 + z2) - z1z1 - z2z2) * h) % _p256P;
+  return (x3, y3, z3);
 }
 
 /// Sunucudan gelen imzayı (ECDSA P-256 / SHA-256, ham r||s — Cloudflare Workers'ın
@@ -130,12 +137,32 @@ Future<bool> _verifyLicSig({
   required String nonce,
   required String respNonce,
   required String trialEnd,
+  required String iat, // sunucunun imzaladığı saat (sn): çevrimdışı süre buna göre sayılır
 }) async {
   try {
     if (respMac.trim().toUpperCase() != mac.trim().toUpperCase()) return false;
     // Yanıt BU isteğin rastgele sayısını taşımalı: eski bir yanıt tekrar oynatılamaz.
     if (nonce.isEmpty || respNonce != nonce) return false;
-    if (trialEnd.isEmpty) return false;
+    if (trialEnd.isEmpty || iat.isEmpty) return false;
+    return _ecdsaVerify('$mac|$active|$plan|$expires|$nonce|$trialEnd|$iat', sigB64);
+  } catch (_) {
+    return false; // Bozuk/eksik imza = güvenilmez yanıt.
+  }
+}
+
+/// ECDSA P-256 / SHA-256 (ham r||s) imza doğrulaması; lisans ve güncelleme yanıtları ortak kullanır.
+/// Hesap ARKA PLAN izolatında yapılır: arayüz (UI) ve oynatma takılmaz.
+Future<bool> _ecdsaVerify(String msg, String sigB64) async {
+  try {
+    return await Isolate.run<bool>(() => _ecdsaVerifySync(msg, sigB64));
+  } catch (_) {
+    // İzolat açılamazsa (hızlı algoritma sayesinde yine de kısa sürer) doğrudan hesapla.
+    return _ecdsaVerifySync(msg, sigB64);
+  }
+}
+
+bool _ecdsaVerifySync(String msg, String sigB64) {
+  try {
     if (sigB64.isEmpty) return false;
     final sigBytes = base64Decode(sigB64);
     if (sigBytes.length != 64) return false; // P-256 ham imza = 32 + 32 bayt.
@@ -144,15 +171,33 @@ Future<bool> _verifyLicSig({
     if (r < BigInt.one || r >= _p256N || s < BigInt.one || s >= _p256N) {
       return false;
     }
-    final msg = '$mac|$active|$plan|$expires|$nonce|$trialEnd';
     final z = _bytesToBigInt(sha256.convert(utf8.encode(msg)).bytes);
     final w = _modInv(s, _p256N);
     final u1 = (z * w) % _p256N;
     final u2 = (r * w) % _p256N;
-    final q = (_bytesToBigInt(_kLicPubX), _bytesToBigInt(_kLicPubY));
-    final x = _pAdd(_pMul(u1, (_p256Gx, _p256Gy)), _pMul(u2, q));
-    if (x == null) return false;
-    return (x.$1 % _p256N) == (r % _p256N);
+    final g = (_p256Gx, _p256Gy, BigInt.one);
+    final q = (_bytesToBigInt(_kLicPubX), _bytesToBigInt(_kLicPubY), BigInt.one);
+    final gq = _jAdd(g, q);
+    // Shamir hilesi: u1*G + u2*Q tek döngüde.
+    var acc = _jInf;
+    final bits = u1.bitLength > u2.bitLength ? u1.bitLength : u2.bitLength;
+    for (var i = bits - 1; i >= 0; i--) {
+      acc = _jDbl(acc);
+      final b1 = (u1 >> i) & BigInt.one == BigInt.one;
+      final b2 = (u2 >> i) & BigInt.one == BigInt.one;
+      if (b1 && b2) {
+        acc = _jAdd(acc, gq);
+      } else if (b1) {
+        acc = _jAdd(acc, g);
+      } else if (b2) {
+        acc = _jAdd(acc, q);
+      }
+    }
+    final (ax, _, az) = acc;
+    if (az == BigInt.zero) return false;
+    final zi = _modInv(az, _p256P);
+    final x = (ax * zi % _p256P) * zi % _p256P;
+    return (x % _p256N) == (r % _p256N);
   } catch (_) {
     return false; // Bozuk/eksik imza = güvenilmez yanıt.
   }
@@ -212,7 +257,12 @@ class LicenseState extends ChangeNotifier {
   // Saat geri alınarak denemenin uzatılmasını engeller.
   DateTime get now {
     final n = DateTime.now();
-    return n.isAfter(_lastSeen) ? n : _lastSeen;
+    var m = n.isAfter(_lastSeen) ? n : _lastSeen;
+    // _verifiedAt = sunucunun İMZALADIĞI son doğrulama saati (iat): sahte olamaz,
+    // bu yüzden cihaz saati ne kadar geri alınırsa alınsın bunun gerisine inilemez.
+    final v = _verifiedAt;
+    if (v != null && v.isAfter(m)) m = v;
+    return m;
   }
 
   DateTime get trialEnd => _trialEnd ?? now;
@@ -420,9 +470,10 @@ class LicenseState extends ChangeNotifier {
     if (raw == null) return false;
     try {
       final b = jsonDecode(raw);
-      if (b is! Map || b['v'] != 2) return false;
+      if (b is! Map || b['v'] != 3) return false; // eski kayıt: sunucudan yeniden doğrulanır
       final n = '${b['n'] ?? ''}';
       final te = '${b['te'] ?? ''}';
+      final iat = '${b['iat'] ?? ''}';
       final ok = await _verifyLicSig(
         mac: mac,
         respMac: '${b['mac'] ?? ''}',
@@ -433,12 +484,13 @@ class LicenseState extends ChangeNotifier {
         nonce: n,
         respNonce: n,
         trialEnd: te,
+        iat: iat,
       );
       final teSec = int.tryParse(te);
-      if (!ok || teSec == null) return false;
+      final iatSec = int.tryParse(iat);
+      if (!ok || teSec == null || iatSec == null) return false;
       _trialEnd = DateTime.fromMillisecondsSinceEpoch(teSec * 1000);
-      final v = p.getInt('lic_verified_at');
-      _verifiedAt = v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
+      _verifiedAt = DateTime.fromMillisecondsSinceEpoch(iatSec * 1000); // imzalı: elle değiştirilemez
       if (b['active'] != true) return true; // imzalı ama Premium yok: yalnızca deneme
       final pl = '${b['plan'] ?? ''}'.toLowerCase();
       final exs = '${b['expires'] ?? ''}'.trim();
@@ -512,7 +564,7 @@ class LicenseState extends ChangeNotifier {
       final nonce = base64UrlEncode(List<int>.generate(16, (_) => rnd.nextInt(256)))
           .replaceAll('=', '');
       final uri = base.replace(
-          queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce, 'v': '2'});
+          queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce, 'v': '3'});
       final r = await http
           .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
           .timeout(const Duration(seconds: 12));
@@ -528,6 +580,7 @@ class LicenseState extends ChangeNotifier {
       final respMac = '${j['mac'] ?? ''}';
       final sigB64 = '${j['sig'] ?? ''}';
       final respTe = '${j['trial_end'] ?? ''}';
+      final respIat = '${j['iat'] ?? ''}';
       final sigOk = await _verifyLicSig(
         mac: mac,
         respMac: respMac,
@@ -538,12 +591,14 @@ class LicenseState extends ChangeNotifier {
         nonce: nonce,
         respNonce: '${j['n'] ?? ''}',
         trialEnd: respTe,
+        iat: respIat,
       );
       if (kDebugMode && !sigOk) {
         debugPrint('LİSANS İMZASI GEÇERSİZ — sunucu adresi/anahtar uyuşmuyor olabilir.');
       }
       final teSec = int.tryParse(respTe);
-      if (!sigOk || teSec == null) throw Exception('Geçersiz imza');
+      final iatSec = int.tryParse(respIat);
+      if (!sigOk || teSec == null || iatSec == null) throw Exception('Geçersiz imza');
       final pl = rawPlanStr.toLowerCase();
       final exs = rawExpiresStr.trim();
       var ex = DateTime.tryParse(exs);
@@ -552,11 +607,12 @@ class LicenseState extends ChangeNotifier {
       }
       final prefs = await SharedPreferences.getInstance();
       _trialEnd = DateTime.fromMillisecondsSinceEpoch(teSec * 1000);
-      _verifiedAt = DateTime.now();
+      _verifiedAt = DateTime.fromMillisecondsSinceEpoch(iatSec * 1000); // sunucu saati (imzalı)
       await prefs.setString(
           'lic_blob',
           jsonEncode({
-            'v': 2,
+            'v': 3,
+            'iat': respIat,
             'mac': respMac,
             'active': rawActive,
             'plan': rawPlanStr,
@@ -565,7 +621,7 @@ class LicenseState extends ChangeNotifier {
             'te': respTe,
             'sig': sigB64,
           }));
-      await prefs.setInt('lic_verified_at', _verifiedAt!.millisecondsSinceEpoch);
+      await prefs.remove('lic_verified_at'); // artık güvenilmeyen düz kayıt
       if (rawActive && (pl == 'lifetime' || ex != null)) {
         plan = pl.isEmpty ? 'monthly' : pl;
         until = pl == 'lifetime' ? null : ex;

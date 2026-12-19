@@ -22,7 +22,15 @@ Future<void> checkForUpdate({bool manual = false, BuildContext? context}) async 
   if (kLicenseApi.isEmpty || _updateShowing) return;
   try {
     final base = Uri.parse(kLicenseApi);
-    final uri = Uri(scheme: base.scheme, host: base.host, port: base.hasPort ? base.port : null, path: '/version');
+    final rnd = math.Random.secure();
+    final nonce = base64UrlEncode(List<int>.generate(16, (_) => rnd.nextInt(256)))
+        .replaceAll('=', '');
+    final uri = Uri(
+        scheme: base.scheme,
+        host: base.host,
+        port: base.hasPort ? base.port : null,
+        path: '/version',
+        queryParameters: {'n': nonce});
     final r = await http.get(uri).timeout(const Duration(seconds: 12));
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     final j = jsonDecode(utf8.decode(r.bodyBytes));
@@ -32,6 +40,14 @@ Future<void> checkForUpdate({bool manual = false, BuildContext? context}) async 
     final name = '${j['name'] ?? latest}';
     final notes = '${j['notes'] ?? ''}'.trim();
     final apk = '${j['apk'] ?? ''}';
+    // Yanıt Worker'ın özel anahtarıyla imzalı olmalı (sürüm, zorunlu sürüm ve APK SHA-256 dahil).
+    // İmza/özet yoksa ya da tutmuyorsa güncelleme HİÇ sunulmaz.
+    final sha = '${j['sha256'] ?? ''}'.toLowerCase();
+    if ('${j['n'] ?? ''}' != nonce ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(sha) ||
+        !await _ecdsaVerify('ver|$latest|$minBuild|$sha|$nonce', '${j['sig'] ?? ''}')) {
+      throw Exception('Geçersiz imza');
+    }
     final ctx = context ?? navKey.currentContext;
     if (ctx == null || !ctx.mounted) return;
 
@@ -48,7 +64,7 @@ Future<void> checkForUpdate({bool manual = false, BuildContext? context}) async 
         context: ctx,
         barrierDismissible: !force,
         builder: (c) => _UpdateDialog(
-            name: name, notes: notes, apk: apk, force: force),
+            name: name, notes: notes, apk: apk, sha256: sha, force: force),
       );
       _updateShowing = false;
       if (go == false) {
@@ -80,11 +96,13 @@ class _UpdateDialog extends StatefulWidget {
   final String name;
   final String notes;
   final String apk;
+  final String sha256; // imzalı yanıttan gelen beklenen APK özeti
   final bool force;
   const _UpdateDialog({
     required this.name,
     required this.notes,
     required this.apk,
+    required this.sha256,
     required this.force,
   });
   @override
@@ -116,12 +134,25 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (mounted) setState(fn);
   }
 
+  // Dosyanın SHA-256'sı imzalı beklenen özetle aynı mı?
+  Future<bool> _hashOk(File f) async {
+    try {
+      final d = await sha256.bind(f.openRead()).first;
+      return d.toString() == widget.sha256;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _start() async {
-    // Daha önce tam indirildiyse tekrar indirmeden kurulumu aç.
+    // Daha önce tam indirildiyse (ve özeti hâlâ tutuyorsa) tekrar indirmeden kurulumu aç.
     final ready = _apkPath;
     if (ready != null && await File(ready).exists()) {
-      await _install(ready);
-      return;
+      if (await _hashOk(File(ready))) {
+        await _install(ready);
+        return;
+      }
+      _apkPath = null;
     }
     _cancelled = false;
     _safeSet(() {
@@ -191,6 +222,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           head[3] != 0x04) {
         throw _UpdFail(
             'İndirilen dosya geçerli bir APK değil. Sunucudaki adresi kontrol et.');
+      }
+      if (!await _hashOk(f)) {
+        throw _UpdFail('Güncelleme dosyası doğrulanamadı (özet uyuşmuyor). Kurulum durduruldu.');
       }
       _safeSet(() {
         _received = got;
