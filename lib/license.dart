@@ -218,11 +218,13 @@ class LicenseState extends ChangeNotifier {
   DateTime get trialEnd => _trialEnd ?? now;
   bool tampered = false; // APK başka bir anahtarla imzalanmış
 
+  // Açılışta yalnızca HIZLI imza kontrolü beklenir. Ağır kontroller (ortam taraması,
+  // libapp.so özeti) açılışı ve ilk yayını yavaşlatmasın diye gecikmeli, arka planda çalışır.
   Future<void> _checkSignature() async {
     const want = String.fromEnvironment('CERT_SHA');
     if (want.isEmpty) return; // yerel derleme: kontrol yok
     const ch = MethodChannel('akincilar/sig');
-    // 1) İmza: okunamazsa da kilitlenir (2 deneme; geçici aksaklık kullanıcıyı kilitlemesin).
+    // İmza: okunamazsa da kilitlenir (2 deneme; geçici aksaklık kullanıcıyı kilitlemesin).
     List<String>? got;
     for (var i = 0; i < 2 && got == null; i++) {
       try {
@@ -233,27 +235,35 @@ class LicenseState extends ChangeNotifier {
     }
     if (got == null || got.length != 1 || got.first != want) {
       tampered = true;
-      return;
     }
-    // 2) Ortam: hata ayıklayıcı, Frida, Xposed/LSPosed, debuggable APK.
-    //    (Yalnızca root TEK BAŞINA engellenmez: root'lu TV kutuları yaygındır.)
+  }
+
+  Future<void> _checkEnvLater() async {
+    const want = String.fromEnvironment('CERT_SHA');
+    if (want.isEmpty || tampered) return;
+    const ch = MethodChannel('akincilar/sig');
+    var bad = false;
+    // Ortam: hata ayıklayıcı, Frida, Xposed/LSPosed, debuggable APK.
+    // (Yalnızca root TEK BAŞINA engellenmez: root'lu TV kutuları yaygındır.)
     try {
       final env = await ch.invokeListMethod<String>('env');
-      if (env == null || env.isNotEmpty) {
-        tampered = true;
-        return;
-      }
+      if (env == null || env.isNotEmpty) bad = true;
     } catch (_) {
-      tampered = true;
-      return;
+      bad = true;
     }
-    // 3) libapp.so (Dart kodu) bütünlüğü: derlemede hesaplanan parmak izi ile karşılaştırılır.
-    //    'na' = bu derlemede parmak izi yok / okunamadı → engellenmez.
-    try {
-      final r = await ch.invokeMethod<String>('integrity');
-      if (r == 'bad') tampered = true;
-    } catch (_) {
+    // libapp.so (Dart kodu) bütünlüğü. 'na' = bu derlemede parmak izi yok / okunamadı → engellenmez.
+    if (!bad) {
+      try {
+        final r = await ch.invokeMethod<String>('integrity');
+        if (r == 'bad') bad = true;
+      } catch (_) {
+        bad = true;
+      }
+    }
+    if (bad) {
       tampered = true;
+      message = 'Bu kopya değiştirilmiş. Lütfen orijinal uygulamayı yükleyin.';
+      notifyListeners();
     }
   }
 
@@ -385,6 +395,8 @@ class LicenseState extends ChangeNotifier {
     notifyListeners();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
     if (_lastCheck == null) refresh();
+    // Ağır güvenlik kontrolleri: açılış ve ilk yayın bittikten sonra, arka planda.
+    Future.delayed(const Duration(seconds: 60), _checkEnvLater);
   }
 
   Future<void> _touch([SharedPreferences? sp]) async {
