@@ -604,8 +604,6 @@ class _SettingsViewState extends State<SettingsView> {
               sub: 'Koşullar, gizlilik, KVKK, iade, veri silme, telif',
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const LegalScreen()))),
-          _row(Icons.description_outlined, 'Açık kaynak lisansları',
-              onTap: () => showLicensePage(context: context)),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
             child: Text(
