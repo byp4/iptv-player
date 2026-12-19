@@ -346,6 +346,33 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(null);
                     break;
                 }
+                case "displayMode": {
+                    // Ekranin GERCEK (fiziksel) modu: Mi Box gibi cihazlarda arayuz 1080p cizilip
+                    // 4K'ya buyutulur; Flutter'in boyutu bunu gostermez.
+                    Map<String, Object> m = new HashMap<>();
+                    if (activity != null) {
+                        android.view.Display d = activity.getWindowManager().getDefaultDisplay();
+                        int w;
+                        int h;
+                        float hz = d.getRefreshRate();
+                        if (android.os.Build.VERSION.SDK_INT >= 23) {
+                            android.view.Display.Mode mode = d.getMode();
+                            w = mode.getPhysicalWidth();
+                            h = mode.getPhysicalHeight();
+                            hz = mode.getRefreshRate();
+                        } else {
+                            android.graphics.Point pt = new android.graphics.Point();
+                            d.getRealSize(pt);
+                            w = pt.x;
+                            h = pt.y;
+                        }
+                        m.put("w", w);
+                        m.put("h", h);
+                        m.put("hz", (double) hz);
+                    }
+                    result.success(m);
+                    break;
+                }
                 case "keepAwake": {
                     Boolean on = call.argument("on");
                     keepAwake(on != null && on);
