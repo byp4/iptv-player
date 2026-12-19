@@ -354,6 +354,16 @@ jobs:
             echo "HATA: libapp.so iki derlemede ayni cikmadi; yayinlanirsa tum kullanicilar kilitlenir."; exit 1
           fi
       # Yanlis parmak izi butun kullanicilari kilitler: uyusmazsa release YAYINLANMAZ.
+      # Gradle bazen sabit anahtar yerine baska bir "Android Debug" anahtari kullaniyor (parmak izi uyusmuyor).
+      # Uygulamanin kendi imza kontrolu CERT_SHA'ya baktigi icin APK'yi bilerek sabit anahtarla yeniden imzalariz.
+      # (Imzalama libapp.so'ya dokunmaz; parmak izi dogrulamasi bundan etkilenmez.)
+      - name: APK'yi sabit anahtarla imzala
+        run: |
+          S=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          echo "Anahtar dosyasi parmak izi (beklenen): $CERT_SHA"
+          "$S" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK"
+          echo "Imzalandi."
       - name: APK imzasini dogrula
         run: |
           S=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
