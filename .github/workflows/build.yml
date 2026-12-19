@@ -267,6 +267,13 @@ jobs:
               // libapp.so (Dart kodu) APK icinden okunup derlemede gomulen parmak iziyle karsilastirilir.
               private fun libappState(): String {
                   try {
+                      // Aynı APK (boyut + değiştirilme zamanı) bir kez "ok" çıktıysa her açılışta tekrar
+                      // özetlenmez (zayıf TV kutularında depolama okumasını ve takılmayı önler).
+                      // APK başka anahtarla yeniden imzalanıp kurulursa uygulama verisi sıfırlanır, kontrol yine çalışır.
+                      val apkFile = File(applicationInfo.sourceDir)
+                      val apkKey = "${apkFile.length()}:${apkFile.lastModified()}"
+                      val sp = getSharedPreferences("akincilar_sec", MODE_PRIVATE)
+                      if (sp.getString("integrity_ok", "") == apkKey) return "ok"
                       ZipFile(applicationInfo.sourceDir).use { z ->
                           for (abi in Build.SUPPORTED_ABIS) {
                               val e = z.getEntry("lib/$abi/libapp.so") ?: continue
@@ -275,14 +282,25 @@ jobs:
                               val md = MessageDigest.getInstance("SHA-256")
                               z.getInputStream(e).use { s ->
                                   val buf = ByteArray(65536)
+                                  var nap = 0
                                   while (true) {
                                       val n = s.read(buf)
                                       if (n < 0) break
                                       md.update(buf, 0, n)
+                                      // Her ~1 MB'ta kısa mola: diskin oynatma ile yarışmasını azaltır.
+                                      nap += n
+                                      if (nap >= 1048576) {
+                                          nap = 0
+                                          Thread.sleep(4)
+                                      }
                                   }
                               }
                               val got = md.digest().joinToString("") { "%02x".format(it) }
-                              return if (got == want) "ok" else "bad"
+                              if (got == want) {
+                                  sp.edit().putString("integrity_ok", apkKey).apply()
+                                  return "ok"
+                              }
+                              return "bad"
                           }
                       }
                   } catch (_: Throwable) {
@@ -378,6 +396,10 @@ jobs:
             echo "HATA: APK imzasi beklenen parmak iziyle uyusmuyor"; exit 1
           fi
           echo "Imza dogru."
+      # Güncelleme doğrulaması: uygulama indirdiği APK'nın SHA-256'sını Worker'ın imzaladığı özetle karşılaştırır.
+      # Özet imzalamadan SONRA hesaplanır (yayınlanan dosya ile birebir aynı olmalı).
+      - name: APK SHA-256 ozetini hesapla
+        run: echo "APK_SHA=$(sha256sum build/app/outputs/flutter-apk/app-release.apk | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - name: Hata ayıklama sembollerini sakla (repoya gitmez)
         uses: actions/upload-artifact@v4
         with:
@@ -403,5 +425,8 @@ jobs:
         with:
           tag_name: v0.8.${{ github.run_number }}
           name: Akincilar IPTV Player ${{ github.run_number }}
-          body: ${{ github.event.head_commit.message }}
+          body: |
+            ${{ github.event.head_commit.message }}
+
+            sha256: ${{ env.APK_SHA }}
           files: build/app/outputs/flutter-apk/app-release.apk
