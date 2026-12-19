@@ -65,6 +65,7 @@ part 'account_check.dart';
 part 'engine.dart';
 part 'mpv_engine.dart';
 part 'settings.dart';
+part 'legal.dart';
 part 'profiles.dart';
 part 'stalker.dart';
 part 'player.dart';
@@ -221,7 +222,9 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
-    return _splash ? const _Splash() : const ProfileGate();
+    return _splash
+        ? const _Splash()
+        : const LegalGate(child: ProfileGate());
   }
 }
 

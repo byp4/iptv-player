@@ -599,6 +599,10 @@ class _SettingsViewState extends State<SettingsView> {
             ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('MAC adresi kopyalandı')));
           }),
+          _row(Icons.gavel, 'Yasal bilgiler',
+              sub: 'Koşullar, gizlilik, KVKK, iade, veri silme, telif',
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LegalScreen()))),
           _row(Icons.description_outlined, 'Açık kaynak lisansları',
               onTap: () => showLicensePage(context: context)),
           const Padding(
