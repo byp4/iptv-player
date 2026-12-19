@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.19-4';
+const String kLegalVersion = '2026.12.20-1';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -309,7 +309,8 @@ Uygulama “olduğu gibi” sunulur. Kesintisiz veya hatasız çalışacağı ga
 # 6. Değişiklikler
 Bu koşullar güncellenebilir. Önemli değişikliklerde uygulama içinde yeniden onayınız istenir.
 
-# 7. İletişim
+# 7. Hizmet sağlayıcı ve iletişim
+Tolga Vural, Küçükçekmece / İstanbul
 Sorularınız için: akincilartechnology@gmail.com''',
     r'''# 1. The service
 Akıncılar IPTV Player (the “App”) is a media player. It does not host, provide, sell or distribute any channels, movies, series or stream content. It only plays the playlists (M3U, Xtream, Stalker, etc.) and stream sources that you add yourself.
@@ -329,17 +330,21 @@ The App is provided “as is”. Uninterrupted or error-free operation is not gu
 # 6. Changes
 These terms may be updated. For important changes you will be asked to accept them again inside the App.
 
-# 7. Contact
+# 7. Service provider and contact
+Tolga Vural, Küçükçekmece / Istanbul
 Questions: akincilartechnology@gmail.com''',
   ),
   'gizlilik': _LegalDoc(
     'Gizlilik Politikası',
     'Privacy Policy',
-    r'''# Toplanan ve saklanan veriler
+    r'''# Veri sorumlusu
+Tolga Vural, Küçükçekmece / İstanbul · akincilartechnology@gmail.com
+
+# Toplanan ve saklanan veriler
 Hesaplar, profiller, favoriler, izleme geçmişi ve ayarlarınız cihazınızda saklanır. Bu veriler Akıncılar sunucularına gönderilmez.
 
 # Sunucuya giden bilgiler
-Premium ve deneme durumunun doğrulanması için cihaza özgü bir kimlik (Android kimliğinden türetilmiş cihaz tanımlayıcısı) lisans sunucusuna gönderilir. Film/dizi bilgileri ve yapay zekâ özellikleri kullanıldığında, istekler aynı sunucu üzerinden ilgili hizmete (ör. TMDB, Gemini) iletilebilir. Sürüm denetimi için de sunucuya bağlanılır.
+Premium ve deneme durumunun doğrulanması için cihaza özgü bir kimlik (Android kimliğinden türetilmiş cihaz tanımlayıcısı) lisans sunucusuna gönderilir. Film/dizi bilgileri ve yapay zekâ özellikleri kullanıldığında, istekler aynı sunucu üzerinden ilgili hizmete (ör. TMDB, Gemini) iletilebilir. Sürüm denetimi için de sunucuya bağlanılır. Bu bağlantılarda IP adresiniz sunucu tarafından görülür.
 
 # Eklediğiniz listeler
 IPTV hesap bilgileriniz ve liste adresleriniz yalnızca sizin cihazınızda tutulur; yalnızca ilgili sağlayıcıya bağlanmak için kullanılır.
@@ -351,12 +356,16 @@ Uygulama; TMDB, Cinemeta ve (kullanılırsa) Google Gemini gibi hizmetleri kulla
 Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile silebilirsiniz. Cihaz kaydınızın silinmesi için “Hesap ve Veri Silme Politikası”na bakın.
 
 # İletişim
+Satın alma ve destek yazışmalarında paylaştığınız bilgiler (e-posta adresi, Telegram kullanıcı adı) yalnızca talebinizi yürütmek için kullanılır. Ayrıntılar için KVKK Aydınlatma Metni'ne bakın.
 akincilartechnology@gmail.com''',
-    r'''# Data collected and stored
+    r'''# Data controller
+Tolga Vural, Küçükçekmece / Istanbul · akincilartechnology@gmail.com
+
+# Data collected and stored
 Your accounts, profiles, favorites, watch history and settings are stored on your device. This data is not sent to Akıncılar servers.
 
 # Information sent to the server
-To verify Premium and trial status, a device-specific identifier (derived from the Android ID) is sent to the license server. When movie/series info and AI features are used, requests may be forwarded through the same server to the relevant service (e.g. TMDB, Gemini). The App also contacts the server to check for updates.
+To verify Premium and trial status, a device-specific identifier (derived from the Android ID) is sent to the license server. When movie/series info and AI features are used, requests may be forwarded through the same server to the relevant service (e.g. TMDB, Gemini). The App also contacts the server to check for updates. Your IP address is visible to the server during these connections.
 
 # Lists you add
 Your IPTV account details and list addresses are kept only on your device and are used only to connect to your provider.
@@ -368,49 +377,112 @@ The App may use services such as TMDB, Cinemeta and (if used) Google Gemini. The
 You can delete the data on your device via Settings → “Delete all data”. See the “Account and Data Deletion” policy for removing your device record.
 
 # Contact
+Information you share in purchase and support correspondence (email address, Telegram username) is used only to handle your request. See the Data Protection Notice for details.
 akincilartechnology@gmail.com''',
   ),
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında bilgilendirme:
+    r'''6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 uyarınca hazırlanmış aydınlatma metnidir.
 
-# İşlenen veriler
-Cihaz tanımlayıcısı, Premium/deneme durumu, işlem ve bağlantı kayıtları.
+# 1. Veri sorumlusu
+Tolga Vural (Akıncılar IPTV Player)
+Küçükçekmece / İstanbul
+E-posta: akincilartechnology@gmail.com
 
-# İşleme amacı
-Premium ve deneme hakkınızın doğrulanması, hizmetin sunulması, güvenliğin sağlanması ve hukuki yükümlülüklerin yerine getirilmesi.
+# 2. İşlenen kişisel veriler
+- Cihaz kimliği: Android kimliğinden türetilmiş, cihaza özgü bir tanımlayıcı.
+- Premium ve deneme bilgisi: deneme başlangıcı, paket türü ve bitiş tarihi.
+- Bağlantı bilgisi: sunucuya bağlanırken IP adresi ve istek zamanı gibi teknik bilgiler.
+- Yapay zekâ özelliğine yazdığınız arama metni.
+- Satın alma, destek, iade ve talep yazışmalarında paylaştığınız bilgiler: e-posta adresi, Telegram kullanıcı adı, ödeme ile ilgili bildirimler.
 
-# Hukuki sebep
-Sözleşmenin ifası, meşru menfaat ve hukuki yükümlülük.
+Hesaplarınız, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızda tutulur; bize aktarılmaz. IPTV kullanıcı adı ve şifreniz yalnızca bağlandığınız IPTV sağlayıcısına gönderilir.
 
-# Aktarım
-Veriler, hizmetin sunulması için gerekli olduğu ölçüde altyapı sağlayıcılarına ve ilgili üçüncü taraf hizmetlere aktarılabilir.
+# 3. Toplama yöntemi
+Veriler; uygulamanın lisans sunucusuyla otomatik bağlantısı yoluyla ve bizimle e-posta veya Telegram üzerinden kurduğunuz iletişim yoluyla toplanır.
 
-# Haklarınız (KVKK m.11)
-Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme ve silinmesini isteme, itiraz etme ve mevzuattaki diğer haklarınızı kullanma hakkına sahipsiniz.
+# 4. İşleme amaçları
+- Premium ve deneme hakkınızın doğrulanması ve cihazınıza tanımlanması,
+- Film/dizi bilgisi, yapay zekâ önerileri ve güncelleme kontrolü gibi özelliklerin sunulması,
+- Satın alma, destek, iade ve taleplerin yürütülmesi,
+- Bilgi güvenliğinin sağlanması ve kötüye kullanımın önlenmesi,
+- Hukuki yükümlülüklerin yerine getirilmesi.
 
-# Başvuru
-Taleplerinizi akincilartechnology@gmail.com adresine e-posta ile iletebilirsiniz.''',
-    r'''Notice under the Turkish Personal Data Protection Law (KVKK, Law No. 6698):
+# 5. Hukuki sebepler (KVKK m.5/2)
+- Sözleşmenin kurulması veya ifası (Premium ve deneme hizmeti),
+- Hukuki yükümlülüğün yerine getirilmesi,
+- Bir hakkın tesisi, kullanılması veya korunması,
+- Veri sorumlusunun meşru menfaati (güvenlik ve kötüye kullanımın önlenmesi).
 
-# Data processed
-Device identifier, Premium/trial status, transaction and connection records.
+# 6. Verilerin aktarılması
+Veriler, yalnızca hizmetin sunulması için gerekli ölçüde şu taraflara aktarılabilir: sunucu altyapı sağlayıcısı (Cloudflare), film/dizi bilgisi sağlayıcısı (TMDB), yapay zekâ özelliği kullanılırsa Google (Gemini) ve yazışmalar için Telegram veya e-posta hizmet sağlayıcınız. Bu sağlayıcıların bir kısmının sunucuları yurt dışında olabilir; yurt dışına aktarım KVKK m.9 hükümlerine tabidir. Yasal talep olması halinde yetkili kamu kurumlarıyla da paylaşılabilir. Verileriniz satılmaz ve reklam amacıyla kullanılmaz.
 
-# Purpose
-Verifying your Premium and trial rights, providing the service, ensuring security and meeting legal obligations.
+# 7. Saklama süresi
+Veriler, hizmetin sunulması için gerekli süre boyunca ve ilgili mevzuattaki saklama süreleri kadar tutulur. Süre sonunda silinir veya anonim hale getirilir.
 
-# Legal basis
-Performance of a contract, legitimate interest and legal obligation.
+# 8. Haklarınız (KVKK m.11)
+- Kişisel verilerinizin işlenip işlenmediğini öğrenme,
+- İşlenmişse buna ilişkin bilgi talep etme,
+- İşleme amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme,
+- Yurt içinde veya yurt dışında aktarıldığı üçüncü kişileri bilme,
+- Eksik veya yanlış işlenmişse düzeltilmesini isteme,
+- KVKK m.7 çerçevesinde silinmesini veya yok edilmesini isteme ve bunun aktarılan üçüncü kişilere bildirilmesini isteme,
+- İşlenen verilerin otomatik sistemlerle analiz edilmesi sonucunda aleyhinize bir sonuç çıkmasına itiraz etme,
+- Kanuna aykırı işleme nedeniyle zarara uğramanız halinde zararın giderilmesini talep etme.
 
-# Transfers
-Data may be transferred to infrastructure providers and related third-party services to the extent necessary to provide the service.
+# 9. Başvuru
+Taleplerinizi akincilartechnology@gmail.com adresine e-posta ile iletebilirsiniz. Kimliğinizi doğrulamak için gerekli bilgileri (ör. cihaz kimliği) başvurunuzda belirtmeniz gerekebilir. Başvurular, talebin niteliğine göre en geç otuz gün içinde yanıtlanır.''',
+    r'''Notice prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”).
 
-# Your rights (KVKK Art. 11)
-You have the right to learn whether your data is processed, request information, request correction or deletion, object, and exercise the other rights granted by law.
+# 1. Data controller
+Tolga Vural (Akıncılar IPTV Player)
+Küçükçekmece / Istanbul, Türkiye
+Email: akincilartechnology@gmail.com
 
-# Applications
-You can send your requests by email to akincilartechnology@gmail.com.''',
+# 2. Personal data processed
+- Device identifier: a device-specific identifier derived from the Android ID.
+- Premium and trial information: trial start, plan type and expiry date.
+- Connection information: technical details such as IP address and request time when connecting to the server.
+- The search text you type into the AI feature.
+- Information you share in purchase, support, refund and request correspondence: email address, Telegram username, payment-related notices.
+
+Your accounts, profiles, favorites, watch history and settings are stored only on your device and are not sent to us. Your IPTV username and password are sent only to the IPTV provider you connect to.
+
+# 3. Collection method
+Data is collected through the App's automatic connection to the license server and through your communication with us by email or Telegram.
+
+# 4. Purposes
+- Verifying your Premium and trial rights and assigning them to your device,
+- Providing features such as movie/series information, AI suggestions and update checks,
+- Handling purchases, support, refunds and requests,
+- Ensuring information security and preventing abuse,
+- Meeting legal obligations.
+
+# 5. Legal bases (KVKK Art. 5/2)
+- Establishment or performance of a contract (Premium and trial service),
+- Compliance with a legal obligation,
+- Establishment, exercise or protection of a right,
+- Legitimate interests of the controller (security and abuse prevention).
+
+# 6. Transfers
+Data may be shared, only as far as needed to provide the service, with: the server infrastructure provider (Cloudflare), the movie/series information provider (TMDB), Google (Gemini) if the AI feature is used, and Telegram or your email provider for correspondence. Some of these providers may have servers abroad; transfers abroad are subject to KVKK Art. 9. Data may also be shared with competent public authorities when legally required. Your data is not sold and is not used for advertising.
+
+# 7. Retention
+Data is kept for as long as needed to provide the service and for the retention periods required by law. After that it is deleted or anonymized.
+
+# 8. Your rights (KVKK Art. 11)
+- To learn whether your personal data is processed,
+- To request information if it has been processed,
+- To learn the purpose of processing and whether it is used accordingly,
+- To know the third parties to whom it is transferred in Türkiye or abroad,
+- To request correction if incomplete or incorrect,
+- To request deletion or destruction under KVKK Art. 7 and to have this notified to third parties to whom data was transferred,
+- To object to an unfavorable result arising from analysis exclusively by automated systems,
+- To claim compensation for damage caused by unlawful processing.
+
+# 9. Applications
+You can send your requests by email to akincilartechnology@gmail.com. You may need to include details needed to verify your identity (e.g. your device identifier). Applications are answered within thirty days at the latest, depending on the nature of the request.''',
   ),
   'iade': _LegalDoc(
     'Abonelik İptal ve İade Politikası',
@@ -427,6 +499,7 @@ Dijital hizmet olduğundan, Premium cihazınıza tanımlandıktan sonra iade yap
 - Aynı paket için mükerrer ödeme yapıldıysa.
 
 # Talep
+Satıcı: Tolga Vural, Küçükçekmece / İstanbul
 İade ve iptal talepleriniz için akincilartechnology@gmail.com adresine e-posta gönderin.''',
     r'''# Premium
 Premium is assigned to your device for the duration of the plan you choose. It ends automatically when the period is over.
@@ -440,6 +513,7 @@ As this is a digital service, refunds are not given once Premium has been assign
 - A duplicate payment was made for the same plan.
 
 # Requests
+Seller: Tolga Vural, Küçükçekmece / Istanbul
 Email us at akincilartechnology@gmail.com for cancellation and refund requests.''',
   ),
   'silme': _LegalDoc(

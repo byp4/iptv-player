@@ -128,7 +128,7 @@ class _SettingsViewState extends State<SettingsView> {
     });
   }
   static const _names = [
-    'Hesaplar', 'Profiller', 'IPTV', 'Oynatıcı', 'Dil', 'Altyazı',
+    'Hesaplar', 'Profiller', 'Portal', 'Oynatıcı', 'Dil', 'Altyazı',
     'Arayüz', 'Yapay Zeka', 'Hakkında',
   ];
 
@@ -634,14 +634,14 @@ class _SettingsViewState extends State<SettingsView> {
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
             child: Text(
-              'Akıncılar IPTV Player, Akıncılar\'a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.',
+              'Akıncılar Media Hub, Akıncılar\'a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.',
               style: TextStyle(color: Colors.white60, height: 1.4, fontSize: 13),
             ),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 16),
             child: Text(
-              'Akıncılar IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
+              'Akıncılar Media Hub herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
               style: TextStyle(color: Colors.white60, height: 1.4),
             ),
           ),

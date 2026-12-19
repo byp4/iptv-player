@@ -154,7 +154,7 @@ class CategoriesView extends StatelessWidget {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
-              '"${cat.name}" gizlendi. Ayarlar > IPTV bölümünden geri açabilirsin.')));
+              '"${cat.name}" gizlendi. Ayarlar > Portal bölümünden geri açabilirsin.')));
     }
   }
 
