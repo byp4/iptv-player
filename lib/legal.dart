@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.19-3';
+const String kLegalVersion = '2026.12.19-4';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -144,8 +144,20 @@ class _LegalGateState extends State<LegalGate> {
 
 // Ayarlar → Hakkında → Yasal bilgiler: tüm yasal metinlerin listesi. Metinlerin hepsi
 // uygulamanın içinde (LegalDocScreen) açılır; hiçbir dış adrese yönlendirme yapılmaz.
-class LegalScreen extends StatelessWidget {
+class LegalScreen extends StatefulWidget {
   const LegalScreen({super.key});
+  @override
+  State<LegalScreen> createState() => _LegalScreenState();
+}
+
+class _LegalScreenState extends State<LegalScreen> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
 
   Widget _head(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
@@ -154,7 +166,8 @@ class LegalScreen extends StatelessWidget {
                 color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
       );
 
-  Widget _tile(IconData icon, String title, String sub, VoidCallback onTap) =>
+  Widget _tile(IconData icon, String title, String sub, VoidCallback onTap,
+          {bool top = false}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
@@ -163,6 +176,15 @@ class LegalScreen extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: onTap,
+            // İlk karta odak gelince listenin en üstüne dön: "Koşullar ve Politikalar"
+            // başlığı yarım/gizli kalmasın.
+            onFocusChange: (f) {
+              if (f && top && _sc.hasClients) {
+                _sc.animateTo(0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut);
+              }
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
@@ -206,12 +228,13 @@ class LegalScreen extends StatelessWidget {
         title: fm.Text(t('Yasal Metinler', 'Legal')),
       ),
       body: ListView(
+        controller: _sc,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
           _head(t('Koşullar ve Politikalar', 'Terms and Policies')),
           _tile(Icons.description, t('Kullanım Koşulları', 'Terms of Use'),
               t('Kullanıcı ve lisans sözleşmesi', 'User and license agreement'),
-              () => web('kosullar')),
+              () => web('kosullar'), top: true),
           _tile(Icons.privacy_tip, t('Gizlilik Politikası', 'Privacy Policy'),
               t('Verilerinizin nasıl işlendiği', 'How your data is processed'),
               () => web('gizlilik')),
@@ -287,7 +310,7 @@ Uygulama “olduğu gibi” sunulur. Kesintisiz veya hatasız çalışacağı ga
 Bu koşullar güncellenebilir. Önemli değişikliklerde uygulama içinde yeniden onayınız istenir.
 
 # 7. İletişim
-Sorularınız için: Telegram @giyotinX''',
+Sorularınız için: akincilartechnology@gmail.com''',
     r'''# 1. The service
 Akıncılar IPTV Player (the “App”) is a media player. It does not host, provide, sell or distribute any channels, movies, series or stream content. It only plays the playlists (M3U, Xtream, Stalker, etc.) and stream sources that you add yourself.
 
@@ -307,7 +330,7 @@ The App is provided “as is”. Uninterrupted or error-free operation is not gu
 These terms may be updated. For important changes you will be asked to accept them again inside the App.
 
 # 7. Contact
-Questions: Telegram @giyotinX''',
+Questions: akincilartechnology@gmail.com''',
   ),
   'gizlilik': _LegalDoc(
     'Gizlilik Politikası',
@@ -328,7 +351,7 @@ Uygulama; TMDB, Cinemeta ve (kullanılırsa) Google Gemini gibi hizmetleri kulla
 Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile silebilirsiniz. Cihaz kaydınızın silinmesi için “Hesap ve Veri Silme Politikası”na bakın.
 
 # İletişim
-Telegram @giyotinX''',
+akincilartechnology@gmail.com''',
     r'''# Data collected and stored
 Your accounts, profiles, favorites, watch history and settings are stored on your device. This data is not sent to Akıncılar servers.
 
@@ -345,7 +368,7 @@ The App may use services such as TMDB, Cinemeta and (if used) Google Gemini. The
 You can delete the data on your device via Settings → “Delete all data”. See the “Account and Data Deletion” policy for removing your device record.
 
 # Contact
-Telegram @giyotinX''',
+akincilartechnology@gmail.com''',
   ),
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
@@ -368,7 +391,7 @@ Veriler, hizmetin sunulması için gerekli olduğu ölçüde altyapı sağlayıc
 Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme ve silinmesini isteme, itiraz etme ve mevzuattaki diğer haklarınızı kullanma hakkına sahipsiniz.
 
 # Başvuru
-Taleplerinizi Telegram @giyotinX üzerinden iletebilirsiniz.''',
+Taleplerinizi akincilartechnology@gmail.com adresine e-posta ile iletebilirsiniz.''',
     r'''Notice under the Turkish Personal Data Protection Law (KVKK, Law No. 6698):
 
 # Data processed
@@ -387,7 +410,7 @@ Data may be transferred to infrastructure providers and related third-party serv
 You have the right to learn whether your data is processed, request information, request correction or deletion, object, and exercise the other rights granted by law.
 
 # Applications
-You can send your requests via Telegram @giyotinX.''',
+You can send your requests by email to akincilartechnology@gmail.com.''',
   ),
   'iade': _LegalDoc(
     'Abonelik İptal ve İade Politikası',
@@ -404,7 +427,7 @@ Dijital hizmet olduğundan, Premium cihazınıza tanımlandıktan sonra iade yap
 - Aynı paket için mükerrer ödeme yapıldıysa.
 
 # Talep
-İade ve iptal talepleriniz için Telegram @giyotinX üzerinden bize ulaşın.''',
+İade ve iptal talepleriniz için akincilartechnology@gmail.com adresine e-posta gönderin.''',
     r'''# Premium
 Premium is assigned to your device for the duration of the plan you choose. It ends automatically when the period is over.
 
@@ -417,7 +440,7 @@ As this is a digital service, refunds are not given once Premium has been assign
 - A duplicate payment was made for the same plan.
 
 # Requests
-Contact us via Telegram @giyotinX for cancellation and refund requests.''',
+Email us at akincilartechnology@gmail.com for cancellation and refund requests.''',
   ),
   'silme': _LegalDoc(
     'Hesap ve Veri Silme Politikası',
@@ -426,7 +449,7 @@ Contact us via Telegram @giyotinX for cancellation and refund requests.''',
 Ayarlar → “Tüm verileri sil” seçeneği hesapları, profilleri, favorileri ve ayarları cihazınızdan kalıcı olarak siler.
 
 # Cihaz kaydı
-Lisans sunucusundaki cihaz kaydınızın silinmesini istiyorsanız Telegram @giyotinX üzerinden talep iletin. Yasal saklama yükümlülüğü olan kayıtlar dışında talebiniz makul süre içinde yerine getirilir.
+Lisans sunucusundaki cihaz kaydınızın silinmesini istiyorsanız akincilartechnology@gmail.com adresine e-posta ile talep iletin. Yasal saklama yükümlülüğü olan kayıtlar dışında talebiniz makul süre içinde yerine getirilir.
 
 # Not
 Cihaz kaydı silinirse mevcut Premium ve deneme hakkınız da sona erebilir.''',
@@ -434,7 +457,7 @@ Cihaz kaydı silinirse mevcut Premium ve deneme hakkınız da sona erebilir.''',
 Settings → “Delete all data” permanently deletes accounts, profiles, favorites and settings from your device.
 
 # Device record
-To have your device record on the license server deleted, send a request via Telegram @giyotinX. Except for records that must be retained by law, your request will be fulfilled within a reasonable time.
+To have your device record on the license server deleted, send a request by email to akincilartechnology@gmail.com. Except for records that must be retained by law, your request will be fulfilled within a reasonable time.
 
 # Note
 If your device record is deleted, your existing Premium and trial rights may also end.''',
@@ -449,7 +472,7 @@ Uygulama herhangi bir yayın veya medya içeriği barındırmaz. Oynatılan içe
 Telif hakkıyla korunan içeriklere yalnızca hak sahibinin izni veya yasal dayanak varsa erişmelisiniz. Telif haklarını ihlal eden kullanım yasaktır.
 
 # Bildirim
-Uygulamanın telif hakkınızı ihlal ettiğini düşünüyorsanız Telegram @giyotinX üzerinden, eser ve talebinizi belirterek bize bildirebilirsiniz. Bildirimler incelenir.''',
+Uygulamanın telif hakkınızı ihlal ettiğini düşünüyorsanız akincilartechnology@gmail.com adresine, eser ve talebinizi belirterek e-posta ile bildirebilirsiniz. Bildirimler incelenir.''',
     r'''# Content
 The App does not host any stream or media content. The content played comes from sources added by the user.
 
@@ -457,7 +480,7 @@ The App does not host any stream or media content. The content played comes from
 You should only access copyrighted content with the permission of the rights holder or a legal basis. Use that infringes copyright is prohibited.
 
 # Notices
-If you believe the App infringes your copyright, you can notify us via Telegram @giyotinX, stating the work and your request. Notices are reviewed.''',
+If you believe the App infringes your copyright, you can notify us by email at akincilartechnology@gmail.com, stating the work and your request. Notices are reviewed.''',
   ),
   'gorseller': _LegalDoc(
     'Görsel Kaynakları',
@@ -492,13 +515,60 @@ These services belong to separate organizations and are subject to their own ter
 };
 
 // Yasal metni uygulamanın içinde okutan ekran (tarayıcıya/dış adrese gitmez).
-class LegalDocScreen extends StatelessWidget {
+// Kumanda: YUKARI/AŞAĞI satır, SAYFA YUKARI/AŞAĞI sayfa kaydırır; GERİ ile çıkılır.
+class LegalDocScreen extends StatefulWidget {
   final String page;
   const LegalDocScreen({super.key, required this.page});
+  @override
+  State<LegalDocScreen> createState() => _LegalDocScreenState();
+}
+
+class _LegalDocScreenState extends State<LegalDocScreen> {
+  final ScrollController _sc = ScrollController();
+  final FocusNode _fn = FocusNode(debugLabel: 'legalDoc');
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    _fn.dispose();
+    super.dispose();
+  }
+
+  void _by(double d) {
+    if (!_sc.hasClients) return;
+    final p = _sc.position;
+    final t = (p.pixels + d).clamp(p.minScrollExtent, p.maxScrollExtent).toDouble();
+    _sc.animateTo(t,
+        duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+  }
+
+  KeyEventResult _key(FocusNode n, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final vp = _sc.hasClients ? _sc.position.viewportDimension : 400.0;
+    if (k == LogicalKeyboardKey.arrowDown) {
+      _by(150);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _by(-150);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageDown ||
+        k == LogicalKeyboardKey.channelDown) {
+      _by(vp * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.channelUp) {
+      _by(-vp * 0.85);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final d = _kLegalDocs[page];
+    final d = _kLegalDocs[widget.page];
     final en = isEn;
     final title = d == null ? '' : (en ? d.titleEn : d.titleTr);
     final body = d == null ? '' : (en ? d.bodyEn : d.bodyTr);
@@ -529,13 +599,19 @@ class LegalDocScreen extends StatelessWidget {
         foregroundColor: Colors.white,
         title: fm.Text(title),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: widgets,
+      body: Focus(
+        focusNode: _fn,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
+                controller: _sc,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
+                children: widgets,
+              ),
             ),
           ),
         ),
