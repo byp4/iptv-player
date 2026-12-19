@@ -357,7 +357,15 @@ jobs:
       - name: APK imzasini dogrula
         run: |
           S=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
-          "$S" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep "certificate SHA-256 digest: $CERT_SHA"
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          ls -l "$APK"
+          OUT=$("$S" verify --print-certs "$APK" 2>&1) || { echo "$OUT"; echo "HATA: apksigner imzayi dogrulayamadi"; exit 1; }
+          echo "$OUT"
+          echo "Beklenen parmak izi (CERT_SHA): $CERT_SHA"
+          if ! echo "$OUT" | tr 'A-Z' 'a-z' | grep -q "certificate sha-256 digest: $CERT_SHA"; then
+            echo "HATA: APK imzasi beklenen parmak iziyle uyusmuyor"; exit 1
+          fi
+          echo "Imza dogru."
       - name: Hata ayıklama sembollerini sakla (repoya gitmez)
         uses: actions/upload-artifact@v4
         with:
