@@ -946,7 +946,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight),
           ),
-          child: const Icon(Icons.workspace_premium, color: Color(0xFF2A220B)),
+          child: const Center(
+              child: PremiumGem(size: 24, color: Color(0xFF2A220B))),
         ),
         const SizedBox(width: 12),
         const Text('Premium',
@@ -1022,7 +1023,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
           ),
           child: Row(
             children: [
-              Icon(ic, color: c, size: 28),
+              lic.premium
+                  ? PremiumGem(size: 28, color: c)
+                  : Icon(ic, color: c, size: 28),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

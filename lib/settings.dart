@@ -119,7 +119,7 @@ class _SettingsViewState extends State<SettingsView> {
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
   Widget _row(IconData icon, String title,
-      {String? sub, Widget? trailing, required VoidCallback onTap}) {
+      {String? sub, Widget? trailing, Widget? leading, required VoidCallback onTap}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: FocusCard(
@@ -128,7 +128,7 @@ class _SettingsViewState extends State<SettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
+            leading ?? Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -565,8 +565,7 @@ class _SettingsViewState extends State<SettingsView> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      const Icon(Icons.workspace_premium,
-                          color: Color(0xFFFFD36B), size: 30),
+                      const PremiumGem(size: 30, color: Color(0xFFFFD36B)),
                     ],
                   ),
                 ),
@@ -585,6 +584,8 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.aspect_ratio, 'Ekran çözünürlüğü',
               trailing: _pill(res), onTap: () {}),
           _row(Icons.workspace_premium, 'Premium',
+              leading: PremiumGem(
+                  size: 24, color: isNeon ? kNeonLilac : Colors.white70),
               sub: lic.premium
                   ? 'Aktif · ${lic.planTitle} · ${lic.untilLabel}'
                   : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',

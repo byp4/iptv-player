@@ -626,12 +626,19 @@ class AppHeader extends StatelessWidget {
                   border: cols.first,
                   padding: EdgeInsets.symmetric(horizontal: 18 * u),
                   child: Center(
-                    child: Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PremiumGem(size: 20 * u, color: fg),
+                        SizedBox(width: 8 * u),
+                        Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,
                             fontSize: 15 * u,
-                            letterSpacing: pro ? 1.5 : 0.4)),
+                            letterSpacing: pro ? 1.5 : 0.4))),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -735,12 +742,19 @@ class AppHeader extends StatelessWidget {
                   border: bg,
                   padding: EdgeInsets.symmetric(horizontal: 18 * u),
                   child: Center(
-                    child: Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PremiumGem(size: 20 * u, color: fg),
+                        SizedBox(width: 8 * u),
+                        Text(pro ? lic.badgeText : 'DENEME ${lic.trialDaysLeft} GÜN',
                         style: TextStyle(
                             color: fg,
                             fontWeight: FontWeight.w800,
                             fontSize: 15 * u,
-                            letterSpacing: pro ? 1.5 : 0.4)),
+                            letterSpacing: pro ? 1.5 : 0.4))),
+                      ],
+                    ),
                   ),
                 ),
               );

@@ -779,3 +779,89 @@ class _SetDialog extends StatelessWidget {
     );
   }
 }
+
+
+// Premium ikonu: taçlı elmas + iki parıltı. Premium'un geçtiği her yerde bu kullanılır.
+class PremiumGem extends StatelessWidget {
+  final double size;
+  final Color color;
+  const PremiumGem({super.key, this.size = 24, this.color = Colors.white});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GemPainter(color)));
+}
+
+class _GemPainter extends CustomPainter {
+  final Color color;
+  const _GemPainter(this.color);
+
+  // 4 köşeli parıltı (24x24 uzayında).
+  Path _sparkle(double cx, double cy, double r) {
+    final k = r * 0.22;
+    return Path()
+      ..moveTo(cx, cy - r)
+      ..quadraticBezierTo(cx + k, cy - k, cx + r, cy)
+      ..quadraticBezierTo(cx + k, cy + k, cx, cy + r)
+      ..quadraticBezierTo(cx - k, cy + k, cx - r, cy)
+      ..quadraticBezierTo(cx - k, cy - k, cx, cy - r)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.saveLayer(const Rect.fromLTWH(0, 0, 24, 24), Paint());
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    // Elmas gövdesi
+    canvas.drawPath(
+        Path()
+          ..moveTo(3.5, 10.5)
+          ..lineTo(7, 7.2)
+          ..lineTo(17, 7.2)
+          ..lineTo(20.5, 10.5)
+          ..lineTo(12, 21)
+          ..close(),
+        fill);
+    // Taç
+    canvas.drawPath(
+        Path()
+          ..moveTo(8.8, 5.6)
+          ..lineTo(8.2, 2.2)
+          ..lineTo(10.4, 3.9)
+          ..lineTo(12, 1.6)
+          ..lineTo(13.6, 3.9)
+          ..lineTo(15.8, 2.2)
+          ..lineTo(15.2, 5.6)
+          ..close(),
+        fill);
+    // Parıltılar
+    canvas.drawPath(_sparkle(21.2, 4.6, 2.0), fill);
+    canvas.drawPath(_sparkle(2.8, 19.2, 1.7), fill);
+    // Yüzey çizgileri (oyuk)
+    final cut = Paint()
+      ..blendMode = BlendMode.clear
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    canvas.drawPath(
+        Path()
+          ..moveTo(3.8, 10.5)
+          ..lineTo(20.2, 10.5)
+          ..moveTo(7.4, 7.6)
+          ..lineTo(9.6, 10.5)
+          ..lineTo(12, 20.2)
+          ..lineTo(14.4, 10.5)
+          ..lineTo(16.6, 7.6),
+        cut);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GemPainter old) => old.color != color;
+}
