@@ -1448,7 +1448,7 @@ class EpgService {
     if (_scheduled) return;
     _scheduled = true;
     final tag = _tag;
-    Future.delayed(const Duration(seconds: 90), () {
+    Future.delayed(const Duration(minutes: 5), () {
       _scheduled = false;
       if (tag == _tag) _refreshXmltv(url);
     });
@@ -1482,14 +1482,22 @@ class EpgService {
     }
   }
 
+  // Uygulama açıkken kendiliğinden yenileme eşiği: arka plan güncellemesi açıksa rehberi o
+  // taze tuttuğu için 12 saat (açılışta ağır indirme olmasın), kapalıysa 6 saat.
+  static int get _autoStaleHours => app.b('epg_bg') ? 12 : 6;
+
   static Future<void> _loadXmltv(String url) async {
-    // Eski kopya varsa hemen o kullanılır; 6 saati geçtiyse yenisi arkada hazırlanır.
+    // Eski kopya varsa hemen o kullanılır; eşiği geçtiyse yenisi arkada hazırlanır.
     if (_attach(url)) {
-      if (DateTime.now().difference(_xmltvAt!).inHours >= 6) _refreshLater(url);
+      if (DateTime.now().difference(_xmltvAt!).inHours >= _autoStaleHours) {
+        _refreshLater(url);
+      }
       _ticker ??= Timer.periodic(const Duration(minutes: 15), (_) {
         _check();
         final u = _xmltvUrl, at = _xmltvAt;
-        if (u != null && at != null && DateTime.now().difference(at).inHours >= 6) {
+        if (u != null &&
+            at != null &&
+            DateTime.now().difference(at).inHours >= _autoStaleHours) {
           _refreshXmltv(u);
         }
       });
@@ -1653,7 +1661,7 @@ class EpgService {
       if (_xmltvUrl != url && !_attach(url)) {
         status = 'başlıyor…';
         // Ağır indirme/içe aktarma, açılışta gezinmeyi yavaşlatmasın: biraz sonra başlar.
-        await Future.delayed(const Duration(seconds: 25));
+        await Future.delayed(const Duration(minutes: 3));
         if (playerActive) {
           status = 'oynatıcı açık, sonra denenecek';
           return;

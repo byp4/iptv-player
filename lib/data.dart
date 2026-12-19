@@ -1010,7 +1010,7 @@ class AppState extends ChangeNotifier {
     return buf;
   }
 
-  List<Channel> newest(Kind k, {int n = 5}) => _memo('new_${k.name}', () {
+  List<Channel> newest(Kind k, {int n = 12}) => _memo('new_${k.name}', () {
         final all = itemsOf(k);
         if (all.isEmpty) return <Channel>[];
         var hasAdded = false;
