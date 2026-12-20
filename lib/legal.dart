@@ -120,9 +120,6 @@ class _LegalGateState extends State<LegalGate> {
             color: const Color(0x1F2E8BFF),
             shape: BoxShape.circle,
             border: Border.all(color: const Color(0xFF2E8BFF), width: 2),
-            boxShadow: const [
-              BoxShadow(color: Color(0x992E8BFF), blurRadius: 18),
-            ],
           ),
           child: Center(
             child: TablerIcon(TablerGlyphs.shieldCheck,
@@ -260,9 +257,9 @@ class _LegalGateState extends State<LegalGate> {
           const RepaintBoundary(
             child: Image(
               image: ResizeImage(AssetImage('assets/Gen/legal_bg.webp'),
-                  width: 1280),
+                  width: 1920),
               fit: BoxFit.cover,
-              filterQuality: FilterQuality.low,
+              filterQuality: FilterQuality.medium,
               gaplessPlayback: true,
               errorBuilder: _legalBgFallback,
             ),
@@ -347,7 +344,7 @@ Widget _legalBgFallback(BuildContext c, Object e, StackTrace? s) =>
 
 // Onay ekranı kartı (tasarım görseli): koyu mavi yarı saydam cam, ince mavi kenarlık;
 // odakta parlak camgöbeği çerçeve + dış parıltı. `primary` = parlak mavi "Kabul Et".
-// Parıltı yalnızca odaktaki kartta ve Kabul düğmesinde çizilir (sabit, animasyonsuz).
+// Gölge/parıltı/gradyan yok: düz dolgu + çerçeve (zayıf TV kutularında akıcı).
 class _LegalCard extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -376,27 +373,13 @@ class _LegalCardState extends State<_LegalCard> {
     final f = _f;
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: p ? Alignment.centerLeft : Alignment.topCenter,
-          end: p ? Alignment.centerRight : Alignment.bottomCenter,
-          colors: p
-              ? const [Color(0xFF1B5BFF), Color(0xFF2E9BFF)]
-              : const [Color(0x9418409A), Color(0x940A2161)],
-        ),
+        color: p ? const Color(0xFF2272FF) : const Color(0x99123A8F),
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
             color: f
                 ? const Color(0xFF63D0FF)
                 : (p ? const Color(0xFF8CCBFF) : const Color(0x7A5B8CFF)),
-            width: f ? 2.5 : 1.3),
-        boxShadow: (f || p)
-            ? [
-                BoxShadow(
-                    color: f ? const Color(0x992EB4FF) : const Color(0x802E8CFF),
-                    blurRadius: f ? 26 : 22,
-                    spreadRadius: f ? 1 : 0),
-              ]
-            : null,
+            width: f ? 3 : 1.3),
       ),
       child: Material(
         color: Colors.transparent,
