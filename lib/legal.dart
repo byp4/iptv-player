@@ -40,13 +40,62 @@ class _LegalGateState extends State<LegalGate> {
     if (mounted) setState(() => _ok = true);
   }
 
-  Widget _link(BuildContext context, String label, String page) => Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+  Widget _doc(BuildContext context, String label, String page,
+          {bool autofocus = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _GateCard(
+          autofocus: autofocus,
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => LegalDocScreen(page: page))),
-          icon: const Icon(Icons.article_outlined, size: 18),
-          label: fm.Text(label),
+          child: Row(
+            children: [
+              const Icon(Icons.description_outlined,
+                  color: Color(0xFFE3E8F1), size: 24),
+              const SizedBox(width: 14),
+              Expanded(
+                child: fm.Text(label,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600)),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  color: Color(0xFFC3CCDB), size: 26),
+            ],
+          ),
+        ),
+      );
+
+  Widget _check(String text, bool value, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: _GateCard(
+          onTap: onTap,
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: value ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(
+                      color: value ? Colors.white : const Color(0x99FFFFFF),
+                      width: 2),
+                ),
+                child: value
+                    ? const Icon(Icons.check_rounded,
+                        size: 20, color: Color(0xFF0A0D14))
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: fm.Text(text,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 15, height: 1.3)),
+              ),
+            ],
+          ),
         ),
       );
 
@@ -57,84 +106,173 @@ class _LegalGateState extends State<LegalGate> {
       return const Scaffold(backgroundColor: Color(0xFF0A0D14));
     }
     String t(String tr, String en) => isEn ? en : tr;
-    const white = TextStyle(color: Colors.white, fontSize: 14);
+    final can = _terms && _resp;
     return Scaffold(
       backgroundColor: const Color(0xFF0A0D14),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                fm.Text(
-                  t('Yasal Bilgilendirme ve Kullanıcı Sorumluluğu',
-                      'Legal Notice and User Responsibility'),
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                fm.Text(
-                  t('Akıncılar IPTV Pro yalnızca bir medya oynatıcıdır; içerik sağlamaz. Devam etmeden önce aşağıdaki metinleri okuyun.',
-                      'Akıncılar IPTV Pro is only a media player and provides no content. Please read the documents below before continuing.'),
-                  style: const TextStyle(
-                      color: Colors.white70, fontSize: 14, height: 1.4),
-                ),
-                const SizedBox(height: 8),
-                _link(context, t('Kullanım Koşulları', 'Terms of Use'), 'kosullar'),
-                _link(context, t('Gizlilik Politikası', 'Privacy Policy'), 'gizlilik'),
-                _link(context, t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
-                    'kvkk'),
-                _link(context, t('Abonelik İptal ve İade Politikası',
-                    'Cancellation and Refund Policy'), 'iade'),
-                _link(context, t('Telif Hakkı ve İçerik Politikası',
-                    'Copyright and Content Policy'), 'telif'),
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  value: _terms,
-                  onChanged: (v) => setState(() => _terms = v ?? false),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  title: fm.Text(
+      body: GlassBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0x26FFFFFF),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0x4DFFFFFF)),
+                        ),
+                        child: const Icon(Icons.info_outline_rounded,
+                            color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: fm.Text(
+                          t('Yasal Bilgilendirme ve Kullanıcı Sorumluluğu',
+                              'Legal Notice and User Responsibility'),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  fm.Text(
+                    t('Akıncılar Media Hub yalnızca bir medya oynatıcıdır, içerik sağlamaz. Devam etmeden önce aşağıdaki metinleri okuyun.',
+                        'Akıncılar Media Hub is only a media player and provides no content. Please read the documents below before continuing.'),
+                    style: const TextStyle(
+                        color: Color(0xFFC3CCDB), fontSize: 15, height: 1.4),
+                  ),
+                  const SizedBox(height: 20),
+                  _doc(context, t('Kullanım Koşulları', 'Terms of Use'),
+                      'kosullar',
+                      autofocus: true),
+                  _doc(context, t('Gizlilik Politikası', 'Privacy Policy'),
+                      'gizlilik'),
+                  _doc(
+                      context,
+                      t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
+                      'kvkk'),
+                  _doc(
+                      context,
+                      t('Abonelik İptal ve İade Politikası',
+                          'Cancellation and Refund Policy'),
+                      'iade'),
+                  _doc(
+                      context,
+                      t('Telif Hakkı ve İçerik Politikası',
+                          'Copyright and Content Policy'),
+                      'telif'),
+                  const SizedBox(height: 4),
+                  _check(
                       t('Kullanım Koşullarını ve Gizlilik Politikasını okudum ve kabul ediyorum.',
                           'I have read and accept the Terms of Use and Privacy Policy.'),
-                      style: white),
-                ),
-                CheckboxListTile(
-                  value: _resp,
-                  onChanged: (v) => setState(() => _resp = v ?? false),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  title: fm.Text(
+                      _terms,
+                      () => setState(() => _terms = !_terms)),
+                  _check(
                       t('Eriştiğim IPTV listelerinden, adreslerden ve içerikten sorumlu olduğumu anlıyorum.',
                           'I understand that I am responsible for the IPTV lists, URLs and content I access.'),
-                      style: white),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white70),
-                        onPressed: () => SystemNavigator.pop(),
-                        child: fm.Text(t('Reddet ve Çık', 'Decline and Exit')),
+                      _resp,
+                      () => setState(() => _resp = !_resp)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: _GateCard(
+                          onTap: () => SystemNavigator.pop(),
+                          center: true,
+                          child: fm.Text(t('Reddet ve Çık', 'Decline and Exit'),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700)),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: (_terms && _resp) ? _accept : null,
-                        child: fm.Text(
-                            t('Kabul Et ve Devam Et', 'Accept and Continue')),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        flex: 3,
+                        child: _GateCard(
+                          onTap: can ? _accept : null,
+                          center: true,
+                          fill: can
+                              ? const Color(0xFFF1F4FA)
+                              : const Color(0x33FFFFFF),
+                          child: fm.Text(
+                              t('Kabul Et ve Devam Et', 'Accept and Continue'),
+                              style: TextStyle(
+                                  color: can
+                                      ? const Color(0xFF0A0D14)
+                                      : const Color(0x88FFFFFF),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800)),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Onay ekranı kartı: düz yarı saydam dolgu + ince kenarlık, odakta beyaz çerçeve.
+// Blur/gölge yok (zayıf TV kutularında akıcı kalsın diye cam temasıyla aynı ilke).
+class _GateCard extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool autofocus;
+  final bool center;
+  final Color fill;
+  const _GateCard({
+    required this.child,
+    required this.onTap,
+    this.autofocus = false,
+    this.center = false,
+    this.fill = const Color(0xB31E293B),
+  });
+  @override
+  State<_GateCard> createState() => _GateCardState();
+}
+
+class _GateCardState extends State<_GateCard> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    const r = 18.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: widget.fill,
+        borderRadius: BorderRadius.circular(r),
+        border: Border.all(
+            color: _f ? Colors.white : const Color(0x33FFFFFF),
+            width: _f ? 3 : 1.2),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          autofocus: widget.autofocus,
+          borderRadius: BorderRadius.circular(r),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: widget.center ? Center(child: widget.child) : widget.child,
           ),
         ),
       ),
@@ -389,13 +527,13 @@ Yürürlük tarihi: 20 Aralık 2026
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
 
 # 1. Veri sorumlusu
-KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Akıncılar IPTV Player”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
+KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Akıncılar Media Hub”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
 - Adres: Küçükçekmece / İstanbul
 - KVKK ve ilgili kişi başvuruları, telif hakkı bildirimleri ve destek: akincilartechnology@gmail.com
 - Satın alma ve destek (Telegram): @giyotinX
 
 # 2. Hizmetin niteliği
-Akıncılar IPTV Player yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
+Akıncılar Media Hub yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
 
 Uygulamayı kullanmak için üyelik veya hesap açmanız, e-posta adresi ya da telefon numarası vermeniz gerekmez. Eklediğiniz listeler, IPTV hesap bilgileri, profiller, favoriler ve izleme geçmişi cihazınızda kalır; Akıncılar sunucularına gönderilmez.
 
@@ -430,7 +568,7 @@ D) Yazışmalar: Telegram veya e-posta ile satın alma, destek, iade, telif ve K
 Uygulama içinde ödeme alınmaz; kart numarası gibi ödeme aracı bilgileri uygulamaya girilmez ve uygulama tarafından toplanmaz. Özel nitelikli kişisel veri bilerek işlenmez.
 
 # 4. İşlenmeyen veya sunucuya gönderilmeyen veriler
-Akıncılar IPTV Player:
+Akıncılar Media Hub:
 - oynatılan video veya ses akışını kendi sunucusunda toplamaz veya kaydetmez;
 - ad, e-posta, telefon, T.C. kimlik numarası gibi bilgileri uygulama içinde istemez (yalnızca sizinle yazışırsanız paylaştıklarınız);
 - listelerinizi, IPTV hesap bilgilerinizi, favorilerinizi, izleme geçmişinizi ve profillerinizi sunucuya göndermez;
@@ -479,14 +617,14 @@ Kişisel verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Veri minimizas
 - hizmetin devri hâlinde yeni işletmeciye: size önceden bildirilmek kaydıyla
 aktarılabilir.
 
-Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
+Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar Media Hub adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
 
 # 9. Yurt dışına veri aktarımı
 Cloudflare, TMDB, Google, Stremio ve Telegram gibi sağlayıcıların sunucuları Türkiye dışında olabilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalışır; verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Bu nedenle ilgili özelliği kullandığınızda kişisel verileriniz, hizmetin sunulması için gerekli olduğu ölçüde yurt dışında işlenebilir.
 
 Yurt dışına aktarımlar KVKK m.9 hükümlerine uygun olarak yapılır; aktarım mekanizması sağlayıcı bazında değerlendirilir. Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez.
 
-Kendi seçtiğiniz IPTV sağlayıcısına doğrudan bağlanmanız, Akıncılar IPTV Player’ın o sağlayıcıyı veri işleyen olarak kullandığı anlamına gelmez. Kaynak sağlayıcının ülkesi ve gizlilik uygulamaları sizinle kaynak sağlayıcı arasındaki ilişkinin kapsamındadır.
+Kendi seçtiğiniz IPTV sağlayıcısına doğrudan bağlanmanız, Akıncılar Media Hub’ın o sağlayıcıyı veri işleyen olarak kullandığı anlamına gelmez. Kaynak sağlayıcının ülkesi ve gizlilik uygulamaları sizinle kaynak sağlayıcı arasındaki ilişkinin kapsamındadır.
 
 # 10. Güvenlik
 - Sunucuyla iletişim HTTPS ile yapılır. Lisans ve sürüm yanıtları sunucunun özel anahtarıyla dijital olarak imzalanır; uygulama imzası doğrulanmayan yanıtları reddeder.
@@ -528,7 +666,7 @@ Başvurular, talebin niteliğine göre en kısa sürede ve en geç 30 gün için
 Başvurunuzun reddedilmesi, verilen cevabın yetersiz bulunması veya süresinde cevap verilmemesi hâllerinde; cevabı öğrendiğiniz tarihten itibaren 30 gün ve her hâlde başvuru tarihinden itibaren 60 gün içinde Kişisel Verileri Koruma Kuruluna şikâyette bulunabilirsiniz.
 
 # 14. Çocuklar ve çocuk modu
-Akıncılar IPTV Player çocuklara yönelik bağımsız bir hizmet değildir; satın alma ve destek yazışmalarını yetişkinlerin yapması gerekir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır. Çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur ve sunucuya gönderilmez. Profil adı olarak çocuğu doğrudan tanımlayan gereksiz bilgi kullanmamanızı öneririz.
+Akıncılar Media Hub çocuklara yönelik bağımsız bir hizmet değildir; satın alma ve destek yazışmalarını yetişkinlerin yapması gerekir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır. Çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur ve sunucuya gönderilmez. Profil adı olarak çocuğu doğrudan tanımlayan gereksiz bilgi kullanmamanızı öneririz.
 
 Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi, akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
 
@@ -540,7 +678,7 @@ Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya va
 # 16. Değişiklikler ve iletişim
 Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu metin, ilgili yeni işlem başlamadan önce güncellenir ve gerektiğinde uygulamada size yeniden sunulur. Açık rıza gerektiren yeni bir işlem ayrıca onayınıza sunulur.
 
-Veri sorumlusu: Tolga Vural — Akıncılar IPTV Player
+Veri sorumlusu: Tolga Vural — Akıncılar Media Hub
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
 Satın alma ve destek: Telegram @giyotinX''',
     r'''Version: 2026.12.20-2
@@ -549,13 +687,13 @@ Effective date: 20 December 2026
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
 
 # 1. Data controller
-Under the KVKK, your personal data is processed by Tolga Vural (“Akıncılar IPTV Player”) as the data controller, within the scope described below.
+Under the KVKK, your personal data is processed by Tolga Vural (“Akıncılar Media Hub”) as the data controller, within the scope described below.
 - Address: Küçükçekmece / Istanbul, Türkiye
 - KVKK and data subject requests, copyright notices and support: akincilartechnology@gmail.com
 - Purchases and support (Telegram): @giyotinX
 
 # 2. Nature of the service
-Akıncılar IPTV Player is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
+Akıncılar Media Hub is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
 
 You do not need to create a membership or account, or give an email address or phone number, to use the App. The lists, IPTV account details, profiles, favorites and watch history you add stay on your device and are not sent to Akıncılar servers.
 
@@ -590,7 +728,7 @@ D) Correspondence: information you share by Telegram or email in purchase, suppo
 No payments are taken inside the App; payment instrument details such as card numbers are not entered into or collected by the App. Special categories of personal data are not knowingly processed.
 
 # 4. Data not processed or not sent to the server
-Akıncılar IPTV Player:
+Akıncılar Media Hub:
 - does not collect or record the video or audio stream being played on its own server;
 - does not ask for your name, email, phone number or national ID number inside the App (only what you share if you write to us);
 - does not send your lists, IPTV account details, favorites, watch history or profiles to the server;
@@ -637,14 +775,14 @@ Your personal data is not sold or shared for advertising. Following the principl
 - competent public authorities, courts and legal advisors: to meet a legal obligation or to establish, exercise or protect a right;
 - a new operator if the service is transferred: provided you are notified in advance.
 
-Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
+Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar Media Hub; it may process your IP address, your own access details and the requested media address under its own rules.
 
 # 9. Transfers abroad
 The servers of providers such as Cloudflare, TMDB, Google, Stremio and Telegram may be outside Türkiye. The license and proxy server runs on Cloudflare’s global network, so the country where data is processed may vary with that network. When you use the related feature, your personal data may therefore be processed abroad as far as needed to provide the service.
 
 Transfers abroad are made in accordance with KVKK Art. 9; the transfer mechanism is assessed provider by provider. The movie/series information and AI features are optional; if you do not use them, no data is sent to these providers.
 
-Connecting directly to the IPTV provider you chose does not mean Akıncılar IPTV Player uses that provider as its data processor. The provider’s country and privacy practices fall within your relationship with that provider.
+Connecting directly to the IPTV provider you chose does not mean Akıncılar Media Hub uses that provider as its data processor. The provider’s country and privacy practices fall within your relationship with that provider.
 
 # 10. Security
 - Communication with the server uses HTTPS. License and version responses are digitally signed with the server’s private key; the App rejects responses whose signature cannot be verified.
@@ -685,7 +823,7 @@ Applications are concluded free of charge as soon as possible and within 30 days
 If your application is rejected, the answer is insufficient or no answer is given in time, you may file a complaint with the Personal Data Protection Board within 30 days of learning the answer and in any case within 60 days of the application date.
 
 # 14. Children and kids mode
-Akıncılar IPTV Player is not an independent service directed at children; purchase and support correspondence must be made by adults. Kids mode is a parental-control tool used by the adult who manages the device, on their own device. Information about a kids profile is kept only on the device and is not sent to the server. We recommend not using unnecessary information that directly identifies a child as a profile name.
+Akıncılar Media Hub is not an independent service directed at children; purchase and support correspondence must be made by adults. Kids mode is a parental-control tool used by the adult who manages the device, on their own device. Information about a kids profile is kept only on the device and is not sent to the server. We recommend not using unnecessary information that directly identifies a child as a profile name.
 
 A parent or guardian who believes a child’s data has been processed without authorization can request deletion or review at akincilartechnology@gmail.com.
 
@@ -697,7 +835,7 @@ A parent or guardian who believes a child’s data has been processed without au
 # 16. Changes and contact
 If the data categories, purposes, recipients or legal bases change, this notice is updated before the new processing begins and, where necessary, presented to you again in the App. A new processing activity that requires explicit consent is put to you separately.
 
-Data controller: Tolga Vural — Akıncılar IPTV Player
+Data controller: Tolga Vural — Akıncılar Media Hub
 KVKK and data subject requests: akincilartechnology@gmail.com
 Purchases and support: Telegram @giyotinX''',
   ),
