@@ -718,10 +718,13 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private int afrN = 0;
     private final long[] afrDeltas = new long[40];
 
+    // Kapalı: ekran modu değişimi TV'de siyah ekran ve ardından kasmaya yol açıyordu.
+    private static final boolean AFR_ENABLED = false;
+
     private void resetAfr() {
         afrLastPts = -1;
         afrN = 0;
-        afrDone = !liveMode;
+        afrDone = !liveMode || !AFR_ENABLED;
     }
 
     private void applyAutoFrameRate(double rawFps, int videoHeight) {
