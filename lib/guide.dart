@@ -64,7 +64,16 @@ Map<String, String>? _gdPreviewHeaders() {
 int _gdEpgActive = 0;
 final List<Completer<void>> _gdEpgWaiters = [];
 
-Future<List<Programme>> _gdEpgLimited(Channel c, bool Function() alive) async {
+// Satır başına EPG sonucu kısa süre önbellekte tutulur: tam ekrandan dönünce ya da liste
+// kaydırılınca aynı kanallar için ana isolate'ta tekrar senkron SQLite okuması yapılmaz.
+final Map<String, ({List<Programme> l, DateTime t})> _gdEpgCache = {};
+
+Future<List<Programme>> _gdEpgLimited(Channel c, bool Function() alive,
+    {bool fresh = false}) async {
+  if (!fresh) {
+    final h = _gdEpgCache[c.url];
+    if (h != null && DateTime.now().difference(h.t).inSeconds < 90) return h.l;
+  }
   while (_gdEpgActive >= 4) {
     final w = Completer<void>();
     _gdEpgWaiters.add(w);
@@ -73,7 +82,10 @@ Future<List<Programme>> _gdEpgLimited(Channel c, bool Function() alive) async {
   _gdEpgActive++;
   try {
     if (!alive()) return const <Programme>[];
-    return await EpgService.forChannel(c);
+    final l = await EpgService.forChannel(c);
+    if (_gdEpgCache.length > 400) _gdEpgCache.clear();
+    _gdEpgCache[c.url] = (l: l, t: DateTime.now());
+    return l;
   } finally {
     _gdEpgActive--;
     if (_gdEpgWaiters.isNotEmpty) _gdEpgWaiters.removeAt(0).complete();
@@ -162,10 +174,16 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     // Son oynatılan kanal: oynatıcının eşzamanlı kaydı (app.recent 6 sn gecikmeli, bayat kalıyordu
     // ve seçici başka satıra kayıyordu).
     final url = PlayerPage.lastUrl ?? (app.recent.isEmpty ? null : app.recent.first);
-    if (url == null) return;
+    if (url == null) {
+      setState(() {});
+      return;
+    }
     final l = _channels();
     final i = l.indexWhere((c) => c.url == url);
-    if (i < 0) return;
+    if (i < 0) {
+      setState(() {});
+      return;
+    }
     final c = l[i];
     _idleArmed = false; // dönüşte kendiliğinden tekrar tam ekrana geçme; bir tuşa basınca başlar
     _idleT?.cancel();
@@ -176,10 +194,15 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     });
     if (_sc.hasClients) {
       final vp = _sc.position.viewportDimension;
-      final off = (i * 62.0 - vp / 2 + 31)
-          .clamp(0.0, _sc.position.maxScrollExtent)
-          .toDouble();
-      _sc.jumpTo(off);
+      final top = i * 62.0;
+      final cur = _sc.offset;
+      // Satır zaten görünüyorsa kaydırma yok: tüm satırlar yeniden kurulup EPG sorgulamaz.
+      if (top < cur || top + 62 > cur + vp) {
+        final off = (top - vp / 2 + 31)
+            .clamp(0.0, _sc.position.maxScrollExtent)
+            .toDouble();
+        _sc.jumpTo(off);
+      }
     }
     // Sayfa geçiş animasyonu bitince odağı ver (aksi halde eski satıra geri döner).
     Future.delayed(const Duration(milliseconds: 300), () {
@@ -398,7 +421,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       );
       if (!mounted) return;
       _syncFromPlayer();
-      setState(() => _full = false);
+      _full = false; // tek setState: _focusPlayed içinde (üç ayrı yeniden çizim yoktu)
       _focusPlayed();
       // Tam ekran oynatıcı yayını durdurduysa önizlemeyi yenile.
       final e = _eng;
@@ -1129,16 +1152,16 @@ class _GuideRowState extends State<_GuideRow> {
     _fn.requestFocus();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool fresh = false}) async {
     if (_dead) return;
-    final l = await _gdEpgLimited(widget.channel, () => !_dead);
+    final l = await _gdEpgLimited(widget.channel, () => !_dead, fresh: fresh);
     if (!_dead && mounted) setState(() => _eps = l);
   }
 
   // Rehber (XMLTV) veritabanına yazıldı: bilgisi boş kalmış satırlar yeniden sorulur.
   void _onEpgReady() {
     if (_dead || !mounted) return;
-    if (_eps != null) _load(); // veri/saat düzeltmesi değişmiş olabilir
+    if (_eps != null) _load(fresh: true); // veri/saat düzeltmesi değişmiş olabilir
   }
 
   @override

@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.20-4';
+const String kLegalVersion = '2026.12.20-5';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -621,7 +621,7 @@ const Map<String, _LegalDoc> _kLegalDocs = {
     'Terms of Use',
     r'''BOZKURT IPTV PLAYER KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
 
-Sürüm: 2026.12.20-4
+Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve telif bildirimleri: akincilartechnology@gmail.com
@@ -799,7 +799,7 @@ Satın alma ve destek (Telegram): @giyotinX
 © 2026 Tolga Vural / Bozkurt IPTV Player. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
     r'''BOZKURT IPTV PLAYER TERMS OF USE AND END USER LICENSE AGREEMENT
 
-Version: 2026.12.20-4
+Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and copyright notices: akincilartechnology@gmail.com
@@ -980,7 +980,7 @@ Purchases and support (Telegram): @giyotinX
     'Privacy Policy',
     r'''BOZKURT IPTV PLAYER GİZLİLİK POLİTİKASI
 
-Sürüm: 2026.12.20-4
+Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
@@ -1172,7 +1172,7 @@ Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
 Satın alma ve destek (Telegram): @giyotinX''',
     r'''BOZKURT IPTV PLAYER PRIVACY POLICY
 
-Version: 2026.12.20-4
+Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
@@ -1366,7 +1366,7 @@ Purchases and support (Telegram): @giyotinX''',
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''Sürüm: 2026.12.20-4
+    r'''Sürüm: 2026.12.20-5
 Yürürlük tarihi: 20 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
@@ -1526,7 +1526,7 @@ Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu
 Veri sorumlusu: Tolga Vural — Bozkurt IPTV Player
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
 Satın alma ve destek: Telegram @giyotinX''',
-    r'''Version: 2026.12.20-4
+    r'''Version: 2026.12.20-5
 Effective date: 20 December 2026
 
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
@@ -1689,7 +1689,7 @@ Purchases and support: Telegram @giyotinX''',
     'Cancellation and Refund Policy',
     r'''BOZKURT IPTV PLAYER ABONELİK İPTAL VE İADE POLİTİKASI
 
-Sürüm: 2026.12.20-4
+Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve iade talepleri: akincilartechnology@gmail.com
@@ -1768,7 +1768,7 @@ E-posta: akincilartechnology@gmail.com
 Telegram: @giyotinX''',
     r'''BOZKURT IPTV PLAYER SUBSCRIPTION CANCELLATION AND REFUND POLICY
 
-Version: 2026.12.20-4
+Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and refund requests: akincilartechnology@gmail.com
@@ -1871,7 +1871,7 @@ If your device record is deleted, your existing Premium and trial rights may als
     'Copyright and Content Policy',
     r'''BOZKURT IPTV PLAYER TELİF HAKKI VE İÇERİK POLİTİKASI
 
-Sürüm: 2026.12.20-4
+Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Telif bildirimleri ve destek: akincilartechnology@gmail.com
@@ -2019,7 +2019,7 @@ Satın alma ve destek (Telegram): @giyotinX
 © 2026 Bozkurt IPTV Player. Özgün yazılım ve marka unsurları üzerindeki haklar saklıdır. Üçüncü taraf eser, marka ve açık kaynak hakları ilgili hak sahiplerine ve lisans koşullarına tabidir.''',
     r'''BOZKURT IPTV PLAYER COPYRIGHT AND CONTENT POLICY
 
-Version: 2026.12.20-4
+Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Copyright notices and support: akincilartechnology@gmail.com

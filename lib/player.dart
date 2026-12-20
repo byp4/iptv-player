@@ -276,7 +276,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _lockTimer?.cancel();
     _progTimer?.cancel();
     _saveProgress();
-    app.progressChanged();
+    // Canlıda izleme ilerlemesi yok: tüm uygulamayı (rehber dahil) boşuna yeniden çizdirme.
+    if (!_live) app.progressChanged();
     _nameTimer?.cancel();
     _hideTimer?.cancel();
     _retryTimer?.cancel();
