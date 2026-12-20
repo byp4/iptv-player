@@ -128,6 +128,9 @@ class Media3Engine implements PEngine {
 
   final ValueNotifier<int> _hdrTick = ValueNotifier<int>(0);
   final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
+  // Canlı 4K + 10-bit (ör. TRT 4K 50 fps): zayıf GPU'lu kutularda (Mi Box, Mali-450) Flutter Texture
+  // yolu yetişemiyor; yalnızca bu yayınlar kopyasız SurfaceView'a alınır. Diğer yayınlar etkilenmez.
+  final ValueNotifier<bool> _heavyLive = ValueNotifier<bool>(false);
   // Flutter Texture modunda altyazı metni (native onCues'tan gelir).
   final ValueNotifier<String> _cue = ValueNotifier<String>('');
 
@@ -348,6 +351,9 @@ class Media3Engine implements PEngine {
     } catch (_) {
       return const <String, String>{};
     }
+    final heavy = (int.tryParse(m['h'] ?? '') ?? 0) >= 2000 &&
+        (m['hdrinfo'] ?? '').contains('bit=10');
+    if (_heavyLive.value != heavy) _heavyLive.value = heavy;
     final fps = m['fps'] ?? '0';
     final src = m['srcfps'] ?? fps;
     return <String, String>{
@@ -396,13 +402,13 @@ class Media3Engine implements PEngine {
       // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
       // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
       final tv = ListenableBuilder(
-        listenable: Listenable.merge([_isHdr, _hdrTick]),
+        listenable: Listenable.merge([_isHdr, _hdrTick, _heavyLive]),
         builder: (context, _) {
           final hdr = _isHdr.value || _hdrHint;
           final f = ratio != null ? BoxFit.fill : fit;
           // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
           // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
-          return underlay && ((hdr && !live) || vs == 'surface')
+          return underlay && ((hdr && !live) || (live && _heavyLive.value) || vs == 'surface')
               ? Media3Underlay(fit: f, size: _vsize)
               : Media3TextureView(
                   key: const ValueKey('m3flutter'), fit: f, size: _vsize);
