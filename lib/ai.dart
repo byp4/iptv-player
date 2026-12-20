@@ -367,7 +367,7 @@ class _AiSheetState extends State<AiSheet> {
   Future<Map<String, dynamic>> _ask(String q) {
     final replyLang = isEn ? 'İngilizce' : 'Türkçe';
     final sys =
-        'Sen Bozkurt IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor ya da öneri istiyor. '
+        'Sen Akıncılar IPTV Player uygulamasının asistanısın. Kullanıcı canlı yayın, film veya dizi arıyor ya da öneri istiyor. '
         'Yalnızca JSON döndür: {"reply":"en fazla 2 kısa $replyLang cümle","kind":"live|movie|series|any",'
         '"intent":"search|recommend","again":false,"genres":["..."],"keywords":["..."]}. '
         'intent=recommend: kullanıcı bir tür/kategoriden film veya dizi ÖNERİSİ istiyor (ör. "korku filmleri öner", "komedi dizisi öner", "bir şey öner"). '

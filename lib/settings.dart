@@ -624,7 +624,7 @@ class _SettingsViewState extends State<SettingsView> {
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
             child: Text(
-              '© 2026 Bozkurt IPTV Player. Tüm hakları saklıdır.',
+              '© 2026 Akıncılar IPTV Player. Tüm hakları saklıdır.',
               style: TextStyle(
                   color: Colors.white70,
                   fontWeight: FontWeight.w600,
@@ -634,14 +634,14 @@ class _SettingsViewState extends State<SettingsView> {
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
             child: Text(
-              'Bozkurt IPTV Player’a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.',
+              'Akıncılar IPTV Player’a aittir. İzinsiz kopyalanması, çoğaltılması veya dağıtılması yasaktır.',
               style: TextStyle(color: Colors.white60, height: 1.4, fontSize: 13),
             ),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 16),
             child: Text(
-              'Bozkurt IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
+              'Akıncılar IPTV Player herhangi bir yayın veya medya içeriği barındırmaz, sağlamaz veya dağıtmaz. Yalnızca sizin eklediğiniz playlist ve yayın kaynaklarını oynatır. Eklediğiniz içeriğe erişim için yasal hakkınız olduğundan emin olmak sizin sorumluluğunuzdadır.',
               style: TextStyle(color: Colors.white60, height: 1.4),
             ),
           ),

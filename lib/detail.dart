@@ -52,7 +52,7 @@ Future<String?> _castPhotoFetch(String name) async {
       final res = await http.get(
         Uri.parse(
             'https://$lang.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(t)}'),
-        headers: {'User-Agent': 'BozkurtIPTV/1.0 (iptv player)'},
+        headers: {'User-Agent': 'AkincilarIPTV/1.0 (iptv player)'},
       ).timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) continue;
       final j = jsonDecode(utf8.decode(res.bodyBytes));

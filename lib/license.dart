@@ -739,7 +739,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     final left = lic.trialActive ? lic.trialDaysLeft : 0;
     final tail = '\n\n📺 Cihaz kimliğim: ${lic.mac}';
     final msgs = <String>[
-      'Merhaba! 👋 Bozkurt IPTV Player\'ı çok beğendim, $plan paketini satın almak istiyorum. Yardımcı olur musunuz?$tail',
+      'Merhaba! 👋 Akıncılar IPTV Player\'ı çok beğendim, $plan paketini satın almak istiyorum. Yardımcı olur musunuz?$tail',
       'Selamlar, uygulama harika çalışıyor! 🎬 Premium\'a geçmek istiyorum, paket: $plan. Ödeme için nasıl ilerleyebiliriz?$tail',
       'İyi günler! 🚀 Kesintisiz izlemeye devam etmek için $plan paketini almak istiyorum. Bana yardımcı olabilir misiniz?$tail',
       if (left > 0)

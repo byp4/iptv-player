@@ -112,7 +112,7 @@ class IptvApp extends StatelessWidget {
       valueListenable: themeTick,
       builder: (context, _, __) => MaterialApp(
       navigatorKey: navKey,
-      title: 'Bozkurt IPTV Player',
+      title: 'Akıncılar IPTV Player',
       debugShowCheckedModeBanner: false,
       showPerformanceOverlay: const bool.fromEnvironment('PERF'),
       builder: (context, child) =>
