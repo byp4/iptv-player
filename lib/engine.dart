@@ -353,7 +353,9 @@ class Media3Engine implements PEngine {
     return <String, String>{
       'decoder': m['decoder'] ?? '-',
       // Gerçek video yüzeyi modu (çözücü her modda MediaCodec -> Surface'e yazar).
-      'vo': switch (_kVsurf) {
+      'vo': media3UnderlayActive.value
+          ? 'SurfaceView (alt katman)'
+          : switch (_kVsurf) {
         'flutter' => 'Flutter Texture',
         'texture' => 'TextureView',
         _ => 'SurfaceView',
