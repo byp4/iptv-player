@@ -1737,22 +1737,302 @@ If your device record is deleted, your existing Premium and trial rights may als
   'telif': _LegalDoc(
     'Telif Hakkı ve İçerik Politikası',
     'Copyright and Content Policy',
-    r'''# İçerik
-Uygulama herhangi bir yayın veya medya içeriği barındırmaz. Oynatılan içerik, kullanıcının eklediği kaynaklardan gelir.
+    r'''BOZKURT IPTV PLAYER TELİF HAKKI VE İÇERİK POLİTİKASI
 
-# Telif hakkı
-Telif hakkıyla korunan içeriklere yalnızca hak sahibinin izni veya yasal dayanak varsa erişmelisiniz. Telif haklarını ihlal eden kullanım yasaktır.
+Sürüm: 2026.12.20-4
+Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
+Telif bildirimleri ve destek: akincilartechnology@gmail.com
 
-# Bildirim
-Uygulamanın telif hakkınızı ihlal ettiğini düşünüyorsanız akincilartechnology@gmail.com adresine, eser ve talebinizi belirterek e-posta ile bildirebilirsiniz. Bildirimler incelenir.''',
-    r'''# Content
-The App does not host any stream or media content. The content played comes from sources added by the user.
+# Kısa telif hakkı uyarısı
+Bozkurt IPTV Player yalnızca bağımsız bir medya oynatıcısıdır. Uygulama boş olarak sunulur; hiçbir kanal, canlı yayın, film, dizi, video, ses, oynatma listesi, IPTV aboneliği, yayın hesabı, sunucu bilgisi veya içerik sağlayıcısı sunmaz, satmaz, önermez ya da tanıtmaz.
 
-# Copyright
-You should only access copyrighted content with the permission of the rights holder or a legal basis. Use that infringes copyright is prohibited.
+Uygulamada görüntülenen ve oynatılan içerikler, kullanıcının kendi iradesiyle eklediği üçüncü taraf kaynaktan gelir. Medya akışı, ilgili kaynak ile kullanıcının cihazı arasında doğrudan gerçekleşir; Bozkurt IPTV Player sunucuları oynatılabilir medyayı barındırmaz, yayınlamaz, yeniden iletmez veya dağıtmaz. Premium satın alma yalnızca yazılım özelliklerinin kilidini açar ve hiçbir içerik ya da yayın aboneliği içermez.
 
-# Notices
-If you believe the App infringes your copyright, you can notify us by email at akincilartechnology@gmail.com, stating the work and your request. Notices are reviewed.''',
+Kullanıcı, eklediği kaynağa ve oynattığı içeriğe erişmek için gerekli hak, lisans ve izinlere sahip olduğunu; kaynağın koşullarına ve yürürlükteki hukuka uyacağını kabul eder. Kanal adları, eserler, logolar, afişler, görseller, program bilgileri ve markalar ilgili hak sahiplerine aittir. Bunların Uygulamada teknik olarak gösterilmesi, Bozkurt IPTV Player ile hak sahibi arasında sponsorluk, onay, lisans veya ortaklık bulunduğu anlamına gelmez.
+
+Hak sahibi bildirimleri, aşağıdaki ayrıntılı politikada belirtilen bilgilerle birlikte akincilartechnology@gmail.com adresine gönderilmelidir.
+
+# 1. Amaç ve kapsam
+Bu Telif Hakkı ve İçerik Politikası (“Politika”), Tolga Vural tarafından geliştirilen ve işletilen Bozkurt IPTV Player uygulamasının Android TV, Android telefon ve Android tablet sürümleri ile bunlara bağlı deneme, Premium ve destek hizmetleri için geçerlidir.
+
+Politikanın amacı; Bozkurt IPTV Player’ın yalnızca teknik bir medya oynatıcısı olduğunu, üçüncü taraf medya kaynaklarının Uygulamayla ilişkisini, kullanıcıların hukuka uygun kullanım yükümlülüklerini ve hak sahiplerinin bildirim yöntemini açıkça belirlemektir.
+
+Bu Politika; Kullanım Koşulları, Gizlilik Politikası ve KVKK Aydınlatma Metni ile birlikte okunmalıdır. Kişisel verilerin işlenmesine ilişkin ayrıntılar bu Politikanın değil, Gizlilik Politikası ile KVKK Aydınlatma Metninin konusudur.
+
+# 2. Hizmetin niteliği: bağımsız ve içeriği bulunmayan medya oynatıcısı
+Bozkurt IPTV Player, kullanıcıların hukuka uygun biçimde erişme ve kullanma hakkına sahip oldukları kendi medya kaynaklarını düzenlemelerine ve oynatmalarına yarayan teknik bir yazılımdır. Uygulama ilk kurulumda boş gelir ve kullanıcı kendi kaynak bilgilerini eklemeden oynatılabilir bir katalog oluşturmaz.
+
+Bozkurt IPTV Player:
+- kanal, canlı yayın, film, dizi, video, ses veya başka bir oynatılabilir görsel-işitsel içerik sağlamaz;
+- hazır oynatma listesi, ortak katalog veya herkese açık içerik kütüphanesi bulundurmaz;
+- IPTV aboneliği, yayın paketi, portal, M3U bağlantısı, Xtream hesabı, sunucu adresi, kullanıcı adı, parola veya başka bir kaynak erişimi satmaz, kiralamaz ya da tahsis etmez;
+- üçüncü taraf IPTV veya içerik sağlayıcılarını listelemez, sıralamaz, önermez, onaylamaz, tanıtmaz ve bunlara yönlendiren satış ya da referans bağlantısı sunmaz;
+- kullanıcı adına içerik lisansı edinmez ve üçüncü taraf içerik üzerinde sahiplik veya lisans iddiasında bulunmaz;
+- kullanıcıların eklediği özel kaynakları başka kullanıcılara açmaz veya kullanıcılar arasında kaynak paylaşımı sağlamaz.
+
+Ana ekrandaki raflar, kategoriler veya öne çıkan alanlar yalnızca kullanıcının kendi eklediği kaynaktan gelen katalog üzerinde, cihazda oluşturulan bir sunumdur. Bunlar Bozkurt IPTV Player tarafından sağlanan ortak bir içerik kataloğu değildir.
+
+Bozkurt IPTV Player için yapılan Premium veya benzeri ücretli satın alma yalnızca yazılım özelliklerine erişim sağlar. Ödeme; kanal, yayın, film, dizi, IPTV hizmeti veya üçüncü taraf aboneliği içermez. Premium satışının Telegram üzerinden yapılması işletmecinin IPTV veya içerik sattığı anlamına gelmez.
+
+# 3. Medya akışı ile lisans sunucusunun ayrılığı
+Kullanıcı tarafından seçilen medya, kullanıcının eklediği üçüncü taraf kaynak sunucudan doğrudan kullanıcının cihazına iletilir. Bozkurt IPTV Player’a ait lisans, vekil ve güncelleme sunucusu medya akışının arasına girmez; oynatılabilir medya dosyasını barındırmaz, önbelleğe almaz, dönüştürmez, vekil sunucu üzerinden geçirmez, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
+
+Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz ve izleme geçmişiniz yalnızca cihazınızda tutulur ve sunucularımıza gönderilmez. Sunucu tarafında işlenen sınırlı veriler (cihaz tanımlayıcısı, deneme ve Premium durumu, isteğe bağlı film/dizi bilgisi ve yapay zekâ istekleri) Gizlilik Politikasında açıklanır. Bu bölümdeki kısa açıklamalar Gizlilik Politikasındaki tam veri envanterinin yerine geçmez.
+
+# 4. Kullanıcı kaynağından gelen katalog ile üçüncü taraf görsel ve fragman kaynakları
+Kanal adları ve logoları, film ve dizi kayıtları, program rehberi (EPG) ve esas katalog bilgileri kullanıcının eklediği kaynaktan gelir. Bozkurt IPTV Player kendi EPG hizmetini veya kanal logosu kataloğunu sağlamaz. Altyazılar, oynatılan medyanın kendi içinde bulunan altyazı izleriyle sınırlıdır; Uygulama harici bir altyazı hizmetinden içerik getirmez.
+
+Kullanıcının kaynağında afiş, özet, oyuncu veya künye bilgisi eksik olduğunda Uygulama, yalnızca katalog görünümünü tamamlamak amacıyla Cinemeta (Stremio), TMDB (Bozkurt IPTV Player sunucusu üzerinden) ve oyuncu fotoğrafları için Wikipedia hizmetlerine başvurabilir. Bu sorgular:
+- etkin bir kullanıcı listesi ve ilgili bir içerik bağlamı olmadan yapılmaz;
+- elde edilen görsel ve sınırlı meta verileri yalnızca cihazın önbelleğinde tutar;
+- oynatılabilir film, dizi bölümü, kanal veya yayın sağlamaz.
+
+Görseller yalnızca teknik performans için en-boy oranı korunarak küçültülebilir; filigran veya hak sahipliği işaretleri kaldırılmaz. Bu hizmetler için kaynak, lisans ve bağlantı bilgileri Uygulamadaki Görsel Kaynakları bölümünde gösterilir. Bu hizmetlerin veya görsellerdeki eser ve kişilerin Bozkurt IPTV Player’ı desteklediği ya da onayladığı ileri sürülmez. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+
+Kaynağınız bir fragman bağlantısı bildiriyorsa veya fragman düğmesine basarsanız fragman, YouTube üzerinden cihazınızdaki YouTube uygulamasında ya da tarayıcıda açılır. Bozkurt IPTV Player fragmanı indirmez, kopyalamaz veya kendi sunucusundan yayınlamaz; fragman oynatımında YouTube Hizmet Şartları geçerlidir.
+
+# 5. Kullanıcının beyan ve yükümlülükleri
+Kullanıcı, Uygulamanın onay ekranındaki beyanı işaretleyerek, bir kaynak ekleyerek veya Uygulama üzerinden bir içeriği oynatarak aşağıdakileri beyan ve taahhüt eder:
+- kaynağa erişmeye ve kaynakta bulunan içeriği amaçlanan biçimde oynatmaya yasal ve sözleşmesel olarak yetkilidir;
+- gerekiyorsa hak sahibinden, yayıncıdan veya hizmet sağlayıcıdan geçerli abonelik, lisans ya da izin almıştır;
+- kaynağı ve içeriği kullanması telif hakkı, bağlantılı hak, yayın hakkı, marka, sözleşme, bölgesel erişim kuralı veya başka bir üçüncü taraf hakkını ihlal etmez;
+- erişim bilgilerini hukuka veya sağlayıcı koşullarına aykırı biçimde edinmemiş, paylaşmamış veya başkasına kullandırmamıştır;
+- kaynağın kullanım koşullarına ve bulunduğu yerde geçerli mevzuata uyacaktır;
+- bir uyuşmazlık hâlinde erişim ve kullanım yetkisini gösteren makul belgeleri sunacaktır.
+
+Bozkurt IPTV Player’ın teknik olarak bir adresi oynatabilmesi, o adresin hukuka uygun olduğunu doğruladığı veya kullanıcıya o içeriği kullanma hakkı verdiği anlamına gelmez. Kullanıcının kabulü de hukuka aykırı bir kaynağı hukuka uygun hâle getirmez.
+
+Bozkurt IPTV Player; korsan kaynak bulmak veya teşvik etmek, yetkisiz erişim sağlamak, teknik korumayı aşmak, içeriği izinsiz çoğaltmak, yeniden iletmek, umuma iletmek, paylaşmak ya da dağıtmak amacıyla kullanılamaz.
+
+# 6. Kayıt, indirme, koruma aşma, paylaşım ve harici oynatma
+Bozkurt IPTV Player:
+- canlı yayın kaydı, DVR veya zaman kaydırmalı kayıt işlevi sunmaz;
+- film, dizi veya canlı yayın için çevrimdışı indirme işlevi sunmaz;
+- catch-up veya geçmiş yayın arşivi hizmeti sağlamaz;
+- DRM, yayın şifresi, bölgesel kilit, oturum doğrulaması veya sağlayıcının başka bir erişim kontrolünü kırmaz ya da aşmaz;
+- kullanıcının listesini veya medyasını başka bir kullanıcıya gönderme, davet yoluyla paylaşma ya da ortak katalogda yayımlama işlevi sunmaz.
+
+Kullanıcı isterse oynatma adresini kendi seçtiği harici bir oynatıcıya (ör. VLC veya MX Player) açabilir. Bu işlem yalnızca kullanıcının komutuyla başlar; adres doğrudan cihazdan o uygulamaya iletilir ve Bozkurt IPTV Player sunucularından geçmez. Telefondan liste yükleme (QR) özelliği, yalnızca aynı yerel ağdaki kendi cihazlarınız arasında liste bilgisi aktarmak içindir; medya aktarmaz ve içerik paylaşımı için kullanılamaz.
+
+Kullanıcı, oynattığı içeriği gösterdiği ekran ve bulunduğu ortam bakımından da gerekli hak ve izinlere sahip olmalıdır. Uygulamanın kamusal veya ticari gösterim ortamlarında kullanımı bireysel lisansın kapsamında değildir.
+
+# 7. Önceden denetim yapılmaması ve hak sahipliği
+Kullanıcının eklediği kaynak özel niteliktedir ve başka kullanıcılara açık değildir. Bozkurt IPTV Player, kaynakların içerik kataloğunu günlük olarak incelemez, kaynaktaki her eserin lisans zincirini önceden doğrulamaz ve kullanıcıların hangi içeriği oynattığını canlı olarak izlemez; listeler zaten sunucumuza gönderilmez.
+
+Bu teknik sınırlama, hak sahibi bildirimlerinin dikkate alınmayacağı anlamına gelmez. Bozkurt IPTV Player, yeterince belirli ve doğrulanabilir bildirimleri kendi teknik ve hukuki kontrol alanı ölçüsünde inceler.
+
+Uygulamada görünen kanal, program, film, dizi, karakter, kişi, logo, afiş, fotoğraf, marka, ticaret unvanı ve diğer üçüncü taraf unsurlar üzerindeki haklar ilgili hak sahiplerine aittir. Bu unsurların teknik olarak görüntülenmesi; Bozkurt IPTV Player ile hak sahibi, yayıncı, kanal, stüdyo, platform veya kaynak sağlayıcı arasında sponsorluk, onay, temsilcilik, lisans, ortaklık ya da ticari bağlantı bulunduğu anlamına gelmez.
+
+# 8. Hak sahipleri için telif hakkı bildirimi
+Telif veya bağlantılı haklarınızın Bozkurt IPTV Player’ın teknik kontrol alanında ihlal edildiğine inanıyorsanız, bu sayfanın en altındaki düğmeyle hazır e-posta şablonunu açabilir veya doğrudan akincilartechnology@gmail.com adresine yazabilirsiniz. Konu satırına “Telif Hakkı Bildirimi — Bozkurt IPTV Player” yazılması ve bildirimde aşağıdaki bilgilerin bulunması gerekir:
+1. Hak sahibinin adı veya unvanı ile bildirimi yapan kişinin adı ve kendisine ulaşılabilecek güncel e-posta adresi ve diğer iletişim bilgileri.
+2. Bildirim hak sahibi adına yapılıyorsa temsil veya yetki belgesi.
+3. İhlal edildiği ileri sürülen eserin veya hakkın açık tanımı ve mümkünse hak sahipliğini destekleyen kayıt, lisans ya da diğer belgeler.
+4. Şikâyet edilen unsurun bulunmasını sağlayacak kesin konum bilgisi: tam URL, kaynak veya sunucu alan adı ya da adresi, Uygulamadaki ilgili kaynak referansı, ekran görüntüsü ve mümkünse tarih-saat. Yalnızca genel bir kanal, film, dizi veya marka adı inceleme için yeterli olmayabilir.
+5. Şikâyet edilen kullanımın hak sahibi, yetkili temsilcisi veya yürürlükteki hukuk tarafından izin verilmediğine iyi niyetle inanıldığına ilişkin beyan.
+6. Bildirimdeki bilgilerin doğru ve eksiksiz olduğuna ve bildirimi yapanın hak sahibi ya da hak sahibi adına hareket etmeye yetkili olduğuna ilişkin beyan.
+7. Bildirimi yapanın fiziksel veya elektronik imzası.
+
+Parola, tam erişim anahtarı, ödeme bilgisi veya bildirimin incelenmesi için gerekmeyen kişisel verileri e-postayla göndermeyin. Ek teknik bilgi gerekirse uygun yöntem ayrıca bildirilir.
+
+Eksik, belirsiz veya doğrulanamayan bildirimler incelemeyi geciktirebilir; ek bilgi istenebilir. Bildirimin gönderilmesi, iddianın kendiliğinden doğru veya kesinleşmiş kabul edildiği anlamına gelmez.
+
+# 9. Bildirimlerin incelenmesi ve uygulanabilecek önlemler
+Bildirim; iddia edilen hak, sunulan belgeler, bildirilen kesin kaynak ve Bozkurt IPTV Player’ın fiili teknik kontrol alanı dikkate alınarak incelenir. Gerekli hâllerde ek bilgi veya hak sahipliği ya da yetki belgesi istenebilir. Yeterince belirli bir bildirimin incelenmesi sırasında, bildirilen adresle sınırlı olarak ve yalnızca yetkili yönetici tarafından, sunucudaki lisans ve destek kayıtlarında eşleştirme yapılabilir. Bu işlem, kullanıcıların kataloglarının genel veya sürekli biçimde izlenmesi amacıyla kullanılmaz.
+
+İddianın güvenilirliği, ağırlığı, tekrarı ve mevcut teknik imkânlara göre Bozkurt IPTV Player:
+- kullanıcıyı uyarabilir;
+- kullanıcıdan kaynağa ve kullanıma ilişkin lisans veya yetki belgesi isteyebilir;
+- ilgili cihazın deneme veya Premium lisansını süresiz olarak askıya alabilir ya da sonlandırabilir;
+- kendi oluşturduğu veya doğrudan kontrol ettiği bir uygulama unsurunu sonraki güncellemede düzeltebilir, değiştirebilir ya da kaldırabilir;
+- uygulanabilir bir mahkeme, idari makam veya yetkili kamu kurumu kararına, yürürlükteki hukukun gerektirdiği ölçüde uyabilir.
+
+Askıya alma, elle kaldırılıncaya kadar devam eder ve sebebi kullanıcıya bildirilir. Bu işlem yalnızca Bozkurt IPTV Player’ın lisans hizmetine erişimi durdurur. Medya kullanıcının üçüncü taraf kaynağından doğrudan cihaza geldiği için Bozkurt IPTV Player, harici kaynak sunucudaki içeriği silemez, yayını internet genelinde durduramaz veya cihazda daha önce saklanmış yerel bir kaynağın kullanımını teknik olarak her durumda sona erdiremez.
+
+Şikâyet edilen içerik üçüncü taraf bir sunucuda barındırılıyor veya oradan yayımlanıyorsa, kalıcı kaldırma talebinin gerçek içerik, yayın veya barındırma sağlayıcısına da yöneltilmesi gerekebilir. Bozkurt IPTV Player yalnızca kendi hizmeti ve kontrol alanı içinde ölçülü işlem uygulayabilir.
+
+Bir bildirimin incelenmesi veya önlem alınması, Bozkurt IPTV Player’ın ihlali, kusuru ya da hukuki sorumluluğu kabul ettiği anlamına gelmez.
+
+# 10. Kullanıcının itiraz yolu ve tekrarlanan ihlaller
+Telif bildirimi nedeniyle lisansı askıya alınan kullanıcı, akincilartechnology@gmail.com adresine e-posta göndererek veya Telegram üzerinden (@giyotinX) itiraz edebilir. İtirazda şunlar bulunmalıdır:
+- kullanıcının adı ve iletişim bilgisi (e-posta veya Telegram kullanıcı adı) ile cihaz kimliği;
+- mümkünse ilgili bildirim veya işlem referansı;
+- bildirilen kaynak veya unsurun açıklaması;
+- kaynağa ve ilgili kullanıma ilişkin lisans, abonelik, izin veya diğer hukuki dayanak;
+- işlemin neden hata ya da yanlış tanımlama sonucu olduğuna ilişkin açıklama;
+- bilgilerin doğru olduğuna ilişkin beyan.
+
+Bozkurt IPTV Player, itirazı ve mevcut belgeleri değerlendirerek askıyı sürdürebilir veya elle kaldırabilir. Güvenilir biçimde belirlenen ağır ya da tekrarlanan ihlallerde ilgili cihazın lisansı süresiz askıda tutulabilir.
+
+# 11. Kötüye kullanım ve bilgi paylaşımı
+Telif bildirim ve itiraz süreçleri; kullanıcıyı taciz etmek, hukuka uygun kullanımı engellemek, ticari bir anlaşmazlıkta baskı kurmak veya ilgisiz kişisel verilere erişmek amacıyla kullanılamaz. Bilerek yanlış veya yanıltıcı bildirimde bulunan kişi, yürürlükteki hukuk uyarınca doğabilecek sonuçlardan sorumlu olabilir.
+
+Bildirim ve itiraz kapsamında alınan bilgiler; talebi incelemek, taraflarla iletişim kurmak, kötüye kullanımı önlemek ve hukuki yükümlülükleri yerine getirmek amacıyla işlenebilir. Bilgiler yalnızca hukuken gerekli ve ölçülü olduğu ölçüde ilgili kullanıcı, teknik veya hukuki hizmet sağlayıcı ya da yetkili makamlarla paylaşılabilir. Ayrıntılar Gizlilik Politikası ve KVKK Aydınlatma Metninde açıklanır.
+
+# 12. Bozkurt IPTV Player’a ait haklar ve üçüncü taraf yazılımlar
+Bozkurt IPTV Player’ın Tolga Vural tarafından oluşturulan kaynak kodu, özgün kullanıcı arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf açık kaynak bileşenler, sistem simgeleri, yazı tipleri, markalar, içerikler ve meta veri görselleri bu sahiplik beyanının dışındadır.
+
+Uygulamada kullanılan açık kaynak bileşenler kendi lisans koşullarına tabidir; ilgili lisans ve kaynak bilgileri Uygulamadaki ilgili bölümde sunulur. Bu Politika, açık kaynak lisanslarının kullanıcıya tanıdığı hakları daraltmaz.
+
+Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player, Telegram ve adı geçen diğer üçüncü taraf marka ve hizmet adları ilgili sahiplerinin markalarıdır. Bunların anılması, söz konusu kuruluşların Bozkurt IPTV Player’ı desteklediği, onayladığı veya onunla ortaklık kurduğu anlamına gelmez.
+
+# 13. Değişiklikler, emredici hukuk ve iletişim
+Bu Politika; mevzuat, üçüncü taraf hizmet şartları veya Uygulamanın teknik işleyişindeki değişiklikler nedeniyle güncellenebilir. Güncel sürüm Uygulama içinde yayımlanır ve sürüm tarihiyle belirtilir.
+
+Bu Politikadaki hiçbir hüküm, yürürlükteki emredici hukuk uyarınca sınırlandırılamayan bir hakkı veya sorumluluğu ortadan kaldırmaz. Bozkurt IPTV Player’ın hukuki statüsü ve sorumluluğu, yalnızca bu metindeki bir nitelemeye göre değil, hizmetin fiili teknik işleyişi ve uygulanabilir hukuk çerçevesinde belirlenir.
+
+Telif hakkı bildirimleri, kullanıcı itirazları ve destek: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX
+© 2026 Bozkurt IPTV Player. Özgün yazılım ve marka unsurları üzerindeki haklar saklıdır. Üçüncü taraf eser, marka ve açık kaynak hakları ilgili hak sahiplerine ve lisans koşullarına tabidir.''',
+    r'''BOZKURT IPTV PLAYER COPYRIGHT AND CONTENT POLICY
+
+Version: 2026.12.20-4
+Last updated and effective: 20 December 2026
+Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
+Copyright notices and support: akincilartechnology@gmail.com
+
+# Short copyright notice
+Bozkurt IPTV Player is only an independent media player. The App is delivered empty; it does not offer, sell, recommend or promote any channel, live broadcast, movie, series, video, audio, playlist, IPTV subscription, broadcast account, server information or content provider.
+
+The content displayed and played in the App comes from a third-party source that the user adds of their own free will. Media flows directly between that source and the user’s device; Bozkurt IPTV Player servers do not host, publish, retransmit or distribute playable media. A Premium purchase only unlocks software features and includes no content or broadcast subscription.
+
+The user accepts that they hold the rights, licenses and permissions needed to access the source they add and the content they play, and that they will comply with the source’s terms and applicable law. Channel names, works, logos, posters, images, program information and trademarks belong to their respective rights holders. Their technical display in the App does not mean there is any sponsorship, endorsement, license or partnership between Bozkurt IPTV Player and the rights holder.
+
+Rights holder notices must be sent to akincilartechnology@gmail.com with the information described in the detailed policy below.
+
+# 1. Purpose and scope
+This Copyright and Content Policy (“Policy”) applies to the Android TV, Android phone and Android tablet versions of the Bozkurt IPTV Player application developed and operated by Tolga Vural, and to the related trial, Premium and support services.
+
+The purpose of the Policy is to state clearly that Bozkurt IPTV Player is only a technical media player, how third-party media sources relate to the App, users’ obligations to use it lawfully, and how rights holders can submit notices.
+
+This Policy should be read together with the Terms of Use, the Privacy Policy and the Data Protection Notice (KVKK). Details on the processing of personal data are the subject of the Privacy Policy and the Data Protection Notice, not of this Policy.
+
+# 2. Nature of the service: an independent media player with no content
+Bozkurt IPTV Player is technical software that helps users organize and play their own media sources which they have the lawful right to access and use. The App is empty on first installation and does not create a playable catalog until the user adds their own source details.
+
+Bozkurt IPTV Player:
+- does not provide channels, live broadcasts, movies, series, video, audio or any other playable audiovisual content;
+- does not maintain ready-made playlists, a shared catalog or a public content library;
+- does not sell, rent or allocate IPTV subscriptions, broadcast packages, portals, M3U links, Xtream accounts, server addresses, usernames, passwords or any other source access;
+- does not list, rank, recommend, endorse or promote third-party IPTV or content providers, and offers no sales or referral links to them;
+- does not acquire content licenses on behalf of users and makes no claim of ownership or license over third-party content;
+- does not open users’ private sources to other users or enable sharing of sources between users.
+
+Shelves, categories and featured areas on the home screen are only a presentation built on the device from the catalog of the source the user added. They are not a shared content catalog provided by Bozkurt IPTV Player.
+
+A Premium or similar paid purchase for Bozkurt IPTV Player gives access to software features only. The payment does not include channels, broadcasts, movies, series, IPTV services or third-party subscriptions. Selling Premium through Telegram does not mean the operator sells IPTV or content.
+
+# 3. Separation of the media stream from the license server
+The media chosen by the user is delivered directly from the third-party source server added by the user to the user’s device. The license, proxy and update server of Bozkurt IPTV Player does not sit in the media path; it does not host, cache, convert, route through a proxy, rebroadcast or distribute playable media files to other users.
+
+Your lists, IPTV account details, profiles, favorites and watch history are kept only on your device and are not sent to our servers. The limited data processed on the server side (device identifier, trial and Premium status, optional movie/series information and AI requests) is described in the Privacy Policy. The short descriptions in this section do not replace the full data inventory in the Privacy Policy.
+
+# 4. Catalog from the user’s source and third-party image and trailer sources
+Channel names and logos, movie and series records, the program guide (EPG) and the main catalog information come from the source the user added. Bozkurt IPTV Player does not provide its own EPG service or channel logo catalog. Subtitles are limited to the subtitle tracks contained in the played media itself; the App does not fetch content from an external subtitle service.
+
+When a poster, synopsis, cast or credits are missing from the user’s source, the App may use Cinemeta (Stremio), TMDB (through the Bozkurt IPTV Player server) and, for cast photos, Wikipedia, solely to complete the catalog view. These queries:
+- are not made without an active user list and a related content context;
+- keep the resulting images and limited metadata only in the device cache;
+- do not provide any playable movie, episode, channel or broadcast.
+
+Images may be reduced only for technical performance while keeping the aspect ratio; watermarks or ownership marks are not removed. Source, license and link information for these services is shown in the Image Sources section of the App. It is not claimed that these services, or the works and people in the images, support or endorse Bozkurt IPTV Player. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+If your source reports a trailer link or you press the trailer button, the trailer opens via YouTube in the YouTube app on your device or in a browser. Bozkurt IPTV Player does not download, copy or stream the trailer from its own server; the YouTube Terms of Service apply to trailer playback.
+
+# 5. The user’s declarations and obligations
+By ticking the declaration on the App’s consent screen, adding a source, or playing content through the App, the user declares and undertakes that:
+- they are legally and contractually authorized to access the source and to play the content in it as intended;
+- where required, they have obtained a valid subscription, license or permission from the rights holder, broadcaster or service provider;
+- their use of the source and the content does not infringe copyright, related rights, broadcasting rights, trademarks, contracts, regional access rules or any other third-party right;
+- they have not obtained, shared or allowed others to use access credentials in violation of the law or the provider’s terms;
+- they will comply with the source’s terms of use and the legislation applicable where they are;
+- in the event of a dispute, they will provide reasonable documents showing their authority to access and use.
+
+That Bozkurt IPTV Player can technically play an address does not mean it has verified that the address is lawful or that it grants the user the right to use that content. The user’s acceptance also does not make an unlawful source lawful.
+
+Bozkurt IPTV Player may not be used to find or encourage pirated sources, gain unauthorized access, bypass technical protection, or copy, retransmit, communicate to the public, share or distribute content without permission.
+
+# 6. Recording, downloading, circumvention, sharing and external playback
+Bozkurt IPTV Player:
+- does not offer live broadcast recording, DVR or time-shift recording;
+- does not offer offline download of movies, series or live broadcasts;
+- does not provide catch-up or past broadcast archive services;
+- does not break or bypass DRM, broadcast encryption, regional locks, session verification or any other access control of the provider;
+- does not offer any function to send the user’s list or media to another user, share it by invitation or publish it in a shared catalog.
+
+If the user wishes, they can open the playback address in an external player of their choice (for example VLC or MX Player). This starts only on the user’s command; the address is passed directly from the device to that app and does not go through Bozkurt IPTV Player servers. The “Upload list from phone (QR)” feature is only for transferring list details between your own devices on the same local network; it does not transfer media and cannot be used to share content.
+
+The user must also hold the necessary rights and permissions for the screen on which they show the content and for the environment they are in. Use of the App in public or commercial display environments is not covered by the individual license.
+
+# 7. No prior review and rights ownership
+The source added by the user is private and is not open to other users. Bozkurt IPTV Player does not review the content catalog of sources daily, does not verify in advance the license chain of every work in a source, and does not monitor live which content users play; lists are in any case not sent to our servers.
+
+This technical limitation does not mean that rights holder notices will be disregarded. Bozkurt IPTV Player reviews sufficiently specific and verifiable notices to the extent of its own technical and legal sphere of control.
+
+Rights in channels, programs, movies, series, characters, people, logos, posters, photographs, trademarks, trade names and other third-party elements seen in the App belong to their respective rights holders. Their technical display does not mean there is any sponsorship, endorsement, representation, license, partnership or commercial connection between Bozkurt IPTV Player and a rights holder, broadcaster, channel, studio, platform or source provider.
+
+# 8. Copyright notices for rights holders
+If you believe your copyright or related rights are being infringed within the technical sphere of control of Bozkurt IPTV Player, you can open the ready-made e-mail template with the button at the very bottom of this page, or write directly to akincilartechnology@gmail.com. The subject line should read “Copyright Notice — Bozkurt IPTV Player” and the notice must include the following information:
+1. The name or title of the rights holder and the name of the person submitting the notice, with a current e-mail address and other contact details.
+2. If the notice is made on behalf of the rights holder, a document of representation or authority.
+3. A clear description of the work or right claimed to be infringed and, if possible, records, licenses or other documents supporting ownership.
+4. Precise location information enabling the complained-of element to be found: the full URL, the domain name or address of the source or server, the relevant source reference in the App, a screenshot and, if possible, date and time. A general channel, movie, series or brand name alone may not be enough for review.
+5. A statement of good-faith belief that the complained-of use is not authorized by the rights holder, its authorized representative or applicable law.
+6. A statement that the information in the notice is accurate and complete and that the sender is the rights holder or is authorized to act on its behalf.
+7. The physical or electronic signature of the sender.
+
+Do not send passwords, full access keys, payment information or personal data not needed to review the notice by e-mail. If additional technical information is needed, an appropriate method will be communicated separately.
+
+Incomplete, unclear or unverifiable notices may delay review; additional information may be requested. Sending a notice does not mean the claim is automatically accepted as true or final.
+
+# 9. Review of notices and measures that may be applied
+A notice is reviewed taking into account the claimed right, the documents provided, the precise source reported and the actual technical sphere of control of Bozkurt IPTV Player. Additional information or proof of ownership or authority may be requested where necessary. When reviewing a sufficiently specific notice, matching may be carried out in the server’s license and support records, limited to the reported address and only by the authorized administrator. This is not used to monitor users’ catalogs generally or continuously.
+
+Depending on the credibility, seriousness and repetition of the claim and the available technical means, Bozkurt IPTV Player may:
+- warn the user;
+- ask the user for a license or authorization document for the source and the use;
+- suspend or terminate indefinitely the trial or Premium license of the relevant device;
+- correct, change or remove, in a later update, an App element it created or directly controls;
+- comply with a decision of an applicable court, administrative authority or competent public body to the extent required by applicable law.
+
+A suspension continues until manually lifted and its reason is communicated to the user. This only stops access to the Bozkurt IPTV Player license service. Because media comes directly from the user’s third-party source to the device, Bozkurt IPTV Player cannot delete content on an external source server, stop a broadcast across the internet, or in every case technically end use of a local source previously stored on the device.
+
+If the complained-of content is hosted or published on a third-party server, a request for permanent removal may also need to be directed to the actual content, broadcast or hosting provider. Bozkurt IPTV Player can apply proportionate measures only within its own service and sphere of control.
+
+Review of a notice or taking of a measure does not mean Bozkurt IPTV Player accepts infringement, fault or legal liability.
+
+# 10. The user’s right to object and repeated violations
+A user whose license has been suspended due to a copyright notice can object by sending an e-mail to akincilartechnology@gmail.com or via Telegram (@giyotinX). The objection should include:
+- the user’s name and contact details (e-mail or Telegram username) and device ID;
+- if possible, the related notice or case reference;
+- a description of the reported source or element;
+- the license, subscription, permission or other legal basis for the source and the use;
+- an explanation of why the measure resulted from an error or misidentification;
+- a statement that the information is accurate.
+
+Bozkurt IPTV Player may maintain or manually lift the suspension after evaluating the objection and available documents. In cases of serious or repeated infringement reliably established, the license of the relevant device may be kept suspended indefinitely.
+
+# 11. Abuse and information sharing
+Copyright notice and objection processes may not be used to harass users, prevent lawful use, apply pressure in a commercial dispute or access unrelated personal data. A person who knowingly submits a false or misleading notice may be liable for the consequences that arise under applicable law.
+
+Information received within notices and objections may be processed to review the request, communicate with the parties, prevent abuse and fulfil legal obligations. The information may be shared with the relevant user, technical or legal service providers or competent authorities only to the extent legally required and proportionate. Details are explained in the Privacy Policy and the Data Protection Notice.
+
+# 12. Rights belonging to Bozkurt IPTV Player and third-party software
+The rights in the source code, original user interface, logo and texts of Bozkurt IPTV Player created by Tolga Vural belong to the operator. Third-party open source components, system icons, fonts, trademarks, content and metadata images are outside this ownership statement.
+
+Open source components used in the App are subject to their own license terms; the relevant license and source information is provided in the relevant section of the App. This Policy does not narrow the rights that open source licenses grant to users.
+
+Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player, Telegram and other third-party brand and service names mentioned are trademarks of their respective owners. Mentioning them does not mean those organizations support, endorse or partner with Bozkurt IPTV Player.
+
+# 13. Changes, mandatory law and contact
+This Policy may be updated because of changes in legislation, third-party service terms or the technical operation of the App. The current version is published in the App and is indicated by its version date.
+
+No provision of this Policy removes a right or liability that cannot be limited under applicable mandatory law. The legal status and responsibility of Bozkurt IPTV Player is determined not only by a characterization in this text but by the actual technical operation of the service and within the framework of applicable law.
+
+Copyright notices, user objections and support: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX
+© 2026 Bozkurt IPTV Player. Rights in the original software and brand elements are reserved. Third-party works, trademarks and open source rights are subject to their respective rights holders and license terms.''',
   ),
   'gorseller': _LegalDoc(
     'Görsel Kaynakları',
@@ -1816,6 +2096,43 @@ class _LegalDocScreenState extends State<LegalDocScreen> {
     super.dispose();
   }
 
+  // Telif sayfasının altındaki düğme: hazır şablonla e-posta uygulamasını açar.
+  Future<void> _mail() async {
+    const to = 'akincilartechnology@gmail.com';
+    final subject = isEn
+        ? 'Copyright Notice — Bozkurt IPTV Player'
+        : 'Telif Hakkı Bildirimi — Bozkurt IPTV Player';
+    final body = isEn
+        ? 'Hello,\n\nI am submitting a copyright notice regarding Bozkurt IPTV Player.\n\n'
+            '1. Rights holder (name/title) and sender (name, e-mail, other contact details):\n\n'
+            '2. Authority/representation document (if sent on behalf of the rights holder):\n\n'
+            '3. Work or right claimed to be infringed (with supporting records or licenses if possible):\n\n'
+            '4. Exact location of the complained-of element (full URL, source/server address, source reference in the App, screenshot, date/time):\n\n'
+            '5. Good-faith statement that the use is not authorized by the rights holder, its representative or the law:\n\n'
+            '6. Statement that the information is accurate and complete and that I am the rights holder or authorized to act on its behalf:\n\n'
+            '7. Signature (name and surname):\n'
+        : 'Merhaba,\n\nBozkurt IPTV Player ile ilgili bir telif hakkı bildirimi iletiyorum.\n\n'
+            '1. Hak sahibi (ad/unvan) ve bildirimi yapan kişi (ad, e-posta, diğer iletişim bilgileri):\n\n'
+            '2. Yetki/temsil belgesi (hak sahibi adına gönderiliyorsa):\n\n'
+            '3. İhlal edildiği ileri sürülen eser veya hak (mümkünse hak sahipliğini destekleyen kayıt veya lisanslar):\n\n'
+            '4. Şikâyet edilen unsurun kesin konumu (tam URL, kaynak/sunucu adresi, Uygulamadaki kaynak referansı, ekran görüntüsü, tarih-saat):\n\n'
+            '5. Kullanımın hak sahibi, temsilcisi veya hukuk tarafından izin verilmediğine iyi niyetle inandığıma dair beyan:\n\n'
+            '6. Bilgilerin doğru ve eksiksiz olduğuna, hak sahibi olduğuma veya hak sahibi adına hareket etmeye yetkili olduğuma dair beyan:\n\n'
+            '7. İmza (ad soyad):\n';
+    final uri =
+        'mailto:$to?subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}';
+    try {
+      await AndroidIntent(action: 'action_sendto', data: uri).launch();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: fm.Text(isEn
+            ? 'No e-mail app found. Please write to $to'
+            : 'E-posta uygulaması bulunamadı. Lütfen $to adresine yazın'),
+      ));
+    }
+  }
+
   void _toTop() {
     if (!_sc.hasClients) return;
     _sc.animateTo(0,
@@ -1849,6 +2166,14 @@ class _LegalDocScreenState extends State<LegalDocScreen> {
     }
     if (k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.channelUp) {
       _by(-vp * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (widget.page == 'telif' &&
+        (k == LogicalKeyboardKey.select ||
+            k == LogicalKeyboardKey.enter ||
+            k == LogicalKeyboardKey.numpadEnter ||
+            k == LogicalKeyboardKey.gameButtonA)) {
+      _mail();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.home) {
@@ -1908,7 +2233,48 @@ class _LegalDocScreenState extends State<LegalDocScreen> {
                   child: ListView(
                     controller: _sc,
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
-                    children: widgets,
+                    children: [
+                      ...widgets,
+                      if (widget.page == 'telif') ...[
+                        const SizedBox(height: 22),
+                        fm.Text(
+                          en
+                              ? 'If you are a rights holder, you can send your notice with the button below.'
+                              : 'Hak sahibiyseniz bildiriminizi aşağıdaki düğmeyle iletebilirsiniz.',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 14, height: 1.5),
+                        ),
+                        const SizedBox(height: 12),
+                        _GateCard(
+                          onTap: _mail,
+                          center: true,
+                          fill: const Color(0xFFF1F4FA),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.mail_outline_rounded,
+                                  color: Color(0xFF0A0D14), size: 22),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: fm.Text(
+                                    en
+                                        ? 'Send Copyright Notice by E-mail'
+                                        : 'Telif Bildirimi Gönder (E-posta)',
+                                    style: const TextStyle(
+                                        color: Color(0xFF0A0D14),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        fm.Text('akincilartechnology@gmail.com',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 12)),
+                      ],
+                    ],
                   ),
                 ),
               ),
