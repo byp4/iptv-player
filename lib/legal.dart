@@ -40,241 +40,390 @@ class _LegalGateState extends State<LegalGate> {
     if (mounted) setState(() => _ok = true);
   }
 
-  Widget _doc(BuildContext context, String label, String page,
-          {bool autofocus = false}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: _GateCard(
-          autofocus: autofocus,
-          dense: true,
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => LegalDocScreen(page: page))),
-          child: Row(
-            children: [
-              const Icon(Icons.description_outlined,
-                  color: Color(0xFFE3E8F1), size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: fm.Text(label,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-              ),
-              const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFFC3CCDB), size: 24),
-            ],
-          ),
+  static const Color _kText = Color(0xFFEAF1FF);
+
+  Widget _doc(BuildContext context, String label, String page, TablerGlyph icon,
+          {bool autofocus = false, double? h}) =>
+      _LegalCard(
+        autofocus: autofocus,
+        height: h,
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => LegalDocScreen(page: page))),
+        child: Row(
+          children: [
+            TablerIcon(icon, size: 28, color: const Color(0xFFE6EEFF)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: fm.Text(label,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600)),
+            ),
+            TablerIcon(TablerGlyphs.chevronRight,
+                size: 24, color: const Color(0xFFD0DCF5)),
+          ],
         ),
       );
 
-  Widget _check(String text, bool value, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: _GateCard(
-          dense: true,
-          onTap: onTap,
-          child: Row(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: value ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                      color: value ? Colors.white : const Color(0x99FFFFFF),
-                      width: 2),
-                ),
-                child: value
-                    ? const Icon(Icons.check_rounded,
-                        size: 18, color: Color(0xFF0A0D14))
-                    : null,
+  Widget _check(String text, bool value, VoidCallback onTap, {double? h}) =>
+      _LegalCard(
+        height: h,
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: value ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: value ? Colors.white : const Color(0xE6FFFFFF),
+                    width: 2),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: fm.Text(text,
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: 14, height: 1.3)),
-              ),
-            ],
-          ),
+              child: value
+                  ? const Icon(Icons.check_rounded,
+                      size: 22, color: Color(0xFF0A2A7A))
+                  : null,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: fm.Text(text,
+                  style: const TextStyle(
+                      color: _kText, fontSize: 15.5, height: 1.3)),
+            ),
+          ],
         ),
       );
 
-  // Onay ekranı TEK ekrana sığar, kaydırma yok: geniş ekranda (TV/tablet) iki sütun
-  // (solda belgeler, sağda onaylar ve düğmeler), dar ekranda tek sütun. İçerik yine de
-  // sığmazsa FittedBox küçülterek sığdırır; böylece hiçbir cihazda kaydırma gerekmez.
+  // Ekran birebir tasarım görseline göre: koyu lacivert zemin (legal_bg.webp), üstte
+  // parlayan kalkan ikonlu başlık, solda belgeler, sağda onaylar ve düğmeler.
+  // Tek ekrana sığar, kaydırma yok: geniş ekranda iki sütun, dar ekranda tek sütun.
+  // İçerik yine de sığmazsa FittedBox küçülterek sığdırır.
   @override
   Widget build(BuildContext context) {
     if (_ok == true) return widget.child;
     if (_ok == null) {
-      return const Scaffold(backgroundColor: Color(0xFF0A0D14));
+      return const Scaffold(backgroundColor: Color(0xFF020816));
     }
     String t(String tr, String en) => isEn ? en : tr;
     final can = _terms && _resp;
 
-    final header = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    final header = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0x26FFFFFF),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0x4DFFFFFF)),
-              ),
-              child: const Icon(Icons.info_outline_rounded,
-                  color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: fm.Text(
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: const Color(0x1F2E8BFF),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF2E8BFF), width: 2),
+            boxShadow: const [
+              BoxShadow(color: Color(0x992E8BFF), blurRadius: 18),
+            ],
+          ),
+          child: Center(
+            child: TablerIcon(TablerGlyphs.shieldCheck,
+                size: 32, color: const Color(0xFFD6E8FF)),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Container(width: 2, height: 52, color: const Color(0x66FFFFFF)),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              fm.Text(
                 t('Yasal Bilgilendirme ve Kullanıcı Sorumluluğu',
                     'Legal Notice and User Responsibility'),
                 style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800),
+                    fontSize: 27,
+                    fontWeight: FontWeight.w600),
               ),
-            ),
+              const SizedBox(height: 6),
+              fm.Text(
+                t('Bozkurt IPTV Player yalnızca bir medya oynatıcısıdır. İçerik sağlamaz.\nDevam etmeden önce aşağıdaki metinleri okuyun.',
+                    'Bozkurt IPTV Player is only a media player and provides no content.\nPlease read the documents below before continuing.'),
+                style: const TextStyle(
+                    color: Color(0xFFA9C2F2), fontSize: 15.5, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    List<Widget> docs(double? h, double gap) => [
+          _doc(context, t('Kullanım Koşulları', 'Terms of Use'), 'kosullar',
+              TablerGlyphs.fileText,
+              autofocus: true, h: h),
+          SizedBox(height: gap),
+          _doc(context, t('Gizlilik Politikası', 'Privacy Policy'), 'gizlilik',
+              TablerGlyphs.shield,
+              h: h),
+          SizedBox(height: gap),
+          _doc(context, t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
+              'kvkk', TablerGlyphs.chartBar,
+              h: h),
+          SizedBox(height: gap),
+          _doc(
+              context,
+              t('Abonelik İptal ve İade Politikası',
+                  'Cancellation and Refund Policy'),
+              'iade',
+              TablerGlyphs.scale,
+              h: h),
+          SizedBox(height: gap),
+          _doc(
+              context,
+              t('Telif Hakkı ve İçerik Politikası',
+                  'Copyright and Content Policy'),
+              'telif',
+              TablerGlyphs.mail,
+              h: h),
+        ];
+
+    Widget checks(double? h, double gap) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _check(
+                t('Kullanım Koşullarını ve Gizlilik Politikasını okudum ve kabul ediyorum.',
+                    'I have read and accept the Terms of Use and Privacy Policy.'),
+                _terms,
+                () => setState(() => _terms = !_terms),
+                h: h),
+            SizedBox(height: gap),
+            _check(
+                t('Eriştiğim IPTV listelerinden, adreslerden ve içerikten sorumlu olduğumu anlıyorum.',
+                    'I understand that I am responsible for the IPTV lists, URLs and content I access.'),
+                _resp,
+                () => setState(() => _resp = !_resp),
+                h: h),
           ],
-        ),
-        const SizedBox(height: 8),
-        fm.Text(
-          t('Bozkurt IPTV Player yalnızca bir medya oynatıcıdır, içerik sağlamaz. Devam etmeden önce aşağıdaki metinleri okuyun.',
-              'Bozkurt IPTV Player is only a media player and provides no content. Please read the documents below before continuing.'),
-          style: const TextStyle(
-              color: Color(0xFFC3CCDB), fontSize: 14, height: 1.35),
-        ),
-        const SizedBox(height: 14),
-      ],
-    );
+        );
 
-    final docs = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _doc(context, t('Kullanım Koşulları', 'Terms of Use'), 'kosullar',
-            autofocus: true),
-        _doc(context, t('Gizlilik Politikası', 'Privacy Policy'), 'gizlilik'),
-        _doc(context, t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
-            'kvkk'),
-        _doc(
-            context,
-            t('Abonelik İptal ve İade Politikası',
-                'Cancellation and Refund Policy'),
-            'iade'),
-        _doc(
-            context,
-            t('Telif Hakkı ve İçerik Politikası',
-                'Copyright and Content Policy'),
-            'telif'),
-      ],
-    );
-
-    final checks = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _check(
-            t('Kullanım Koşullarını ve Gizlilik Politikasını okudum ve kabul ediyorum.',
-                'I have read and accept the Terms of Use and Privacy Policy.'),
-            _terms,
-            () => setState(() => _terms = !_terms)),
-        _check(
-            t('Eriştiğim IPTV listelerinden, adreslerden ve içerikten sorumlu olduğumu anlıyorum.',
-                'I understand that I am responsible for the IPTV lists, URLs and content I access.'),
-            _resp,
-            () => setState(() => _resp = !_resp)),
-      ],
-    );
-
-    final decline = _GateCard(
-      onTap: () => SystemNavigator.pop(),
-      center: true,
-      dense: true,
-      child: fm.Text(t('Reddet ve Çık', 'Decline and Exit'),
-          style: const TextStyle(
-              color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-    );
-    final accept = _GateCard(
-      onTap: can ? _accept : null,
-      center: true,
-      dense: true,
-      fill: can ? const Color(0xFFF1F4FA) : const Color(0x33FFFFFF),
-      child: fm.Text(t('Kabul Et ve Devam Et', 'Accept and Continue'),
-          style: TextStyle(
-              color: can ? const Color(0xFF0A0D14) : const Color(0x88FFFFFF),
-              fontSize: 15,
-              fontWeight: FontWeight.w800)),
-    );
+    Widget decline(double? h) => _LegalCard(
+          onTap: () => SystemNavigator.pop(),
+          height: h,
+          center: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TablerIcon(TablerGlyphs.circleX, size: 30, color: Colors.white),
+              const SizedBox(width: 12),
+              Flexible(
+                child: fm.Text(t('Reddet ve Çık', 'Decline and Exit'),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        );
+    Widget accept(double? h) => Opacity(
+          opacity: can ? 1 : 0.55,
+          child: _LegalCard(
+            onTap: can ? _accept : null,
+            height: h,
+            center: true,
+            primary: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TablerIcon(TablerGlyphs.circleCheck,
+                    size: 30, color: Colors.white),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: fm.Text(t('Kabul Et ve Devam Et', 'Accept and Continue'),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+        );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0D14),
-      body: GlassBackdrop(
-        child: SafeArea(
-          child: LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 720;
-            final maxW = c.maxWidth > 1100 ? 1100.0 : c.maxWidth;
-            final w = maxW - 40;
-            final Widget body = wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        flex: 11,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+      backgroundColor: const Color(0xFF020816),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const RepaintBoundary(
+            child: Image(
+              image: ResizeImage(AssetImage('assets/Gen/legal_bg.webp'),
+                  width: 1280),
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
+              errorBuilder: _legalBgFallback,
+            ),
+          ),
+          SafeArea(
+            child: LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth >= 720;
+              final maxW = c.maxWidth > 1100 ? 1100.0 : c.maxWidth;
+              final w = maxW - 56;
+              final Widget body = wide
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        const SizedBox(height: 26),
+                        Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [header, docs],
-                        ),
-                      ),
-                      const SizedBox(width: 28),
-                      Expanded(
-                        flex: 9,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            checks,
-                            const SizedBox(height: 6),
-                            accept,
-                            const SizedBox(height: 10),
-                            decline,
+                            Expanded(
+                              flex: 47,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: docs(64, 7.5),
+                              ),
+                            ),
+                            const SizedBox(width: 30),
+                            Expanded(
+                              flex: 54,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  checks(84, 8),
+                                  const SizedBox(height: 12),
+                                  accept(76),
+                                  const SizedBox(height: 10),
+                                  decline(76),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      docs,
-                      const SizedBox(height: 4),
-                      checks,
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Expanded(flex: 2, child: decline),
-                          const SizedBox(width: 12),
-                          Expanded(flex: 3, child: accept),
-                        ],
-                      ),
-                    ],
-                  );
-            return Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: SizedBox(width: w, child: body),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        const SizedBox(height: 16),
+                        ...docs(null, 8),
+                        const SizedBox(height: 10),
+                        checks(null, 8),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(flex: 2, child: decline(null)),
+                            const SizedBox(width: 12),
+                            Expanded(flex: 3, child: accept(null)),
+                          ],
+                        ),
+                      ],
+                    );
+              return Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(width: w, child: body),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _legalBgFallback(BuildContext c, Object e, StackTrace? s) =>
+    const ColoredBox(color: Color(0xFF041033));
+
+// Onay ekranı kartı (tasarım görseli): koyu mavi yarı saydam cam, ince mavi kenarlık;
+// odakta parlak camgöbeği çerçeve + dış parıltı. `primary` = parlak mavi "Kabul Et".
+// Parıltı yalnızca odaktaki kartta ve Kabul düğmesinde çizilir (sabit, animasyonsuz).
+class _LegalCard extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool autofocus;
+  final bool center;
+  final bool primary;
+  final double? height;
+  const _LegalCard({
+    required this.child,
+    required this.onTap,
+    this.autofocus = false,
+    this.center = false,
+    this.primary = false,
+    this.height,
+  });
+  @override
+  State<_LegalCard> createState() => _LegalCardState();
+}
+
+class _LegalCardState extends State<_LegalCard> {
+  bool _f = false;
+  @override
+  Widget build(BuildContext context) {
+    const r = 18.0;
+    final p = widget.primary;
+    final f = _f;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: p ? Alignment.centerLeft : Alignment.topCenter,
+          end: p ? Alignment.centerRight : Alignment.bottomCenter,
+          colors: p
+              ? const [Color(0xFF1B5BFF), Color(0xFF2E9BFF)]
+              : const [Color(0x9418409A), Color(0x940A2161)],
+        ),
+        borderRadius: BorderRadius.circular(r),
+        border: Border.all(
+            color: f
+                ? const Color(0xFF63D0FF)
+                : (p ? const Color(0xFF8CCBFF) : const Color(0x7A5B8CFF)),
+            width: f ? 2.5 : 1.3),
+        boxShadow: (f || p)
+            ? [
+                BoxShadow(
+                    color: f ? const Color(0x992EB4FF) : const Color(0x802E8CFF),
+                    blurRadius: f ? 26 : 22,
+                    spreadRadius: f ? 1 : 0),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          autofocus: widget.autofocus,
+          borderRadius: BorderRadius.circular(r),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          onFocusChange: (v) => setState(() => _f = v),
+          onTap: widget.onTap,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.height ?? 56),
+            child: SizedBox(
+              height: widget.height,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: 20, vertical: widget.height == null ? 12 : 0),
+                child: Align(
+                  alignment:
+                      widget.center ? Alignment.center : Alignment.centerLeft,
+                  child: widget.child,
+                ),
               ),
-            );
-          }),
+            ),
+          ),
         ),
       ),
     );
