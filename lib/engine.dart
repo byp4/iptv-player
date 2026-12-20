@@ -394,13 +394,16 @@ class Media3Engine implements PEngine {
       // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
       // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
       final tv = ListenableBuilder(
-        listenable: Listenable.merge([_isHdr, _hdrTick]),
+        listenable: Listenable.merge([_isHdr, _hdrTick, _vsize]),
         builder: (context, _) {
           final hdr = _isHdr.value || _hdrHint;
           final f = ratio != null ? BoxFit.fill : fit;
           // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
           // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
-          return underlay && ((hdr && !live) || vs == 'surface')
+          // Canlı 4K (2160p, genelde 50 fps, 10-bit HEVC): Flutter Texture yolu bu kutularda
+          // GPU kopyası yüzünden ~7 fps'e düşüyor; SurfaceView (kopyasız) kullanılır.
+          final live4k = live && _vsize.value.height >= 2000;
+          return underlay && ((hdr && !live) || live4k || vs == 'surface')
               ? Media3Underlay(fit: f, size: _vsize)
               : Media3TextureView(
                   key: const ValueKey('m3flutter'), fit: f, size: _vsize);
