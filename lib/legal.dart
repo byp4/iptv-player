@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.20-2';
+const String kLegalVersion = '2026.12.20-3';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -429,99 +429,724 @@ const Map<String, _LegalDoc> _kLegalDocs = {
   'kosullar': _LegalDoc(
     'Kullanım Koşulları',
     'Terms of Use',
-    r'''# 1. Hizmetin tanımı
-Akıncılar IPTV Player (“Uygulama”) bir medya oynatıcıdır. Herhangi bir kanal, film, dizi veya yayın içeriği barındırmaz, sağlamaz, satmaz veya dağıtmaz. Yalnızca kullanıcının kendi eklediği oynatma listelerini (M3U, Xtream, Stalker vb.) ve yayın kaynaklarını oynatır.
+    r'''AKINCILAR MEDIA HUB KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
 
-# 2. Kullanıcının sorumluluğu
-Eklediğiniz liste, adres ve içeriğe erişmek için gerekli yasal haklara sahip olduğunuzdan emin olmak sizin sorumluluğunuzdadır. Uygulamayı yürürlükteki mevzuata aykırı biçimde kullanmamayı kabul edersiniz.
+Sürüm: 2026.12.20-3
+Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
+Destek ve telif bildirimleri: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX
 
-# 3. Deneme ve Premium
-Uygulama belirli bir deneme süresi sunabilir. Deneme sonrasında bazı özellikler Premium gerektirebilir. Premium, cihazınıza tanımlanır ve paket süresince geçerlidir. Fiyat ve paketler uygulama içinde gösterilir.
+# 1. Sözleşmenin kabulü ve kapsamı
+Bu Kullanım Koşulları ve Son Kullanıcı Lisans Sözleşmesi (“Koşullar”), Akıncılar Media Hub uygulamasının (“Uygulama”) Android TV, Android telefon ve Android tablet sürümlerinin ve buna bağlı deneme, Premium ve destek hizmetlerinin (birlikte “Hizmet”) kullanımını düzenler.
 
-# 4. Fikri mülkiyet
-Uygulamanın yazılımı, tasarımı ve markası Akıncılar'a aittir. İzinsiz kopyalanması, çoğaltılması, tersine mühendislik yapılması veya dağıtılması yasaktır. Üçüncü taraf bileşenler kendi lisanslarına tabidir (bkz. Açık Kaynak Lisansları).
+Gizlilik Politikası, KVKK Aydınlatma Metni, Abonelik İptal ve İade Politikası, Hesap ve Veri Silme Politikası ile Telif Hakkı ve İçerik Politikası bu Koşulların tamamlayıcı parçasıdır. Bu belgelerin tamamı Uygulama içinde Ayarlar → Yasal bilgiler bölümünde yayımlanır.
 
-# 5. Hizmetin sürekliliği
-Uygulama “olduğu gibi” sunulur. Kesintisiz veya hatasız çalışacağı garanti edilmez. Özellikler önceden haber verilmeksizin değiştirilebilir veya kaldırılabilir.
+Uygulamanın onay ekranında bu Koşulları onayladığınızda bu Koşulları okuduğunuzu, anladığınızı ve kabul ettiğinizi beyan edersiniz. Onay, kabul ettiğiniz belge sürümüyle birlikte cihazınızda saklanır. Koşulları kabul etmiyorsanız Uygulamaya kaynak eklememeli ve Hizmeti kullanmamalısınız.
 
-# 6. Değişiklikler
-Bu koşullar güncellenebilir. Önemli değişikliklerde uygulama içinde yeniden onayınız istenir.
+Uygulamanın özellikleri cihaz türüne ve işletim sistemi sürümüne göre farklılık gösterebilir. Bu Koşullar yalnızca ilgili cihazda fiilen sunulan özelliklere uygulanır.
 
-# 7. Hizmet sağlayıcı ve iletişim
-Tolga Vural, Küçükçekmece / İstanbul
-Sorularınız için: akincilartechnology@gmail.com''',
-    r'''# 1. The service
-Akıncılar IPTV Player (the “App”) is a media player. It does not host, provide, sell or distribute any channels, movies, series or stream content. It only plays the playlists (M3U, Xtream, Stalker, etc.) and stream sources that you add yourself.
+# 2. Uygulamanın niteliği ve içerik sağlamama ilkesi
+Akıncılar Media Hub yalnızca bağımsız bir medya oynatıcısı ve liste yönetim aracıdır. Uygulama boş olarak sunulur; kullanıcı kendi kaynağını eklemeden oynatılabilir bir içerik kataloğu oluşturmaz.
 
-# 2. Your responsibility
-You are responsible for making sure you have the legal right to access the lists, addresses and content you add. You agree not to use the App in violation of applicable law.
+Akıncılar Media Hub:
+- televizyon kanalı, canlı yayın, radyo, film, dizi, video, ses veya başka bir oynatılabilir içerik sağlamaz, barındırmaz, yayınlamaz ve dağıtmaz;
+- IPTV aboneliği, yayın paketi, M3U listesi, Xtream veya Stalker hesabı, portal, sunucu adresi, kullanıcı adı, parola ya da aktivasyon kodu satmaz, kiralamaz, hediye etmez veya dağıtmaz;
+- hazır oynatma listesi, gizli katalog veya ortak içerik kütüphanesi bulundurmaz;
+- üçüncü taraf IPTV ya da içerik sağlayıcılarını listelemez, önermez, onaylamaz, tanıtmaz, bunlara satış veya referans bağlantısı sunmaz ve bunlarla ortaklık, bayilik ya da komisyon ilişkisi kurmaz;
+- kullanıcı adına içerik lisansı edinmez ve kullanıcının kaynağındaki içerik üzerinde hak iddia etmez;
+- kullanıcının özel listesini veya kaynak bilgilerini başka kullanıcılara açmaz.
 
-# 3. Trial and Premium
-The App may offer a trial period. After the trial, some features may require Premium. Premium is assigned to your device and is valid for the duration of the plan. Prices and plans are shown inside the App.
+Ana ekrandaki raflar, kategoriler ve öne çıkan alanlar yalnızca kullanıcının kendi kaynağındaki kayıtların cihaz üzerinde düzenlenmiş görünümüdür. Premium satın alma yalnızca yazılım özelliklerini açar; kanal, içerik veya üçüncü taraf yayın aboneliği içermez. Premium satışının Telegram üzerinden yapılması, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
-# 4. Intellectual property
-The App's software, design and brand belong to Akıncılar. Copying, reproducing, reverse engineering or distributing it without permission is prohibited. Third-party components are subject to their own licenses (see Open Source Licenses).
+# 3. Teknik çalışma modeli
+Kullanıcının seçtiği medya, kullanıcının eklediği üçüncü taraf kaynaktan doğrudan kullanıcının cihazına iletilir. Akıncılar sunucuları oynatılabilir medya akışını barındırmaz, vekil sunucu (proxy) üzerinden geçirmez, dönüştürmez, önbelleğe almaz, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
 
-# 5. Availability
-The App is provided “as is”. Uninterrupted or error-free operation is not guaranteed. Features may be changed or removed without notice.
+Uygulamayı kullanmak için üyelik veya hesap açmanız gerekmez. Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızda tutulur; cihazlar arasında eşitlenmez.
 
-# 6. Changes
-These terms may be updated. For important changes you will be asked to accept them again inside the App.
+Akıncılar sunucusuyla şu amaçlarla bağlantı kurulur: deneme ve Premium durumunun doğrulanması, film/dizi bilgisi ve yapay zekâ isteklerinin iletilmesi ve güncelleme denetimi. Hangi verilerin işlendiği Gizlilik Politikası ile KVKK Aydınlatma Metninde açıklanır.
 
-# 7. Service provider and contact
-Tolga Vural, Küçükçekmece / Istanbul
-Questions: akincilartechnology@gmail.com''',
+Hiçbir iletim veya saklama yöntemi mutlak güvenlik sağlamaz.
+
+# 4. Kullanıcıya verilen uygulama lisansı
+Bu Koşullara uymanız şartıyla size; Akıncılar Media Hub’ı sahibi olduğunuz veya hukuken kontrol ettiğiniz desteklenen cihazlarda kişisel ve ticari olmayan amaçla kullanmanız için sınırlı, münhasır olmayan, devredilemez, alt lisans verilemez ve geri alınabilir bir kullanım hakkı tanınır. Uygulama satılmaz; yalnızca kullanım hakkı verilir. Bu Koşullarla açıkça tanınanlar dışındaki tüm haklar işletmecide kalır.
+
+Akıncılar Media Hub’ı otel, restoran, işyeri, eğlence mekânı veya başka bir kamusal ya da ticari gösterim ortamında kullanmak bireysel lisansın ve Premium planın kapsamında değildir. Böyle bir kullanım için hem yazılım bakımından işletmecinin yazılı izninin hem de oynatılan içerik bakımından yayın, temsil ve umuma iletim haklarının ayrıca alınması gerekir.
+
+Uygulamadaki açık kaynak bileşenler bakımından ilgili açık kaynak lisansları öncelikle uygulanır. Bu Koşullar, o lisansların kullanıcıya tanıdığı hakları daraltmaz.
+
+# 5. Yaş sınırı
+Premium satın almak ve satın alma/destek yazışması yapmak için 18 yaşını doldurmuş olmanız veya bulunduğunuz ülkede reşit sayılmanız gerekir. Reşit olmayanlar Uygulamayı yalnızca veli veya vasisinin izni ve gözetimiyle, yetişkinin yönettiği cihaz ve profiller üzerinden kullanabilir. Uygulama çocuklara yönelik değildir.
+
+# 6. Deneme ve Premium
+Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir. Deneme süresi bittiğinde Premium yoksa Uygulama kilitlenir ve Premium ekranı gösterilir.
+
+Premium; aylık, yıllık veya tek seferlik ödemeyle “ömür boyu” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Ömür boyu plan, Akıncılar Media Hub’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
+
+Deneme ve Premium hakkı, hesaba değil cihaza tanımlanır. Cihaz, Android kimliğinden türetilen bir tanımlayıcıyla (Premium ekranında ve satın alma mesajında “cihaz kimliği” olarak görünür) tanınır. Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Premium hakkı yalnızca satın alma sırasında bildirilen cihaz için geçerlidir; başka bir cihaza aktarılması için işletmeciyle iletişime geçilmelidir.
+
+Premium satın alma, Uygulamada Telegram üzerinden yapılır; Uygulama içinde kart bilgisi alınmaz. Ödeme sonrası aktivasyon birkaç dakika sürebilir. Aktivasyon yapılmazsa veya hatalı ödeme yapılırsa Abonelik İptal ve İade Politikası uygulanır.
+
+Premium durumu, Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Sunucuyla en son başarılı doğrulamadan sonra internet bağlantısı yoksa Premium sınırlı bir süre (şu an 7 gün) çevrimdışı çalışır; bu süre dolarsa internete bağlanıp yeniden doğrulama yapmanız gerekir.
+
+Premium kapsamındaki özellikler zaman içinde geliştirilebilir veya değiştirilebilir. Ödemesi yapılmış bir dönem içinde Premium’un temel niteliğini ortadan kaldıran bir değişiklik yapılması hâlinde kullanıcının emredici tüketici hakları saklıdır. İptal, iade ve diğer ayrıntılar Abonelik İptal ve İade Politikasında açıklanır.
+
+# 7. Kullanıcı kaynakları ve hukuka uygun kullanım
+Uygulamaya hangi kaynağın ekleneceğine ve hangi içeriğin oynatılacağına yalnızca kullanıcı karar verir. Kullanıcı, onay ekranındaki beyanı ayrıca işaretleyerek ve Uygulamaya kaynak ekleyerek:
+- eklediği kaynağa erişmek için gerekli abonelik, lisans ve izne sahip olduğunu;
+- kaynağı ve içeriği kullanımının telif, bağlantılı hak, marka, yayın hakkı, sözleşme, bölgesel erişim veya başka bir üçüncü taraf hakkını ihlal etmediğini;
+- başka bir kişiye ait kullanıcı adı, parola, liste, portal veya MAC kaydı ya da aboneliği izinsiz kullanmadığını;
+- kaynak sağlayıcının kullanım koşullarına ve yürürlükteki hukuka uyacağını;
+- gerektiğinde kullanım yetkisini gösteren makul belgeleri sunacağını
+beyan ve taahhüt eder.
+
+Bir adresin Uygulama tarafından teknik olarak oynatılabilmesi, kaynağın hukuka uygun olduğunun Akıncılar Media Hub tarafından doğrulandığı veya onaylandığı anlamına gelmez. İzleme hakkı; kaydetme, çoğaltma, paylaşma, yeniden yayınlama, kamusal alanda gösterme veya ticari kullanım hakkı anlamına gelmez. Eklenen kaynakların içeriği, hukuka uygunluğu ve kullanımından doğan hukuki, mali ve cezai sonuçlar kullanıcıya aittir.
+
+Uygulama DRM’yi, yayın şifresini, ödeme duvarını, bölgesel kilidi veya başka bir erişim kontrolünü aşmaz.
+
+# 8. Profiller, PIN ve ebeveyn denetimi
+Uygulama; profil oluşturma, profil PIN’i, çocuk modu, kategori gizleme ve kategori kilitleme gibi araçlar sunar. Çocuk profili, cihazı yöneten yetişkinin kendi cihazında yönettiği bir görüntüleme profilidir. Cihaz sahibi; çocuk profilini ve PIN’leri yönetmekten, eklediği kaynağın yaşa uygunluğunu ve içerik sınıflandırmasını kontrol etmekten sorumludur.
+
+Kategori gizleme, yetişkin içeriği gizleme ve PIN gibi araçlar yardımcı teknik özelliklerdir; kusursuz içerik sınıflandırması sağladıkları veya ebeveyn gözetiminin yerine geçtikleri garanti edilmez. İçerik bilgisi kullanıcının kaynağından geldiğinden yanlış ya da eksik sınıflandırma bulunabilir.
+
+PIN’ler yalnızca cihazınızda geri çevrilemez özet olarak tutulur. PIN’inizi unutursanız Akıncılar tarafından geri getirilemez; Ayarlar → “Tüm verileri sil” ile Uygulama sıfırlanabilir ve bu durumda profilleriniz ile listeleriniz silinir.
+
+# 9. Cihazdaki veriler
+Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızdadır. Uygulama silindiğinde veya Ayarlar → “Tüm verileri sil” kullanıldığında bu veriler silinir ve Akıncılar tarafından geri getirilemez.
+
+Kaynak bağlantı bilgilerinizi kendi güvenli kaydınızda da tutmalısınız. Akıncılar Media Hub, IPTV sağlayıcınızın hesabı veya erişim bilgileri için bir yedekleme yöntemi olarak görülmemelidir. Cihazınızı ekran kilidiyle korumak sizin sorumluluğunuzdadır.
+
+# 10. Meta veriler, görseller, yapay zekâ asistanı, fragmanlar ve üçüncü taraf hizmetler
+Kanal adları ve logoları, program rehberi (EPG), film ve dizi kayıtları esas olarak kullanıcının kendi kaynağından gelir. Kaynakta afiş, kapak, özet, oyuncu veya künye bilgisi eksik olduğunda Uygulama bu bilgileri TMDB (Akıncılar sunucusu üzerinden) ve Cinemeta (doğrudan cihazdan) hizmetlerinden isteyebilir. Bu hizmetler oynatılabilir medya sağlamaz. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+
+Yapay zekâ asistanı (Google Gemini), arama ve öneri yapmanıza yardımcı olur; yazdığınız metin ve öneri/puan üretimi için listenizdeki aday içerik adları ilgili hizmete iletilir. Kendi Gemini anahtarınızı girerseniz istekler doğrudan Google’a gider ve Google’ın şartlarına tabidir. Yapay zekâ çıktıları hatalı veya eksik olabilir; hukuki, tıbbi veya benzeri bir tavsiye değildir, içerik veya kaynak hakkında hukuka uygunluk onayı anlamına da gelmez.
+
+Kaynağınız bir fragman bağlantısı bildiriyorsa veya fragman düğmesine basarsanız fragman, YouTube üzerinden cihazınızdaki YouTube uygulamasında ya da tarayıcıda açılır; bu durumda YouTube Hizmet Şartları ve Google Gizlilik Politikası geçerlidir.
+
+Üçüncü taraf hizmetlerin kullanılabilirliği, doğruluğu ve devamlılığı garanti edilmez. İlgili eser, kişi, logo, afiş ve marka hakları sahiplerine aittir. Gerekli kaynak ve lisans bildirimleri Uygulamanın Görsel Kaynakları ve Açık Kaynak Lisansları bölümlerinde sunulur.
+
+# 11. Program rehberi (EPG) ve arka planda güncelleme
+EPG; kaynağınızın sağladığı veya sizin eklediğiniz XMLTV adresinden indirilir. EPG adresi ve içeriği kullanıcının sorumluluğundadır. “EPG arka planda güncelleme” özelliği yalnızca siz açtığınızda çalışır ve Uygulama kapalıyken işletim sisteminin zamanlayıcısıyla EPG’yi yeniler; istediğiniz zaman Ayarlar’dan kapatabilirsiniz. Bu özellik veri kotanızı kullanır.
+
+# 12. Telefondan liste yükleme (QR)
+“Telefondan liste yükle (QR)” özelliği kullanıldığında cihazda geçici bir yerel web sunucusu açılır ve aynı Wi-Fi ağındaki telefonunuzdan liste ve hesap bilgisi göndermenize izin verir. Erişim rastgele üretilen bir bağlantı jetonuyla yapılır ve ilgili ekran kapatıldığında sunucu durur. Bu yerel bağlantı şifrelenmemiştir (HTTP); özelliği yalnızca güvendiğiniz bir ağda kullanmalı ve QR kodunu veya bağlantıyı başkalarıyla paylaşmamalısınız.
+
+# 13. Güvenlik ve değiştirilmiş kopyalar
+Uygulama, yetkisiz değiştirilmiş kopyaları ve Premium/deneme kontrollerinin atlatılmasını tespit etmek için cihaz üzerinde bütünlük ve ortam kontrolleri yapabilir. Bu kontroller kişisel verilerinizi sunucuya göndermez. Değiştirilmiş veya güvenliği tehlikeye atılmış bir kopya tespit edilirse Uygulama çalışmayı durdurabilir; bu durumda orijinal Uygulamayı yüklemeniz gerekir.
+
+# 14. Yasaklanan kullanımlar
+Aşağıdaki kullanımlar yasaktır:
+- korsan IPTV satışı, yasa dışı yayın paketi, liste ticareti, yeniden yayın, restream, relay veya proxy hizmeti sunmak;
+- telif, marka, kişilik, gizlilik veya yayın haklarını ihlal eden içeriğe yetkisiz erişmek, içeriği çoğaltmak, paylaşmak ya da dağıtmak;
+- DRM, şifreleme, coğrafi kısıtlama, ödeme duvarı, bağlantı/cihaz sınırı veya başka bir teknik korumayı aşmak;
+- Uygulamaya veya sunuculara yetkisiz erişmek, güvenlik açığını kötüye kullanmak, zararlı kod göndermek, otomatik araçlarla aşırı istek oluşturmak;
+- deneme, Premium veya lisans doğrulama kontrollerini atlatmak (imza doğrulamasını, cihaz kimliğini veya sunucu yanıtlarını değiştirmek dâhil); başkasının kimliğine bürünmek;
+- Premium hakkını satmak, kiralamak veya yetkisiz kişilerle paylaşmak;
+- Uygulamayı kiralamak, satmak, alt lisanslamak veya ücretli ya da ücretsiz bir hizmetin parçası olarak başkalarına sunmak;
+- Uygulamayı tersine mühendislikle çözmek, kaynak koda dönüştürmek, değiştirmek veya türev çalışma üretmek;
+- Uygulamadaki telif, marka, lisans veya kaynak bildirimlerini kaldırmak, gizlemek ya da değiştirmek;
+- Akıncılar Media Hub adını, logosunu veya arayüzünü yanıltıcı biçimde kopyalamak ya da Uygulamanın resmî yayın sağlayıcısı veya IPTV satıcısı olduğu izlenimini vermek;
+- yürürlükteki hukuka aykırı başka bir amaçla Hizmeti kullanmak.
+
+Tersine mühendislik ve değiştirmeye ilişkin sınırlamalar; yürürlükteki hukukun zorunlu olarak izin verdiği durumlar ile açık kaynak lisanslarının tanıdığı hakları ortadan kaldırmaz.
+
+# 15. Telif bildirimleri ve lisansın askıya alınması
+Telif bildirimleri akincilartechnology@gmail.com adresine, Telif Hakkı ve İçerik Politikasında belirtilen bilgilerle gönderilmelidir.
+
+Akıncılar Media Hub; doğrulanabilir bir hak ihlali, ciddi bir güvenlik riski veya bu Koşulların ağır ya da tekrarlanan ihlali hâlinde kullanıcıyı uyarabilir, belge isteyebilir veya ilgili cihazın deneme/Premium lisansını askıya alabilir ya da sonlandırabilir.
+
+Askıya alma yalnızca Akıncılar’ın kontrolündeki lisans doğrulamasını durdurur. Üçüncü taraf yayın sunucusundaki içeriği internetten silmez ve cihazda daha önce bulunan yerel kaynağın oynatılmasını teknik olarak her durumda sona erdiremez. Askıya alınan kullanıcı akincilartechnology@gmail.com adresinden itiraz edebilir.
+
+# 16. Fikrî mülkiyet ve açık kaynak yazılımlar
+Tolga Vural tarafından oluşturulan Akıncılar Media Hub kaynak kodu, özgün arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf eserler, markalar, sistem unsurları ve açık kaynak yazılımlar bu sahiplik beyanının dışındadır.
+
+Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libmpv/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
+
+# 17. Geri bildirim
+Hizmete ilişkin öneri ve geri bildirimleriniz, size bir ücret ödenmesi veya Akıncılar Media Hub için bir yükümlülük doğması gerekmeksizin Hizmetin geliştirilmesi amacıyla kullanılabilir.
+
+# 18. Hizmetin kullanılabilirliği, güncellemeler ve üçüncü taraflar
+Akıncılar Media Hub’ın güvenliğini ve uyumluluğunu korumak için güncelleme gerekebilir. Uygulama, güncelleme denetimi yapar ve yeni sürüm varsa Uygulama içinden indirilip kurulmasını önerebilir; güvenlik veya uyumluluk nedeniyle bazı sürümler zorunlu güncelleme gerektirebilir. Güncellemeler yalnızca sizin onayınızla kurulur. Eski işletim sistemi, ağ koşulları, kaynak sunucudaki değişiklik, kodek desteği veya üçüncü taraf hizmet kesintisi nedeniyle bazı özellikler çalışmayabilir.
+
+Akıncılar Media Hub, kullanıcının üçüncü taraf IPTV sağlayıcısının içeriği, güvenliği, yasallığı, performansı, kesintisi veya hesabı üzerinde kontrol sahibi değildir. Üçüncü taraf hizmet ve cihazlar kendi sözleşme ve gizlilik kurallarına tabidir.
+
+Akıncılar Media Hub, Hizmetin tamamını veya bir bölümünü makul bir süre önce bildirerek sona erdirebilir; ödenmiş Premium hakları bakımından emredici tüketici hakları saklıdır. Doğal afet, salgın, savaş, siber saldırı, altyapı veya enerji kesintisi, yetkili makam kararı ya da hizmet sağlayıcı kesintisi gibi makul kontrol dışındaki olaylar nedeniyle yükümlülüklerin yerine getirilememesinden işletmeci sorumlu tutulamaz.
+
+# 19. Garanti ve sorumluluğun sınırları
+Hizmet, yürürlükteki emredici tüketici hakları saklı kalmak üzere “olduğu gibi” ve mevcut hâliyle sunulur. İşletmeci; üçüncü taraf kaynağın kesintisiz çalışacağını, her biçimin oynatılacağını, EPG veya görsel bilgilerinin doğru olacağını ya da yapay zekâ çıktılarının doğru olacağını garanti etmez.
+
+İşletmecinin makul kontrolü dışındaki kaynak kesintisi, internet bağlantısı, cihaz arızası, üçüncü taraf içerik veya kullanıcının hukuka aykırı işlemi nedeniyle doğan sonuçlardan işletmeci sorumlu tutulamaz. Yürürlükteki hukukun izin verdiği ölçüde işletmeci dolaylı zararlardan, kâr, veri, itibar veya kullanım kaybından sorumlu değildir. İşletmecinin bu Koşullardan doğan toplam sorumluluğu, talebin doğduğu tarihten önceki on iki ay içinde Premium için ödediğiniz bedelle sınırlıdır.
+
+Bu sınırlamalar; kasıt veya ağır kusurdan, can kaybı ya da bedensel zarardan, kişisel verilerin korunmasına ilişkin yükümlülüklerden ve bulunduğunuz ülkenin emredici tüketici mevzuatından doğan sorumluluğu ortadan kaldırmaz veya sınırlamaz.
+
+# 20. Tazminat
+Bu Koşullara aykırı kullanımınız veya eklediğiniz kaynaklar ile oynattığınız içerik nedeniyle üçüncü kişilerin işletmeciye yönelttiği talep, dava ve bunlara bağlı makul masraflardan (makul avukatlık ücretleri dâhil) kusurunuz oranında sorumlu olduğunuzu ve bu zararları gidereceğinizi kabul edersiniz. Bu hüküm, tüketici olarak sahip olduğunuz emredici hakları sınırlamaz.
+
+# 21. Sözleşmenin sona ermesi ve veri silme
+Kullanıcı, Uygulamayı cihazından kaldırarak veya Ayarlar → “Tüm verileri sil” seçeneğini kullanarak cihazındaki verileri silebilir ve kullanımını her zaman sona erdirebilir. Lisans sunucusundaki cihaz kaydının silinmesi için akincilartechnology@gmail.com adresine başvurulabilir; ayrıntılar Hesap ve Veri Silme Politikasında açıklanır. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
+
+Akıncılar Media Hub, Koşulların ağır veya tekrarlanan ihlalinde lisansı sona erdirebilir. Fikrî mülkiyet, ödeme, sorumluluk, tazminat, uyuşmazlık ve hukuken saklanması gereken kayıtlarla ilgili hükümler nitelikleri gereği yürürlükte kalır.
+
+# 22. Koşulların değiştirilmesi
+Bu Koşullar; mevzuat veya Hizmetin teknik yapısı değiştiğinde güncellenebilir. Önemli değişiklikler yürürlüğe girmeden önce Uygulama içinde bildirilir. Kabul gerektiren değişikliklerde güncel metin Uygulamada size yeniden sunulur ve yeni sürümü kabul etmeden Uygulamayı kullanmaya devam edemezsiniz. Kabul etmezseniz Uygulamayı kullanmayı bırakabilirsiniz.
+
+# 23. Uygulanacak hukuk ve uyuşmazlıkların çözümü
+Bu Koşullar Türkiye Cumhuriyeti hukukuna tabidir. Türkiye’de tüketici sıfatıyla hareket eden kullanıcılar, 6502 sayılı Tüketicinin Korunması Hakkında Kanun kapsamında parasal sınırlar dâhilinde Tüketici Hakem Heyetlerine, bu sınırların üzerinde Tüketici Mahkemelerine başvurabilir. Tüketici sıfatı taşımayan kullanıcılarla doğan uyuşmazlıklarda İstanbul mahkemeleri ve icra daireleri yetkilidir.
+
+Bu hukuk seçimi, mutat meskeninizin bulunduğu ülkenin vazgeçilemez tüketici, veri koruma veya fikrî mülkiyet hükümlerinden yararlanma hakkınızı ortadan kaldırmaz.
+
+# 24. Genel hükümler
+- Bölünebilirlik: Bu Koşulların herhangi bir hükmü geçersiz veya uygulanamaz sayılırsa, diğer hükümler geçerliliğini korur.
+- Feragat: İşletmecinin bir hakkını kullanmaması veya geç kullanması, o haktan feragat ettiği anlamına gelmez.
+- Üçüncü taraf sözleşmeleri: Uygulamayı kullanırken internet servis sağlayıcınızın ve IPTV kaynak sağlayıcınızın sözleşme koşulları gibi ilgili üçüncü taraf sözleşmelerine uymanız gerekir.
+- Bütünlük: Bu Koşullar ve tamamlayıcı belgeler, Hizmete ilişkin taraflar arasındaki anlaşmanın tamamını oluşturur.
+
+# 25. İletişim
+İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
+Destek, KVKK ve telif bildirimleri: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX
+
+© 2026 Tolga Vural / Akıncılar Media Hub. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
+    r'''AKINCILAR MEDIA HUB TERMS OF USE AND END USER LICENSE AGREEMENT
+
+Version: 2026.12.20-3
+Last updated and effective: 20 December 2026
+Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
+Support and copyright notices: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX
+
+# 1. Acceptance and scope
+These Terms of Use and End User License Agreement (“Terms”) govern the use of the Android TV, Android phone and Android tablet versions of the Akıncılar Media Hub application (the “App”) and the related trial, Premium and support services (together, the “Service”).
+
+The Privacy Policy, Data Protection Notice (KVKK), Cancellation and Refund Policy, Account and Data Deletion Policy and Copyright and Content Policy form part of these Terms. All of these documents are published inside the App under Settings → Legal.
+
+By confirming these Terms on the App’s acceptance screen, you declare that you have read, understood and accepted them. Your acceptance is stored on your device together with the document version you accepted. If you do not accept these Terms, you must not add sources to the App or use the Service.
+
+The App’s features may differ by device type and operating system version. These Terms apply only to features actually offered on the relevant device.
+
+# 2. Nature of the App and no-content principle
+Akıncılar Media Hub is only an independent media player and list management tool. The App is delivered empty; it does not create a playable content catalog until the user adds their own source.
+
+Akıncılar Media Hub:
+- does not provide, host, broadcast or distribute any television channel, live stream, radio, movie, series, video, audio or other playable content;
+- does not sell, rent, give away or distribute IPTV subscriptions, stream packages, M3U lists, Xtream or Stalker accounts, portals, server addresses, usernames, passwords or activation codes;
+- contains no ready-made playlist, hidden catalog or shared content library;
+- does not list, recommend, endorse or promote third-party IPTV or content providers, offer sales or referral links to them, or enter into partnership, reseller or commission relationships with them;
+- does not obtain content licenses on behalf of the user or claim rights in the content of the user’s source;
+- does not open the user’s private list or source details to other users.
+
+The shelves, categories and featured areas on the home screen are only an on-device arranged view of the records in the user’s own source. Buying Premium only unlocks software features; it includes no channels, content or third-party streaming subscription. Premium being sold through Telegram does not mean the operator sells IPTV or content.
+
+# 3. Technical operating model
+The media chosen by the user is delivered directly from the third-party source the user added to the user’s device. Akıncılar servers do not host playable media streams and do not proxy, transform, cache, rebroadcast or distribute them to other users.
+
+You do not need a membership or account to use the App. Your lists, IPTV account details, profiles, favorites, watch history and settings are kept only on your device and are not synchronized between devices.
+
+The App connects to the Akıncılar server to verify trial and Premium status, to forward movie/series information and AI requests, and to check for updates. What data is processed is explained in the Privacy Policy and the Data Protection Notice.
+
+No method of transmission or storage provides absolute security.
+
+# 4. License granted to the user
+Provided that you comply with these Terms, you are granted a limited, non-exclusive, non-transferable, non-sublicensable and revocable right to use Akıncılar Media Hub on supported devices that you own or lawfully control, for personal and non-commercial purposes. The App is not sold; only a right of use is granted. All rights not expressly granted by these Terms remain with the operator.
+
+Using Akıncılar Media Hub in a hotel, restaurant, workplace, entertainment venue or any other public or commercial display setting is outside the individual license and the Premium plan. Such use requires both the operator’s written permission for the software and separate broadcast, performance and communication-to-the-public rights for the content played.
+
+For open source components in the App, the relevant open source licenses apply first. These Terms do not narrow the rights those licenses give you.
+
+# 5. Age limit
+You must be at least 18, or of legal age in your country, to buy Premium or to correspond about purchases and support. Minors may use the App only with the permission and supervision of a parent or guardian, on devices and profiles managed by an adult. The App is not directed at children.
+
+# 6. Trial and Premium
+The App offers a trial period from first use. The trial length and remaining days are shown in the App. When the trial ends and there is no Premium, the App is locked and the Premium screen is shown.
+
+Premium may be offered as a monthly or yearly plan, or as a one-time payment “lifetime” plan. Prices and plans are shown on the Premium screen in the App. The lifetime plan is a one-time software license valid for as long as Akıncılar Media Hub continues to be offered.
+
+Trial and Premium rights are assigned to the device, not to an account. The device is recognized by an identifier derived from the Android ID (shown as the “device ID” on the Premium screen and in the purchase message). Uninstalling and reinstalling the App or using “Delete all data” does not reset the trial. Premium is valid only for the device reported at purchase; contact the operator to move it to another device.
+
+Premium is purchased through Telegram; no card details are taken inside the App. Activation may take a few minutes after payment. If it is not activated or a wrong payment is made, the Cancellation and Refund Policy applies.
+
+The App regularly verifies Premium status with the server. If there is no internet connection after the last successful verification, Premium keeps working offline for a limited period (currently 7 days); after that you must connect to the internet to verify again.
+
+Features included in Premium may be developed or changed over time. If a change removes the essential nature of Premium during a paid period, your mandatory consumer rights are reserved. Cancellation, refund and other details are in the Cancellation and Refund Policy.
+
+# 7. User sources and lawful use
+Only the user decides which source is added to the App and which content is played. By separately ticking the statement on the acceptance screen and by adding a source to the App, the user declares and undertakes that:
+- they hold the subscription, license and permission needed to access the source they add;
+- using the source and content does not infringe copyright, related rights, trademarks, broadcast rights, contracts, regional access restrictions or any other third-party right;
+- they are not using another person’s username, password, list, portal or MAC registration or subscription without permission;
+- they will comply with the source provider’s terms of use and applicable law;
+- they will provide reasonable documents showing their authority to use it if requested.
+
+That an address can technically be played by the App does not mean Akıncılar Media Hub has verified or approved the source as lawful. A right to watch is not a right to record, copy, share, rebroadcast, display publicly or use commercially. The content of added sources, their lawfulness and the legal, financial and criminal consequences of using them are the user’s responsibility.
+
+The App does not circumvent DRM, stream encryption, paywalls, regional locks or any other access control.
+
+# 8. Profiles, PIN and parental control
+The App offers tools such as profiles, a profile PIN, kids mode, category hiding and category locking. A kids profile is a viewing profile managed on their own device by the adult who manages it. The device owner is responsible for managing kids profiles and PINs and for checking the age-appropriateness and content rating of the source they add.
+
+Tools such as category hiding, hiding adult content and PINs are helper technical features; they are not guaranteed to provide perfect content classification or to replace parental supervision. Because content information comes from the user’s source, wrong or missing classification may occur.
+
+PINs are kept only on your device as irreversible hashes. If you forget your PIN, Akıncılar cannot recover it; the App can be reset via Settings → “Delete all data”, which deletes your profiles and lists.
+
+# 9. Data on the device
+Your lists, IPTV account details, profiles, favorites, watch history and settings exist only on your device. They are deleted when the App is uninstalled or Settings → “Delete all data” is used, and cannot be restored by Akıncılar.
+
+You should also keep your source connection details in your own secure record. Akıncılar Media Hub should not be treated as a backup method for your IPTV provider account or access details. Protecting your device with a screen lock is your responsibility.
+
+# 10. Metadata, images, AI assistant, trailers and third-party services
+Channel names and logos, the program guide (EPG), and movie and series records come mainly from the user’s own source. When posters, covers, summaries, cast or credits are missing in the source, the App may request them from TMDB (through the Akıncılar server) and Cinemeta (directly from the device). These services provide no playable media. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+The AI assistant (Google Gemini) helps you search and get suggestions; the text you type, and candidate titles from your list used to produce suggestions and ratings, are sent to the relevant service. If you enter your own Gemini key, requests go directly to Google and are subject to Google’s terms. AI output may be wrong or incomplete; it is not legal, medical or similar advice and does not confirm that any content or source is lawful.
+
+If your source reports a trailer link, or if you tap the trailer button, the trailer opens through YouTube in the YouTube app on your device or in a browser; the YouTube Terms of Service and the Google Privacy Policy then apply.
+
+The availability, accuracy and continuity of third-party services are not guaranteed. Rights in the relevant works, people, logos, posters and trademarks belong to their owners. Required source and license notices are given in the App’s Image Sources and Open Source Licenses sections.
+
+# 11. Program guide (EPG) and background updates
+EPG data is downloaded from your source or from an XMLTV address you add. The EPG address and its content are the user’s responsibility. The “EPG background update” feature runs only if you turn it on and refreshes EPG through the operating system’s scheduler while the App is closed; you can turn it off in Settings at any time. This feature uses your data allowance.
+
+# 12. Upload list from phone (QR)
+When “Upload list from phone (QR)” is used, a temporary local web server opens on the device and lets you send a list and account details from your phone on the same Wi-Fi network. Access uses a randomly generated link token and the server stops when that screen is closed. This local connection is not encrypted (HTTP); use the feature only on a network you trust and do not share the QR code or link with others.
+
+# 13. Security and modified copies
+The App may run integrity and environment checks on the device to detect unauthorized modified copies and attempts to bypass Premium/trial checks. These checks do not send your personal data to the server. If a modified or compromised copy is detected, the App may stop working; in that case you need to install the original App.
+
+# 14. Prohibited uses
+The following uses are prohibited:
+- selling pirate IPTV, unlawful stream packages or list trading, or providing rebroadcast, restream, relay or proxy services;
+- gaining unauthorized access to, copying, sharing or distributing content that infringes copyright, trademark, personality, privacy or broadcast rights;
+- circumventing DRM, encryption, geographic restrictions, paywalls, connection/device limits or any other technical protection;
+- gaining unauthorized access to the App or servers, abusing security vulnerabilities, sending malicious code or generating excessive requests with automated tools;
+- bypassing trial, Premium or license verification (including altering signature verification, the device ID or server responses); impersonating others;
+- selling, renting or sharing Premium rights with unauthorized persons;
+- renting, selling or sublicensing the App or offering it to others as part of a paid or free service;
+- reverse engineering, decompiling, modifying or creating derivative works of the App;
+- removing, hiding or altering copyright, trademark, license or source notices in the App;
+- misleadingly copying the Akıncılar Media Hub name, logo or interface, or giving the impression that the App is an official stream provider or IPTV seller;
+- using the Service for any other purpose that violates applicable law.
+
+Restrictions on reverse engineering and modification do not remove rights that applicable law mandatorily allows or rights granted by open source licenses.
+
+# 15. Copyright notices and suspension of license
+Copyright notices must be sent to akincilartechnology@gmail.com with the information stated in the Copyright and Content Policy.
+
+In case of a verifiable infringement, a serious security risk, or a serious or repeated breach of these Terms, Akıncılar Media Hub may warn the user, request documents, or suspend or terminate the trial/Premium license of the relevant device.
+
+Suspension only stops the license verification controlled by Akıncılar. It does not remove content from a third-party stream server on the internet and cannot technically end playback of a local source already on the device in every case. A suspended user can object at akincilartechnology@gmail.com.
+
+# 16. Intellectual property and open source software
+Rights in the Akıncılar Media Hub source code, original interface, logo and texts created by Tolga Vural belong to the operator. Third-party works, trademarks, system elements and open source software are outside this ownership statement.
+
+The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libmpv/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
+
+# 17. Feedback
+Your suggestions and feedback about the Service may be used to improve the Service without any fee being payable to you or any obligation arising for Akıncılar Media Hub.
+
+# 18. Availability, updates and third parties
+Updates may be needed to protect the security and compatibility of Akıncılar Media Hub. The App checks for updates and, when a new version exists, may offer to download and install it from within the App; some versions may require a mandatory update for security or compatibility reasons. Updates are installed only with your approval. Some features may not work because of an old operating system, network conditions, changes at the source server, codec support or a third-party service outage.
+
+Akıncılar Media Hub has no control over the content, security, legality, performance, outages or account of the user’s third-party IPTV provider. Third-party services and devices are subject to their own contract and privacy rules.
+
+Akıncılar Media Hub may end all or part of the Service by giving reasonable notice; mandatory consumer rights for paid Premium rights are reserved. The operator is not liable for failure to perform obligations because of events beyond reasonable control such as natural disaster, epidemic, war, cyber attack, infrastructure or power outage, decision of a competent authority, or provider outage.
+
+# 19. Warranty and limits of liability
+Subject to mandatory consumer rights, the Service is provided “as is” and “as available”. The operator does not guarantee that a third-party source will run without interruption, that every format will play, that EPG or image information will be correct, or that AI output will be correct.
+
+The operator is not responsible for consequences arising from source outages, internet connection, device failure, third-party content or the user’s unlawful actions beyond the operator’s reasonable control. To the extent permitted by law, the operator is not liable for indirect damages or loss of profit, data, reputation or use. The operator’s total liability under these Terms is limited to the amount you paid for Premium in the twelve months before the claim arose.
+
+These limits do not remove or limit liability arising from intent or gross negligence, death or bodily injury, obligations on protection of personal data, or the mandatory consumer law of your country.
+
+# 20. Indemnity
+You agree that you are responsible, in proportion to your fault, for claims, lawsuits and related reasonable costs (including reasonable legal fees) brought against the operator by third parties because of your use contrary to these Terms or the sources you add and the content you play, and that you will make good those losses. This provision does not limit the mandatory rights you have as a consumer.
+
+# 21. Termination and data deletion
+The user can end use at any time and delete the data on their device by uninstalling the App or using Settings → “Delete all data”. To have the device record on the license server deleted, you can write to akincilartechnology@gmail.com; details are in the Account and Data Deletion Policy. If your device record is deleted, your trial and Premium rights may end.
+
+Akıncılar Media Hub may terminate the license for serious or repeated breach of the Terms. Provisions on intellectual property, payment, liability, indemnity, disputes and records that must be retained by law remain in force by their nature.
+
+# 22. Changes to the Terms
+These Terms may be updated when legislation or the technical structure of the Service changes. Important changes are announced inside the App before they take effect. For changes that require acceptance, the current text is presented to you again in the App and you cannot continue using the App without accepting the new version. If you do not accept, you can stop using the App.
+
+# 23. Governing law and dispute resolution
+These Terms are governed by the laws of the Republic of Türkiye. Users acting as consumers in Türkiye may apply to Consumer Arbitration Committees within the monetary limits under the Consumer Protection Law No. 6502, and to Consumer Courts above those limits. For disputes with users who are not consumers, the courts and enforcement offices of Istanbul are competent.
+
+This choice of law does not remove your right to the non-waivable consumer, data protection or intellectual property provisions of the country where you habitually reside.
+
+# 24. General provisions
+- Severability: If any provision of these Terms is held invalid or unenforceable, the other provisions remain valid.
+- Waiver: Not exercising, or delaying the exercise of, a right does not mean the operator waives that right.
+- Third-party agreements: When using the App you must comply with relevant third-party agreements, such as those of your internet service provider and your IPTV source provider.
+- Entire agreement: These Terms and the supplementary documents form the entire agreement between the parties on the Service.
+
+# 25. Contact
+Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
+Support, KVKK and copyright notices: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX
+
+© 2026 Tolga Vural / Akıncılar Media Hub. Third-party rights and open source licenses are reserved.''',
   ),
   'gizlilik': _LegalDoc(
     'Gizlilik Politikası',
     'Privacy Policy',
-    r'''# Veri sorumlusu
-Tolga Vural, Küçükçekmece / İstanbul · akincilartechnology@gmail.com
+    r'''AKINCILAR MEDIA HUB GİZLİLİK POLİTİKASI
 
-# Toplanan ve saklanan veriler
-Hesaplar, profiller, favoriler, izleme geçmişi ve ayarlarınız cihazınızda saklanır. Bu veriler Akıncılar sunucularına gönderilmez.
+Sürüm: 2026.12.20-3
+Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
+Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX
 
-# Sunucuya giden bilgiler
-Premium ve deneme durumunun doğrulanması için cihaza özgü bir kimlik (Android kimliğinden türetilmiş cihaz tanımlayıcısı) lisans sunucusuna gönderilir. Film/dizi bilgileri ve yapay zekâ özellikleri kullanıldığında, istekler aynı sunucu üzerinden ilgili hizmete (ör. TMDB, Gemini) iletilebilir. Sürüm denetimi için de sunucuya bağlanılır. Bu bağlantılarda IP adresiniz sunucu tarafından görülür.
+# 1. Politikanın amacı ve kapsamı
+Bu Gizlilik Politikası, Akıncılar Media Hub’ın (“Uygulama”) Android TV, Android telefon ve Android tablet sürümleri, deneme ve Premium doğrulaması ve destek hizmetleri kapsamında kişisel verilerin nasıl işlendiğini açıklar.
 
-# Eklediğiniz listeler
-IPTV hesap bilgileriniz ve liste adresleriniz yalnızca sizin cihazınızda tutulur; yalnızca ilgili sağlayıcıya bağlanmak için kullanılır.
+Akıncılar Media Hub yalnızca bir medya oynatıcısı ve liste yönetim aracıdır. Kanal, film, dizi, IPTV aboneliği, oynatma listesi veya yayın sunucusu sağlamaz. Kullanıcının eklediği medya kaynağı ile Akıncılar sunucuları birbirinden ayrıdır.
 
-# Üçüncü taraflar
-Uygulama; TMDB, Cinemeta ve (kullanılırsa) Google Gemini gibi hizmetleri kullanabilir. Bu hizmetler kendi gizlilik politikalarına tabidir.
+Türkiye’deki kullanıcılar için bu Politika, ayrıca yayımlanan KVKK Aydınlatma Metni ile birlikte okunmalıdır.
 
-# Saklama ve silme
-Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile silebilirsiniz. Cihaz kaydınızın silinmesi için “Hesap ve Veri Silme Politikası”na bakın.
+# 2. Kısa özet
+- Akıncılar sunucuları oynatılan medya akışını barındırmaz, kaydetmez, analiz etmez veya yeniden yayınlamaz. Medya, kaynağınız ile cihazınız arasında doğrudan iletilir.
+- Uygulamayı kullanmak için hesap açmanız gerekmez. Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızda kalır; sunucularımıza gönderilmez.
+- Sunucumuza yalnızca şunlar gider: cihaz tanımlayıcınız (deneme ve Premium doğrulaması için), film/dizi bilgisi ve yapay zekâ istekleri ve güncelleme denetimi.
+- Uygulamada reklam, analitik veya izleme (tracking) amaçlı üçüncü taraf yazılım kitaplığı yoktur; kişisel veriler satılmaz.
+- GPS veya konum servisleri kullanılmaz; reklam kimliğine erişilmez.
+- Sunucuya yapılan her bağlantıda IP adresiniz, bağlantının teknik gereği olarak sunucu erişim kayıtlarında yer alır.
 
-# İletişim
-Satın alma ve destek yazışmalarında paylaştığınız bilgiler (e-posta adresi, Telegram kullanıcı adı) yalnızca talebinizi yürütmek için kullanılır. Ayrıntılar için KVKK Aydınlatma Metni'ne bakın.
-akincilartechnology@gmail.com''',
-    r'''# Data controller
-Tolga Vural, Küçükçekmece / Istanbul · akincilartechnology@gmail.com
+# 3. Hesapsız kullanım
+Akıncılar Media Hub’ın hesap, üyelik veya Apple/Google ile giriş özelliği yoktur. Bu nedenle verileriniz cihazlar arasında eşitlenmez ve Akıncılar sunucularında bir kullanıcı profili oluşturulmaz.
 
-# Data collected and stored
-Your accounts, profiles, favorites, watch history and settings are stored on your device. This data is not sent to Akıncılar servers.
+Cihazınız; seçtiğiniz IPTV kaynağına, eksik görseller ve bilgiler için Cinemeta’ya, fragmanlar için YouTube’a ve (kullanırsanız) kendi Gemini anahtarınızla Google’a doğrudan bağlanabilir. Akıncılar sunucusuyla ise yalnızca 4. bölümde açıklanan amaçlarla bağlantı kurulur.
 
-# Information sent to the server
-To verify Premium and trial status, a device-specific identifier (derived from the Android ID) is sent to the license server. When movie/series info and AI features are used, requests may be forwarded through the same server to the relevant service (e.g. TMDB, Gemini). The App also contacts the server to check for updates. Your IP address is visible to the server during these connections.
+# 4. İşlediğimiz veri kategorileri
+4.1 Cihaz tanımlayıcısı, deneme ve Premium bilgisi
+- Android kimliğinden (ANDROID_ID) tek yönlü özetleme (SHA-256) ile türetilen, cihaza özgü bir kod. MAC adresi biçiminde gösterilir ancak cihazınızın gerçek ağ MAC adresi değildir; ham Android kimliği gönderilmez.
+- Deneme başlangıç ve bitiş zamanı, paket türü (aylık, yıllık, ömür boyu), bitiş tarihi ve doğrulama zamanı. Sunucunun dijital imzalı yanıtı cihazınızda da saklanır.
+- Deneme hakkının tekrar kullanılmasını önlemek için bu kayıt, Uygulama silinse veya “Tüm verileri sil” kullanılsa bile sunucuda cihaz tanımlayıcısıyla tutulur.
 
-# Lists you add
-Your IPTV account details and list addresses are kept only on your device and are used only to connect to your provider.
+4.2 Film/dizi bilgisi istekleri
+- Kaynağınızda afiş, özet, oyuncu veya künye bilgisi eksik olduğunda, baktığınız içeriğin adı veya IMDb/TMDB kimliği, arama ifadesi, dil (Türkçe/İngilizce) ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği TMDB’ye iletir.
+- Yedek olarak Cinemeta’ya (Stremio) içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Görseller TMDB ve diğer görsel sunucularından cihazınıza indirilir ve cihaz önbelleğinde tutulur.
 
-# Third parties
-The App may use services such as TMDB, Cinemeta and (if used) Google Gemini. These services are subject to their own privacy policies.
+4.3 Yapay zekâ asistanı
+- Asistana yazdığınız metin; öneri ve puan üretmek için listenizdeki aday film/dizi adları ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği Google Gemini’ye iletir.
+- Kendi Gemini anahtarınızı girerseniz istekler sunucumuza uğramadan doğrudan Google’a gider; anahtarınız yalnızca cihazınızda saklanır.
+- Yapay zekâ kullanmadığınızda bu veriler gönderilmez.
 
-# Retention and deletion
-You can delete the data on your device via Settings → “Delete all data”. See the “Account and Data Deletion” policy for removing your device record.
+4.4 Güncelleme denetimi
+- Sürüm bilgisi sorgusu yapılır; kişisel tanımlayıcı içermez. Güncelleme varsa kurulum dosyası (APK) güncelleme sunucusundan indirilir ve yalnızca sizin onayınızla kurulur.
 
-# Contact
-Information you share in purchase and support correspondence (email address, Telegram username) is used only to handle your request. See the Data Protection Notice for details.
-akincilartechnology@gmail.com''',
+4.5 Sunucu erişim kayıtları
+- Sunucumuza yapılan isteklerin IP adresi, tarih-saat ve istek adresi, güvenlik, hata giderme ve kötüye kullanımın önlenmesi amacıyla sunucu altyapısında (Cloudflare) kayıt altına alınabilir. IP adresinden konum bilgisi çıkarılmaz.
+
+4.6 Satın alma, destek ve yazışmalar
+- Premium satın alma Telegram üzerinden yapılır. Yazışmalarda paylaştığınız bilgiler: Telegram kullanıcı adı veya e-posta adresi, cihaz tanımlayıcınız, seçtiğiniz paket, ödeme bildirimi veya dekontu ve mesaj içeriği.
+- Uygulama içinde kart numarası ve ödeme aracı bilgisi alınmaz.
+
+4.7 Yalnızca cihazınızda kalan veriler
+- Liste adı ve türü, sunucu/M3U adresi, IPTV kullanıcı adı ve parolası, portal ve MAC adresi;
+- profil adı, avatar, çocuk modu ayarı, profil PIN’inin geri çevrilemez özeti (SHA-256), favoriler, Listem, gizlenen ve kilitlenen kategoriler;
+- son izlenenler ve kaldığınız yer;
+- ayarlar, program rehberi (EPG) verisi ve görsel önbelleği.
+Bu veriler Akıncılar sunucularına gönderilmez. IPTV kullanıcı adı ve parolanız yalnızca bağlandığınız IPTV sağlayıcısına gönderilir.
+
+4.8 Cihaz izinleri
+- İnternet erişimi: kaynağınıza ve yukarıdaki hizmetlere bağlanmak için kullanılır.
+- Bilinmeyen kaynaklardan yükleme: uygulama içi güncellemeyi kurabilmeniz için Android sizden onay isteyebilir.
+- Arka planda çalışma: yalnızca “EPG arka planda güncelleme” özelliğini siz açarsanız, EPG’yi yenilemek için kullanılır; Ayarlar’dan kapatabilirsiniz.
+- Konum, kamera, mikrofon, rehber ve fotoğraf arşivi gibi izinler istenmez.
+
+4.9 Toplamadığımız veya sunucuya göndermediğimiz veriler
+- oynatılan video veya ses akışı; canlı yayın kaydı veya DVR verisi;
+- listeleriniz, IPTV hesap bilgileriniz, favorileriniz, izleme geçmişiniz ve profilleriniz;
+- GPS tabanlı konum ve şehir bilgisi;
+- rehber, mikrofon veya sağlık verisi;
+- reklam kimliği (Android reklam kimliği);
+- cihaz parmak izi (fingerprinting); cihazınız yalnızca yukarıda açıklanan cihaz tanımlayıcısıyla tanınır;
+- kart numarası ve ödeme bilgisi.
+
+# 5. Verileri neden işliyoruz?
+- deneme ve Premium hakkınızı doğrulamak, cihazınıza tanımlamak ve deneme hakkının kötüye kullanımını önlemek;
+- film/dizi bilgisi, afiş ve yapay zekâ asistanı gibi isteğe bağlı özellikleri sunmak;
+- güncelleme sunmak ve sürüm uyumluluğunu sağlamak;
+- satın alma, destek, iade, telif bildirimi ve kişisel veri başvurularını yürütmek;
+- hizmet ve bilgi güvenliğini sağlamak; yetkisiz erişimi, aşırı isteği ve değiştirilmiş kopyaların kullanımını önlemek (değiştirilmiş kopya kontrolü cihazda yapılır, sonucu sunucuya gönderilmez);
+- hukuki yükümlülükleri yerine getirmek ve bir hakkı tesis etmek, kullanmak veya korumak.
+
+İzleme geçmişi, favoriler, profiller ve liste bilgileri sunucuya gönderilmediğinden davranışsal reklam, pazarlama profili veya sağlık, siyasi görüş, din ya da cinsel hayat gibi özel nitelikli bilgiler çıkarmak için kullanılmaz.
+
+# 6. Hukuki işleme dayanakları
+- Sözleşmenin kurulması veya ifası (KVKK m.5/2-c): deneme, Premium, lisans doğrulama, film/dizi bilgisi, yapay zekâ, güncelleme ve destek hizmetleri.
+- Hukuki yükümlülük (KVKK m.5/2-ç): satın alma ve ödeme kayıtlarının mevzuat gereği saklanması ve yetkili makam talepleri.
+- Bir hakkın tesisi, kullanılması veya korunması (KVKK m.5/2-e): telif, itiraz ve hukuki uyuşmazlık süreçleri.
+- Meşru menfaat (KVKK m.5/2-f): sunucu erişim kayıtları, hizmet güvenliği, kötüye kullanımın ve deneme hakkı suistimalinin önlenmesi.
+- Açık rıza (KVKK m.5/1): yalnızca rıza gerektiren isteğe bağlı bir işlem olursa, ayrıca ve geri alınabilir şekilde.
+
+Onay ekranında belgeleri okuduğunuzu onaylamanız açık rıza anlamına gelmez; yalnızca bilgilendirildiğinizi gösterir.
+
+# 7. Cihazdaki veriler, önbellek ve arka plan güncelleme
+Program rehberi (EPG), görsel önbelleği ve ayarlar cihazınızda yerel olarak saklanır. EPG; kaynağınızın veya sizin eklediğiniz XMLTV adresinden doğrudan cihazınıza indirilir. İsterseniz EPG’yi Uygulama kapalıyken de yenileyen arka plan özelliğini açabilirsiniz; bu özellik varsayılan olarak kapalıdır ve istediğiniz zaman kapatılabilir.
+
+Telefondan liste yükleme (QR) özelliği kullanıldığında cihazda geçici bir yerel web sunucusu açılır; yalnızca aynı Wi-Fi ağından, rastgele üretilen bir jetonla erişilir ve ilgili ekran kapatıldığında durur. Bu yerel bağlantı şifrelenmemiştir (HTTP); özelliği yalnızca güvendiğiniz bir ağda kullanın. Bu sırada gönderilen bilgiler Akıncılar sunucusuna iletilmez.
+
+# 8. Verilerin paylaşıldığı taraflar
+Kişisel verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Aşağıdaki taraflar, kendi gizlilik koşullarına tabi olarak, yalnızca ilgili hizmet için gerekli ölçüde veri işler.
+
+8.1 Cloudflare (sunucu altyapısı)
+Lisans, vekil (TMDB ve Gemini istekleri) ve güncelleme sunucusu Cloudflare altyapısında çalışır. Cloudflare, veri işleyen sıfatıyla ve yalnızca hizmeti sunmak, güvenliği sağlamak ve erişim kayıtlarını tutmak için veri işler.
+
+8.2 TMDB
+Film/dizi bilgisi, oyuncu bilgisi ve görseller için kullanılır. İstekler sunucumuz üzerinden iletilir; içerik adı, kimlik ve dil bilgisi TMDB’ye ulaşır. Görseller TMDB görsel sunucusundan cihazınıza indirilir; bu sırada cihazınızın IP adresi TMDB tarafından görülür. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+
+8.3 Cinemeta (Stremio)
+Yedek film/dizi bilgisi ve puan sorguları için içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Bu sorgular cihaz tanımlayıcınızla ilişkilendirilmez; ilgili hizmet, bağlantının gereği olarak IP adresinizi görebilir.
+
+8.4 Google (Gemini ve YouTube)
+Yapay zekâ özelliğini kullanırsanız yazdığınız metin ve aday içerik adları Google Gemini’ye iletilir. Fragman düğmesine bastığınızda veya kaynağınız bir fragman bağlantısı bildirdiğinde fragman YouTube üzerinden cihazınızdaki YouTube uygulamasında ya da tarayıcıda açılır; YouTube, cihazınıza ve kullanımınıza ilişkin bilgileri kendi politikaları uyarınca işleyebilir.
+YouTube Hizmet Şartları: https://www.youtube.com/t/terms
+Google Gizlilik Politikası: https://policies.google.com/privacy
+
+8.5 Telegram ve e-posta sağlayıcıları
+Satın alma, destek ve başvuru yazışmaları Telegram veya e-posta üzerinden yürütülür; bu hizmetler kendi gizlilik koşullarına tabidir.
+
+8.6 IPTV sağlayıcınız
+Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar Media Hub adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
+
+8.7 Yetkili makamlar ve hukuki danışmanlar
+Hukuki yükümlülük veya bir hakkın tesisi, kullanılması ya da korunması için yetkili kamu kurum ve kuruluşlarına, mahkemelere ve hukuki danışmanlara; hizmetin devri hâlinde, size önceden bildirilmek kaydıyla yeni işletmeciye.
+
+# 9. IP adresiniz kimler tarafından görülebilir?
+Internet bağlantısının doğası gereği IP adresiniz; bağlandığınız IPTV sağlayıcısı, Cloudflare, TMDB, Cinemeta, Google/YouTube ve barındırma sağlayıcıları tarafından teknik olarak görülebilir. Akıncılar tarafında IP adresi yalnızca sunucu erişim ve güvenlik kayıtlarında yer alır ve konum çıkarımı için kullanılmaz.
+
+# 10. Yönetici erişimi: kim neyi görebilir?
+Destek verebilmek ve kötüye kullanımı önleyebilmek için veri sorumlusu, lisans kayıtlarını (cihaz tanımlayıcısı, deneme ve paket bilgisi, bitiş tarihi) ve destek yazışmalarını görüntüleyebilir. IPTV hesap bilgileriniz, listeleriniz, profilleriniz, favorileriniz ve izleme geçmişiniz sunucumuzda bulunmadığından görülemez. Kullanıcıların kataloglarının veya izledikleri içeriğin genel ya da sürekli incelenmesi yapılmaz.
+
+# 11. Güvenlik önlemleri
+- Uygulama ile sunucu arasındaki tüm iletişim HTTPS (TLS) ile şifrelenir.
+- Lisans ve sürüm yanıtları sunucunun özel anahtarıyla dijital olarak imzalanır; imzası doğrulanmayan yanıtlar reddedilir.
+- TMDB ve Gemini hizmetlerinin gerçek API anahtarları Uygulamanın içinde bulunmaz; sunucuda tutulur.
+- Profil PIN’i düz metin olarak değil, geri çevrilemez özet (SHA-256) olarak saklanır.
+- Cihazdaki veriler Uygulamanın özel depolama alanında tutulur; cihazınızı ekran kilidiyle korumanızı öneririz.
+- Hiçbir iletim veya saklama yöntemi mutlak güvenlik sağlamaz.
+
+# 12. Saklama süreleri
+- Cihazınızdaki veriler: siz silene, Uygulamayı kaldırana veya Ayarlar → “Tüm verileri sil” seçeneğini kullanana kadar cihazınızda kalır.
+- Lisans kaydı (cihaz tanımlayıcısı, deneme başlangıcı, paket ve bitiş tarihi): deneme ve Premium ilişkisi sürdüğü sürece ve deneme hakkının tekrar kullanılmasını önlemek için gerekli süre boyunca.
+- Satın alma ve ödeme kayıtları: ilgili mevzuatta öngörülen süre boyunca.
+- Destek, telif, iade ve KVKK yazışmaları: talebin sonuçlanması ve ilgili zamanaşımı süreleri boyunca.
+- Sunucu erişim kayıtları (IP adresi, tarih-saat, istek bilgisi): sunucu altyapı sağlayıcısının kayıt politikasına göre sınırlı bir süre.
+
+Saklama amacı sona eren veriler silinir, yok edilir veya geri döndürülemez biçimde anonim hâle getirilir.
+
+# 13. Veri silme
+Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile veya Uygulamayı kaldırarak silebilirsiniz. Lisans sunucusundaki cihaz kaydınızın silinmesi için akincilartechnology@gmail.com adresine başvurabilirsiniz; kapsam ve istisnalar Hesap ve Veri Silme Politikasında açıklanır.
+
+Silme işlemleri; Telegram/e-posta yazışmalarını, yasal saklama yükümlülüğü olan kayıtları ve üçüncü taraf sağlayıcıların (IPTV sağlayıcınız, Google vb.) kendi kayıtlarını kapsamaz. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
+
+# 14. Gizlilik haklarınız
+Uygulanabilir hukuka bağlı olarak; verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme, silme, işlemeye itiraz etme ve zarar hâlinde tazminat talep etme haklarına sahipsiniz. Türkiye’deki kullanıcılar için KVKK m.11 kapsamındaki haklar ve başvuru yöntemi KVKK Aydınlatma Metninde ayrıntılı olarak açıklanır. Taleplerinizi akincilartechnology@gmail.com adresine iletebilirsiniz.
+
+# 15. Çocuklar
+Akıncılar Media Hub çocuklara yönelik bağımsız bir hizmet değildir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır; çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur. Profil alanlarına bir çocuğu doğrudan tanımlayan gereksiz bilgi eklememenizi ve Uygulamanın kullanımını gözetmenizi öneririz. Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
+
+# 16. Uluslararası veri işleme
+Veri sorumlusu Türkiye’dedir. Cloudflare, TMDB, Google (YouTube dâhil), Stremio ve Telegram gibi hizmet sağlayıcılar verileri Türkiye dışındaki ülkelerde, başta Amerika Birleşik Devletleri ve Avrupa Birliği ülkeleri olmak üzere farklı yerlerde işleyebilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalıştığından verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Yurt dışı veri aktarımlarına ilişkin veri alıcısı rolleri, veri kategorileri ve KVKK’nın 9. maddesinde öngörülen aktarım mekanizmaları sağlayıcı bazında değerlendirilmektedir.
+
+Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez. Kendi IPTV sağlayıcınıza doğrudan bağlanmanız, Akıncılar tarafından yönlendirilen bir sunucu aktarımı değildir; kaynak sağlayıcının ülkesi ve veri işleme uygulamaları sizinle o sağlayıcı arasındaki ilişkinin kapsamındadır.
+
+# 17. Otomatik karar verme, reklam ve analitik
+Akıncılar Media Hub, izleme geçmişi veya liste verileri üzerinden hakkınızda hukuki ya da benzer ölçüde önemli sonuç doğuran, yalnızca otomatik işlemeye dayalı karar vermez. Deneme süresinin bitmesi ve Premium durumunun sunucudaki kayda göre uygulanması otomatiktir; bir hata olduğunu düşünüyorsanız bize başvurabilirsiniz. İzleme geçmişi, favoriler, profiller ve listeler davranışsal reklam hedeflemesi veya özel nitelikli bilgi çıkarımı için kullanılmaz. Uygulamada reklam, analitik veya izleme amaçlı üçüncü taraf yazılım kitaplığı yoktur.
+
+# 18. Politika değişiklikleri
+Bu Politika; Uygulamanın özellikleri, veri akışları, hizmet sağlayıcılar veya mevzuat değiştiğinde güncellenebilir. Önemli değişiklikler Uygulama içinde veya uygun bir elektronik kanalla bildirilir; gerektiğinde güncel metin onay ekranında yeniden sunulur. Yeni bir işlem açık rıza gerektiriyorsa ayrıca rıza alınır.
+
+# 19. Esas metin
+Bu Politika Türkçe hazırlanmıştır. Dil sürümleri arasında farklılık olması hâlinde Türkçe metin esas alınır. Bu hüküm, bulunduğunuz ülkenin mevzuatından doğan emredici haklarınızı sınırlamaz.
+
+# 20. İletişim
+Veri sorumlusu ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
+Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX''',
+    r'''AKINCILAR MEDIA HUB PRIVACY POLICY
+
+Version: 2026.12.20-3
+Last updated and effective: 20 December 2026
+Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
+Privacy and user requests: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX
+
+# 1. Purpose and scope of this policy
+This Privacy Policy explains how personal data is processed in connection with the Android TV, Android phone and Android tablet versions of Akıncılar Media Hub (the “App”), trial and Premium verification, and support services.
+
+Akıncılar Media Hub is only a media player and list management tool. It does not provide channels, movies, series, IPTV subscriptions, playlists or stream servers. The media source you add and the Akıncılar servers are separate from each other.
+
+For users in Türkiye, this Policy should be read together with the separately published Data Protection Notice (KVKK).
+
+# 2. Short summary
+- Akıncılar servers do not host, record, analyze or rebroadcast the media stream being played. Media is delivered directly between your source and your device.
+- You do not need an account to use the App. Your lists, IPTV account details, profiles, favorites, watch history and settings stay on your device and are not sent to our servers.
+- Only the following goes to our server: your device identifier (for trial and Premium verification), movie/series information and AI requests, and the update check.
+- The App contains no advertising, analytics or tracking third-party software library; personal data is not sold.
+- GPS or location services are not used; the advertising ID is not accessed.
+- On every connection to the server, your IP address appears in server access logs as a technical necessity of the connection.
+
+# 3. Use without an account
+Akıncılar Media Hub has no account, membership or Apple/Google sign-in. Your data is therefore not synchronized between devices and no user profile is created on Akıncılar servers.
+
+Your device may connect directly to the IPTV source you choose, to Cinemeta for missing images and information, to YouTube for trailers, and (if you use it) to Google with your own Gemini key. The Akıncılar server is contacted only for the purposes described in section 4.
+
+# 4. Data categories we process
+4.1 Device identifier, trial and Premium information
+- A device-specific code derived from the Android ID (ANDROID_ID) by one-way hashing (SHA-256). It is shown in a MAC-address format but is not your device’s real network MAC address; the raw Android ID is not sent.
+- Trial start and end time, plan type (monthly, yearly, lifetime), expiry date and verification time. The server’s digitally signed response is also stored on your device.
+- To prevent re-use of the trial, this record is kept on the server with the device identifier even if the App is uninstalled or “Delete all data” is used.
+
+4.2 Movie/series information requests
+- When a poster, summary, cast or credits are missing in your source, the title or IMDb/TMDB ID of the content you look at, the search phrase, language (Turkish/English) and your device identifier are sent to our server, which forwards the request to TMDB.
+- As a fallback, the content ID or searched title is sent directly from your device to Cinemeta (Stremio). Images are downloaded to your device from TMDB and other image servers and kept in the device cache.
+
+4.3 AI assistant
+- The text you type into the assistant, candidate movie/series titles from your list used to produce suggestions and ratings, and your device identifier are sent to our server, which forwards the request to Google Gemini.
+- If you enter your own Gemini key, requests go directly to Google without passing through our server; your key is stored only on your device.
+- If you do not use the AI feature, this data is not sent.
+
+4.4 Update check
+- A version query is made; it contains no personal identifier. If an update exists, the installation file (APK) is downloaded from the update server and installed only with your approval.
+
+4.5 Server access logs
+- The IP address, date-time and requested address of requests to our server may be recorded in the server infrastructure (Cloudflare) for security, troubleshooting and abuse prevention. No location is derived from the IP address.
+
+4.6 Purchases, support and correspondence
+- Premium is purchased through Telegram. Information you share in correspondence: Telegram username or email address, your device identifier, the plan you choose, payment notice or receipt, and message content.
+- Card numbers and payment instrument details are not taken inside the App.
+
+4.7 Data that stays only on your device
+- List name and type, server/M3U address, IPTV username and password, portal and MAC address;
+- profile name, avatar, kids mode setting, the irreversible hash (SHA-256) of the profile PIN, favorites, My List, hidden and locked categories;
+- recently watched items and where you left off;
+- settings, program guide (EPG) data and image cache.
+This data is not sent to Akıncılar servers. Your IPTV username and password are sent only to the IPTV provider you connect to.
+
+4.8 Device permissions
+- Internet access: used to connect to your source and the services above.
+- Install from unknown sources: Android may ask for your approval so that you can install an in-app update.
+- Background work: used only to refresh EPG if you turn on “EPG background update”; you can turn it off in Settings.
+- Permissions such as location, camera, microphone, contacts and photo library are not requested.
+
+4.9 Data we do not collect or send to the server
+- the video or audio stream being played; live recordings or DVR data;
+- your lists, IPTV account details, favorites, watch history and profiles;
+- GPS-based location and city information;
+- contacts, microphone or health data;
+- the advertising ID (Android advertising ID);
+- device fingerprinting; your device is recognized only by the device identifier described above;
+- card numbers and payment information.
+
+# 5. Why we process data
+- verifying your trial and Premium rights, assigning them to your device and preventing abuse of the trial;
+- providing optional features such as movie/series information, posters and the AI assistant;
+- delivering updates and ensuring version compatibility;
+- handling purchases, support, refunds, copyright notices and personal data requests;
+- ensuring service and information security; preventing unauthorized access, excessive requests and use of modified copies (the modified-copy check runs on the device and its result is not sent to the server);
+- fulfilling legal obligations and establishing, exercising or protecting a right.
+
+Because watch history, favorites, profiles and list details are not sent to the server, they are not used for behavioral advertising, marketing profiles or inferring special-category information such as health, political opinion, religion or sexual life.
+
+# 6. Legal bases for processing
+- Establishment or performance of a contract (KVKK Art. 5/2-c): trial, Premium, license verification, movie/series information, AI, update and support services.
+- Legal obligation (KVKK Art. 5/2-ç): retention of purchase and payment records as required by law and requests of competent authorities.
+- Establishment, exercise or protection of a right (KVKK Art. 5/2-e): copyright, objection and legal dispute processes.
+- Legitimate interests (KVKK Art. 5/2-f): server access logs, service security, prevention of abuse and trial misuse.
+- Explicit consent (KVKK Art. 5/1): only if an optional processing activity requires consent, requested separately and withdrawable.
+
+Confirming on the acceptance screen that you have read the documents does not mean explicit consent; it only shows that you have been informed.
+
+# 7. Data on the device, cache and background updates
+The program guide (EPG), image cache and settings are stored locally on your device. EPG is downloaded directly to your device from your source or an XMLTV address you add. You can turn on a background feature that also refreshes EPG while the App is closed; it is off by default and can be turned off at any time.
+
+When “Upload list from phone (QR)” is used, a temporary local web server opens on the device; it is reachable only from the same Wi-Fi network with a randomly generated token and stops when that screen is closed. This local connection is not encrypted (HTTP); use the feature only on a network you trust. The information sent this way is not forwarded to the Akıncılar server.
+
+# 8. Parties with whom data is shared
+Your personal data is not sold or shared for advertising. The parties below process data, subject to their own privacy terms, only as far as needed for the relevant service.
+
+8.1 Cloudflare (server infrastructure)
+The license, proxy (TMDB and Gemini requests) and update server runs on Cloudflare infrastructure. Cloudflare processes data as a data processor only to run the service, ensure security and keep access logs.
+
+8.2 TMDB
+Used for movie/series information, cast information and images. Requests are forwarded through our server; the content title, ID and language reach TMDB. Images are downloaded to your device from TMDB’s image server, and TMDB can see your device’s IP address during that. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+8.3 Cinemeta (Stremio)
+For fallback movie/series information and rating queries, the content ID or searched title is sent directly from your device. These queries are not linked to your device identifier; the service may see your IP address as a necessity of the connection.
+
+8.4 Google (Gemini and YouTube)
+If you use the AI feature, the text you type and candidate content titles are sent to Google Gemini. When you tap the trailer button, or your source reports a trailer link, the trailer opens through YouTube in the YouTube app on your device or in a browser; YouTube may process information about your device and use under its own policies.
+YouTube Terms of Service: https://www.youtube.com/t/terms
+Google Privacy Policy: https://policies.google.com/privacy
+
+8.5 Telegram and email providers
+Purchase, support and request correspondence is carried out through Telegram or email; these services are subject to their own privacy terms.
+
+8.6 Your IPTV provider
+Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar Media Hub; it may process your IP address, your own access details and the requested media address under its own rules.
+
+8.7 Competent authorities and legal advisors
+Competent public authorities, courts and legal advisors, to meet a legal obligation or to establish, exercise or protect a right; and a new operator if the service is transferred, provided you are notified in advance.
+
+# 9. Who can see your IP address?
+By the nature of an internet connection, your IP address may technically be visible to the IPTV provider you connect to, Cloudflare, TMDB, Cinemeta, Google/YouTube and hosting providers. On the Akıncılar side, the IP address appears only in server access and security logs and is not used to infer location.
+
+# 10. Administrator access: who can see what?
+To provide support and prevent abuse, the data controller can view license records (device identifier, trial and plan information, expiry date) and support correspondence. Your IPTV account details, lists, profiles, favorites and watch history cannot be seen because they are not on our server. Users’ catalogs or viewing are not generally or continuously reviewed.
+
+# 11. Security measures
+- All communication between the App and the server is encrypted with HTTPS (TLS).
+- License and version responses are digitally signed with the server’s private key; responses whose signature cannot be verified are rejected.
+- The real API keys of the TMDB and Gemini services are not inside the App; they are kept on the server.
+- The profile PIN is stored not in plain text but as an irreversible hash (SHA-256).
+- Data on the device is kept in the App’s private storage; we recommend protecting your device with a screen lock.
+- No method of transmission or storage provides absolute security.
+
+# 12. Retention periods
+- Data on your device: stays on your device until you delete it, uninstall the App or use Settings → “Delete all data”.
+- License record (device identifier, trial start, plan and expiry date): for as long as the trial and Premium relationship lasts, and for the period needed to prevent re-use of the trial.
+- Purchase and payment records: for the period required by the relevant legislation.
+- Support, copyright, refund and KVKK correspondence: until the request is concluded and for the relevant statute-of-limitations periods.
+- Server access logs (IP address, date-time, request information): for a limited period according to the server infrastructure provider’s logging policy.
+
+Data whose retention purpose has ended is deleted, destroyed or irreversibly anonymized.
+
+# 13. Data deletion
+You can delete the data on your device via Settings → “Delete all data” or by uninstalling the App. To have the device record on the license server deleted, you can apply to akincilartechnology@gmail.com; the scope and exceptions are explained in the Account and Data Deletion Policy.
+
+Deletion does not cover Telegram/email correspondence, records that must be retained by law, or the own records of third-party providers (your IPTV provider, Google, etc.). If your device record is deleted, your trial and Premium rights may end.
+
+# 14. Your privacy rights
+Depending on applicable law, you have the right to learn whether your data is processed, request information, request correction or deletion, object to processing, and claim compensation for damage. For users in Türkiye, the rights under KVKK Art. 11 and the application method are explained in detail in the Data Protection Notice. You can send your requests to akincilartechnology@gmail.com.
+
+# 15. Children
+Akıncılar Media Hub is not an independent service directed at children. Kids mode is a parental-control tool used by the adult who manages the device, on their own device; information about a kids profile is kept only on the device. We recommend not adding unnecessary information that directly identifies a child to profile fields and supervising use of the App. A parent or guardian who believes a child’s data has been processed without authorization can request deletion or review at akincilartechnology@gmail.com.
+
+# 16. International data processing
+The data controller is in Türkiye. Service providers such as Cloudflare, TMDB, Google (including YouTube), Stremio and Telegram may process data in countries outside Türkiye, including mainly the United States and European Union countries. Because the license and proxy server runs on Cloudflare’s global network, the country where data is processed may vary with that network. Data recipient roles, data categories and the transfer mechanisms under Article 9 of the KVKK are assessed provider by provider.
+
+The movie/series information and AI features are optional; if you do not use them, no data is sent to these providers. Connecting directly to your own IPTV provider is not a server transfer directed by Akıncılar; the source provider’s country and data processing practices fall within your relationship with that provider.
+
+# 17. Automated decisions, advertising and analytics
+Akıncılar Media Hub does not make decisions about you based solely on automated processing that have legal or similarly significant effects, based on watch history or list data. The end of the trial period and the Premium status being applied according to the server record are automatic; if you think there is an error, you can contact us. Watch history, favorites, profiles and lists are not used for behavioral ad targeting or for inferring special-category information. The App contains no third-party software library for advertising, analytics or tracking.
+
+# 18. Policy changes
+This Policy may be updated when the App’s features, data flows, service providers or legislation change. Important changes are announced inside the App or through a suitable electronic channel; where necessary, the current text is presented again on the acceptance screen. If a new processing activity requires explicit consent, consent is requested separately.
+
+# 19. Governing text
+This Policy is prepared in Turkish. If there is any difference between language versions, the Turkish text prevails. This provision does not limit the mandatory rights you have under the law of your country.
+
+# 20. Contact
+Data controller and operator: Tolga Vural, Küçükçekmece / Istanbul
+Privacy and user requests: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX''',
   ),
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''Sürüm: 2026.12.20-2
+    r'''Sürüm: 2026.12.20-3
 Yürürlük tarihi: 20 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
@@ -681,7 +1306,7 @@ Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu
 Veri sorumlusu: Tolga Vural — Akıncılar Media Hub
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
 Satın alma ve destek: Telegram @giyotinX''',
-    r'''Version: 2026.12.20-2
+    r'''Version: 2026.12.20-3
 Effective date: 20 December 2026
 
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
