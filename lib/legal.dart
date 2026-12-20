@@ -1555,34 +1555,164 @@ Purchases and support: Telegram @giyotinX''',
   'iade': _LegalDoc(
     'Abonelik İptal ve İade Politikası',
     'Cancellation and Refund Policy',
-    r'''# Premium
-Premium, seçtiğiniz paketin süresi boyunca cihazınıza tanımlanır. Süre bitince otomatik olarak sona erer.
+    r'''BOZKURT IPTV PLAYER ABONELİK İPTAL VE İADE POLİTİKASI
 
-# İptal
-Premium'u dilediğiniz zaman kullanmayı bırakabilirsiniz. Ödenen süre sonuna kadar kullanım devam eder.
+Sürüm: 2026.12.20-4
+Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
+Destek ve iade talepleri: akincilartechnology@gmail.com
+Satın alma ve destek (Telegram): @giyotinX
 
-# İade
-Dijital hizmet olduğundan, Premium cihazınıza tanımlandıktan sonra iade yapılmaz. Ancak aşağıdaki durumlarda iade talep edebilirsiniz:
-- Ödemeye rağmen Premium tanımlanmadıysa ve sorun giderilemediyse,
-- Aynı paket için mükerrer ödeme yapıldıysa.
+# 1. Politikanın kapsamı
+Bu politika, Bozkurt IPTV Player’ın (“Uygulama”) Premium planlarının satın alınması, süresi, cihaza tanımlanması, iptali ve iadesiyle ilgili esasları açıklar. Kullanım Koşullarının ve Gizlilik Politikasının tamamlayıcı parçasıdır.
 
-# Talep
-Satıcı: Tolga Vural, Küçükçekmece / İstanbul
-İade ve iptal talepleriniz için akincilartechnology@gmail.com adresine e-posta gönderin.''',
-    r'''# Premium
-Premium is assigned to your device for the duration of the plan you choose. It ends automatically when the period is over.
+# 2. Premium yalnızca yazılım özellikleridir
+Bozkurt IPTV Player Premium, Uygulamada Premium olarak belirtilen yazılım ve kullanıcı deneyimi özelliklerinin kilidini açar. Hangi özelliklerin Premium kapsamında olduğu Uygulamadaki Premium ekranında gösterilir. Premium satın alma:
+- televizyon kanalı, canlı yayın, film veya dizi sağlamaz;
+- IPTV aboneliği, yayın paketi, M3U listesi, Xtream hesabı veya sunucu erişimi içermez;
+- kullanıcının kendi kaynağındaki içerik üzerinde lisans veya kullanım hakkı vermez.
 
-# Cancellation
-You can stop using Premium at any time. Use continues until the end of the paid period.
+Kullanıcı, oynatacağı kaynağı ve gerekli içerik aboneliğini Bozkurt IPTV Player’dan bağımsız olarak ve hukuka uygun biçimde edinir. Premium’un Telegram üzerinden satılması, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
-# Refunds
-As this is a digital service, refunds are not given once Premium has been assigned to your device. You may request a refund if:
-- Premium was not assigned despite payment and the issue could not be resolved,
-- A duplicate payment was made for the same plan.
+# 3. Planlar, fiyatlar ve ödeme
+Premium şu biçimlerde sunulabilir:
+- Aylık plan: satın alındığı tarihten itibaren bir ay geçerlidir.
+- Yıllık plan: satın alındığı tarihten itibaren bir yıl geçerlidir.
+- Ömür boyu plan: tek seferlik ödemeyle alınır. Bozkurt IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerlidir; kişinin ömrüne bağlı bir taahhüt değildir.
 
-# Requests
-Seller: Tolga Vural, Küçükçekmece / Istanbul
-Email us at akincilartechnology@gmail.com for cancellation and refund requests.''',
+Geçerli planlar ve fiyatlar Uygulamadaki Premium ekranında gösterilir ve ödeme öncesinde Telegram üzerinden sizinle teyit edilir. Plan ve fiyatlar kampanyaya göre değişebilir.
+
+Satın alma Uygulamadan Telegram üzerinden (@giyotinX) yapılır. Uygulamanın içinde kart numarası, kart güvenlik kodu veya başka bir ödeme aracı bilgisi alınmaz. Ödeme sonrası Premium’un cihazınıza tanımlanması birkaç dakika sürebilir.
+
+# 4. Yenileme
+Satın alma Telegram üzerinden elle yapıldığı için Premium planları otomatik yenilenmez; kayıtlı kartınızdan veya hesabınızdan kendiliğinden tahsilat yapılmaz. Aylık veya yıllık planın süresi dolduğunda Premium sona erer. Devam etmek isterseniz yeni bir satın alma yapmanız gerekir. Ömür boyu planda yenileme yoktur.
+
+# 5. Deneme süresi, kampanyalar ve hediye Premium
+Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir; süre bitince Premium yoksa Uygulama kilitlenir. Deneme süresi bedelsizdir, ücretli bir plana kendiliğinden dönüşmez ve iade konusu olmaz.
+
+Deneme hakkı cihaza tanımlıdır; Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Kampanya hakkı nakde çevrilemez ve devredilemez. İşletmeci tarafından bedelsiz tanımlanan promosyon veya hediye Premium süreleri süresi sonunda kendiliğinden sona erer ve iade konusu olmaz.
+
+# 6. İptal ve Premium’un sona ermesi
+Premium otomatik yenilenmediği için iptal edilecek bir abonelik bulunmaz; kullanmayı dilediğiniz zaman bırakabilirsiniz. Ödenen dönem sonuna kadar Premium özelliklerini kullanmaya devam edersiniz. Dönem ortasında kullanımı bırakmak veya Uygulamayı cihazdan kaldırmak, kalan süre için kısmi ya da orantılı iade veya kredi hakkı doğurmaz; emredici tüketici haklarınız saklıdır.
+
+Premium durumu Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Son başarılı doğrulamadan sonra internet bağlantısı yoksa Premium sınırlı bir süre (şu an 7 gün) çevrimdışı çalışır; bu süre dolarsa yeniden doğrulama için internete bağlanmanız gerekir.
+
+# 7. Cihaza bağlı kullanım ve cihaz değişikliği
+Bozkurt IPTV Player’da hesap veya üyelik yoktur; Premium hakkı hesaba değil, Premium ekranında “cihaz kimliği” olarak görünen cihaz tanımlayıcısına tanımlanır. Premium yalnızca satın alma sırasında bildirilen cihazda geçerlidir.
+
+Premium’u başka bir cihaza aktarmak istiyorsanız akincilartechnology@gmail.com adresine veya Telegram üzerinden destek isteyebilirsiniz. Taşıma talepleri, kalan süre korunarak ve kötüye kullanım kontrolünden sonra işletmeci tarafından değerlendirilir. Premium hakkı satılamaz, kiralanamaz ve yetkisiz kişilerle paylaşılamaz.
+
+# 8. Yeniden kurulum ve kurtarma
+Uygulamayı silip yeniden yüklemek, “Tüm verileri sil” seçeneğini kullanmak veya Uygulamayı güncellemek Premium hakkınızı kaldırmaz; hak sunucuda cihaz kimliğinize tanımlıdır. Yeniden kurulumdan sonra internete bağlandığınızda Premium otomatik olarak doğrulanır. Premium görünmüyorsa Premium ekranındaki “yeniden doğrula” seçeneğini kullanın, hâlâ görünmüyorsa cihaz kimliğinizi bize iletin.
+
+Cihazınızı değiştirirseniz veya cihazın kimliği değişirse (ör. fabrika ayarlarına dönmeyle) cihaz kimliği değişebilir; bu durumda 7. bölümdeki taşıma talebi yapılmalıdır.
+
+# 9. Paylaşım
+Premium, Aile Paylaşımı veya benzeri bir paylaşım özelliği içermez. Bir Premium hakkı yalnızca tanımlandığı cihazda kullanılır; başka cihazlarda kullanım için ayrı Premium veya onaylı bir taşıma gerekir.
+
+# 10. İadeler
+Premium, satın alma ve aktivasyonla birlikte elektronik ortamda anında ifa edilen bir dijital hizmettir. Türkiye’de Mesafeli Sözleşmeler Yönetmeliği’nin 15. maddesi uyarınca elektronik ortamda anında ifa edilen hizmetlerde ve tüketiciye anında teslim edilen gayrimaddi mallarda cayma hakkı kullanılamaz. Bu nedenle Premium cihazınıza tanımlandıktan sonra, aşağıdaki durumlar dışında iade yapılmaz. Bulunduğunuz ülkenin emredici tüketici hukuku saklıdır.
+
+İade talep edebileceğiniz durumlar:
+- ödemenizi yaptığınız hâlde Premium cihazınıza tanımlanmadıysa ve sorun giderilemediyse;
+- aynı plan için mükerrer (çift) ödeme yaptıysanız;
+- hatalı cihaz kimliği veya yanlış plan nedeniyle yapılan ödeme, Premium kullanılmadan düzeltilemediyse;
+- Premium’un temel özelliklerini kullanılamaz kılan ve makul sürede giderilemeyen teknik bir sorun varsa.
+
+İade talebi için; Telegram kullanıcı adınızı veya e-posta adresinizi, cihaz kimliğinizi, planı, ödeme tarihini ve dekontu paylaşın. Talep incelendikten sonra uygun bulunan iade, mümkünse ödemenin yapıldığı yöntemle ve en kısa sürede yapılır. Bir iade onaylandığında ilgili Premium hakkı sona erdirilebilir veya geri alınabilir.
+
+Ödemeniz bir banka, ödeme kuruluşu veya platform üzerinden yapıldıysa itiraz, ters ibraz ve benzeri haklarınız ilgili kuruluşun kurallarına göre saklıdır.
+
+# 11. Fiyat ve plan değişiklikleri
+Plan, fiyat veya Premium’un içerdiği yazılım özellikleri değiştirilebilir. Fiyat değişikliği yalnızca değişiklikten sonraki yeni satın almalara uygulanır; ödenmiş bir dönemin fiyatı geriye dönük değişmez. Ödenmiş bir dönemde Premium’un temel niteliğini ortadan kaldıran bir değişiklik yapılması hâlinde vazgeçilemez tüketici haklarınız saklıdır.
+
+# 12. Hizmetin askıya alınması
+Kullanım Koşullarının ağır veya tekrarlanan biçimde ihlali (ör. deneme veya Premium kontrollerini atlatmak, Premium’u satmak ya da paylaşmak, korsan içerik ticareti) hâlinde ilgili cihazın deneme veya Premium lisansı askıya alınabilir ya da sonlandırılabilir. Kullanım Koşullarının ihlali nedeniyle yapılan askıya alma, ödenmiş dönem için iade hakkı doğurmaz. Emredici hukuk uyarınca size tanınan iade ve başvuru haklarınız ile itiraz yolunuz saklıdır.
+
+# 13. İletişim
+Satın alma, aktivasyon, cihaz değişikliği ve iade talepleri için:
+Satıcı ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
+E-posta: akincilartechnology@gmail.com
+Telegram: @giyotinX''',
+    r'''BOZKURT IPTV PLAYER SUBSCRIPTION CANCELLATION AND REFUND POLICY
+
+Version: 2026.12.20-4
+Last updated and effective: 20 December 2026
+Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
+Support and refund requests: akincilartechnology@gmail.com
+Purchases and support (Telegram): @giyotinX
+
+# 1. Scope of this policy
+This policy explains the rules on purchasing, duration, activation on your device, cancellation and refunds for the Premium plans of Bozkurt IPTV Player (the “App”). It is a complementary part of the Terms of Use and the Privacy Policy.
+
+# 2. Premium is software features only
+Bozkurt IPTV Player Premium unlocks the software and user-experience features marked as Premium in the App. Which features are covered is shown on the Premium screen in the App. A Premium purchase:
+- does not provide television channels, live broadcasts, movies or series;
+- does not include an IPTV subscription, broadcast package, M3U list, Xtream account or server access;
+- does not grant any license or right to use content on the user’s own source.
+
+The user obtains the source they will play and any required content subscription independently of Bozkurt IPTV Player and in a lawful manner. The sale of Premium through Telegram does not mean the operator sells IPTV or content.
+
+# 3. Plans, prices and payment
+Premium may be offered in these forms:
+- Monthly plan: valid for one month from the date of purchase.
+- Yearly plan: valid for one year from the date of purchase.
+- Lifetime plan: obtained with a one-time payment. It is valid for as long as Bozkurt IPTV Player continues to be offered; it is not a commitment tied to a person’s lifetime.
+
+Current plans and prices are shown on the Premium screen in the App and are confirmed with you via Telegram before payment. Plans and prices may vary with campaigns.
+
+Purchases are made from the App via Telegram (@giyotinX). No card number, card security code or other payment instrument information is collected inside the App. After payment, activating Premium on your device may take a few minutes.
+
+# 4. Renewal
+Because purchases are made manually through Telegram, Premium plans do not renew automatically; no charge is made automatically to a saved card or account. When a monthly or yearly plan ends, Premium ends. If you wish to continue, you need to make a new purchase. There is no renewal on the lifetime plan.
+
+# 5. Trial period, campaigns and gift Premium
+The App offers a trial period from first use. The trial period and remaining days are shown in the App; when it ends and there is no Premium, the App is locked. The trial is free of charge, does not convert into a paid plan on its own and is not subject to refund.
+
+The trial entitlement is tied to the device; deleting and reinstalling the App or using “Delete all data” does not reset the trial. A campaign entitlement cannot be converted to cash or transferred. Promotional or gift Premium periods granted free of charge by the operator end on their own when they expire and are not subject to refund.
+
+# 6. Cancellation and end of Premium
+Because Premium does not renew automatically, there is no subscription to cancel; you may stop using it at any time. You can keep using Premium features until the end of the paid period. Stopping use mid-period or removing the App from your device does not create a right to a partial or pro-rata refund or credit for the remaining time; your mandatory consumer rights are reserved.
+
+The App regularly verifies Premium status with the server. If there is no internet connection after the last successful verification, Premium works offline for a limited time (currently 7 days); after that you need to connect to the internet to verify again.
+
+# 7. Device-based use and changing devices
+Bozkurt IPTV Player has no account or membership; Premium is assigned not to an account but to the device identifier shown as the “device ID” on the Premium screen. Premium is valid only on the device reported at the time of purchase.
+
+If you want to move Premium to another device, you can ask for support at akincilartechnology@gmail.com or via Telegram. Transfer requests are assessed by the operator, preserving the remaining time and after an abuse check. Premium cannot be sold, rented or shared with unauthorized persons.
+
+# 8. Reinstallation and recovery
+Deleting and reinstalling the App, using “Delete all data” or updating the App does not remove your Premium entitlement; it is assigned to your device ID on the server. After reinstalling, Premium is verified automatically when you connect to the internet. If Premium does not appear, use the “verify again” option on the Premium screen; if it still does not appear, send us your device ID.
+
+If you change your device or the device’s identifier changes (for example after a factory reset), the device ID may change; in that case a transfer request under section 7 should be made.
+
+# 9. Sharing
+Premium does not include Family Sharing or any similar sharing feature. A Premium entitlement is used only on the device it is assigned to; using it on other devices requires a separate Premium or an approved transfer.
+
+# 10. Refunds
+Premium is a digital service performed instantly in electronic form upon purchase and activation. Under Article 15 of the Distance Contracts Regulation in Türkiye, the right of withdrawal cannot be exercised for services performed instantly in electronic form and intangible goods delivered instantly to the consumer. Therefore, once Premium is activated on your device, no refund is made except in the cases below. Mandatory consumer law of your country is reserved.
+
+Cases in which you may request a refund:
+- you paid but Premium was not activated on your device and the problem could not be resolved;
+- you made a duplicate payment for the same plan;
+- a payment made for a wrong device ID or the wrong plan could not be corrected without Premium being used;
+- a technical problem makes the core Premium features unusable and cannot be fixed within a reasonable time.
+
+For a refund request, share your Telegram username or e-mail address, device ID, the plan, the payment date and the receipt. After the request is reviewed, an approved refund is made, where possible, by the payment method used and as soon as possible. When a refund is approved, the related Premium entitlement may be ended or revoked.
+
+If your payment was made through a bank, payment institution or platform, your rights to dispute, chargeback and similar are reserved under that institution’s rules.
+
+# 11. Price and plan changes
+Plans, prices or the software features included in Premium may change. A price change applies only to new purchases made after the change; the price of a period already paid does not change retroactively. If a change removes the essential nature of Premium during a paid period, your non-waivable consumer rights are reserved.
+
+# 12. Suspension of service
+In case of serious or repeated violation of the Terms of Use (for example bypassing trial or Premium checks, selling or sharing Premium, or trading pirated content), the trial or Premium license of the relevant device may be suspended or terminated. A suspension due to a violation of the Terms of Use does not create a right to a refund for the paid period. Your refund and complaint rights and your right to object under mandatory law are reserved.
+
+# 13. Contact
+For purchases, activation, device changes and refund requests:
+Seller and operator: Tolga Vural, Küçükçekmece / Istanbul
+E-mail: akincilartechnology@gmail.com
+Telegram: @giyotinX''',
   ),
   'silme': _LegalDoc(
     'Hesap ve Veri Silme Politikası',
