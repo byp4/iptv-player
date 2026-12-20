@@ -36,7 +36,7 @@ button{width:100%;margin-top:22px;padding:16px;border:0;border-radius:14px;backg
 #msg{margin-top:16px;font-size:16px}
 .ok{color:#2ecc71}.err{color:#ff5b5b}
 </style></head><body>
-<h1>Akıncılar Media Hub</h1>
+<h1>Bozkurt IPTV Player</h1>
 <p class="sub">Profil: <b>__N__</b> için liste yükle</p>
 <label>Liste türü</label>
 <select id="type">

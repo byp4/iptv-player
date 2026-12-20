@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.20-3';
+const String kLegalVersion = '2026.12.20-4';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -43,39 +43,41 @@ class _LegalGateState extends State<LegalGate> {
   Widget _doc(BuildContext context, String label, String page,
           {bool autofocus = false}) =>
       Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: 8),
         child: _GateCard(
           autofocus: autofocus,
+          dense: true,
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => LegalDocScreen(page: page))),
           child: Row(
             children: [
               const Icon(Icons.description_outlined,
-                  color: Color(0xFFE3E8F1), size: 24),
-              const SizedBox(width: 14),
+                  color: Color(0xFFE3E8F1), size: 22),
+              const SizedBox(width: 12),
               Expanded(
                 child: fm.Text(label,
                     style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600)),
               ),
               const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFFC3CCDB), size: 26),
+                  color: Color(0xFFC3CCDB), size: 24),
             ],
           ),
         ),
       );
 
   Widget _check(String text, bool value, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: 8),
         child: _GateCard(
+          dense: true,
           onTap: onTap,
           child: Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
                   color: value ? Colors.white : Colors.transparent,
                   borderRadius: BorderRadius.circular(7),
@@ -85,20 +87,23 @@ class _LegalGateState extends State<LegalGate> {
                 ),
                 child: value
                     ? const Icon(Icons.check_rounded,
-                        size: 20, color: Color(0xFF0A0D14))
+                        size: 18, color: Color(0xFF0A0D14))
                     : null,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: fm.Text(text,
                     style: const TextStyle(
-                        color: Colors.white, fontSize: 15, height: 1.3)),
+                        color: Colors.white, fontSize: 14, height: 1.3)),
               ),
             ],
           ),
         ),
       );
 
+  // Onay ekranı TEK ekrana sığar, kaydırma yok: geniş ekranda (TV/tablet) iki sütun
+  // (solda belgeler, sağda onaylar ve düğmeler), dar ekranda tek sütun. İçerik yine de
+  // sığmazsa FittedBox küçülterek sığdırır; böylece hiçbir cihazda kaydırma gerekmez.
   @override
   Widget build(BuildContext context) {
     if (_ok == true) return widget.child;
@@ -107,120 +112,169 @@ class _LegalGateState extends State<LegalGate> {
     }
     String t(String tr, String en) => isEn ? en : tr;
     final can = _terms && _resp;
+
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: const Color(0x26FFFFFF),
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0x4DFFFFFF)),
+              ),
+              child: const Icon(Icons.info_outline_rounded,
+                  color: Colors.white, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: fm.Text(
+                t('Yasal Bilgilendirme ve Kullanıcı Sorumluluğu',
+                    'Legal Notice and User Responsibility'),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        fm.Text(
+          t('Bozkurt IPTV Player yalnızca bir medya oynatıcıdır, içerik sağlamaz. Devam etmeden önce aşağıdaki metinleri okuyun.',
+              'Bozkurt IPTV Player is only a media player and provides no content. Please read the documents below before continuing.'),
+          style: const TextStyle(
+              color: Color(0xFFC3CCDB), fontSize: 14, height: 1.35),
+        ),
+        const SizedBox(height: 14),
+      ],
+    );
+
+    final docs = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _doc(context, t('Kullanım Koşulları', 'Terms of Use'), 'kosullar',
+            autofocus: true),
+        _doc(context, t('Gizlilik Politikası', 'Privacy Policy'), 'gizlilik'),
+        _doc(context, t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
+            'kvkk'),
+        _doc(
+            context,
+            t('Abonelik İptal ve İade Politikası',
+                'Cancellation and Refund Policy'),
+            'iade'),
+        _doc(
+            context,
+            t('Telif Hakkı ve İçerik Politikası',
+                'Copyright and Content Policy'),
+            'telif'),
+      ],
+    );
+
+    final checks = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _check(
+            t('Kullanım Koşullarını ve Gizlilik Politikasını okudum ve kabul ediyorum.',
+                'I have read and accept the Terms of Use and Privacy Policy.'),
+            _terms,
+            () => setState(() => _terms = !_terms)),
+        _check(
+            t('Eriştiğim IPTV listelerinden, adreslerden ve içerikten sorumlu olduğumu anlıyorum.',
+                'I understand that I am responsible for the IPTV lists, URLs and content I access.'),
+            _resp,
+            () => setState(() => _resp = !_resp)),
+      ],
+    );
+
+    final decline = _GateCard(
+      onTap: () => SystemNavigator.pop(),
+      center: true,
+      dense: true,
+      child: fm.Text(t('Reddet ve Çık', 'Decline and Exit'),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+    );
+    final accept = _GateCard(
+      onTap: can ? _accept : null,
+      center: true,
+      dense: true,
+      fill: can ? const Color(0xFFF1F4FA) : const Color(0x33FFFFFF),
+      child: fm.Text(t('Kabul Et ve Devam Et', 'Accept and Continue'),
+          style: TextStyle(
+              color: can ? const Color(0xFF0A0D14) : const Color(0x88FFFFFF),
+              fontSize: 15,
+              fontWeight: FontWeight.w800)),
+    );
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A0D14),
       body: GlassBackdrop(
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                children: [
-                  Row(
+          child: LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 720;
+            final maxW = c.maxWidth > 1100 ? 1100.0 : c.maxWidth;
+            final w = maxW - 40;
+            final Widget body = wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: const Color(0x26FFFFFF),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0x4DFFFFFF)),
-                        ),
-                        child: const Icon(Icons.info_outline_rounded,
-                            color: Colors.white, size: 22),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
-                        child: fm.Text(
-                          t('Yasal Bilgilendirme ve Kullanıcı Sorumluluğu',
-                              'Legal Notice and User Responsibility'),
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800),
+                        flex: 11,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [header, docs],
+                        ),
+                      ),
+                      const SizedBox(width: 28),
+                      Expanded(
+                        flex: 9,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            checks,
+                            const SizedBox(height: 6),
+                            accept,
+                            const SizedBox(height: 10),
+                            decline,
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  fm.Text(
-                    t('Akıncılar Media Hub yalnızca bir medya oynatıcıdır, içerik sağlamaz. Devam etmeden önce aşağıdaki metinleri okuyun.',
-                        'Akıncılar Media Hub is only a media player and provides no content. Please read the documents below before continuing.'),
-                    style: const TextStyle(
-                        color: Color(0xFFC3CCDB), fontSize: 15, height: 1.4),
-                  ),
-                  const SizedBox(height: 20),
-                  _doc(context, t('Kullanım Koşulları', 'Terms of Use'),
-                      'kosullar',
-                      autofocus: true),
-                  _doc(context, t('Gizlilik Politikası', 'Privacy Policy'),
-                      'gizlilik'),
-                  _doc(
-                      context,
-                      t('KVKK Aydınlatma Metni', 'Data Protection Notice'),
-                      'kvkk'),
-                  _doc(
-                      context,
-                      t('Abonelik İptal ve İade Politikası',
-                          'Cancellation and Refund Policy'),
-                      'iade'),
-                  _doc(
-                      context,
-                      t('Telif Hakkı ve İçerik Politikası',
-                          'Copyright and Content Policy'),
-                      'telif'),
-                  const SizedBox(height: 4),
-                  _check(
-                      t('Kullanım Koşullarını ve Gizlilik Politikasını okudum ve kabul ediyorum.',
-                          'I have read and accept the Terms of Use and Privacy Policy.'),
-                      _terms,
-                      () => setState(() => _terms = !_terms)),
-                  _check(
-                      t('Eriştiğim IPTV listelerinden, adreslerden ve içerikten sorumlu olduğumu anlıyorum.',
-                          'I understand that I am responsible for the IPTV lists, URLs and content I access.'),
-                      _resp,
-                      () => setState(() => _resp = !_resp)),
-                  const SizedBox(height: 8),
-                  Row(
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        flex: 2,
-                        child: _GateCard(
-                          onTap: () => SystemNavigator.pop(),
-                          center: true,
-                          child: fm.Text(t('Reddet ve Çık', 'Decline and Exit'),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        flex: 3,
-                        child: _GateCard(
-                          onTap: can ? _accept : null,
-                          center: true,
-                          fill: can
-                              ? const Color(0xFFF1F4FA)
-                              : const Color(0x33FFFFFF),
-                          child: fm.Text(
-                              t('Kabul Et ve Devam Et', 'Accept and Continue'),
-                              style: TextStyle(
-                                  color: can
-                                      ? const Color(0xFF0A0D14)
-                                      : const Color(0x88FFFFFF),
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800)),
-                        ),
+                      header,
+                      docs,
+                      const SizedBox(height: 4),
+                      checks,
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Expanded(flex: 2, child: decline),
+                          const SizedBox(width: 12),
+                          Expanded(flex: 3, child: accept),
+                        ],
                       ),
                     ],
-                  ),
-                ],
+                  );
+            return Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(width: w, child: body),
               ),
-            ),
-          ),
+            );
+          }),
         ),
       ),
     );
@@ -234,12 +288,14 @@ class _GateCard extends StatefulWidget {
   final VoidCallback? onTap;
   final bool autofocus;
   final bool center;
+  final bool dense;
   final Color fill;
   const _GateCard({
     required this.child,
     required this.onTap,
     this.autofocus = false,
     this.center = false,
+    this.dense = false,
     this.fill = const Color(0xB31E293B),
   });
   @override
@@ -250,7 +306,7 @@ class _GateCardState extends State<_GateCard> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
-    const r = 18.0;
+    final r = widget.dense ? 14.0 : 18.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: widget.fill,
@@ -271,7 +327,9 @@ class _GateCardState extends State<_GateCard> {
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            padding: EdgeInsets.symmetric(
+                horizontal: widget.dense ? 14 : 18,
+                vertical: widget.dense ? 10 : 16),
             child: widget.center ? Center(child: widget.child) : widget.child,
           ),
         ),
@@ -429,16 +487,16 @@ const Map<String, _LegalDoc> _kLegalDocs = {
   'kosullar': _LegalDoc(
     'Kullanım Koşulları',
     'Terms of Use',
-    r'''AKINCILAR MEDIA HUB KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
+    r'''BOZKURT IPTV PLAYER KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
 
-Sürüm: 2026.12.20-3
+Sürüm: 2026.12.20-4
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve telif bildirimleri: akincilartechnology@gmail.com
 Satın alma ve destek (Telegram): @giyotinX
 
 # 1. Sözleşmenin kabulü ve kapsamı
-Bu Kullanım Koşulları ve Son Kullanıcı Lisans Sözleşmesi (“Koşullar”), Akıncılar Media Hub uygulamasının (“Uygulama”) Android TV, Android telefon ve Android tablet sürümlerinin ve buna bağlı deneme, Premium ve destek hizmetlerinin (birlikte “Hizmet”) kullanımını düzenler.
+Bu Kullanım Koşulları ve Son Kullanıcı Lisans Sözleşmesi (“Koşullar”), Bozkurt IPTV Player uygulamasının (“Uygulama”) Android TV, Android telefon ve Android tablet sürümlerinin ve buna bağlı deneme, Premium ve destek hizmetlerinin (birlikte “Hizmet”) kullanımını düzenler.
 
 Gizlilik Politikası, KVKK Aydınlatma Metni, Abonelik İptal ve İade Politikası, Hesap ve Veri Silme Politikası ile Telif Hakkı ve İçerik Politikası bu Koşulların tamamlayıcı parçasıdır. Bu belgelerin tamamı Uygulama içinde Ayarlar → Yasal bilgiler bölümünde yayımlanır.
 
@@ -447,9 +505,9 @@ Uygulamanın onay ekranında bu Koşulları onayladığınızda bu Koşulları o
 Uygulamanın özellikleri cihaz türüne ve işletim sistemi sürümüne göre farklılık gösterebilir. Bu Koşullar yalnızca ilgili cihazda fiilen sunulan özelliklere uygulanır.
 
 # 2. Uygulamanın niteliği ve içerik sağlamama ilkesi
-Akıncılar Media Hub yalnızca bağımsız bir medya oynatıcısı ve liste yönetim aracıdır. Uygulama boş olarak sunulur; kullanıcı kendi kaynağını eklemeden oynatılabilir bir içerik kataloğu oluşturmaz.
+Bozkurt IPTV Player yalnızca bağımsız bir medya oynatıcısı ve liste yönetim aracıdır. Uygulama boş olarak sunulur; kullanıcı kendi kaynağını eklemeden oynatılabilir bir içerik kataloğu oluşturmaz.
 
-Akıncılar Media Hub:
+Bozkurt IPTV Player:
 - televizyon kanalı, canlı yayın, radyo, film, dizi, video, ses veya başka bir oynatılabilir içerik sağlamaz, barındırmaz, yayınlamaz ve dağıtmaz;
 - IPTV aboneliği, yayın paketi, M3U listesi, Xtream veya Stalker hesabı, portal, sunucu adresi, kullanıcı adı, parola ya da aktivasyon kodu satmaz, kiralamaz, hediye etmez veya dağıtmaz;
 - hazır oynatma listesi, gizli katalog veya ortak içerik kütüphanesi bulundurmaz;
@@ -460,18 +518,18 @@ Akıncılar Media Hub:
 Ana ekrandaki raflar, kategoriler ve öne çıkan alanlar yalnızca kullanıcının kendi kaynağındaki kayıtların cihaz üzerinde düzenlenmiş görünümüdür. Premium satın alma yalnızca yazılım özelliklerini açar; kanal, içerik veya üçüncü taraf yayın aboneliği içermez. Premium satışının Telegram üzerinden yapılması, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
 # 3. Teknik çalışma modeli
-Kullanıcının seçtiği medya, kullanıcının eklediği üçüncü taraf kaynaktan doğrudan kullanıcının cihazına iletilir. Akıncılar sunucuları oynatılabilir medya akışını barındırmaz, vekil sunucu (proxy) üzerinden geçirmez, dönüştürmez, önbelleğe almaz, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
+Kullanıcının seçtiği medya, kullanıcının eklediği üçüncü taraf kaynaktan doğrudan kullanıcının cihazına iletilir. Bozkurt IPTV Player sunucuları oynatılabilir medya akışını barındırmaz, vekil sunucu (proxy) üzerinden geçirmez, dönüştürmez, önbelleğe almaz, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
 
 Uygulamayı kullanmak için üyelik veya hesap açmanız gerekmez. Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızda tutulur; cihazlar arasında eşitlenmez.
 
-Akıncılar sunucusuyla şu amaçlarla bağlantı kurulur: deneme ve Premium durumunun doğrulanması, film/dizi bilgisi ve yapay zekâ isteklerinin iletilmesi ve güncelleme denetimi. Hangi verilerin işlendiği Gizlilik Politikası ile KVKK Aydınlatma Metninde açıklanır.
+Bozkurt IPTV Player sunucusuyla şu amaçlarla bağlantı kurulur: deneme ve Premium durumunun doğrulanması, film/dizi bilgisi ve yapay zekâ isteklerinin iletilmesi ve güncelleme denetimi. Hangi verilerin işlendiği Gizlilik Politikası ile KVKK Aydınlatma Metninde açıklanır.
 
 Hiçbir iletim veya saklama yöntemi mutlak güvenlik sağlamaz.
 
 # 4. Kullanıcıya verilen uygulama lisansı
-Bu Koşullara uymanız şartıyla size; Akıncılar Media Hub’ı sahibi olduğunuz veya hukuken kontrol ettiğiniz desteklenen cihazlarda kişisel ve ticari olmayan amaçla kullanmanız için sınırlı, münhasır olmayan, devredilemez, alt lisans verilemez ve geri alınabilir bir kullanım hakkı tanınır. Uygulama satılmaz; yalnızca kullanım hakkı verilir. Bu Koşullarla açıkça tanınanlar dışındaki tüm haklar işletmecide kalır.
+Bu Koşullara uymanız şartıyla size; Bozkurt IPTV Player’ı sahibi olduğunuz veya hukuken kontrol ettiğiniz desteklenen cihazlarda kişisel ve ticari olmayan amaçla kullanmanız için sınırlı, münhasır olmayan, devredilemez, alt lisans verilemez ve geri alınabilir bir kullanım hakkı tanınır. Uygulama satılmaz; yalnızca kullanım hakkı verilir. Bu Koşullarla açıkça tanınanlar dışındaki tüm haklar işletmecide kalır.
 
-Akıncılar Media Hub’ı otel, restoran, işyeri, eğlence mekânı veya başka bir kamusal ya da ticari gösterim ortamında kullanmak bireysel lisansın ve Premium planın kapsamında değildir. Böyle bir kullanım için hem yazılım bakımından işletmecinin yazılı izninin hem de oynatılan içerik bakımından yayın, temsil ve umuma iletim haklarının ayrıca alınması gerekir.
+Bozkurt IPTV Player’ı otel, restoran, işyeri, eğlence mekânı veya başka bir kamusal ya da ticari gösterim ortamında kullanmak bireysel lisansın ve Premium planın kapsamında değildir. Böyle bir kullanım için hem yazılım bakımından işletmecinin yazılı izninin hem de oynatılan içerik bakımından yayın, temsil ve umuma iletim haklarının ayrıca alınması gerekir.
 
 Uygulamadaki açık kaynak bileşenler bakımından ilgili açık kaynak lisansları öncelikle uygulanır. Bu Koşullar, o lisansların kullanıcıya tanıdığı hakları daraltmaz.
 
@@ -481,7 +539,7 @@ Premium satın almak ve satın alma/destek yazışması yapmak için 18 yaşın�
 # 6. Deneme ve Premium
 Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir. Deneme süresi bittiğinde Premium yoksa Uygulama kilitlenir ve Premium ekranı gösterilir.
 
-Premium; aylık, yıllık veya tek seferlik ödemeyle “ömür boyu” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Ömür boyu plan, Akıncılar Media Hub’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
+Premium; aylık, yıllık veya tek seferlik ödemeyle “ömür boyu” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Ömür boyu plan, Bozkurt IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
 
 Deneme ve Premium hakkı, hesaba değil cihaza tanımlanır. Cihaz, Android kimliğinden türetilen bir tanımlayıcıyla (Premium ekranında ve satın alma mesajında “cihaz kimliği” olarak görünür) tanınır. Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Premium hakkı yalnızca satın alma sırasında bildirilen cihaz için geçerlidir; başka bir cihaza aktarılması için işletmeciyle iletişime geçilmelidir.
 
@@ -500,7 +558,7 @@ Uygulamaya hangi kaynağın ekleneceğine ve hangi içeriğin oynatılacağına 
 - gerektiğinde kullanım yetkisini gösteren makul belgeleri sunacağını
 beyan ve taahhüt eder.
 
-Bir adresin Uygulama tarafından teknik olarak oynatılabilmesi, kaynağın hukuka uygun olduğunun Akıncılar Media Hub tarafından doğrulandığı veya onaylandığı anlamına gelmez. İzleme hakkı; kaydetme, çoğaltma, paylaşma, yeniden yayınlama, kamusal alanda gösterme veya ticari kullanım hakkı anlamına gelmez. Eklenen kaynakların içeriği, hukuka uygunluğu ve kullanımından doğan hukuki, mali ve cezai sonuçlar kullanıcıya aittir.
+Bir adresin Uygulama tarafından teknik olarak oynatılabilmesi, kaynağın hukuka uygun olduğunun Bozkurt IPTV Player tarafından doğrulandığı veya onaylandığı anlamına gelmez. İzleme hakkı; kaydetme, çoğaltma, paylaşma, yeniden yayınlama, kamusal alanda gösterme veya ticari kullanım hakkı anlamına gelmez. Eklenen kaynakların içeriği, hukuka uygunluğu ve kullanımından doğan hukuki, mali ve cezai sonuçlar kullanıcıya aittir.
 
 Uygulama DRM’yi, yayın şifresini, ödeme duvarını, bölgesel kilidi veya başka bir erişim kontrolünü aşmaz.
 
@@ -509,15 +567,15 @@ Uygulama; profil oluşturma, profil PIN’i, çocuk modu, kategori gizleme ve ka
 
 Kategori gizleme, yetişkin içeriği gizleme ve PIN gibi araçlar yardımcı teknik özelliklerdir; kusursuz içerik sınıflandırması sağladıkları veya ebeveyn gözetiminin yerine geçtikleri garanti edilmez. İçerik bilgisi kullanıcının kaynağından geldiğinden yanlış ya da eksik sınıflandırma bulunabilir.
 
-PIN’ler yalnızca cihazınızda geri çevrilemez özet olarak tutulur. PIN’inizi unutursanız Akıncılar tarafından geri getirilemez; Ayarlar → “Tüm verileri sil” ile Uygulama sıfırlanabilir ve bu durumda profilleriniz ile listeleriniz silinir.
+PIN’ler yalnızca cihazınızda geri çevrilemez özet olarak tutulur. PIN’inizi unutursanız Bozkurt IPTV Player tarafından geri getirilemez; Ayarlar → “Tüm verileri sil” ile Uygulama sıfırlanabilir ve bu durumda profilleriniz ile listeleriniz silinir.
 
 # 9. Cihazdaki veriler
-Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızdadır. Uygulama silindiğinde veya Ayarlar → “Tüm verileri sil” kullanıldığında bu veriler silinir ve Akıncılar tarafından geri getirilemez.
+Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızdadır. Uygulama silindiğinde veya Ayarlar → “Tüm verileri sil” kullanıldığında bu veriler silinir ve Bozkurt IPTV Player tarafından geri getirilemez.
 
-Kaynak bağlantı bilgilerinizi kendi güvenli kaydınızda da tutmalısınız. Akıncılar Media Hub, IPTV sağlayıcınızın hesabı veya erişim bilgileri için bir yedekleme yöntemi olarak görülmemelidir. Cihazınızı ekran kilidiyle korumak sizin sorumluluğunuzdadır.
+Kaynak bağlantı bilgilerinizi kendi güvenli kaydınızda da tutmalısınız. Bozkurt IPTV Player, IPTV sağlayıcınızın hesabı veya erişim bilgileri için bir yedekleme yöntemi olarak görülmemelidir. Cihazınızı ekran kilidiyle korumak sizin sorumluluğunuzdadır.
 
 # 10. Meta veriler, görseller, yapay zekâ asistanı, fragmanlar ve üçüncü taraf hizmetler
-Kanal adları ve logoları, program rehberi (EPG), film ve dizi kayıtları esas olarak kullanıcının kendi kaynağından gelir. Kaynakta afiş, kapak, özet, oyuncu veya künye bilgisi eksik olduğunda Uygulama bu bilgileri TMDB (Akıncılar sunucusu üzerinden) ve Cinemeta (doğrudan cihazdan) hizmetlerinden isteyebilir. Bu hizmetler oynatılabilir medya sağlamaz. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
+Kanal adları ve logoları, program rehberi (EPG), film ve dizi kayıtları esas olarak kullanıcının kendi kaynağından gelir. Kaynakta afiş, kapak, özet, oyuncu veya künye bilgisi eksik olduğunda Uygulama bu bilgileri TMDB (Bozkurt IPTV Player sunucusu üzerinden) ve Cinemeta (doğrudan cihazdan) hizmetlerinden isteyebilir. Bu hizmetler oynatılabilir medya sağlamaz. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
 
 Yapay zekâ asistanı (Google Gemini), arama ve öneri yapmanıza yardımcı olur; yazdığınız metin ve öneri/puan üretimi için listenizdeki aday içerik adları ilgili hizmete iletilir. Kendi Gemini anahtarınızı girerseniz istekler doğrudan Google’a gider ve Google’ın şartlarına tabidir. Yapay zekâ çıktıları hatalı veya eksik olabilir; hukuki, tıbbi veya benzeri bir tavsiye değildir, içerik veya kaynak hakkında hukuka uygunluk onayı anlamına da gelmez.
 
@@ -545,7 +603,7 @@ Aşağıdaki kullanımlar yasaktır:
 - Uygulamayı kiralamak, satmak, alt lisanslamak veya ücretli ya da ücretsiz bir hizmetin parçası olarak başkalarına sunmak;
 - Uygulamayı tersine mühendislikle çözmek, kaynak koda dönüştürmek, değiştirmek veya türev çalışma üretmek;
 - Uygulamadaki telif, marka, lisans veya kaynak bildirimlerini kaldırmak, gizlemek ya da değiştirmek;
-- Akıncılar Media Hub adını, logosunu veya arayüzünü yanıltıcı biçimde kopyalamak ya da Uygulamanın resmî yayın sağlayıcısı veya IPTV satıcısı olduğu izlenimini vermek;
+- Bozkurt IPTV Player adını, logosunu veya arayüzünü yanıltıcı biçimde kopyalamak ya da Uygulamanın resmî yayın sağlayıcısı veya IPTV satıcısı olduğu izlenimini vermek;
 - yürürlükteki hukuka aykırı başka bir amaçla Hizmeti kullanmak.
 
 Tersine mühendislik ve değiştirmeye ilişkin sınırlamalar; yürürlükteki hukukun zorunlu olarak izin verdiği durumlar ile açık kaynak lisanslarının tanıdığı hakları ortadan kaldırmaz.
@@ -553,24 +611,24 @@ Tersine mühendislik ve değiştirmeye ilişkin sınırlamalar; yürürlükteki 
 # 15. Telif bildirimleri ve lisansın askıya alınması
 Telif bildirimleri akincilartechnology@gmail.com adresine, Telif Hakkı ve İçerik Politikasında belirtilen bilgilerle gönderilmelidir.
 
-Akıncılar Media Hub; doğrulanabilir bir hak ihlali, ciddi bir güvenlik riski veya bu Koşulların ağır ya da tekrarlanan ihlali hâlinde kullanıcıyı uyarabilir, belge isteyebilir veya ilgili cihazın deneme/Premium lisansını askıya alabilir ya da sonlandırabilir.
+Bozkurt IPTV Player; doğrulanabilir bir hak ihlali, ciddi bir güvenlik riski veya bu Koşulların ağır ya da tekrarlanan ihlali hâlinde kullanıcıyı uyarabilir, belge isteyebilir veya ilgili cihazın deneme/Premium lisansını askıya alabilir ya da sonlandırabilir.
 
-Askıya alma yalnızca Akıncılar’ın kontrolündeki lisans doğrulamasını durdurur. Üçüncü taraf yayın sunucusundaki içeriği internetten silmez ve cihazda daha önce bulunan yerel kaynağın oynatılmasını teknik olarak her durumda sona erdiremez. Askıya alınan kullanıcı akincilartechnology@gmail.com adresinden itiraz edebilir.
+Askıya alma yalnızca Bozkurt IPTV Player’ın kontrolündeki lisans doğrulamasını durdurur. Üçüncü taraf yayın sunucusundaki içeriği internetten silmez ve cihazda daha önce bulunan yerel kaynağın oynatılmasını teknik olarak her durumda sona erdiremez. Askıya alınan kullanıcı akincilartechnology@gmail.com adresinden itiraz edebilir.
 
 # 16. Fikrî mülkiyet ve açık kaynak yazılımlar
-Tolga Vural tarafından oluşturulan Akıncılar Media Hub kaynak kodu, özgün arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf eserler, markalar, sistem unsurları ve açık kaynak yazılımlar bu sahiplik beyanının dışındadır.
+Tolga Vural tarafından oluşturulan Bozkurt IPTV Player kaynak kodu, özgün arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf eserler, markalar, sistem unsurları ve açık kaynak yazılımlar bu sahiplik beyanının dışındadır.
 
 Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libmpv/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
 
 # 17. Geri bildirim
-Hizmete ilişkin öneri ve geri bildirimleriniz, size bir ücret ödenmesi veya Akıncılar Media Hub için bir yükümlülük doğması gerekmeksizin Hizmetin geliştirilmesi amacıyla kullanılabilir.
+Hizmete ilişkin öneri ve geri bildirimleriniz, size bir ücret ödenmesi veya Bozkurt IPTV Player için bir yükümlülük doğması gerekmeksizin Hizmetin geliştirilmesi amacıyla kullanılabilir.
 
 # 18. Hizmetin kullanılabilirliği, güncellemeler ve üçüncü taraflar
-Akıncılar Media Hub’ın güvenliğini ve uyumluluğunu korumak için güncelleme gerekebilir. Uygulama, güncelleme denetimi yapar ve yeni sürüm varsa Uygulama içinden indirilip kurulmasını önerebilir; güvenlik veya uyumluluk nedeniyle bazı sürümler zorunlu güncelleme gerektirebilir. Güncellemeler yalnızca sizin onayınızla kurulur. Eski işletim sistemi, ağ koşulları, kaynak sunucudaki değişiklik, kodek desteği veya üçüncü taraf hizmet kesintisi nedeniyle bazı özellikler çalışmayabilir.
+Bozkurt IPTV Player’ın güvenliğini ve uyumluluğunu korumak için güncelleme gerekebilir. Uygulama, güncelleme denetimi yapar ve yeni sürüm varsa Uygulama içinden indirilip kurulmasını önerebilir; güvenlik veya uyumluluk nedeniyle bazı sürümler zorunlu güncelleme gerektirebilir. Güncellemeler yalnızca sizin onayınızla kurulur. Eski işletim sistemi, ağ koşulları, kaynak sunucudaki değişiklik, kodek desteği veya üçüncü taraf hizmet kesintisi nedeniyle bazı özellikler çalışmayabilir.
 
-Akıncılar Media Hub, kullanıcının üçüncü taraf IPTV sağlayıcısının içeriği, güvenliği, yasallığı, performansı, kesintisi veya hesabı üzerinde kontrol sahibi değildir. Üçüncü taraf hizmet ve cihazlar kendi sözleşme ve gizlilik kurallarına tabidir.
+Bozkurt IPTV Player, kullanıcının üçüncü taraf IPTV sağlayıcısının içeriği, güvenliği, yasallığı, performansı, kesintisi veya hesabı üzerinde kontrol sahibi değildir. Üçüncü taraf hizmet ve cihazlar kendi sözleşme ve gizlilik kurallarına tabidir.
 
-Akıncılar Media Hub, Hizmetin tamamını veya bir bölümünü makul bir süre önce bildirerek sona erdirebilir; ödenmiş Premium hakları bakımından emredici tüketici hakları saklıdır. Doğal afet, salgın, savaş, siber saldırı, altyapı veya enerji kesintisi, yetkili makam kararı ya da hizmet sağlayıcı kesintisi gibi makul kontrol dışındaki olaylar nedeniyle yükümlülüklerin yerine getirilememesinden işletmeci sorumlu tutulamaz.
+Bozkurt IPTV Player, Hizmetin tamamını veya bir bölümünü makul bir süre önce bildirerek sona erdirebilir; ödenmiş Premium hakları bakımından emredici tüketici hakları saklıdır. Doğal afet, salgın, savaş, siber saldırı, altyapı veya enerji kesintisi, yetkili makam kararı ya da hizmet sağlayıcı kesintisi gibi makul kontrol dışındaki olaylar nedeniyle yükümlülüklerin yerine getirilememesinden işletmeci sorumlu tutulamaz.
 
 # 19. Garanti ve sorumluluğun sınırları
 Hizmet, yürürlükteki emredici tüketici hakları saklı kalmak üzere “olduğu gibi” ve mevcut hâliyle sunulur. İşletmeci; üçüncü taraf kaynağın kesintisiz çalışacağını, her biçimin oynatılacağını, EPG veya görsel bilgilerinin doğru olacağını ya da yapay zekâ çıktılarının doğru olacağını garanti etmez.
@@ -585,7 +643,7 @@ Bu Koşullara aykırı kullanımınız veya eklediğiniz kaynaklar ile oynattı�
 # 21. Sözleşmenin sona ermesi ve veri silme
 Kullanıcı, Uygulamayı cihazından kaldırarak veya Ayarlar → “Tüm verileri sil” seçeneğini kullanarak cihazındaki verileri silebilir ve kullanımını her zaman sona erdirebilir. Lisans sunucusundaki cihaz kaydının silinmesi için akincilartechnology@gmail.com adresine başvurulabilir; ayrıntılar Hesap ve Veri Silme Politikasında açıklanır. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
 
-Akıncılar Media Hub, Koşulların ağır veya tekrarlanan ihlalinde lisansı sona erdirebilir. Fikrî mülkiyet, ödeme, sorumluluk, tazminat, uyuşmazlık ve hukuken saklanması gereken kayıtlarla ilgili hükümler nitelikleri gereği yürürlükte kalır.
+Bozkurt IPTV Player, Koşulların ağır veya tekrarlanan ihlalinde lisansı sona erdirebilir. Fikrî mülkiyet, ödeme, sorumluluk, tazminat, uyuşmazlık ve hukuken saklanması gereken kayıtlarla ilgili hükümler nitelikleri gereği yürürlükte kalır.
 
 # 22. Koşulların değiştirilmesi
 Bu Koşullar; mevzuat veya Hizmetin teknik yapısı değiştiğinde güncellenebilir. Önemli değişiklikler yürürlüğe girmeden önce Uygulama içinde bildirilir. Kabul gerektiren değişikliklerde güncel metin Uygulamada size yeniden sunulur ve yeni sürümü kabul etmeden Uygulamayı kullanmaya devam edemezsiniz. Kabul etmezseniz Uygulamayı kullanmayı bırakabilirsiniz.
@@ -606,17 +664,17 @@ Bu hukuk seçimi, mutat meskeninizin bulunduğu ülkenin vazgeçilemez tüketici
 Destek, KVKK ve telif bildirimleri: akincilartechnology@gmail.com
 Satın alma ve destek (Telegram): @giyotinX
 
-© 2026 Tolga Vural / Akıncılar Media Hub. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
-    r'''AKINCILAR MEDIA HUB TERMS OF USE AND END USER LICENSE AGREEMENT
+© 2026 Tolga Vural / Bozkurt IPTV Player. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
+    r'''BOZKURT IPTV PLAYER TERMS OF USE AND END USER LICENSE AGREEMENT
 
-Version: 2026.12.20-3
+Version: 2026.12.20-4
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and copyright notices: akincilartechnology@gmail.com
 Purchases and support (Telegram): @giyotinX
 
 # 1. Acceptance and scope
-These Terms of Use and End User License Agreement (“Terms”) govern the use of the Android TV, Android phone and Android tablet versions of the Akıncılar Media Hub application (the “App”) and the related trial, Premium and support services (together, the “Service”).
+These Terms of Use and End User License Agreement (“Terms”) govern the use of the Android TV, Android phone and Android tablet versions of the Bozkurt IPTV Player application (the “App”) and the related trial, Premium and support services (together, the “Service”).
 
 The Privacy Policy, Data Protection Notice (KVKK), Cancellation and Refund Policy, Account and Data Deletion Policy and Copyright and Content Policy form part of these Terms. All of these documents are published inside the App under Settings → Legal.
 
@@ -625,9 +683,9 @@ By confirming these Terms on the App’s acceptance screen, you declare that you
 The App’s features may differ by device type and operating system version. These Terms apply only to features actually offered on the relevant device.
 
 # 2. Nature of the App and no-content principle
-Akıncılar Media Hub is only an independent media player and list management tool. The App is delivered empty; it does not create a playable content catalog until the user adds their own source.
+Bozkurt IPTV Player is only an independent media player and list management tool. The App is delivered empty; it does not create a playable content catalog until the user adds their own source.
 
-Akıncılar Media Hub:
+Bozkurt IPTV Player:
 - does not provide, host, broadcast or distribute any television channel, live stream, radio, movie, series, video, audio or other playable content;
 - does not sell, rent, give away or distribute IPTV subscriptions, stream packages, M3U lists, Xtream or Stalker accounts, portals, server addresses, usernames, passwords or activation codes;
 - contains no ready-made playlist, hidden catalog or shared content library;
@@ -638,18 +696,18 @@ Akıncılar Media Hub:
 The shelves, categories and featured areas on the home screen are only an on-device arranged view of the records in the user’s own source. Buying Premium only unlocks software features; it includes no channels, content or third-party streaming subscription. Premium being sold through Telegram does not mean the operator sells IPTV or content.
 
 # 3. Technical operating model
-The media chosen by the user is delivered directly from the third-party source the user added to the user’s device. Akıncılar servers do not host playable media streams and do not proxy, transform, cache, rebroadcast or distribute them to other users.
+The media chosen by the user is delivered directly from the third-party source the user added to the user’s device. Bozkurt IPTV Player servers do not host playable media streams and do not proxy, transform, cache, rebroadcast or distribute them to other users.
 
 You do not need a membership or account to use the App. Your lists, IPTV account details, profiles, favorites, watch history and settings are kept only on your device and are not synchronized between devices.
 
-The App connects to the Akıncılar server to verify trial and Premium status, to forward movie/series information and AI requests, and to check for updates. What data is processed is explained in the Privacy Policy and the Data Protection Notice.
+The App connects to the Bozkurt IPTV Player server to verify trial and Premium status, to forward movie/series information and AI requests, and to check for updates. What data is processed is explained in the Privacy Policy and the Data Protection Notice.
 
 No method of transmission or storage provides absolute security.
 
 # 4. License granted to the user
-Provided that you comply with these Terms, you are granted a limited, non-exclusive, non-transferable, non-sublicensable and revocable right to use Akıncılar Media Hub on supported devices that you own or lawfully control, for personal and non-commercial purposes. The App is not sold; only a right of use is granted. All rights not expressly granted by these Terms remain with the operator.
+Provided that you comply with these Terms, you are granted a limited, non-exclusive, non-transferable, non-sublicensable and revocable right to use Bozkurt IPTV Player on supported devices that you own or lawfully control, for personal and non-commercial purposes. The App is not sold; only a right of use is granted. All rights not expressly granted by these Terms remain with the operator.
 
-Using Akıncılar Media Hub in a hotel, restaurant, workplace, entertainment venue or any other public or commercial display setting is outside the individual license and the Premium plan. Such use requires both the operator’s written permission for the software and separate broadcast, performance and communication-to-the-public rights for the content played.
+Using Bozkurt IPTV Player in a hotel, restaurant, workplace, entertainment venue or any other public or commercial display setting is outside the individual license and the Premium plan. Such use requires both the operator’s written permission for the software and separate broadcast, performance and communication-to-the-public rights for the content played.
 
 For open source components in the App, the relevant open source licenses apply first. These Terms do not narrow the rights those licenses give you.
 
@@ -659,7 +717,7 @@ You must be at least 18, or of legal age in your country, to buy Premium or to c
 # 6. Trial and Premium
 The App offers a trial period from first use. The trial length and remaining days are shown in the App. When the trial ends and there is no Premium, the App is locked and the Premium screen is shown.
 
-Premium may be offered as a monthly or yearly plan, or as a one-time payment “lifetime” plan. Prices and plans are shown on the Premium screen in the App. The lifetime plan is a one-time software license valid for as long as Akıncılar Media Hub continues to be offered.
+Premium may be offered as a monthly or yearly plan, or as a one-time payment “lifetime” plan. Prices and plans are shown on the Premium screen in the App. The lifetime plan is a one-time software license valid for as long as Bozkurt IPTV Player continues to be offered.
 
 Trial and Premium rights are assigned to the device, not to an account. The device is recognized by an identifier derived from the Android ID (shown as the “device ID” on the Premium screen and in the purchase message). Uninstalling and reinstalling the App or using “Delete all data” does not reset the trial. Premium is valid only for the device reported at purchase; contact the operator to move it to another device.
 
@@ -677,7 +735,7 @@ Only the user decides which source is added to the App and which content is play
 - they will comply with the source provider’s terms of use and applicable law;
 - they will provide reasonable documents showing their authority to use it if requested.
 
-That an address can technically be played by the App does not mean Akıncılar Media Hub has verified or approved the source as lawful. A right to watch is not a right to record, copy, share, rebroadcast, display publicly or use commercially. The content of added sources, their lawfulness and the legal, financial and criminal consequences of using them are the user’s responsibility.
+That an address can technically be played by the App does not mean Bozkurt IPTV Player has verified or approved the source as lawful. A right to watch is not a right to record, copy, share, rebroadcast, display publicly or use commercially. The content of added sources, their lawfulness and the legal, financial and criminal consequences of using them are the user’s responsibility.
 
 The App does not circumvent DRM, stream encryption, paywalls, regional locks or any other access control.
 
@@ -686,15 +744,15 @@ The App offers tools such as profiles, a profile PIN, kids mode, category hiding
 
 Tools such as category hiding, hiding adult content and PINs are helper technical features; they are not guaranteed to provide perfect content classification or to replace parental supervision. Because content information comes from the user’s source, wrong or missing classification may occur.
 
-PINs are kept only on your device as irreversible hashes. If you forget your PIN, Akıncılar cannot recover it; the App can be reset via Settings → “Delete all data”, which deletes your profiles and lists.
+PINs are kept only on your device as irreversible hashes. If you forget your PIN, Bozkurt IPTV Player cannot recover it; the App can be reset via Settings → “Delete all data”, which deletes your profiles and lists.
 
 # 9. Data on the device
-Your lists, IPTV account details, profiles, favorites, watch history and settings exist only on your device. They are deleted when the App is uninstalled or Settings → “Delete all data” is used, and cannot be restored by Akıncılar.
+Your lists, IPTV account details, profiles, favorites, watch history and settings exist only on your device. They are deleted when the App is uninstalled or Settings → “Delete all data” is used, and cannot be restored by Bozkurt IPTV Player.
 
-You should also keep your source connection details in your own secure record. Akıncılar Media Hub should not be treated as a backup method for your IPTV provider account or access details. Protecting your device with a screen lock is your responsibility.
+You should also keep your source connection details in your own secure record. Bozkurt IPTV Player should not be treated as a backup method for your IPTV provider account or access details. Protecting your device with a screen lock is your responsibility.
 
 # 10. Metadata, images, AI assistant, trailers and third-party services
-Channel names and logos, the program guide (EPG), and movie and series records come mainly from the user’s own source. When posters, covers, summaries, cast or credits are missing in the source, the App may request them from TMDB (through the Akıncılar server) and Cinemeta (directly from the device). These services provide no playable media. This product uses the TMDB API but is not endorsed or certified by TMDB.
+Channel names and logos, the program guide (EPG), and movie and series records come mainly from the user’s own source. When posters, covers, summaries, cast or credits are missing in the source, the App may request them from TMDB (through the Bozkurt IPTV Player server) and Cinemeta (directly from the device). These services provide no playable media. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 The AI assistant (Google Gemini) helps you search and get suggestions; the text you type, and candidate titles from your list used to produce suggestions and ratings, are sent to the relevant service. If you enter your own Gemini key, requests go directly to Google and are subject to Google’s terms. AI output may be wrong or incomplete; it is not legal, medical or similar advice and does not confirm that any content or source is lawful.
 
@@ -722,7 +780,7 @@ The following uses are prohibited:
 - renting, selling or sublicensing the App or offering it to others as part of a paid or free service;
 - reverse engineering, decompiling, modifying or creating derivative works of the App;
 - removing, hiding or altering copyright, trademark, license or source notices in the App;
-- misleadingly copying the Akıncılar Media Hub name, logo or interface, or giving the impression that the App is an official stream provider or IPTV seller;
+- misleadingly copying the Bozkurt IPTV Player name, logo or interface, or giving the impression that the App is an official stream provider or IPTV seller;
 - using the Service for any other purpose that violates applicable law.
 
 Restrictions on reverse engineering and modification do not remove rights that applicable law mandatorily allows or rights granted by open source licenses.
@@ -730,24 +788,24 @@ Restrictions on reverse engineering and modification do not remove rights that a
 # 15. Copyright notices and suspension of license
 Copyright notices must be sent to akincilartechnology@gmail.com with the information stated in the Copyright and Content Policy.
 
-In case of a verifiable infringement, a serious security risk, or a serious or repeated breach of these Terms, Akıncılar Media Hub may warn the user, request documents, or suspend or terminate the trial/Premium license of the relevant device.
+In case of a verifiable infringement, a serious security risk, or a serious or repeated breach of these Terms, Bozkurt IPTV Player may warn the user, request documents, or suspend or terminate the trial/Premium license of the relevant device.
 
-Suspension only stops the license verification controlled by Akıncılar. It does not remove content from a third-party stream server on the internet and cannot technically end playback of a local source already on the device in every case. A suspended user can object at akincilartechnology@gmail.com.
+Suspension only stops the license verification controlled by Bozkurt IPTV Player. It does not remove content from a third-party stream server on the internet and cannot technically end playback of a local source already on the device in every case. A suspended user can object at akincilartechnology@gmail.com.
 
 # 16. Intellectual property and open source software
-Rights in the Akıncılar Media Hub source code, original interface, logo and texts created by Tolga Vural belong to the operator. Third-party works, trademarks, system elements and open source software are outside this ownership statement.
+Rights in the Bozkurt IPTV Player source code, original interface, logo and texts created by Tolga Vural belong to the operator. Third-party works, trademarks, system elements and open source software are outside this ownership statement.
 
 The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libmpv/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
 
 # 17. Feedback
-Your suggestions and feedback about the Service may be used to improve the Service without any fee being payable to you or any obligation arising for Akıncılar Media Hub.
+Your suggestions and feedback about the Service may be used to improve the Service without any fee being payable to you or any obligation arising for Bozkurt IPTV Player.
 
 # 18. Availability, updates and third parties
-Updates may be needed to protect the security and compatibility of Akıncılar Media Hub. The App checks for updates and, when a new version exists, may offer to download and install it from within the App; some versions may require a mandatory update for security or compatibility reasons. Updates are installed only with your approval. Some features may not work because of an old operating system, network conditions, changes at the source server, codec support or a third-party service outage.
+Updates may be needed to protect the security and compatibility of Bozkurt IPTV Player. The App checks for updates and, when a new version exists, may offer to download and install it from within the App; some versions may require a mandatory update for security or compatibility reasons. Updates are installed only with your approval. Some features may not work because of an old operating system, network conditions, changes at the source server, codec support or a third-party service outage.
 
-Akıncılar Media Hub has no control over the content, security, legality, performance, outages or account of the user’s third-party IPTV provider. Third-party services and devices are subject to their own contract and privacy rules.
+Bozkurt IPTV Player has no control over the content, security, legality, performance, outages or account of the user’s third-party IPTV provider. Third-party services and devices are subject to their own contract and privacy rules.
 
-Akıncılar Media Hub may end all or part of the Service by giving reasonable notice; mandatory consumer rights for paid Premium rights are reserved. The operator is not liable for failure to perform obligations because of events beyond reasonable control such as natural disaster, epidemic, war, cyber attack, infrastructure or power outage, decision of a competent authority, or provider outage.
+Bozkurt IPTV Player may end all or part of the Service by giving reasonable notice; mandatory consumer rights for paid Premium rights are reserved. The operator is not liable for failure to perform obligations because of events beyond reasonable control such as natural disaster, epidemic, war, cyber attack, infrastructure or power outage, decision of a competent authority, or provider outage.
 
 # 19. Warranty and limits of liability
 Subject to mandatory consumer rights, the Service is provided “as is” and “as available”. The operator does not guarantee that a third-party source will run without interruption, that every format will play, that EPG or image information will be correct, or that AI output will be correct.
@@ -762,7 +820,7 @@ You agree that you are responsible, in proportion to your fault, for claims, law
 # 21. Termination and data deletion
 The user can end use at any time and delete the data on their device by uninstalling the App or using Settings → “Delete all data”. To have the device record on the license server deleted, you can write to akincilartechnology@gmail.com; details are in the Account and Data Deletion Policy. If your device record is deleted, your trial and Premium rights may end.
 
-Akıncılar Media Hub may terminate the license for serious or repeated breach of the Terms. Provisions on intellectual property, payment, liability, indemnity, disputes and records that must be retained by law remain in force by their nature.
+Bozkurt IPTV Player may terminate the license for serious or repeated breach of the Terms. Provisions on intellectual property, payment, liability, indemnity, disputes and records that must be retained by law remain in force by their nature.
 
 # 22. Changes to the Terms
 These Terms may be updated when legislation or the technical structure of the Service changes. Important changes are announced inside the App before they take effect. For changes that require acceptance, the current text is presented to you again in the App and you cannot continue using the App without accepting the new version. If you do not accept, you can stop using the App.
@@ -783,38 +841,39 @@ Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support, KVKK and copyright notices: akincilartechnology@gmail.com
 Purchases and support (Telegram): @giyotinX
 
-© 2026 Tolga Vural / Akıncılar Media Hub. Third-party rights and open source licenses are reserved.''',
+© 2026 Tolga Vural / Bozkurt IPTV Player. Third-party rights and open source licenses are reserved.''',
   ),
   'gizlilik': _LegalDoc(
     'Gizlilik Politikası',
     'Privacy Policy',
-    r'''AKINCILAR MEDIA HUB GİZLİLİK POLİTİKASI
+    r'''BOZKURT IPTV PLAYER GİZLİLİK POLİTİKASI
 
-Sürüm: 2026.12.20-3
+Sürüm: 2026.12.20-4
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
+Telif bildirimleri: akincilartechnology@gmail.com
 Satın alma ve destek (Telegram): @giyotinX
 
 # 1. Politikanın amacı ve kapsamı
-Bu Gizlilik Politikası, Akıncılar Media Hub’ın (“Uygulama”) Android TV, Android telefon ve Android tablet sürümleri, deneme ve Premium doğrulaması ve destek hizmetleri kapsamında kişisel verilerin nasıl işlendiğini açıklar.
+Bu Gizlilik Politikası, Bozkurt IPTV Player’ın (“Uygulama”) Android TV, Android telefon ve Android tablet sürümleri, deneme ve Premium doğrulaması ile destek hizmetleri kapsamında kişisel verilerin nasıl işlendiğini açıklar.
 
-Akıncılar Media Hub yalnızca bir medya oynatıcısı ve liste yönetim aracıdır. Kanal, film, dizi, IPTV aboneliği, oynatma listesi veya yayın sunucusu sağlamaz. Kullanıcının eklediği medya kaynağı ile Akıncılar sunucuları birbirinden ayrıdır.
+Bozkurt IPTV Player yalnızca bir medya oynatıcısı ve liste yönetim aracıdır. Kanal, film, dizi, IPTV aboneliği, oynatma listesi veya yayın sunucusu sağlamaz. Kullanıcının eklediği Xtream veya M3U kaynağı ile Bozkurt IPTV Player sunucuları birbirinden ayrıdır.
 
 Türkiye’deki kullanıcılar için bu Politika, ayrıca yayımlanan KVKK Aydınlatma Metni ile birlikte okunmalıdır.
 
 # 2. Kısa özet
-- Akıncılar sunucuları oynatılan medya akışını barındırmaz, kaydetmez, analiz etmez veya yeniden yayınlamaz. Medya, kaynağınız ile cihazınız arasında doğrudan iletilir.
+- Bozkurt IPTV Player sunucuları oynatılan medya akışını barındırmaz, kaydetmez, analiz etmez veya yeniden yayınlamaz. Medya, kaynağınız ile cihazınız arasında doğrudan iletilir.
 - Uygulamayı kullanmak için hesap açmanız gerekmez. Listeleriniz, IPTV hesap bilgileriniz, profilleriniz, favorileriniz, izleme geçmişiniz ve ayarlarınız yalnızca cihazınızda kalır; sunucularımıza gönderilmez.
-- Sunucumuza yalnızca şunlar gider: cihaz tanımlayıcınız (deneme ve Premium doğrulaması için), film/dizi bilgisi ve yapay zekâ istekleri ve güncelleme denetimi.
-- Uygulamada reklam, analitik veya izleme (tracking) amaçlı üçüncü taraf yazılım kitaplığı yoktur; kişisel veriler satılmaz.
+- Sunucumuza yalnızca şunlar gider: cihaz tanımlayıcınız (deneme ve Premium doğrulaması için), film/dizi bilgisi ve yapay zekâ istekleri ile güncelleme denetimi.
+- Uygulamada reklam, analitik veya izleme (tracking) amaçlı üçüncü taraf yazılım kitaplığı yoktur. Kişisel veriler satılmaz.
 - GPS veya konum servisleri kullanılmaz; reklam kimliğine erişilmez.
 - Sunucuya yapılan her bağlantıda IP adresiniz, bağlantının teknik gereği olarak sunucu erişim kayıtlarında yer alır.
 
 # 3. Hesapsız kullanım
-Akıncılar Media Hub’ın hesap, üyelik veya Apple/Google ile giriş özelliği yoktur. Bu nedenle verileriniz cihazlar arasında eşitlenmez ve Akıncılar sunucularında bir kullanıcı profili oluşturulmaz.
+Bozkurt IPTV Player’ın hesap, üyelik veya Apple/Google ile giriş özelliği yoktur. Bu nedenle verileriniz cihazlar arasında eşitlenmez ve sunucularımızda sizin adınıza bir kullanıcı profili oluşturulmaz.
 
-Cihazınız; seçtiğiniz IPTV kaynağına, eksik görseller ve bilgiler için Cinemeta’ya, fragmanlar için YouTube’a ve (kullanırsanız) kendi Gemini anahtarınızla Google’a doğrudan bağlanabilir. Akıncılar sunucusuyla ise yalnızca 4. bölümde açıklanan amaçlarla bağlantı kurulur.
+Cihazınız; seçtiğiniz IPTV kaynağına, film/dizi bilgileri için Cinemeta’ya, oyuncu fotoğrafları için Wikipedia’ya, fragmanlar için YouTube’a ve (kendi anahtarınızı girerseniz) yapay zekâ için Google’a doğrudan bağlanabilir. Bozkurt IPTV Player sunucusuyla ise yalnızca 4. bölümde açıklanan amaçlarla bağlantı kurulur.
 
 # 4. İşlediğimiz veri kategorileri
 4.1 Cihaz tanımlayıcısı, deneme ve Premium bilgisi
@@ -822,43 +881,51 @@ Cihazınız; seçtiğiniz IPTV kaynağına, eksik görseller ve bilgiler için C
 - Deneme başlangıç ve bitiş zamanı, paket türü (aylık, yıllık, ömür boyu), bitiş tarihi ve doğrulama zamanı. Sunucunun dijital imzalı yanıtı cihazınızda da saklanır.
 - Deneme hakkının tekrar kullanılmasını önlemek için bu kayıt, Uygulama silinse veya “Tüm verileri sil” kullanılsa bile sunucuda cihaz tanımlayıcısıyla tutulur.
 
-4.2 Film/dizi bilgisi istekleri
-- Kaynağınızda afiş, özet, oyuncu veya künye bilgisi eksik olduğunda, baktığınız içeriğin adı veya IMDb/TMDB kimliği, arama ifadesi, dil (Türkçe/İngilizce) ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği TMDB’ye iletir.
-- Yedek olarak Cinemeta’ya (Stremio) içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Görseller TMDB ve diğer görsel sunucularından cihazınıza indirilir ve cihaz önbelleğinde tutulur.
+4.2 Doğrulama kodları ve cihaz bilgileri
+- Lisans ve güncelleme sorguları, yanıtın gerçekten sunucumuzdan geldiğini doğrulamak için rastgele üretilen, tek kullanımlık ve kişiye bağlı olmayan bir kod içerir.
+- Cihazınızın modeli, ekran bilgisi, işletim sistemi sürümü ve arayüz dili cihazınızda kalır; sunucumuza gönderilmez.
 
-4.3 Yapay zekâ asistanı
-- Asistana yazdığınız metin; öneri ve puan üretmek için listenizdeki aday film/dizi adları ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği Google Gemini’ye iletir.
+4.3 Film/dizi bilgisi istekleri
+- Kaynağınızda afiş, özet, oyuncu veya künye bilgisi eksik olduğunda, baktığınız içeriğin adı veya IMDb/TMDB kimliği, arama ifadesi, dil ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği TMDB’ye iletir.
+- Cinemeta’ya (Stremio) içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Oyuncu fotoğrafı için oyuncunun adı Wikipedia’ya doğrudan cihazınızdan gönderilir.
+- Görseller ilgili görsel sunucularından cihazınıza indirilir ve cihaz önbelleğinde tutulur.
+
+4.4 Yapay zekâ asistanı
+- Asistana yazdığınız metin, öneri ve puan üretmek için listenizdeki aday film/dizi adları ve cihaz tanımlayıcınız sunucumuza gönderilir; sunucumuz isteği Google Gemini’ye iletir. Sunucu, kötüye kullanımı önlemek ve kullanım sınırlarını uygulamak için istek sayısını cihaz tanımlayıcınızla birlikte tutabilir.
 - Kendi Gemini anahtarınızı girerseniz istekler sunucumuza uğramadan doğrudan Google’a gider; anahtarınız yalnızca cihazınızda saklanır.
-- Yapay zekâ kullanmadığınızda bu veriler gönderilmez.
+- Yapay zekâyı kullanmadığınızda bu veriler gönderilmez.
 
-4.4 Güncelleme denetimi
+4.5 Güncelleme denetimi
 - Sürüm bilgisi sorgusu yapılır; kişisel tanımlayıcı içermez. Güncelleme varsa kurulum dosyası (APK) güncelleme sunucusundan indirilir ve yalnızca sizin onayınızla kurulur.
 
-4.5 Sunucu erişim kayıtları
-- Sunucumuza yapılan isteklerin IP adresi, tarih-saat ve istek adresi, güvenlik, hata giderme ve kötüye kullanımın önlenmesi amacıyla sunucu altyapısında (Cloudflare) kayıt altına alınabilir. IP adresinden konum bilgisi çıkarılmaz.
+4.6 Bölge bilgisi
+- Bozkurt IPTV Player GPS veya benzeri konum servislerini kullanmaz ve şehir bilgisi saklamaz. IP adresinden konum çıkarılmaz. Yalnızca cihazınızın dil ayarı, Uygulamanın Türkçe/İngilizce görünmesi için kullanılır.
 
-4.6 Satın alma, destek ve yazışmalar
+4.7 Sunucu erişim ve güvenlik kayıtları
+- Sunucumuza yapılan isteklerin IP adresi, tarih-saat ve istek adresi; güvenlik, hata giderme ve kötüye kullanımın önlenmesi amacıyla sunucu altyapısında (Cloudflare) kayıt altına alınabilir.
+
+4.8 Satın alma, destek ve yazışmalar
 - Premium satın alma Telegram üzerinden yapılır. Yazışmalarda paylaştığınız bilgiler: Telegram kullanıcı adı veya e-posta adresi, cihaz tanımlayıcınız, seçtiğiniz paket, ödeme bildirimi veya dekontu ve mesaj içeriği.
 - Uygulama içinde kart numarası ve ödeme aracı bilgisi alınmaz.
 
-4.7 Yalnızca cihazınızda kalan veriler
+4.9 Yalnızca cihazınızda kalan veriler
 - Liste adı ve türü, sunucu/M3U adresi, IPTV kullanıcı adı ve parolası, portal ve MAC adresi;
 - profil adı, avatar, çocuk modu ayarı, profil PIN’inin geri çevrilemez özeti (SHA-256), favoriler, Listem, gizlenen ve kilitlenen kategoriler;
 - son izlenenler ve kaldığınız yer;
 - ayarlar, program rehberi (EPG) verisi ve görsel önbelleği.
-Bu veriler Akıncılar sunucularına gönderilmez. IPTV kullanıcı adı ve parolanız yalnızca bağlandığınız IPTV sağlayıcısına gönderilir.
+Bu veriler Bozkurt IPTV Player sunucularına gönderilmez. IPTV kullanıcı adı ve parolanız yalnızca bağlandığınız IPTV sağlayıcısına gönderilir.
 
-4.8 Cihaz izinleri
+4.10 Cihaz izinleri
 - İnternet erişimi: kaynağınıza ve yukarıdaki hizmetlere bağlanmak için kullanılır.
 - Bilinmeyen kaynaklardan yükleme: uygulama içi güncellemeyi kurabilmeniz için Android sizden onay isteyebilir.
 - Arka planda çalışma: yalnızca “EPG arka planda güncelleme” özelliğini siz açarsanız, EPG’yi yenilemek için kullanılır; Ayarlar’dan kapatabilirsiniz.
 - Konum, kamera, mikrofon, rehber ve fotoğraf arşivi gibi izinler istenmez.
 
-4.9 Toplamadığımız veya sunucuya göndermediğimiz veriler
-- oynatılan video veya ses akışı; canlı yayın kaydı veya DVR verisi;
+4.11 Toplamadığımız veya sunucuya göndermediğimiz veriler
+- oynatılan video veya ses akışı; canlı yayın kaydı;
 - listeleriniz, IPTV hesap bilgileriniz, favorileriniz, izleme geçmişiniz ve profilleriniz;
 - GPS tabanlı konum ve şehir bilgisi;
-- rehber, mikrofon veya sağlık verisi;
+- rehber, mikrofon, kamera veya sağlık verisi;
 - reklam kimliği (Android reklam kimliği);
 - cihaz parmak izi (fingerprinting); cihazınız yalnızca yukarıda açıklanan cihaz tanımlayıcısıyla tanınır;
 - kart numarası ve ödeme bilgisi.
@@ -882,10 +949,10 @@ Bu veriler Akıncılar sunucularına gönderilmez. IPTV kullanıcı adı ve paro
 
 Onay ekranında belgeleri okuduğunuzu onaylamanız açık rıza anlamına gelmez; yalnızca bilgilendirildiğinizi gösterir.
 
-# 7. Cihazdaki veriler, önbellek ve arka plan güncelleme
+# 7. Cihazdaki veriler, önbellek, EPG ve QR ile liste yükleme
 Program rehberi (EPG), görsel önbelleği ve ayarlar cihazınızda yerel olarak saklanır. EPG; kaynağınızın veya sizin eklediğiniz XMLTV adresinden doğrudan cihazınıza indirilir. İsterseniz EPG’yi Uygulama kapalıyken de yenileyen arka plan özelliğini açabilirsiniz; bu özellik varsayılan olarak kapalıdır ve istediğiniz zaman kapatılabilir.
 
-Telefondan liste yükleme (QR) özelliği kullanıldığında cihazda geçici bir yerel web sunucusu açılır; yalnızca aynı Wi-Fi ağından, rastgele üretilen bir jetonla erişilir ve ilgili ekran kapatıldığında durur. Bu yerel bağlantı şifrelenmemiştir (HTTP); özelliği yalnızca güvendiğiniz bir ağda kullanın. Bu sırada gönderilen bilgiler Akıncılar sunucusuna iletilmez.
+Telefondan liste yükleme (QR) özelliği kullanıldığında cihazda geçici bir yerel web sunucusu açılır; yalnızca aynı Wi-Fi ağından, rastgele üretilen bir jetonla erişilir ve ilgili ekran kapatıldığında durur. Bu yerel bağlantı şifrelenmemiştir (HTTP); özelliği yalnızca güvendiğiniz bir ağda kullanın. Bu sırada gönderilen bilgiler Bozkurt IPTV Player sunucusuna iletilmez.
 
 # 8. Verilerin paylaşıldığı taraflar
 Kişisel verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Aşağıdaki taraflar, kendi gizlilik koşullarına tabi olarak, yalnızca ilgili hizmet için gerekli ölçüde veri işler.
@@ -897,26 +964,32 @@ Lisans, vekil (TMDB ve Gemini istekleri) ve güncelleme sunucusu Cloudflare alty
 Film/dizi bilgisi, oyuncu bilgisi ve görseller için kullanılır. İstekler sunucumuz üzerinden iletilir; içerik adı, kimlik ve dil bilgisi TMDB’ye ulaşır. Görseller TMDB görsel sunucusundan cihazınıza indirilir; bu sırada cihazınızın IP adresi TMDB tarafından görülür. Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
 
 8.3 Cinemeta (Stremio)
-Yedek film/dizi bilgisi ve puan sorguları için içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Bu sorgular cihaz tanımlayıcınızla ilişkilendirilmez; ilgili hizmet, bağlantının gereği olarak IP adresinizi görebilir.
+Film/dizi bilgisi, afiş ve puan sorguları için içerik kimliği veya aranan ad doğrudan cihazınızdan gönderilir. Bu sorgular cihaz tanımlayıcınızla ilişkilendirilmez; ilgili hizmet, bağlantının gereği olarak IP adresinizi görebilir.
 
-8.4 Google (Gemini ve YouTube)
+8.4 Wikipedia (Wikimedia)
+Oyuncu fotoğrafı göstermek için oyuncunun adı, doğrudan cihazınızdan Wikipedia’ya gönderilir. Bu sorgular cihaz tanımlayıcınızla ilişkilendirilmez.
+
+8.5 Google (Gemini ve YouTube)
 Yapay zekâ özelliğini kullanırsanız yazdığınız metin ve aday içerik adları Google Gemini’ye iletilir. Fragman düğmesine bastığınızda veya kaynağınız bir fragman bağlantısı bildirdiğinde fragman YouTube üzerinden cihazınızdaki YouTube uygulamasında ya da tarayıcıda açılır; YouTube, cihazınıza ve kullanımınıza ilişkin bilgileri kendi politikaları uyarınca işleyebilir.
 YouTube Hizmet Şartları: https://www.youtube.com/t/terms
 Google Gizlilik Politikası: https://policies.google.com/privacy
 
-8.5 Telegram ve e-posta sağlayıcıları
+8.6 Telegram ve e-posta sağlayıcıları
 Satın alma, destek ve başvuru yazışmaları Telegram veya e-posta üzerinden yürütülür; bu hizmetler kendi gizlilik koşullarına tabidir.
 
-8.6 IPTV sağlayıcınız
-Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar Media Hub adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
+8.7 IPTV sağlayıcınız
+Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Bozkurt IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
 
-8.7 Yetkili makamlar ve hukuki danışmanlar
-Hukuki yükümlülük veya bir hakkın tesisi, kullanılması ya da korunması için yetkili kamu kurum ve kuruluşlarına, mahkemelere ve hukuki danışmanlara; hizmetin devri hâlinde, size önceden bildirilmek kaydıyla yeni işletmeciye.
+8.8 Yetkili makamlar ve hukuki danışmanlar
+Hukuki yükümlülük veya bir hakkın tesisi, kullanılması ya da korunması için yetkili kamu kurum ve kuruluşlarına, mahkemelere ve hukuki danışmanlara.
+
+8.9 Hizmetin devri
+Hizmetin devri hâlinde, size önceden bildirilmek kaydıyla yeni işletmeciye.
 
 # 9. IP adresiniz kimler tarafından görülebilir?
-Internet bağlantısının doğası gereği IP adresiniz; bağlandığınız IPTV sağlayıcısı, Cloudflare, TMDB, Cinemeta, Google/YouTube ve barındırma sağlayıcıları tarafından teknik olarak görülebilir. Akıncılar tarafında IP adresi yalnızca sunucu erişim ve güvenlik kayıtlarında yer alır ve konum çıkarımı için kullanılmaz.
+İnternet bağlantısının doğası gereği IP adresiniz; bağlandığınız IPTV sağlayıcısı, Cloudflare, TMDB, Cinemeta, Wikipedia, Google/YouTube ve barındırma sağlayıcıları tarafından teknik olarak görülebilir. Bozkurt IPTV Player tarafında IP adresi yalnızca sunucu erişim ve güvenlik kayıtlarında yer alır ve konum çıkarımı için kullanılmaz.
 
-# 10. Yönetici erişimi: kim neyi görebilir?
+# 10. Yönetim paneli: kim neyi görebilir?
 Destek verebilmek ve kötüye kullanımı önleyebilmek için veri sorumlusu, lisans kayıtlarını (cihaz tanımlayıcısı, deneme ve paket bilgisi, bitiş tarihi) ve destek yazışmalarını görüntüleyebilir. IPTV hesap bilgileriniz, listeleriniz, profilleriniz, favorileriniz ve izleme geçmişiniz sunucumuzda bulunmadığından görülemez. Kullanıcıların kataloglarının veya izledikleri içeriğin genel ya da sürekli incelenmesi yapılmaz.
 
 # 11. Güvenlik önlemleri
@@ -936,7 +1009,7 @@ Destek verebilmek ve kötüye kullanımı önleyebilmek için veri sorumlusu, li
 
 Saklama amacı sona eren veriler silinir, yok edilir veya geri döndürülemez biçimde anonim hâle getirilir.
 
-# 13. Veri silme
+# 13. Hesap ve veri silme
 Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile veya Uygulamayı kaldırarak silebilirsiniz. Lisans sunucusundaki cihaz kaydınızın silinmesi için akincilartechnology@gmail.com adresine başvurabilirsiniz; kapsam ve istisnalar Hesap ve Veri Silme Politikasında açıklanır.
 
 Silme işlemleri; Telegram/e-posta yazışmalarını, yasal saklama yükümlülüğü olan kayıtları ve üçüncü taraf sağlayıcıların (IPTV sağlayıcınız, Google vb.) kendi kayıtlarını kapsamaz. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
@@ -944,16 +1017,16 @@ Silme işlemleri; Telegram/e-posta yazışmalarını, yasal saklama yükümlül�
 # 14. Gizlilik haklarınız
 Uygulanabilir hukuka bağlı olarak; verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme, silme, işlemeye itiraz etme ve zarar hâlinde tazminat talep etme haklarına sahipsiniz. Türkiye’deki kullanıcılar için KVKK m.11 kapsamındaki haklar ve başvuru yöntemi KVKK Aydınlatma Metninde ayrıntılı olarak açıklanır. Taleplerinizi akincilartechnology@gmail.com adresine iletebilirsiniz.
 
-# 15. Çocuklar
-Akıncılar Media Hub çocuklara yönelik bağımsız bir hizmet değildir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır; çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur. Profil alanlarına bir çocuğu doğrudan tanımlayan gereksiz bilgi eklememenizi ve Uygulamanın kullanımını gözetmenizi öneririz. Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
+# 15. Çocukların gizliliği
+Bozkurt IPTV Player çocuklara yönelik bağımsız bir hizmet değildir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır; çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur. Profil alanlarına bir çocuğu doğrudan tanımlayan gereksiz bilgi eklememenizi ve Uygulamanın kullanımını gözetmenizi öneririz. Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
 
 # 16. Uluslararası veri işleme
-Veri sorumlusu Türkiye’dedir. Cloudflare, TMDB, Google (YouTube dâhil), Stremio ve Telegram gibi hizmet sağlayıcılar verileri Türkiye dışındaki ülkelerde, başta Amerika Birleşik Devletleri ve Avrupa Birliği ülkeleri olmak üzere farklı yerlerde işleyebilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalıştığından verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Yurt dışı veri aktarımlarına ilişkin veri alıcısı rolleri, veri kategorileri ve KVKK’nın 9. maddesinde öngörülen aktarım mekanizmaları sağlayıcı bazında değerlendirilmektedir.
+Veri sorumlusu Türkiye’dedir. Cloudflare, TMDB, Google (YouTube dâhil), Stremio, Wikimedia ve Telegram gibi hizmet sağlayıcılar verileri Türkiye dışındaki ülkelerde, başta Amerika Birleşik Devletleri ve Avrupa Birliği ülkeleri olmak üzere farklı yerlerde işleyebilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalıştığından verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Yurt dışı veri aktarımlarına ilişkin veri alıcısı rolleri, veri kategorileri ve KVKK’nın 9. maddesinde öngörülen aktarım mekanizmaları sağlayıcı bazında değerlendirilmektedir.
 
-Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez. Kendi IPTV sağlayıcınıza doğrudan bağlanmanız, Akıncılar tarafından yönlendirilen bir sunucu aktarımı değildir; kaynak sağlayıcının ülkesi ve veri işleme uygulamaları sizinle o sağlayıcı arasındaki ilişkinin kapsamındadır.
+Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez. Kendi IPTV sağlayıcınıza doğrudan bağlanmanız, Bozkurt IPTV Player tarafından yönlendirilen bir sunucu aktarımı değildir; kaynak sağlayıcının ülkesi ve veri işleme uygulamaları sizinle o sağlayıcı arasındaki ilişkinin kapsamındadır.
 
 # 17. Otomatik karar verme, reklam ve analitik
-Akıncılar Media Hub, izleme geçmişi veya liste verileri üzerinden hakkınızda hukuki ya da benzer ölçüde önemli sonuç doğuran, yalnızca otomatik işlemeye dayalı karar vermez. Deneme süresinin bitmesi ve Premium durumunun sunucudaki kayda göre uygulanması otomatiktir; bir hata olduğunu düşünüyorsanız bize başvurabilirsiniz. İzleme geçmişi, favoriler, profiller ve listeler davranışsal reklam hedeflemesi veya özel nitelikli bilgi çıkarımı için kullanılmaz. Uygulamada reklam, analitik veya izleme amaçlı üçüncü taraf yazılım kitaplığı yoktur.
+Bozkurt IPTV Player, izleme geçmişi veya liste verileri üzerinden hakkınızda hukuki ya da benzer ölçüde önemli sonuç doğuran, yalnızca otomatik işlemeye dayalı karar vermez. Deneme süresinin bitmesi ve Premium durumunun sunucudaki kayda göre uygulanması otomatiktir; bir hata olduğunu düşünüyorsanız bize başvurabilirsiniz. İzleme geçmişi, favoriler, profiller ve listeler davranışsal reklam hedeflemesi veya özel nitelikli bilgi çıkarımı için kullanılmaz. Uygulamada reklam, analitik veya izleme amaçlı üçüncü taraf yazılım kitaplığı yoktur.
 
 # 18. Politika değişiklikleri
 Bu Politika; Uygulamanın özellikleri, veri akışları, hizmet sağlayıcılar veya mevzuat değiştiğinde güncellenebilir. Önemli değişiklikler Uygulama içinde veya uygun bir elektronik kanalla bildirilir; gerektiğinde güncel metin onay ekranında yeniden sunulur. Yeni bir işlem açık rıza gerektiriyorsa ayrıca rıza alınır.
@@ -965,178 +1038,193 @@ Bu Politika Türkçe hazırlanmıştır. Dil sürümleri arasında farklılık o
 Veri sorumlusu ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
 Satın alma ve destek (Telegram): @giyotinX''',
-    r'''AKINCILAR MEDIA HUB PRIVACY POLICY
+    r'''BOZKURT IPTV PLAYER PRIVACY POLICY
 
-Version: 2026.12.20-3
+Version: 2026.12.20-4
 Last updated and effective: 20 December 2026
 Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
+Copyright notices: akincilartechnology@gmail.com
 Purchases and support (Telegram): @giyotinX
 
 # 1. Purpose and scope of this policy
-This Privacy Policy explains how personal data is processed in connection with the Android TV, Android phone and Android tablet versions of Akıncılar Media Hub (the “App”), trial and Premium verification, and support services.
+This Privacy Policy explains how personal data is processed in connection with the Android TV, Android phone and Android tablet versions of Bozkurt IPTV Player (the “App”), trial and Premium verification, and support services.
 
-Akıncılar Media Hub is only a media player and list management tool. It does not provide channels, movies, series, IPTV subscriptions, playlists or stream servers. The media source you add and the Akıncılar servers are separate from each other.
+Bozkurt IPTV Player is only a media player and list management tool. It does not provide channels, movies, series, IPTV subscriptions, playlists or stream servers. The Xtream or M3U source you add and the Bozkurt IPTV Player servers are separate from each other.
 
 For users in Türkiye, this Policy should be read together with the separately published Data Protection Notice (KVKK).
 
 # 2. Short summary
-- Akıncılar servers do not host, record, analyze or rebroadcast the media stream being played. Media is delivered directly between your source and your device.
+- Bozkurt IPTV Player servers do not host, record, analyze or rebroadcast the media stream being played. Media is delivered directly between your source and your device.
 - You do not need an account to use the App. Your lists, IPTV account details, profiles, favorites, watch history and settings stay on your device and are not sent to our servers.
-- Only the following goes to our server: your device identifier (for trial and Premium verification), movie/series information and AI requests, and the update check.
-- The App contains no advertising, analytics or tracking third-party software library; personal data is not sold.
+- Only the following goes to our server: your device identifier (for trial and Premium verification), movie/series info and AI requests, and update checks.
+- The App contains no third-party software library for advertising, analytics or tracking. Personal data is not sold.
 - GPS or location services are not used; the advertising ID is not accessed.
-- On every connection to the server, your IP address appears in server access logs as a technical necessity of the connection.
+- With every connection to our server, your IP address appears in server access logs as a technical necessity of the connection.
 
 # 3. Use without an account
-Akıncılar Media Hub has no account, membership or Apple/Google sign-in. Your data is therefore not synchronized between devices and no user profile is created on Akıncılar servers.
+Bozkurt IPTV Player has no account, membership or Apple/Google sign-in feature. Your data is therefore not synchronized between devices and no user profile is created for you on our servers.
 
-Your device may connect directly to the IPTV source you choose, to Cinemeta for missing images and information, to YouTube for trailers, and (if you use it) to Google with your own Gemini key. The Akıncılar server is contacted only for the purposes described in section 4.
+Your device may connect directly to the IPTV source you choose, to Cinemeta for movie/series information, to Wikipedia for cast photos, to YouTube for trailers and (if you enter your own key) to Google for AI. The Bozkurt IPTV Player server is contacted only for the purposes described in section 4.
 
-# 4. Data categories we process
+# 4. Categories of data we process
 4.1 Device identifier, trial and Premium information
-- A device-specific code derived from the Android ID (ANDROID_ID) by one-way hashing (SHA-256). It is shown in a MAC-address format but is not your device’s real network MAC address; the raw Android ID is not sent.
-- Trial start and end time, plan type (monthly, yearly, lifetime), expiry date and verification time. The server’s digitally signed response is also stored on your device.
-- To prevent re-use of the trial, this record is kept on the server with the device identifier even if the App is uninstalled or “Delete all data” is used.
+- A device-specific code derived from the Android ID using one-way hashing (SHA-256). It is displayed in a MAC-address format but is not your device’s real network MAC address; the raw Android ID is not sent.
+- Trial start and end time, plan type (monthly, yearly, lifetime), expiry date and verification time. The server’s digitally signed reply is also stored on your device.
+- To prevent the trial from being reused, this record is kept on the server with the device identifier even if the App is deleted or “Delete all data” is used.
 
-4.2 Movie/series information requests
-- When a poster, summary, cast or credits are missing in your source, the title or IMDb/TMDB ID of the content you look at, the search phrase, language (Turkish/English) and your device identifier are sent to our server, which forwards the request to TMDB.
-- As a fallback, the content ID or searched title is sent directly from your device to Cinemeta (Stremio). Images are downloaded to your device from TMDB and other image servers and kept in the device cache.
+4.2 Verification codes and device information
+- License and update queries include a randomly generated, single-use code that is not linked to you, used to verify that the reply really came from our server.
+- Your device’s model, screen information, operating system version and interface language stay on your device and are not sent to our server.
 
-4.3 AI assistant
-- The text you type into the assistant, candidate movie/series titles from your list used to produce suggestions and ratings, and your device identifier are sent to our server, which forwards the request to Google Gemini.
+4.3 Movie/series information requests
+- When your source lacks a poster, synopsis, cast or credits, the title or IMDb/TMDB ID of what you are viewing, the search phrase, the language and your device identifier are sent to our server, which forwards the request to TMDB.
+- A content ID or the searched title is sent directly from your device to Cinemeta (Stremio). For a cast photo, the actor’s name is sent directly from your device to Wikipedia.
+- Images are downloaded to your device from the relevant image servers and kept in the device cache.
+
+4.4 AI assistant
+- The text you type to the assistant, candidate movie/series titles from your list (to generate suggestions and ratings) and your device identifier are sent to our server, which forwards the request to Google Gemini. To prevent abuse and apply usage limits, the server may keep a count of requests together with your device identifier.
 - If you enter your own Gemini key, requests go directly to Google without passing through our server; your key is stored only on your device.
-- If you do not use the AI feature, this data is not sent.
+- None of this data is sent if you do not use the AI feature.
 
-4.4 Update check
+4.5 Update check
 - A version query is made; it contains no personal identifier. If an update exists, the installation file (APK) is downloaded from the update server and installed only with your approval.
 
-4.5 Server access logs
-- The IP address, date-time and requested address of requests to our server may be recorded in the server infrastructure (Cloudflare) for security, troubleshooting and abuse prevention. No location is derived from the IP address.
+4.6 Region information
+- Bozkurt IPTV Player does not use GPS or similar location services and does not store city information. No location is inferred from your IP address. Your device language setting is used only to show the App in Turkish or English.
 
-4.6 Purchases, support and correspondence
-- Premium is purchased through Telegram. Information you share in correspondence: Telegram username or email address, your device identifier, the plan you choose, payment notice or receipt, and message content.
-- Card numbers and payment instrument details are not taken inside the App.
+4.7 Server access and security logs
+- The IP address, date-time and request address of requests to our server may be logged on the server infrastructure (Cloudflare) for security, troubleshooting and abuse prevention.
 
-4.7 Data that stays only on your device
+4.8 Purchases, support and correspondence
+- Premium purchases are made through Telegram. Information you share in correspondence: Telegram username or e-mail address, your device identifier, the plan you choose, payment notice or receipt, and message content.
+- No card number or payment instrument information is collected inside the App.
+
+4.9 Data that stays only on your device
 - List name and type, server/M3U address, IPTV username and password, portal and MAC address;
-- profile name, avatar, kids mode setting, the irreversible hash (SHA-256) of the profile PIN, favorites, My List, hidden and locked categories;
-- recently watched items and where you left off;
-- settings, program guide (EPG) data and image cache.
-This data is not sent to Akıncılar servers. Your IPTV username and password are sent only to the IPTV provider you connect to.
+- profile name, avatar, kids mode setting, an irreversible hash (SHA-256) of the profile PIN, favorites, My List, hidden and locked categories;
+- recently watched items and your resume position;
+- settings, program guide (EPG) data and the image cache.
+This data is not sent to Bozkurt IPTV Player servers. Your IPTV username and password are sent only to the IPTV provider you connect to.
 
-4.8 Device permissions
+4.10 Device permissions
 - Internet access: used to connect to your source and the services above.
-- Install from unknown sources: Android may ask for your approval so that you can install an in-app update.
-- Background work: used only to refresh EPG if you turn on “EPG background update”; you can turn it off in Settings.
+- Install from unknown sources: Android may ask for your approval so that you can install the in-app update.
+- Background operation: used only if you turn on “EPG background update”, to refresh the EPG; you can turn it off in Settings.
 - Permissions such as location, camera, microphone, contacts and photo library are not requested.
 
-4.9 Data we do not collect or send to the server
-- the video or audio stream being played; live recordings or DVR data;
+4.11 Data we do not collect or send to our server
+- the video or audio stream being played; live broadcast recordings;
 - your lists, IPTV account details, favorites, watch history and profiles;
 - GPS-based location and city information;
-- contacts, microphone or health data;
+- contacts, microphone, camera or health data;
 - the advertising ID (Android advertising ID);
 - device fingerprinting; your device is recognized only by the device identifier described above;
 - card numbers and payment information.
 
 # 5. Why we process data
-- verifying your trial and Premium rights, assigning them to your device and preventing abuse of the trial;
-- providing optional features such as movie/series information, posters and the AI assistant;
-- delivering updates and ensuring version compatibility;
-- handling purchases, support, refunds, copyright notices and personal data requests;
-- ensuring service and information security; preventing unauthorized access, excessive requests and use of modified copies (the modified-copy check runs on the device and its result is not sent to the server);
-- fulfilling legal obligations and establishing, exercising or protecting a right.
+- to verify your trial and Premium entitlement, assign it to your device and prevent abuse of the trial;
+- to provide optional features such as movie/series information, posters and the AI assistant;
+- to provide updates and ensure version compatibility;
+- to handle purchases, support, refunds, copyright notices and personal data requests;
+- to ensure service and information security; to prevent unauthorized access, excessive requests and the use of modified copies (the modified-copy check runs on the device and its result is not sent to the server);
+- to meet legal obligations and to establish, exercise or defend a right.
 
-Because watch history, favorites, profiles and list details are not sent to the server, they are not used for behavioral advertising, marketing profiles or inferring special-category information such as health, political opinion, religion or sexual life.
+Because watch history, favorites, profiles and list details are not sent to the server, they are not used for behavioral advertising, marketing profiles, or to infer special categories of information such as health, political opinion, religion or sex life.
 
 # 6. Legal bases for processing
-- Establishment or performance of a contract (KVKK Art. 5/2-c): trial, Premium, license verification, movie/series information, AI, update and support services.
-- Legal obligation (KVKK Art. 5/2-ç): retention of purchase and payment records as required by law and requests of competent authorities.
+- Establishment or performance of a contract (KVKK Art. 5/2-c): trial, Premium, license verification, movie/series information, AI, updates and support.
+- Legal obligation (KVKK Art. 5/2-ç): keeping purchase and payment records as required by law and responding to competent authorities.
 - Establishment, exercise or protection of a right (KVKK Art. 5/2-e): copyright, objection and legal dispute processes.
-- Legitimate interests (KVKK Art. 5/2-f): server access logs, service security, prevention of abuse and trial misuse.
-- Explicit consent (KVKK Art. 5/1): only if an optional processing activity requires consent, requested separately and withdrawable.
+- Legitimate interest (KVKK Art. 5/2-f): server access logs, service security, prevention of abuse and trial misuse.
+- Explicit consent (KVKK Art. 5/1): only if an optional processing activity requires consent, separately and revocably.
 
-Confirming on the acceptance screen that you have read the documents does not mean explicit consent; it only shows that you have been informed.
+Confirming on the consent screen that you have read the documents is not explicit consent; it only shows that you have been informed.
 
-# 7. Data on the device, cache and background updates
-The program guide (EPG), image cache and settings are stored locally on your device. EPG is downloaded directly to your device from your source or an XMLTV address you add. You can turn on a background feature that also refreshes EPG while the App is closed; it is off by default and can be turned off at any time.
+# 7. On-device data, cache, EPG and QR list upload
+The program guide (EPG), image cache and settings are stored locally on your device. The EPG is downloaded directly to your device from your source or from the XMLTV address you add. If you wish, you can turn on the background feature that refreshes the EPG while the App is closed; it is off by default and can be turned off at any time.
 
-When “Upload list from phone (QR)” is used, a temporary local web server opens on the device; it is reachable only from the same Wi-Fi network with a randomly generated token and stops when that screen is closed. This local connection is not encrypted (HTTP); use the feature only on a network you trust. The information sent this way is not forwarded to the Akıncılar server.
+When the “Upload list from phone (QR)” feature is used, a temporary local web server is opened on the device; it can be reached only from the same Wi-Fi network with a randomly generated token and stops when the screen is closed. This local connection is not encrypted (HTTP); use it only on a network you trust. The information sent this way is not forwarded to the Bozkurt IPTV Player server.
 
 # 8. Parties with whom data is shared
-Your personal data is not sold or shared for advertising. The parties below process data, subject to their own privacy terms, only as far as needed for the relevant service.
+Your personal data is not sold and not shared for advertising. The parties below, subject to their own privacy terms, process data only to the extent necessary for the relevant service.
 
 8.1 Cloudflare (server infrastructure)
-The license, proxy (TMDB and Gemini requests) and update server runs on Cloudflare infrastructure. Cloudflare processes data as a data processor only to run the service, ensure security and keep access logs.
+The license, proxy (TMDB and Gemini requests) and update server runs on Cloudflare infrastructure. Cloudflare processes data as a processor, only to provide the service, ensure security and keep access logs.
 
 8.2 TMDB
-Used for movie/series information, cast information and images. Requests are forwarded through our server; the content title, ID and language reach TMDB. Images are downloaded to your device from TMDB’s image server, and TMDB can see your device’s IP address during that. This product uses the TMDB API but is not endorsed or certified by TMDB.
+Used for movie/series information, cast information and images. Requests are forwarded through our server; the title, ID and language reach TMDB. Images are downloaded to your device from the TMDB image server, during which TMDB can see your device’s IP address. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 8.3 Cinemeta (Stremio)
-For fallback movie/series information and rating queries, the content ID or searched title is sent directly from your device. These queries are not linked to your device identifier; the service may see your IP address as a necessity of the connection.
+For movie/series information, posters and rating queries, a content ID or the searched title is sent directly from your device. These queries are not linked to your device identifier; the service may see your IP address as a requirement of the connection.
 
-8.4 Google (Gemini and YouTube)
-If you use the AI feature, the text you type and candidate content titles are sent to Google Gemini. When you tap the trailer button, or your source reports a trailer link, the trailer opens through YouTube in the YouTube app on your device or in a browser; YouTube may process information about your device and use under its own policies.
+8.4 Wikipedia (Wikimedia)
+To show a cast photo, the actor’s name is sent directly from your device to Wikipedia. These queries are not linked to your device identifier.
+
+8.5 Google (Gemini and YouTube)
+If you use the AI feature, the text you type and candidate titles are sent to Google Gemini. When you press the trailer button or your source reports a trailer link, the trailer opens via YouTube in the YouTube app on your device or in a browser; YouTube may process information about your device and use under its own policies.
 YouTube Terms of Service: https://www.youtube.com/t/terms
 Google Privacy Policy: https://policies.google.com/privacy
 
-8.5 Telegram and email providers
-Purchase, support and request correspondence is carried out through Telegram or email; these services are subject to their own privacy terms.
+8.6 Telegram and e-mail providers
+Purchase, support and request correspondence is conducted via Telegram or e-mail; these services are subject to their own privacy terms.
 
-8.6 Your IPTV provider
-Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar Media Hub; it may process your IP address, your own access details and the requested media address under its own rules.
+8.7 Your IPTV provider
+The connection to your own IPTV or media provider is made directly from your device on your instruction. This provider does not process data on behalf of Bozkurt IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
 
-8.7 Competent authorities and legal advisors
-Competent public authorities, courts and legal advisors, to meet a legal obligation or to establish, exercise or protect a right; and a new operator if the service is transferred, provided you are notified in advance.
+8.8 Competent authorities and legal advisers
+To competent public bodies, courts and legal advisers for legal obligations or to establish, exercise or protect a right.
+
+8.9 Transfer of the service
+If the service is transferred, to the new operator, with prior notice to you.
 
 # 9. Who can see your IP address?
-By the nature of an internet connection, your IP address may technically be visible to the IPTV provider you connect to, Cloudflare, TMDB, Cinemeta, Google/YouTube and hosting providers. On the Akıncılar side, the IP address appears only in server access and security logs and is not used to infer location.
+By the nature of internet connections, your IP address may technically be visible to the IPTV provider you connect to, Cloudflare, TMDB, Cinemeta, Wikipedia, Google/YouTube and hosting providers. On the Bozkurt IPTV Player side, the IP address appears only in server access and security logs and is not used to infer location.
 
-# 10. Administrator access: who can see what?
-To provide support and prevent abuse, the data controller can view license records (device identifier, trial and plan information, expiry date) and support correspondence. Your IPTV account details, lists, profiles, favorites and watch history cannot be seen because they are not on our server. Users’ catalogs or viewing are not generally or continuously reviewed.
+# 10. Admin panel: who can see what?
+To provide support and prevent abuse, the data controller can view license records (device identifier, trial and plan information, expiry date) and support correspondence. Your IPTV account details, lists, profiles, favorites and watch history are not on our server and cannot be seen. Users’ catalogs or what they watch are not generally or continuously reviewed.
 
 # 11. Security measures
 - All communication between the App and the server is encrypted with HTTPS (TLS).
-- License and version responses are digitally signed with the server’s private key; responses whose signature cannot be verified are rejected.
-- The real API keys of the TMDB and Gemini services are not inside the App; they are kept on the server.
-- The profile PIN is stored not in plain text but as an irreversible hash (SHA-256).
-- Data on the device is kept in the App’s private storage; we recommend protecting your device with a screen lock.
+- License and version replies are digitally signed with the server’s private key; replies whose signature cannot be verified are rejected.
+- The real API keys for TMDB and Gemini are not inside the App; they are kept on the server.
+- The profile PIN is stored not as plain text but as an irreversible hash (SHA-256).
+- On-device data is kept in the App’s private storage; we recommend protecting your device with a screen lock.
 - No method of transmission or storage provides absolute security.
 
 # 12. Retention periods
 - Data on your device: stays on your device until you delete it, uninstall the App or use Settings → “Delete all data”.
-- License record (device identifier, trial start, plan and expiry date): for as long as the trial and Premium relationship lasts, and for the period needed to prevent re-use of the trial.
+- License record (device identifier, trial start, plan and expiry date): for as long as the trial and Premium relationship continues and for the time needed to prevent reuse of the trial.
 - Purchase and payment records: for the period required by the relevant legislation.
-- Support, copyright, refund and KVKK correspondence: until the request is concluded and for the relevant statute-of-limitations periods.
+- Support, copyright, refund and KVKK correspondence: until the request is concluded and for the relevant limitation periods.
 - Server access logs (IP address, date-time, request information): for a limited period according to the server infrastructure provider’s logging policy.
 
 Data whose retention purpose has ended is deleted, destroyed or irreversibly anonymized.
 
-# 13. Data deletion
-You can delete the data on your device via Settings → “Delete all data” or by uninstalling the App. To have the device record on the license server deleted, you can apply to akincilartechnology@gmail.com; the scope and exceptions are explained in the Account and Data Deletion Policy.
+# 13. Account and data deletion
+You can delete the data on your device with Settings → “Delete all data” or by uninstalling the App. To have your device record on the license server deleted, you can write to akincilartechnology@gmail.com; the scope and exceptions are explained in the Account and Data Deletion Policy.
 
-Deletion does not cover Telegram/email correspondence, records that must be retained by law, or the own records of third-party providers (your IPTV provider, Google, etc.). If your device record is deleted, your trial and Premium rights may end.
+Deletion does not cover Telegram/e-mail correspondence, records subject to a legal retention obligation, or the own records of third-party providers (your IPTV provider, Google, etc.). If the device record is deleted, your trial and Premium entitlement may end.
 
 # 14. Your privacy rights
-Depending on applicable law, you have the right to learn whether your data is processed, request information, request correction or deletion, object to processing, and claim compensation for damage. For users in Türkiye, the rights under KVKK Art. 11 and the application method are explained in detail in the Data Protection Notice. You can send your requests to akincilartechnology@gmail.com.
+Depending on applicable law, you have the right to learn whether your data is processed, request information, correct, delete, object to processing and claim compensation for damage. For users in Türkiye, the rights under KVKK Art. 11 and how to apply are explained in detail in the Data Protection Notice. You can send your requests to akincilartechnology@gmail.com.
 
-# 15. Children
-Akıncılar Media Hub is not an independent service directed at children. Kids mode is a parental-control tool used by the adult who manages the device, on their own device; information about a kids profile is kept only on the device. We recommend not adding unnecessary information that directly identifies a child to profile fields and supervising use of the App. A parent or guardian who believes a child’s data has been processed without authorization can request deletion or review at akincilartechnology@gmail.com.
+# 15. Children’s privacy
+Bozkurt IPTV Player is not a standalone service directed at children. Kids mode is a parental control tool used by the adult managing the device on their own device; information about a child profile is kept only on the device. We recommend not adding unnecessary information that directly identifies a child to profile fields and supervising use of the App. A parent or guardian who believes a child’s data has been processed without authorization may request deletion or review at akincilartechnology@gmail.com.
 
 # 16. International data processing
-The data controller is in Türkiye. Service providers such as Cloudflare, TMDB, Google (including YouTube), Stremio and Telegram may process data in countries outside Türkiye, including mainly the United States and European Union countries. Because the license and proxy server runs on Cloudflare’s global network, the country where data is processed may vary with that network. Data recipient roles, data categories and the transfer mechanisms under Article 9 of the KVKK are assessed provider by provider.
+The data controller is in Türkiye. Service providers such as Cloudflare, TMDB, Google (including YouTube), Stremio, Wikimedia and Telegram may process data in countries outside Türkiye, mainly the United States and European Union countries. Because the license and proxy server runs on Cloudflare’s global network, the country where data is processed may vary with that network. The recipient roles, data categories and transfer mechanisms under Article 9 of KVKK for transfers abroad are assessed provider by provider.
 
-The movie/series information and AI features are optional; if you do not use them, no data is sent to these providers. Connecting directly to your own IPTV provider is not a server transfer directed by Akıncılar; the source provider’s country and data processing practices fall within your relationship with that provider.
+Movie/series information and AI features are optional; no data is sent to these providers if you do not use them. Connecting directly to your own IPTV provider is not a server transfer directed by Bozkurt IPTV Player; the source provider’s country and data practices fall within your relationship with that provider.
 
 # 17. Automated decisions, advertising and analytics
-Akıncılar Media Hub does not make decisions about you based solely on automated processing that have legal or similarly significant effects, based on watch history or list data. The end of the trial period and the Premium status being applied according to the server record are automatic; if you think there is an error, you can contact us. Watch history, favorites, profiles and lists are not used for behavioral ad targeting or for inferring special-category information. The App contains no third-party software library for advertising, analytics or tracking.
+Bozkurt IPTV Player does not make decisions about you that produce legal or similarly significant effects based solely on automated processing of watch history or list data. The end of the trial and the application of Premium status according to the server record are automatic; if you think there is an error, you can contact us. Watch history, favorites, profiles and lists are not used for behavioral ad targeting or to infer special categories of information. The App contains no third-party software library for advertising, analytics or tracking.
 
-# 18. Policy changes
-This Policy may be updated when the App’s features, data flows, service providers or legislation change. Important changes are announced inside the App or through a suitable electronic channel; where necessary, the current text is presented again on the acceptance screen. If a new processing activity requires explicit consent, consent is requested separately.
+# 18. Changes to this policy
+This Policy may be updated when the App’s features, data flows, service providers or legislation change. Significant changes are announced in the App or through a suitable electronic channel; where necessary, the current text is shown again on the consent screen. If a new activity requires explicit consent, consent is requested separately.
 
-# 19. Governing text
-This Policy is prepared in Turkish. If there is any difference between language versions, the Turkish text prevails. This provision does not limit the mandatory rights you have under the law of your country.
+# 19. Authoritative text
+This Policy was prepared in Turkish. If the language versions differ, the Turkish text prevails. This does not limit your mandatory rights under the law of your country.
 
 # 20. Contact
 Data controller and operator: Tolga Vural, Küçükçekmece / Istanbul
@@ -1146,28 +1234,28 @@ Purchases and support (Telegram): @giyotinX''',
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''Sürüm: 2026.12.20-3
+    r'''Sürüm: 2026.12.20-4
 Yürürlük tarihi: 20 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
 
 # 1. Veri sorumlusu
-KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Akıncılar Media Hub”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
+KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Bozkurt IPTV Player”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
 - Adres: Küçükçekmece / İstanbul
 - KVKK ve ilgili kişi başvuruları, telif hakkı bildirimleri ve destek: akincilartechnology@gmail.com
 - Satın alma ve destek (Telegram): @giyotinX
 
 # 2. Hizmetin niteliği
-Akıncılar Media Hub yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
+Bozkurt IPTV Player yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
 
-Uygulamayı kullanmak için üyelik veya hesap açmanız, e-posta adresi ya da telefon numarası vermeniz gerekmez. Eklediğiniz listeler, IPTV hesap bilgileri, profiller, favoriler ve izleme geçmişi cihazınızda kalır; Akıncılar sunucularına gönderilmez.
+Uygulamayı kullanmak için üyelik veya hesap açmanız, e-posta adresi ya da telefon numarası vermeniz gerekmez. Eklediğiniz listeler, IPTV hesap bilgileri, profiller, favoriler ve izleme geçmişi cihazınızda kalır; Bozkurt IPTV Player sunucularına gönderilmez.
 
-Oynattığınız medya, sizin eklediğiniz kaynak ile cihazınız arasında doğrudan iletilir. Akıncılar sunucuları oynatılan yayın akışını barındırmaz, kaydetmez ve görmez.
+Oynattığınız medya, sizin eklediğiniz kaynak ile cihazınız arasında doğrudan iletilir. Bozkurt IPTV Player sunucuları oynatılan yayın akışını barındırmaz, kaydetmez ve görmez.
 
 # 3. İşlenen kişisel veri kategorileri
 Veriler yalnızca ilgili özelliği kullandığınızda işlenir.
 
-A) Akıncılar sunucusuna (lisans ve vekil sunucusu) gönderilen veya orada oluşan veriler:
+A) Bozkurt IPTV Player sunucusuna (lisans ve vekil sunucusu) gönderilen veya orada oluşan veriler:
 - Cihaz tanımlayıcısı: Android kimliğinden (ANDROID_ID) tek yönlü özetleme (SHA-256) ile türetilen, cihaza özgü bir koddur. MAC adresi biçiminde gösterilir ancak cihazınızın gerçek ağ MAC adresi değildir. Ham Android kimliği sunucuya gönderilmez. Satın alma mesajınızda da yer alır.
 - Deneme ve Premium bilgisi: deneme başlangıç ve bitiş zamanı, paket türü, bitiş tarihi ve doğrulama zamanı. Sunucunun dijital imzalı yanıtı cihazınızda da saklanır.
 - Film/dizi bilgisi istekleri: afiş, özet ve oyuncu bilgisi için baktığınız içeriğin adı veya IMDb/TMDB kimliği, arama ifadesi, dil (Türkçe/İngilizce) ve cihaz tanımlayıcısı. İstekler sunucumuz üzerinden TMDB’ye iletilir.
@@ -1193,7 +1281,7 @@ D) Yazışmalar: Telegram veya e-posta ile satın alma, destek, iade, telif ve K
 Uygulama içinde ödeme alınmaz; kart numarası gibi ödeme aracı bilgileri uygulamaya girilmez ve uygulama tarafından toplanmaz. Özel nitelikli kişisel veri bilerek işlenmez.
 
 # 4. İşlenmeyen veya sunucuya gönderilmeyen veriler
-Akıncılar Media Hub:
+Bozkurt IPTV Player:
 - oynatılan video veya ses akışını kendi sunucusunda toplamaz veya kaydetmez;
 - ad, e-posta, telefon, T.C. kimlik numarası gibi bilgileri uygulama içinde istemez (yalnızca sizinle yazışırsanız paylaştıklarınız);
 - listelerinizi, IPTV hesap bilgilerinizi, favorilerinizi, izleme geçmişinizi ve profillerinizi sunucuya göndermez;
@@ -1242,14 +1330,14 @@ Kişisel verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Veri minimizas
 - hizmetin devri hâlinde yeni işletmeciye: size önceden bildirilmek kaydıyla
 aktarılabilir.
 
-Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar Media Hub adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
+Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Bozkurt IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
 
 # 9. Yurt dışına veri aktarımı
 Cloudflare, TMDB, Google, Stremio ve Telegram gibi sağlayıcıların sunucuları Türkiye dışında olabilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalışır; verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Bu nedenle ilgili özelliği kullandığınızda kişisel verileriniz, hizmetin sunulması için gerekli olduğu ölçüde yurt dışında işlenebilir.
 
 Yurt dışına aktarımlar KVKK m.9 hükümlerine uygun olarak yapılır; aktarım mekanizması sağlayıcı bazında değerlendirilir. Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez.
 
-Kendi seçtiğiniz IPTV sağlayıcısına doğrudan bağlanmanız, Akıncılar Media Hub’ın o sağlayıcıyı veri işleyen olarak kullandığı anlamına gelmez. Kaynak sağlayıcının ülkesi ve gizlilik uygulamaları sizinle kaynak sağlayıcı arasındaki ilişkinin kapsamındadır.
+Kendi seçtiğiniz IPTV sağlayıcısına doğrudan bağlanmanız, Bozkurt IPTV Player’ın o sağlayıcıyı veri işleyen olarak kullandığı anlamına gelmez. Kaynak sağlayıcının ülkesi ve gizlilik uygulamaları sizinle kaynak sağlayıcı arasındaki ilişkinin kapsamındadır.
 
 # 10. Güvenlik
 - Sunucuyla iletişim HTTPS ile yapılır. Lisans ve sürüm yanıtları sunucunun özel anahtarıyla dijital olarak imzalanır; uygulama imzası doğrulanmayan yanıtları reddeder.
@@ -1291,7 +1379,7 @@ Başvurular, talebin niteliğine göre en kısa sürede ve en geç 30 gün için
 Başvurunuzun reddedilmesi, verilen cevabın yetersiz bulunması veya süresinde cevap verilmemesi hâllerinde; cevabı öğrendiğiniz tarihten itibaren 30 gün ve her hâlde başvuru tarihinden itibaren 60 gün içinde Kişisel Verileri Koruma Kuruluna şikâyette bulunabilirsiniz.
 
 # 14. Çocuklar ve çocuk modu
-Akıncılar Media Hub çocuklara yönelik bağımsız bir hizmet değildir; satın alma ve destek yazışmalarını yetişkinlerin yapması gerekir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır. Çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur ve sunucuya gönderilmez. Profil adı olarak çocuğu doğrudan tanımlayan gereksiz bilgi kullanmamanızı öneririz.
+Bozkurt IPTV Player çocuklara yönelik bağımsız bir hizmet değildir; satın alma ve destek yazışmalarını yetişkinlerin yapması gerekir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır. Çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur ve sunucuya gönderilmez. Profil adı olarak çocuğu doğrudan tanımlayan gereksiz bilgi kullanmamanızı öneririz.
 
 Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi, akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
 
@@ -1303,31 +1391,31 @@ Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya va
 # 16. Değişiklikler ve iletişim
 Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu metin, ilgili yeni işlem başlamadan önce güncellenir ve gerektiğinde uygulamada size yeniden sunulur. Açık rıza gerektiren yeni bir işlem ayrıca onayınıza sunulur.
 
-Veri sorumlusu: Tolga Vural — Akıncılar Media Hub
+Veri sorumlusu: Tolga Vural — Bozkurt IPTV Player
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
 Satın alma ve destek: Telegram @giyotinX''',
-    r'''Version: 2026.12.20-3
+    r'''Version: 2026.12.20-4
 Effective date: 20 December 2026
 
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
 
 # 1. Data controller
-Under the KVKK, your personal data is processed by Tolga Vural (“Akıncılar Media Hub”) as the data controller, within the scope described below.
+Under the KVKK, your personal data is processed by Tolga Vural (“Bozkurt IPTV Player”) as the data controller, within the scope described below.
 - Address: Küçükçekmece / Istanbul, Türkiye
 - KVKK and data subject requests, copyright notices and support: akincilartechnology@gmail.com
 - Purchases and support (Telegram): @giyotinX
 
 # 2. Nature of the service
-Akıncılar Media Hub is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
+Bozkurt IPTV Player is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
 
-You do not need to create a membership or account, or give an email address or phone number, to use the App. The lists, IPTV account details, profiles, favorites and watch history you add stay on your device and are not sent to Akıncılar servers.
+You do not need to create a membership or account, or give an email address or phone number, to use the App. The lists, IPTV account details, profiles, favorites and watch history you add stay on your device and are not sent to Bozkurt IPTV Player servers.
 
-The media you play is sent directly between the source you added and your device. Akıncılar servers do not host, record or see the stream being played.
+The media you play is sent directly between the source you added and your device. Bozkurt IPTV Player servers do not host, record or see the stream being played.
 
 # 3. Categories of personal data processed
 Data is processed only when you use the related feature.
 
-A) Data sent to or created on the Akıncılar server (license and proxy server):
+A) Data sent to or created on the Bozkurt IPTV Player server (license and proxy server):
 - Device identifier: a device-specific code derived from the Android ID (ANDROID_ID) by one-way hashing (SHA-256). It is shown in a MAC-address format but is not your device’s real network MAC address. The raw Android ID is not sent to the server. It is also included in your purchase message.
 - Trial and Premium information: trial start and end time, plan type, expiry date and verification time. The server’s digitally signed response is also stored on your device.
 - Movie/series information requests: the title or IMDb/TMDB ID of the content you look at, search phrase, language (Turkish/English) and device identifier, used to fetch posters, summaries and cast. Requests are forwarded to TMDB through our server.
@@ -1353,7 +1441,7 @@ D) Correspondence: information you share by Telegram or email in purchase, suppo
 No payments are taken inside the App; payment instrument details such as card numbers are not entered into or collected by the App. Special categories of personal data are not knowingly processed.
 
 # 4. Data not processed or not sent to the server
-Akıncılar Media Hub:
+Bozkurt IPTV Player:
 - does not collect or record the video or audio stream being played on its own server;
 - does not ask for your name, email, phone number or national ID number inside the App (only what you share if you write to us);
 - does not send your lists, IPTV account details, favorites, watch history or profiles to the server;
@@ -1400,14 +1488,14 @@ Your personal data is not sold or shared for advertising. Following the principl
 - competent public authorities, courts and legal advisors: to meet a legal obligation or to establish, exercise or protect a right;
 - a new operator if the service is transferred: provided you are notified in advance.
 
-Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar Media Hub; it may process your IP address, your own access details and the requested media address under its own rules.
+Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Bozkurt IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
 
 # 9. Transfers abroad
 The servers of providers such as Cloudflare, TMDB, Google, Stremio and Telegram may be outside Türkiye. The license and proxy server runs on Cloudflare’s global network, so the country where data is processed may vary with that network. When you use the related feature, your personal data may therefore be processed abroad as far as needed to provide the service.
 
 Transfers abroad are made in accordance with KVKK Art. 9; the transfer mechanism is assessed provider by provider. The movie/series information and AI features are optional; if you do not use them, no data is sent to these providers.
 
-Connecting directly to the IPTV provider you chose does not mean Akıncılar Media Hub uses that provider as its data processor. The provider’s country and privacy practices fall within your relationship with that provider.
+Connecting directly to the IPTV provider you chose does not mean Bozkurt IPTV Player uses that provider as its data processor. The provider’s country and privacy practices fall within your relationship with that provider.
 
 # 10. Security
 - Communication with the server uses HTTPS. License and version responses are digitally signed with the server’s private key; the App rejects responses whose signature cannot be verified.
@@ -1448,7 +1536,7 @@ Applications are concluded free of charge as soon as possible and within 30 days
 If your application is rejected, the answer is insufficient or no answer is given in time, you may file a complaint with the Personal Data Protection Board within 30 days of learning the answer and in any case within 60 days of the application date.
 
 # 14. Children and kids mode
-Akıncılar Media Hub is not an independent service directed at children; purchase and support correspondence must be made by adults. Kids mode is a parental-control tool used by the adult who manages the device, on their own device. Information about a kids profile is kept only on the device and is not sent to the server. We recommend not using unnecessary information that directly identifies a child as a profile name.
+Bozkurt IPTV Player is not an independent service directed at children; purchase and support correspondence must be made by adults. Kids mode is a parental-control tool used by the adult who manages the device, on their own device. Information about a kids profile is kept only on the device and is not sent to the server. We recommend not using unnecessary information that directly identifies a child as a profile name.
 
 A parent or guardian who believes a child’s data has been processed without authorization can request deletion or review at akincilartechnology@gmail.com.
 
@@ -1460,7 +1548,7 @@ A parent or guardian who believes a child’s data has been processed without au
 # 16. Changes and contact
 If the data categories, purposes, recipients or legal bases change, this notice is updated before the new processing begins and, where necessary, presented to you again in the App. A new processing activity that requires explicit consent is put to you separately.
 
-Data controller: Tolga Vural — Akıncılar Media Hub
+Data controller: Tolga Vural — Bozkurt IPTV Player
 KVKK and data subject requests: akincilartechnology@gmail.com
 Purchases and support: Telegram @giyotinX''',
   ),
@@ -1580,12 +1668,28 @@ class LegalDocScreen extends StatefulWidget {
 class _LegalDocScreenState extends State<LegalDocScreen> {
   final ScrollController _sc = ScrollController();
   final FocusNode _fn = FocusNode(debugLabel: 'legalDoc');
+  bool _showTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sc.addListener(() {
+      final v = _sc.hasClients && _sc.offset > 300;
+      if (v != _showTop && mounted) setState(() => _showTop = v);
+    });
+  }
 
   @override
   void dispose() {
     _sc.dispose();
     _fn.dispose();
     super.dispose();
+  }
+
+  void _toTop() {
+    if (!_sc.hasClients) return;
+    _sc.animateTo(0,
+        duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
   }
 
   void _by(double d) {
@@ -1615,6 +1719,14 @@ class _LegalDocScreenState extends State<LegalDocScreen> {
     }
     if (k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.channelUp) {
       _by(-vp * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.home) {
+      _toTop();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.end && _sc.hasClients) {
+      _by(_sc.position.maxScrollExtent);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -1658,15 +1770,46 @@ class _LegalDocScreenState extends State<LegalDocScreen> {
         autofocus: true,
         onKeyEvent: _key,
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(
-                controller: _sc,
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
-                children: widgets,
+          child: Stack(
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: ListView(
+                    controller: _sc,
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
+                    children: widgets,
+                  ),
+                ),
               ),
-            ),
+              // Aşağı inince tek dokunuşla başa dön (kumandada YUKARI/SAYFA YUKARI/ANA SAYFA tuşları da çalışır).
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: IgnorePointer(
+                  ignoring: !_showTop,
+                  child: AnimatedOpacity(
+                    opacity: _showTop ? 1 : 0,
+                    duration: const Duration(milliseconds: 150),
+                    child: Material(
+                      color: const Color(0xE61E293B),
+                      shape: const CircleBorder(
+                          side: BorderSide(color: Color(0x4DFFFFFF))),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        canRequestFocus: false,
+                        onTap: _toTop,
+                        child: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.keyboard_arrow_up_rounded,
+                              color: Colors.white, size: 28),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
