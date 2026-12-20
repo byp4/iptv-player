@@ -275,9 +275,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         lp.leftMargin = l;
                         lp.topMargin = t;
                         if (underlay == null) {
-                            // Canlı yayında alt katmanı yalnızca Dart tarafı ister (canlı 4K):
-                            // Flutter Texture yolu 4K'da kare düşürüyor, SurfaceView kopyasız çalışır.
-                            underlay =new android.view.SurfaceView(activity);
+                            // Canlı yayına asla dokunma: alt katman yalnızca film/dizide kurulur.
+                            if (liveMode) {
+                                result.success(null);
+                                break;
+                            }
+                            underlay = new android.view.SurfaceView(activity);
                             underlayReady = false;
                             underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
                                 @Override
@@ -435,6 +438,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     @Override
                     protected boolean shouldDropOutputBuffer(long earlyUs, long elapsedRealtimeUs,
                                                              boolean isLastBuffer) {
+                        // Tanı: karelerin ortalama erkenlik/gecikmesi (panelde "A/V farkı").
+                        lateAvgUs = lateAvgUs * 0.97 + earlyUs * 0.03;
                         return earlyUs < -400000;
                     }
                 });
@@ -707,6 +712,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     // Otomatik kare hızı (AFR): canlı 4K'da kaynak kare hızına (ör. 50 fps) tam katı olan bir ekran
     // modu varsa ona geçilir; 50 fps'i 60 Hz'de göstermek periyodik takılma (judder) yapar.
+    private volatile double lateAvgUs = 0;
     private volatile boolean afrDone = true;
     private long afrLastPts = -1;
     private int afrN = 0;
@@ -1171,6 +1177,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         m.put("fps", measuredFps > 0 ? measuredFps : fmtFps);
         m.put("srcfps", fmtFps > 0 ? fmtFps : snapFps(measuredFps));
         m.put("dropped", dropCount);
+        if (dc != null) {
+            m.put("ddropped", "kf" + dc.droppedToKeyframeCount);
+            m.put("delayed", "atl" + dc.skippedOutputBufferCount + " seri" + dc.maxConsecutiveDroppedBufferCount);
+        }
+        m.put("avsync", liveMode ? String.valueOf(lateAvgUs / 1e6) : "-");
         m.put("buffer", player.getTotalBufferedDuration() / 1000.0);
         m.put("ach", af == null || af.channelCount <= 0 ? 0 : af.channelCount);
         m.put("aunsup", audioProblem);
