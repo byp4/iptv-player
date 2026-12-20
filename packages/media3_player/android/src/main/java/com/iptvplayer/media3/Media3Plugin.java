@@ -386,6 +386,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 }
                 case "release": {
                     releasePlayer();
+                    restoreFrameRate();
                     // Oynatıcı kapanırken arkadaki SurfaceView asılı kalmasın (tüm uygulamayı yavaşlatır).
                     removeUnderlay();
                     // Flutter Texture modunda doku uygulama boyunca yaşar: kapanan filmin son karesi
@@ -413,6 +414,32 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // Ses her zaman PCM'e çözülür (AC3/E-AC3/DTS HDMI'dan TV'ye ham gönderilmez):
         // ham gönderimde Android ses seviyesi işlemez (Mi Box 1. kademede bile yüksek çıkar).
         DefaultRenderersFactory rf = new DefaultRenderersFactory(appContext) {
+            // Canlıda: Amlogic çözücüsü kareleri sabit bir gecikmeyle verdiğinde ExoPlayer'ın standart
+            // "30 ms'den geç = at" kuralı karelerin ~%85'ini atıyordu (4K50'de ekrana ~7 kare/sn).
+            // Canlıda yalnızca çok geç (>400 ms) kareler atılır; diğerleri geç de olsa gösterilir.
+            @Override
+            protected void buildVideoRenderers(Context context, int extensionRendererMode,
+                                               MediaCodecSelector selector, boolean fallback,
+                                               Handler handler,
+                                               androidx.media3.exoplayer.video.VideoRendererEventListener listener,
+                                               long joiningMs, ArrayList<androidx.media3.exoplayer.Renderer> out) {
+                if (!live) {
+                    super.buildVideoRenderers(context, extensionRendererMode, selector, fallback,
+                            handler, listener, joiningMs, out);
+                    return;
+                }
+                out.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
+                        context,
+                        new androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(context),
+                        selector, joiningMs, fallback, handler, listener, 50) {
+                    @Override
+                    protected boolean shouldDropOutputBuffer(long earlyUs, long elapsedRealtimeUs,
+                                                             boolean isLastBuffer) {
+                        return earlyUs < -400000;
+                    }
+                });
+            }
+
             @Override
             protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput,
                                                boolean enableAudioTrackPlaybackParams) {
@@ -438,8 +465,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     for (MediaCodecInfo i : all) if (!i.softwareOnly) out.add(i);
                     return out;
                 })
-                // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) kare düşürmeyi azaltır.
-                .forceEnableMediaCodecAsynchronousQueueing();
+                ;
+        // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) filmde kare düşürmeyi azaltır.
+        // Canlıda zorlanmaz: Amlogic 4K HEVC çözücüsünde eşzamansız kuyruk, TiviMate'in (varsayılan
+        // ExoPlayer) sorunsuz oynattığı yayında bile kare atmaya yol açabiliyor.
+        if (!live) rf.forceEnableMediaCodecAsynchronousQueueing();
 
         int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
         // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
@@ -491,6 +521,22 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             @Override
             public void onVideoFrameAboutToBeRendered(long presentationTimeUs, long releaseTimeNs,
                                                       Format format, android.media.MediaFormat mf) {
+                if (liveMode && !afrDone && format != null) {
+                    if (afrLastPts >= 0 && presentationTimeUs > afrLastPts && afrN < afrDeltas.length) {
+                        afrDeltas[afrN++] = presentationTimeUs - afrLastPts;
+                    }
+                    afrLastPts = presentationTimeUs;
+                    if (afrN >= afrDeltas.length) {
+                        afrDone = true;
+                        long[] c = afrDeltas.clone();
+                        java.util.Arrays.sort(c);
+                        final double fps = 1e6 / (double) c[c.length / 2];
+                        final int vh = format.height;
+                        main.post(new Runnable() {
+                            public void run() { applyAutoFrameRate(fps, vh); }
+                        });
+                    }
+                }
                 if (mf == null || mf == lastOutFmt) return;
                 lastOutFmt = mf;
                 try {
@@ -659,6 +705,63 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         underlay = null;
     }
 
+    // Otomatik kare hızı (AFR): canlı 4K'da kaynak kare hızına (ör. 50 fps) tam katı olan bir ekran
+    // modu varsa ona geçilir; 50 fps'i 60 Hz'de göstermek periyodik takılma (judder) yapar.
+    private volatile boolean afrDone = true;
+    private long afrLastPts = -1;
+    private int afrN = 0;
+    private final long[] afrDeltas = new long[40];
+
+    private void resetAfr() {
+        afrLastPts = -1;
+        afrN = 0;
+        afrDone = !liveMode;
+    }
+
+    private void applyAutoFrameRate(double rawFps, int videoHeight) {
+        try {
+            if (activity == null || !liveMode || videoHeight < 2000
+                    || android.os.Build.VERSION.SDK_INT < 23) return;
+            double[] std = {23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0};
+            double fps = 0;
+            for (double f : std) if (Math.abs(rawFps - f) < 1.2) { fps = f; break; }
+            if (fps <= 0) return;
+            android.view.Display d = activity.getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode cur = d.getMode();
+            android.view.Display.Mode best = null;
+            int bestK = 99;
+            for (android.view.Display.Mode m : d.getSupportedModes()) {
+                if (m.getPhysicalWidth() != cur.getPhysicalWidth()
+                        || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
+                for (int k = 1; k <= 4; k++) {
+                    if (Math.abs(m.getRefreshRate() / k - fps) < 0.12 && k < bestK) {
+                        bestK = k;
+                        best = m;
+                    }
+                }
+            }
+            if (best == null || best.getModeId() == cur.getModeId()) return;
+            android.view.Window w = activity.getWindow();
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            w.setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreFrameRate() {
+        try {
+            if (activity == null || android.os.Build.VERSION.SDK_INT < 23) return;
+            android.view.Window w = activity.getWindow();
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            if (lp.preferredDisplayModeId != 0) {
+                lp.preferredDisplayModeId = 0;
+                w.setAttributes(lp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void releasePlayer() {
         main.removeCallbacks(ticker);
         for (PlayerView v : views) v.setPlayer(null);
@@ -683,6 +786,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
         decoderInited = false;
         decoderOnUnderlay = false;
+        resetAfr();
         // Basliklar (User-Agent dahil) bir sonraki yuklemelere uygulanir.
         Map<String, String> props = new HashMap<>();
         if (headers != null) {
