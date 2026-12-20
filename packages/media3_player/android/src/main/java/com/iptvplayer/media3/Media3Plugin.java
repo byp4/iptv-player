@@ -275,11 +275,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         lp.leftMargin = l;
                         lp.topMargin = t;
                         if (underlay == null) {
-                            // Canlı yayına asla dokunma: alt katman yalnızca film/dizide kurulur.
-                            if (liveMode) {
-                                result.success(null);
-                                break;
-                            }
+                            // Canlıda alt katmanı yalnızca Dart tarafı ister (yalnızca ağır 4K 10-bit yayın).
                             underlay = new android.view.SurfaceView(activity);
                             underlayReady = false;
                             underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
