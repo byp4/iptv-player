@@ -438,6 +438,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         lateAvgUs = lateAvgUs * 0.97 + earlyUs * 0.03;
                         return earlyUs < -400000;
                     }
+
+                    // Gerçek kaynak FPS'i: çözücüye GİREN karelerin zaman damgalarından.
+                    // Ekrana basılan kare sayısı (tünellemede eksik bildirilebiliyor) kullanılmaz.
+                    @Override
+                    protected void onQueueInputBuffer(androidx.media3.decoder.DecoderInputBuffer buffer) {
+                        try {
+                            super.onQueueInputBuffer(buffer);
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                        sampleSourceFps(buffer.timeUs);
+                    }
                 });
             }
 
@@ -522,22 +534,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             @Override
             public void onVideoFrameAboutToBeRendered(long presentationTimeUs, long releaseTimeNs,
                                                       Format format, android.media.MediaFormat mf) {
-                if (liveMode && !afrDone && format != null) {
-                    if (afrLastPts >= 0 && presentationTimeUs > afrLastPts && afrN < afrDeltas.length) {
-                        afrDeltas[afrN++] = presentationTimeUs - afrLastPts;
-                    }
-                    afrLastPts = presentationTimeUs;
-                    if (afrN >= afrDeltas.length) {
-                        afrDone = true;
-                        long[] c = afrDeltas.clone();
-                        java.util.Arrays.sort(c);
-                        final double fps = 1e6 / (double) c[c.length / 2];
-                        final int vh = format.height;
-                        main.post(new Runnable() {
-                            public void run() { applyAutoFrameRate(fps, vh); }
-                        });
-                    }
-                }
                 if (mf == null || mf == lastOutFmt) return;
                 lastOutFmt = mf;
                 try {
@@ -664,6 +660,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                 || format.codecs.startsWith("hev1.2")));
                     if (ten) {
                         tunnelTried = true;
+                        tunnelPrefs().edit().putBoolean(currentUrl, true).apply();
                         androidx.media3.exoplayer.trackselection.TrackSelector ts = player.getTrackSelector();
                         if (ts instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector) {
                             androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
@@ -727,23 +724,23 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private volatile double lateAvgUs = 0;
     private boolean tunnelTried = false;
     private volatile boolean afrDone = true;
-    private long afrLastPts = -1;
     private int afrN = 0;
-    private final long[] afrDeltas = new long[40];
+    private final long[] afrPts = new long[120];
+    private double sourceFps = 0;
 
     // Kapalı: ekran modu değişimi TV'de siyah ekran ve ardından kasmaya yol açıyordu.
     private static final boolean AFR_ENABLED = false;
 
     private void resetAfr() {
-        afrLastPts = -1;
+        sourceFps = 0;
         afrN = 0;
         tunnelTried = false;
-        afrDone = !liveMode || !AFR_ENABLED;
+        afrDone = !liveMode; // FPS ölçümü her canlı kanalda çalışır
     }
 
     private void applyAutoFrameRate(double rawFps, int videoHeight) {
         try {
-            if (activity == null || !liveMode || videoHeight < 2000
+            if (!AFR_ENABLED || activity == null || !liveMode || videoHeight < 2000
                     || android.os.Build.VERSION.SDK_INT < 23) return;
             double[] std = {23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0};
             double fps = 0;
@@ -752,13 +749,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             android.view.Display d = activity.getWindowManager().getDefaultDisplay();
             android.view.Display.Mode cur = d.getMode();
             android.view.Display.Mode best = null;
-            int bestK = 99;
+            float bestHz = 0;
             for (android.view.Display.Mode m : d.getSupportedModes()) {
                 if (m.getPhysicalWidth() != cur.getPhysicalWidth()
                         || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
                 for (int k = 1; k <= 4; k++) {
-                    if (Math.abs(m.getRefreshRate() / k - fps) < 0.12 && k < bestK) {
-                        bestK = k;
+                    if (Math.abs(m.getRefreshRate() / k - fps) < 0.12
+                            && m.getRefreshRate() <= 60.5f && m.getRefreshRate() > bestHz) {
+                        bestHz = m.getRefreshRate();
                         best = m;
                     }
                 }
@@ -770,6 +768,29 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             w.setAttributes(lp);
         } catch (Throwable ignored) {
         }
+    }
+
+    // Kareler çözücüye karışık sırayla girer (B kareleri): 120 damga toplanıp sıralanır.
+    private void sampleSourceFps(long ptsUs) {
+        if (afrDone || afrN >= afrPts.length) return;
+        afrPts[afrN++] = ptsUs;
+        if (afrN < afrPts.length) return;
+        long[] c = afrPts.clone();
+        java.util.Arrays.sort(c);
+        long[] d = new long[c.length - 1];
+        for (int i = 0; i < d.length; i++) d[i] = c[i + 1] - c[i];
+        java.util.Arrays.sort(d);
+        long med = d[d.length / 2];
+        afrDone = true;
+        if (med <= 0) return;
+        final double fps = 1e6 / (double) med;
+        main.post(new Runnable() {
+            public void run() {
+                sourceFps = snapFps(fps);
+                Format vf = player == null ? null : player.getVideoFormat();
+                if (vf != null) applyAutoFrameRate(fps, vf.height);
+            }
+        });
     }
 
     private void restoreFrameRate() {
@@ -855,6 +876,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         readySince = 0;
         readyRendered = 0;
         player.setPlaybackSpeed(1.0f);
+        // Tünel gerektiği bilinen kanal baştan tünelli açılır (çözücü iki kez kurulmaz);
+        // diğer kanallarda önceki 4K kanaldan kalan tünel kapatılır.
+        boolean tunnel = live && tunnelPrefs().getBoolean(url, false);
+        if (player.getTrackSelector() instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector) {
+            androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
+                    (androidx.media3.exoplayer.trackselection.DefaultTrackSelector) player.getTrackSelector();
+            dts.setParameters(dts.getParameters().buildUpon().setTunnelingEnabled(tunnel));
+        }
+        tunnelTried = tunnel;
         player.setMediaItem(mib.build());
         player.prepare();
         player.setPlayWhenReady(true);
@@ -1157,6 +1187,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
     }
 
+    private android.content.SharedPreferences tunnelPrefs() {
+        return appContext.getSharedPreferences("media3_tunnel", Context.MODE_PRIVATE);
+    }
+
     private double snapFps(double f) {
         double[] common = {23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
         for (double c : common) {
@@ -1192,7 +1226,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             dropCount = Math.max(dropCount, dc.droppedBufferCount);
         }
         m.put("fps", measuredFps > 0 ? measuredFps : fmtFps);
-        m.put("srcfps", fmtFps > 0 ? fmtFps : snapFps(measuredFps));
+        m.put("srcfps", sourceFps > 0 ? sourceFps : fmtFps > 0 ? fmtFps : snapFps(measuredFps));
         m.put("dropped", dropCount);
         if (dc != null) {
             m.put("ddropped", "kf" + dc.droppedToKeyframeCount);
