@@ -1,6 +1,8 @@
 package com.iptvplayer.media3;
 
 import android.app.Activity;
+import android.app.Application;
+import android.os.Bundle;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -143,6 +145,47 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
     };
 
+    // Uygulama arka plandayken donanım video çözücüsü bırakıldı mı?
+    private boolean codecReleased = false;
+
+    // Uygulama görünmez olunca oynatıcı durdurulur: yalnızca duraklatmak çözücüyü elde tutar,
+    // tek donanım çözücülü cihazlarda YouTube vb. görüntü veremez.
+    private final Application.ActivityLifecycleCallbacks lifecycle = new Application.ActivityLifecycleCallbacks() {
+        @Override
+        public void onActivityStopped(@NonNull Activity a) {
+            if (a != activity || a.isChangingConfigurations()) return;
+            // post: Flutter tarafı 'paused' bildirimini oynatıcı hâlâ çalıyorken alsın.
+            main.post(releaseCodecTask);
+        }
+
+        @Override
+        public void onActivityStarted(@NonNull Activity a) {
+            if (a != activity) return;
+            main.removeCallbacks(releaseCodecTask);
+            if (!codecReleased || player == null) return;
+            codecReleased = false;
+            if (liveMode) player.seekToDefaultPosition(); // canlı: güncel noktadan
+            player.prepare(); // konum ve oynat/duraklat durumu korunur
+        }
+
+        @Override public void onActivityCreated(@NonNull Activity a, Bundle b) { }
+        @Override public void onActivityResumed(@NonNull Activity a) { }
+        @Override public void onActivityPaused(@NonNull Activity a) { }
+        @Override public void onActivitySaveInstanceState(@NonNull Activity a, @NonNull Bundle b) { }
+        @Override public void onActivityDestroyed(@NonNull Activity a) { }
+    };
+
+    private final Runnable releaseCodecTask = () -> {
+        if (player == null || player.getPlaybackState() == Player.STATE_IDLE) return;
+        codecReleased = true;
+        decoderInited = false;
+        decoderOnUnderlay = false;
+        videoInitAt = 0;
+        readySince = 0;
+        lastOutFmt = null;
+        player.stop(); // çözücüleri serbest bırakır; liste ve konum kalır
+    };
+
     // ------------------------------------------------------------ eklenti
 
     @Override
@@ -175,6 +218,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     @Override
     public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
         activity = binding.getActivity();
+        activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
     }
 
     @Override
@@ -185,10 +229,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     @Override
     public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding binding) {
         activity = binding.getActivity();
+        activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
     }
 
     @Override
     public void onDetachedFromActivity() {
+        // Uygulamadan geri tuşuyla çıkış: oynatıcı ve çözücü tamamen bırakılır.
+        if (activity != null) activity.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
+        main.removeCallbacks(releaseCodecTask);
+        releasePlayer();
         activity = null;
     }
 
@@ -845,6 +894,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     }
 
     private void releasePlayer() {
+        codecReleased = false;
         main.removeCallbacks(ticker);
         for (PlayerView v : views) v.setPlayer(null);
         if (player != null) {
