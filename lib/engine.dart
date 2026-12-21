@@ -409,7 +409,9 @@ class Media3Engine implements PEngine {
           // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
           // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
           return underlay && ((hdr && !live) || (live && _heavyLive.value) || vs == 'surface')
-              ? Media3Underlay(fit: f, size: _vsize)
+              ? CustomPaint(
+                  painter: const _VideoHole(),
+                  child: Media3Underlay(fit: f, size: _vsize))
               : Media3TextureView(
                   key: const ValueKey('m3flutter'), fit: f, size: _vsize);
         },
@@ -491,3 +493,13 @@ class Media3Engine implements PEngine {
 
 /// Video yüzeyi artık seçilmiyor; her cihazda Flutter Texture (HDR filmde alt katman).
 const String _kVsurf = 'flutter';
+
+/// Altındaki zemini siler: arkadaki SurfaceView bu dikdörtgenden görünür.
+class _VideoHole extends CustomPainter {
+  const _VideoHole();
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRect(Offset.zero & size, Paint()..blendMode = BlendMode.clear);
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

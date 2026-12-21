@@ -731,7 +731,8 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
-                    pl!.buildVideo(fit: BoxFit.contain, live: true),
+                    // Ağır 4K yayında önizleme de gerçek video yüzeyine çizilir (tünelli).
+                    pl!.buildVideo(fit: BoxFit.contain, live: true, underlay: true),
                     Positioned.fill(
                       child: IgnorePointer(
                         child: Center(
@@ -983,11 +984,10 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               children: [
                 _cats(catW),
                 Expanded(child: _grid(l, colW)),
-                RepaintBoundary(
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: _panelRev,
-                    builder: (_, __, ___) => _panel(panW),
-                  ),
+                // RepaintBoundary yok: video deliği alttaki zemini de silebilmeli.
+                ValueListenableBuilder<int>(
+                  valueListenable: _panelRev,
+                  builder: (_, __, ___) => _panel(panW),
                 ),
               ],
             ),
