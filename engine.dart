@@ -1,0 +1,505 @@
+part of 'main.dart';
+
+// Oynatıcı motoru soyutlaması: Media3 (ExoPlayer).
+
+class ETrack {
+  final String id;
+  final String? title;
+  final String? language;
+  const ETrack(this.id, {this.title, this.language});
+}
+
+abstract class PEngine {
+  Duration get position;
+  Duration get duration;
+  bool get playing;
+  bool get buffering;
+  double get rate;
+  List<ETrack> get audioTracks;
+  List<ETrack> get subtitleTracks;
+  ETrack? get audioSel;
+  ETrack? get subSel;
+  // Son oynatma hatasının kodu (Media3: 3000 ve üstü = biçim/çözücü sorunu).
+  int get lastErrorCode;
+  String get lastError;
+  String? get currentUrl;
+  Stream<Duration> get positionStream;
+  Stream<Duration> get durationStream;
+  Stream<bool> get playingStream;
+  Stream<bool> get bufferingStream;
+  Stream<bool> get completedStream;
+  Stream<String> get errorStream;
+  // Cihazın çözemediği ses biçimi bulunursa (yayın sessiz kalır) biçim adıyla haber verir.
+  Stream<String> get audioFailStream;
+  // Şu an çözülemeyen ses biçimi varsa adı (yoksa boş).
+  String get audioProblem;
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live});
+  Future<void> stop();
+  // Dosya/kategori adından HDR ipucu (etiket okunamazsa SurfaceView'a geçişi tetikler).
+  set hdrHint(bool v);
+  Future<void> seek(Duration d);
+  Future<void> playOrPause();
+  Future<void> setRate(double r);
+  Future<void> setAudio(ETrack t);
+  Future<void> setSubtitle(ETrack t);
+  // Ortak anahtarlar: decoder, vo, codec, w, h, srcfps, fps, dropped, ddropped,
+  // delayed, avsync, buffer, ach
+  Future<Map<String, String>> stats();
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false});
+  Future<void> dispose();
+}
+
+// Canlı yayın başlangıç tamponu (ms): ayardaki seçime göre.
+int liveStartMs() {
+  switch (app.s('live_buf', 'balanced')) {
+    case 'fast':
+      return 1500;
+    case 'safe':
+      return 7000;
+    default:
+      return 3500;
+  }
+}
+
+// Uygulama arka plana alınınca (Home tuşu) oynatmayı durdurur; geri gelince sürdürür.
+// Canlı yayında geri dönüşte yayın baştan (canlı kenardan) açılır, eski tampondan devam edilmez.
+class _BgGuard with WidgetsBindingObserver {
+  final bool Function() isPlaying;
+  final Future<void> Function() pause;
+  final Future<void> Function() resume;
+  bool _held = false;
+
+  _BgGuard({required this.isPlaying, required this.pause, required this.resume}) {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      if (isPlaying()) {
+        _held = true;
+        pause().catchError((_) {});
+      }
+    } else if (state == AppLifecycleState.resumed && _held) {
+      _held = false;
+      resume().catchError((_) {});
+    }
+  }
+
+  void dispose() => WidgetsBinding.instance.removeObserver(this);
+}
+
+// ---------------------------------------------------------------- Media3
+
+class Media3Engine implements PEngine {
+  Media3Engine() {
+    _sub = Media3Player.events.listen(_on);
+    _bg = _BgGuard(
+      isPlaying: () => _playing,
+      pause: () => Media3Player.playPause(),
+      resume: () async {
+        final u = _url;
+        if (_live && u != null) {
+          await open(u, _hdrs, live: true);
+        } else {
+          await Media3Player.playPause();
+        }
+      },
+    );
+  }
+
+  _BgGuard? _bg;
+  Map<String, String> _hdrs = const <String, String>{};
+  // Videonun gerçek boyutu (Flutter Texture modunda en-boy oranı için).
+  final ValueNotifier<bool> _isHdr = ValueNotifier<bool>(false);
+  bool _hdrHint = false;
+
+  @override
+  set hdrHint(bool v) {
+    if (_hdrHint == v) return;
+    _hdrHint = v;
+    _hdrTick.value++; // arayüzü yeniden kurdurur
+  }
+
+  final ValueNotifier<int> _hdrTick = ValueNotifier<int>(0);
+  final ValueNotifier<Size> _vsize = ValueNotifier<Size>(Size.zero);
+  // Canlı 4K + 10-bit (ör. TRT 4K 50 fps): zayıf GPU'lu kutularda (Mi Box, Mali-450) Flutter Texture
+  // yolu yetişemiyor; yalnızca bu yayınlar kopyasız SurfaceView'a alınır. Diğer yayınlar etkilenmez.
+  final ValueNotifier<bool> _heavyLive = ValueNotifier<bool>(false);
+  // Flutter Texture modunda altyazı metni (native onCues'tan gelir).
+  final ValueNotifier<String> _cue = ValueNotifier<String>('');
+
+  StreamSubscription<Map<dynamic, dynamic>>? _sub;
+  bool _live = false;
+  Duration _pos = Duration.zero;
+  Duration _dur = Duration.zero;
+  bool _playing = false;
+  bool _buffering = false;
+  bool _ended = false;
+  double _rate = 1.0;
+  int _errCode = 0;
+  String _errMsg = '';
+  List<ETrack> _audio = const [];
+  List<ETrack> _subs = const [ETrack('no')];
+  ETrack? _audioSel;
+  ETrack? _subSel = const ETrack('no');
+
+  final StreamController<Duration> _posC = StreamController.broadcast();
+  final StreamController<Duration> _durC = StreamController.broadcast();
+  final StreamController<bool> _playC = StreamController.broadcast();
+  final StreamController<bool> _bufC = StreamController.broadcast();
+  final StreamController<bool> _doneC = StreamController.broadcast();
+  final StreamController<String> _errC = StreamController.broadcast();
+  final StreamController<String> _failC = StreamController.broadcast();
+  bool _audioFailSent = false;
+  String _audioProb = '';
+
+  void _on(Map<dynamic, dynamic> m) {
+    switch (m['t']) {
+      case 'pos':
+        _pos = Duration(milliseconds: (m['p'] as num).toInt());
+        final d = Duration(milliseconds: (m['d'] as num).toInt());
+        if (d != _dur) {
+          _dur = d;
+          _durC.add(d);
+        }
+        _posC.add(_pos);
+        break;
+      case 'state':
+        final pl = m['playing'] == true;
+        final bf = m['buffering'] == true;
+        final en = m['ended'] == true;
+        if (pl != _playing) {
+          _playing = pl;
+          _playC.add(pl);
+        }
+        if (bf != _buffering) {
+          _buffering = bf;
+          _bufC.add(bf);
+        }
+        if (en != _ended) {
+          _ended = en;
+          _doneC.add(en);
+        }
+        break;
+      case 'hdr':
+        _isHdr.value = m['hdr'] == true;
+        break;
+      case 'size':
+        _isHdr.value = m['hdr'] == true;
+        final sw = (m['w'] as num?)?.toDouble() ?? 0;
+        final sh = (m['h'] as num?)?.toDouble() ?? 0;
+        final par = (m['par'] as num?)?.toDouble() ?? 1.0;
+        if (sw > 0 && sh > 0) {
+          _vsize.value = Size(sw * (par > 0 ? par : 1.0), sh);
+        }
+        break;
+      case 'cues':
+        _cue.value = '${m['text'] ?? ''}';
+        break;
+      case 'tracks':
+        final a = <ETrack>[];
+        ETrack? asel;
+        for (final x in (m['audio'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: '${x['lang'] ?? ''}');
+          a.add(t);
+          if (x['sel'] == true) asel = t;
+        }
+        final s = <ETrack>[const ETrack('no')];
+        ETrack? ssel;
+        for (final x in (m['text'] as List? ?? const [])) {
+          final t = ETrack('${x['id']}',
+              title: '${x['title'] ?? ''}', language: '${x['lang'] ?? ''}');
+          s.add(t);
+          if (x['sel'] == true) ssel = t;
+        }
+        final pr = '${m['audioProblem'] ?? ''}';
+        _audioProb = pr;
+        if (pr.isNotEmpty && !_audioFailSent) {
+          _audioFailSent = true;
+          _failC.add(pr);
+        }
+        _audio = a;
+        _audioSel = asel;
+        _subs = s;
+        _subSel = ssel ?? const ETrack('no');
+        break;
+      case 'videoProblem':
+        // Video izi var ama görüntü gelmiyor: 'video:' önekiyle haber ver.
+        _failC.add('video:${m['mime'] ?? ''}|${m['h'] ?? 0}');
+        break;
+      case 'error':
+        _errCode = (m['code'] as num?)?.toInt() ?? 0;
+        _errMsg = '${m['msg']}';
+        _errC.add('${m['msg']}');
+        break;
+    }
+  }
+
+  @override
+  Duration get position => _pos;
+  @override
+  Duration get duration => _dur;
+  @override
+  bool get playing => _playing;
+  @override
+  bool get buffering => _buffering;
+  @override
+  double get rate => _rate;
+  @override
+  int get lastErrorCode => _errCode;
+  @override
+  String get lastError => _errMsg;
+  String? _url;
+  @override
+  String? get currentUrl => _url;
+  @override
+  List<ETrack> get audioTracks => _audio;
+  @override
+  List<ETrack> get subtitleTracks => _subs;
+  @override
+  ETrack? get audioSel => _audioSel;
+  @override
+  ETrack? get subSel => _subSel;
+
+  @override
+  Stream<Duration> get positionStream => _posC.stream;
+  @override
+  Stream<Duration> get durationStream => _durC.stream;
+  @override
+  Stream<bool> get playingStream => _playC.stream;
+  @override
+  Stream<bool> get bufferingStream => _bufC.stream;
+  @override
+  Stream<bool> get completedStream => _doneC.stream;
+  @override
+  Stream<String> get errorStream => _errC.stream;
+  @override
+  Stream<String> get audioFailStream => _failC.stream;
+  @override
+  String get audioProblem => _audioProb;
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) {
+    // İkinci, bağımsız lisans kapısı (allowed'dan farklı koddan): yalnızca tek getter'ı yamalamak yetmez.
+    if (!lic.gateOk) return Future.error(StateError('gate'));
+    _live = live;
+    _url = url;
+    _hdrs = headers;
+    _isHdr.value = false; // önceki HDR filmin bayrağı yeni açılışa (özellikle canlıya) taşınmasın
+    _audioFailSent = false;
+    _audioProb = '';
+    _pos = Duration.zero;
+    _dur = Duration.zero;
+    _rate = 1.0;
+    _errCode = 0;
+    _audio = const [];
+    _audioSel = null;
+    _subs = const [ETrack('no')];
+    _subSel = const ETrack('no');
+    final n = int.tryParse(app.s('buffer', 'auto'));
+    // Performans modu (varsayılan açık): otomatik tamponu büyütür (4K/1080p akıcılığı).
+    final perf = !app.b('perf_off');
+    final mb = n != null
+        ? n.clamp(16, 96).toInt()
+        : (live ? (perf ? 48 : 32) : (perf ? 96 : 64));
+    return Media3Player.open(
+      url: url,
+      headers: headers,
+      live: live,
+      bufferMb: mb,
+      audioLang: app.s('alang'),
+      subLang: app.s('slang'),
+      liveStartMs: liveStartMs(),
+    );
+  }
+
+  @override
+  Future<void> stop() async {
+    _playing = false;
+    await Media3Player.stop();
+  }
+
+  @override
+  Future<void> seek(Duration d) => Media3Player.seek(d.inMilliseconds);
+  @override
+  Future<void> playOrPause() => Media3Player.playPause();
+
+  @override
+  Future<void> setRate(double r) async {
+    _rate = r;
+    await Media3Player.setRate(r);
+  }
+
+  @override
+  Future<void> setAudio(ETrack t) => Media3Player.selectTrack('audio', t.id);
+  @override
+  Future<void> setSubtitle(ETrack t) => Media3Player.selectTrack('text', t.id);
+
+  @override
+  Future<Map<String, String>> stats() async {
+    Map<String, String> m;
+    try {
+      m = await Media3Player.stats();
+    } catch (_) {
+      return const <String, String>{};
+    }
+    final heavy = (int.tryParse(m['h'] ?? '') ?? 0) >= 2000 &&
+        (m['hdrinfo'] ?? '').contains('bit=10');
+    if (_heavyLive.value != heavy) _heavyLive.value = heavy;
+    final fps = m['fps'] ?? '0';
+    final src = m['srcfps'] ?? fps;
+    return <String, String>{
+      'decoder': m['decoder'] ?? '-',
+      // Gerçek video yüzeyi modu (çözücü her modda MediaCodec -> Surface'e yazar).
+      'vo': media3UnderlayActive.value
+          ? 'SurfaceView (alt katman)'
+          : switch (_kVsurf) {
+        'flutter' => 'Flutter Texture',
+        'texture' => 'TextureView',
+        _ => 'SurfaceView',
+      },
+      'codec': m['codec'] ?? '-',
+      'w': m['w'] ?? '-',
+      'h': m['h'] ?? '-',
+      'srcfps': src,
+      'fps': fps,
+      'dropped': m['dropped'] ?? '-',
+      'ddropped': m['ddropped'] ?? '-',
+      'delayed': m['delayed'] ?? '-',
+      'avsync': m['avsync'] ?? '-',
+      'buffer': m['buffer'] ?? '-',
+      'ach': m['ach'] ?? '0',
+      'vfmt': m['vfmt'] ?? '',
+      // Rozet yalnızca gerçek tespite dayanır (çözücü/format); addaki "HDR" yazısı sayılmaz.
+      'hdr': (m['hdr'] == 'true' || _isHdr.value) ? '1' : '0',
+      'hdrinfo': m['hdrinfo'] ?? '',
+      'acodec': m['acodec'] ?? '',
+      'asr': m['asr'] ?? '0',
+      'aunsup': m['aunsup'] ?? '',
+      'adec': m['adec'] ?? '',
+      'ffmpeg': m['ffmpeg'] ?? '',
+      'pstate': m['pstate'] ?? '',
+      'ff': m['ff'] ?? '',
+    };
+  }
+
+  @override
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false}) {
+    final vs = _kVsurf;
+    if (vs != 'texture') {
+      // Platform view yok: video Flutter dokusu olarak çizilir (canlı + film/dizi).
+      // HDR içerikte (veya ayar SurfaceView ise) tam ekran oynatıcıda alt katman.
+      final tv = ListenableBuilder(
+        listenable: Listenable.merge([_isHdr, _hdrTick, _heavyLive]),
+        builder: (context, _) {
+          final hdr = _isHdr.value || _hdrHint;
+          final f = ratio != null ? BoxFit.fill : fit;
+          // Canlı yayında HDR nedeniyle SurfaceView'a geçilmez (akıcı Flutter Texture kalır);
+          // yalnızca film/dizide HDR ise ya da ayar açıkça SurfaceView ise alt katman.
+          return underlay && ((hdr && !live) || (live && _heavyLive.value) || vs == 'surface')
+              ? CustomPaint(
+                  painter: const _VideoHole(),
+                  child: Media3Underlay(fit: f, size: _vsize))
+              : Media3TextureView(
+                  key: const ValueKey('m3flutter'), fit: f, size: _vsize);
+        },
+      );
+      final Widget core = ratio != null
+          ? Center(child: AspectRatio(aspectRatio: ratio, child: tv))
+          : tv;
+      // Altyazı: PlayerView olmadığı için Flutter tarafında çizilir (yalnızca metin altyazıları).
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          core,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<String>(
+                valueListenable: _cue,
+                builder: (context, t, _) {
+                  if (t.isEmpty) return const SizedBox.shrink();
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0x99000000),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          child: fm.Text(t,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  height: 1.25)),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final mode =
+        fit == BoxFit.fill ? 'fill' : (fit == BoxFit.cover ? 'zoom' : 'fit');
+    final tex = vs == 'texture';
+    if (ratio != null) {
+      return Center(
+        child: AspectRatio(
+          aspectRatio: ratio,
+          child: Media3View(
+              key: ValueKey('m3$tex'), resize: 'fill', texture: tex),
+        ),
+      );
+    }
+    return Media3View(key: ValueKey('m3$tex'), resize: mode, texture: tex);
+  }
+
+  @override
+  Future<void> dispose() async {
+    _bg?.dispose();
+    await _sub?.cancel();
+    try {
+      await Media3Player.release();
+    } catch (_) {}
+    await _posC.close();
+    await _durC.close();
+    await _playC.close();
+    await _bufC.close();
+    await _doneC.close();
+    await _errC.close();
+    await _failC.close();
+  }
+}
+
+/// Video yüzeyi artık seçilmiyor; her cihazda Flutter Texture (HDR filmde alt katman).
+const String _kVsurf = 'flutter';
+
+/// Altındaki zemini siler: arkadaki SurfaceView bu dikdörtgenden görünür.
+class _VideoHole extends CustomPainter {
+  const _VideoHole();
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRect(Offset.zero & size, Paint()..blendMode = BlendMode.clear);
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
