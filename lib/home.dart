@@ -790,7 +790,9 @@ class SideMenu extends StatelessWidget {
               border: Border(right: BorderSide(color: Color(0x1F6D7CFF))),
             )
           : null,
-      child: SingleChildScrollView(
+      // Center tüm yüksekliği kaplar: ayırıcı çizgi ekranın en üstünden en altına iner.
+      child: Center(
+        child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(4 * u, 8 * u, 4 * u, 8 * u),
         child: Column(
           children: [
@@ -803,6 +805,7 @@ class SideMenu extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -80,7 +80,8 @@ class _CastAvatar extends StatelessWidget {
         return CircleAvatar(
           radius: 40,
           backgroundColor: const Color(0xFF26262E),
-          backgroundImage: u == null ? null : DiskImage(u),
+          backgroundImage:
+              u == null ? null : ResizeImage(DiskImage(u), width: 160),
           child: u == null
               ? const Icon(Icons.person_outline, size: 40, color: Colors.white54)
               : null,
@@ -132,17 +133,6 @@ Widget _heading(String t) => Padding(
       child: Text(t, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
     );
 
-// Görsel çözülünce yumuşakça belirir (ani 'pat' diye çıkmaz).
-Widget _fadeFrame(BuildContext c, Widget child, int? frame, bool sync) {
-  if (sync) return child;
-  return AnimatedOpacity(
-    opacity: frame == null ? 0 : 1,
-    duration: const Duration(milliseconds: 350),
-    curve: Curves.easeOut,
-    child: child,
-  );
-}
-
 // Üst görseli (arka plan, yoksa afiş) ekran açılmadan belleğe alır: görsel hazır
 // olunca tek seferde, atlama olmadan gösterilir.
 Future<void> _preloadHero(
@@ -164,7 +154,7 @@ Future<void> _preloadHero(
 
 // Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
 // üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
-// [ready] false iken sade koyu zemin; bilgi gelince görsel yumuşakça belirir.
+// [ready] false iken sade koyu zemin; bilgi gelince görsel tek seferde çizilir.
 class _DFullBg extends StatelessWidget {
   final Channel item;
   final Map<String, dynamic> info;
@@ -183,24 +173,15 @@ class _DFullBg extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF0B0B10)),
-        RepaintBoundary(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            layoutBuilder: (cur, prev) => Stack(
-              fit: StackFit.expand,
-              children: [...prev, if (cur != null) cur],
-            ),
-            child: (!ready || img == null)
-                ? const SizedBox.expand(key: ValueKey('wait'))
-                : Image(
-                    image: ResizeImage(DiskImage(img), width: 1280),
-                    key: ValueKey('bg$img'),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    frameBuilder: _fadeFrame,
-                    errorBuilder: (_, __, ___) => const SizedBox.expand()),
-          ),
-        ),
+        if (ready && img != null)
+          Image(
+              image: ResizeImage(DiskImage(img), width: 1280),
+              key: ValueKey('bg$img'),
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const SizedBox.expand()),
         // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -267,7 +248,7 @@ class _DHero extends StatelessWidget {
                 style: TextStyle(
                     fontSize: land ? 30 : 30,
                     fontWeight: FontWeight.w800,
-                    shadows: const [Shadow(blurRadius: 12, color: Colors.black87)])),
+                    shadows: const [Shadow(offset: Offset(0, 2), color: Colors.black87)])),
           ),
         ],
       ),
@@ -682,28 +663,21 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     if ((rating.isEmpty || rating == '0') && ratingCached(it) > 0) {
       rating = ratingCached(it).toStringAsFixed(1);
     }
-    // Hazır olana kadar saydam: alttaki ekran görünmeye devam eder.
-    return AnimatedOpacity(
-      opacity: _ready ? 1 : 0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      child: Bg(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
+    return Scaffold(
+        backgroundColor: const Color(0xFF0B0B10),
         body: Stack(
           fit: StackFit.expand,
           children: [
             Positioned.fill(
-                child: _DFullBg(item: it, info: _info, ready: _ready)),
+                // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
+                child: RepaintBoundary(
+                    child: _DFullBg(item: it, info: _info, ready: _ready))),
             ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it, info: _info, ready: _ready),
-            AnimatedOpacity(
-              opacity: _ready ? 1 : 0,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: Padding(
+            if (_ready)
+              Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -762,13 +736,11 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                   _similarSection(context, it),
                 ],
               ),
-            )),
+            ),
           ],
         ),
           ],
         ),
-      ),
-    ),
     );
   }
 }
@@ -1235,27 +1207,21 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
         ? (size.width * 0.36).clamp(260.0, 420.0).toDouble()
         : size.width * 0.78;
     final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
-    return AnimatedOpacity(
-      opacity: _ready ? 1 : 0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      child: Bg(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
+    return Scaffold(
+        backgroundColor: const Color(0xFF0B0B10),
         body: Stack(
           fit: StackFit.expand,
           children: [
             Positioned.fill(
-                child: _DFullBg(item: it, info: _info, ready: _ready)),
+                // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
+                child: RepaintBoundary(
+                    child: _DFullBg(item: it, info: _info, ready: _ready))),
             ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it, info: _info, ready: _ready),
-            AnimatedOpacity(
-              opacity: _ready ? 1 : 0,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: Padding(
+            if (_ready)
+              Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1364,13 +1330,11 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                   _similarSection(context, it),
                 ],
               ),
-            )),
+            ),
           ],
         ),
           ],
         ),
-      ),
-    ),
     );
   }
 }

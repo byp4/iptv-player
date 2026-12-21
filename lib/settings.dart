@@ -128,8 +128,8 @@ class _SettingsViewState extends State<SettingsView> {
     });
   }
   static const _names = [
-    'Hesaplar', 'Profiller', 'Portal', 'Oynatıcı', 'Dil', 'Altyazı',
-    'Arayüz', 'AI', 'Hakkında',
+    'Profiller', 'Hesaplar', 'Portal', 'Oynatıcı', 'Altyazı', 'Arayüz',
+    'Dil', 'AI', 'Hakkında',
   ];
 
   void _push(BuildContext c, Widget p) =>
@@ -325,7 +325,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   List<Widget> _content(BuildContext context) {
     switch (_tab) {
-      case 0:
+      case 1:
         return [
           _row(Icons.playlist_play, 'Oynatma listesi değiştir',
               sub: app.active?.name ?? 'Hesap yok',
@@ -344,7 +344,7 @@ class _SettingsViewState extends State<SettingsView> {
             if (a != null) confirmDelete(context, a);
           }),
         ];
-      case 1:
+      case 0:
         return [
           _switch(Icons.account_circle, 'Profil seçimini atla',
               'Son kullanılan profili otomatik yükle', 'skip_profile'),
@@ -482,7 +482,7 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.public, 'User-Agent',
               'Bazı sunucular için gerekebilir', 'ua', kUaOpts, 'default'),
         ];
-      case 4:
+      case 6:
         return [
           _choice(context, Icons.language, 'Uygulama dili',
               'Menü ve etiketlerin dili', 'lang', kAppLangOpts, 'tr'),
@@ -491,7 +491,7 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.subtitles, 'Varsayılan altyazı',
               'Altyazı dilini otomatik seç', 'slang', kLangOpts, ''),
         ];
-      case 5:
+      case 4:
         return [
           _choice(context, Icons.text_fields, 'Altyazı boyutu',
               'Altyazılar için metin boyutu', 'sub_size', kSubSizeOpts, 'medium'),
@@ -505,7 +505,7 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.blur_on, 'Stilize kontur',
               'Okunabilirlik için gölge ekler', 'sub_outline', kOnOff, 'on'),
         ];
-      case 6:
+      case 5:
         return [
           _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
               sub: isNeon

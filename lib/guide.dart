@@ -459,6 +459,20 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // ------------------------------------------------------------- sol: kategoriler
 
+  // Kategoriye girince (OK ya da SAĞ tuş) liste en üstten başlar, seçici ilk kanala gider.
+  void _openCat(String key) {
+    setState(() => _group = key);
+    if (_sc.hasClients) _sc.jumpTo(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final l = _channels();
+      if (l.isEmpty) return; // boş kategori: odak solda kalır
+      _focusUrl.value = null;
+      _focusUrl.value = l.first.url;
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   // Kategori listesinin üstündeki arama / gizleme butonları.
   Future<void> _searchCats() async {
     // Arama sayfası video yüzeyini durdurur; küçük ekrandaki yayını önce kapat.
@@ -544,8 +558,19 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           final CatInfo? c2 = cat;
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: LongSelect(
-              onTap: () => setState(() => _group = key),
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (node, e) {
+                if (e is KeyDownEvent &&
+                    e.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  _openCat(key!);
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: LongSelect(
+              onTap: () => _openCat(key!),
               onLong: c2 == null
                   ? null
                   : () => CategoriesView(kind: Kind.live)._menu(context, c2),
@@ -553,8 +578,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                 label: label,
                 count: count,
                 selected: sel,
-                onTap: () => setState(() => _group = key),
+                onTap: () => _openCat(key!),
               ),
+            ),
             ),
           );
         },
@@ -995,7 +1021,13 @@ class _GCatState extends State<_GCat> {
   @override
   Widget build(BuildContext context) {
     final sel = widget.selected;
-    return Container(
+    return CatExpand(
+        focused: _f,
+        label: widget.label,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        reserved: widget.count == null ? 36 : 76,
+        radius: 14,
+        child: Container(
       decoration: BoxDecoration(
         color: sel ? _gdSel : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
@@ -1034,7 +1066,8 @@ class _GCatState extends State<_GCat> {
           ),
         ),
       ),
-    );
+    ),
+      );
   }
 }
 

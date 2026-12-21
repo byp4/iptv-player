@@ -641,7 +641,13 @@ class _CatTileState extends State<_CatTile> {
             }
             return KeyEventResult.ignored;
           },
-          child: Container(
+          child: CatExpand(
+        focused: _f,
+        label: widget.row.label,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        reserved: 75,
+        radius: 18,
+        child: Container(
             decoration: BoxDecoration(
               color: sel ? kSoft : Colors.transparent,
               borderRadius: BorderRadius.circular(18),
@@ -683,6 +689,7 @@ class _CatTileState extends State<_CatTile> {
               ),
             ),
           ),
+      ),
         ),
       ),
     );

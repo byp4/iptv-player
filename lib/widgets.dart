@@ -865,3 +865,118 @@ class _GemPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GemPainter old) => old.color != color;
 }
+
+// Seçici bir kategori satırında 2 sn kalınca, adı kesikse satır sağa doğru açılıp
+// tam adı gösterir. Liste kaymaz; odak ayrılınca hemen kapanır.
+class CatExpand extends StatefulWidget {
+  final bool focused;
+  final String label;
+  final TextStyle style;
+  final double reserved; // satırda ada kalmayan genişlik (boşluk, çizgi, sayı)
+  final double radius;
+  final Widget child;
+  const CatExpand({
+    super.key,
+    required this.focused,
+    required this.label,
+    required this.style,
+    required this.reserved,
+    required this.radius,
+    required this.child,
+  });
+  @override
+  State<CatExpand> createState() => _CatExpandState();
+}
+
+class _CatExpandState extends State<CatExpand> {
+  final LayerLink _link = LayerLink();
+  final OverlayPortalController _portal = OverlayPortalController();
+  Timer? _t;
+  Size _size = Size.zero;
+
+  @override
+  void didUpdateWidget(CatExpand old) {
+    super.didUpdateWidget(old);
+    if (old.focused == widget.focused && old.label == widget.label) return;
+    _t?.cancel();
+    // Çizim sırasında katman değiştirilemez: kare bitince kapat.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _portal.isShowing) _portal.hide();
+    });
+    if (widget.focused) _t = Timer(const Duration(seconds: 2), _open);
+  }
+
+  void _open() {
+    if (!mounted || !widget.focused) return;
+    final size = context.size;
+    if (size == null) return;
+    final tp = TextPainter(
+      text: TextSpan(
+          text: widget.label,
+          style: DefaultTextStyle.of(context).style.merge(widget.style)),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final cut = tp.width > size.width - widget.reserved;
+    tp.dispose();
+    if (!cut) return; // ad zaten tam görünüyor
+    setState(() => _size = size);
+    _portal.show();
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (context) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          child: IgnorePointer(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  minWidth: _size.width,
+                  maxWidth: math.max(_size.width, 420),
+                  minHeight: _size.height),
+              child: Material(
+                color: isNeon
+                    ? const Color(0xFF185FA5)
+                    : const Color(0xFF2A2A34),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(widget.radius),
+                  side: BorderSide(color: kAccent, width: 2.5),
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(widget.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: widget.style.copyWith(color: Colors.white)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      child: CompositedTransformTarget(link: _link, child: widget.child),
+    );
+  }
+}
