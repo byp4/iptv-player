@@ -293,6 +293,7 @@ class Media3Engine implements PEngine {
     _live = live;
     _url = url;
     _hdrs = headers;
+    _heavyLive.value = false; // 4K yüzeyi her açılışta yeniden konumlandırılsın
     _isHdr.value = false; // önceki HDR filmin bayrağı yeni açılışa (özellikle canlıya) taşınmasın
     _audioFailSent = false;
     _audioProb = '';

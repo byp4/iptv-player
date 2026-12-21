@@ -564,36 +564,6 @@ class _LiveGuideViewState extends State<LiveGuideView> {
 
   // ------------------------------------------------------------- orta: çizelge
 
-  Widget _timeAxis(double tlW) {
-    final mins = _gdMin(tlW);
-    final ppm = tlW / mins;
-    final step = ppm * 30 >= 56 ? 30 : 60;
-    // Etiketler her zaman tam saat / buçuk üzerinde olsun.
-    final off = (step - _t0.minute % step) % step;
-    return SizedBox(
-      height: 28,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (int m = off; m < mins; m += step)
-            Positioned(
-              left: m * ppm,
-              top: 0,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_gdHm(_t0.add(Duration(minutes: m))),
-                      style: const TextStyle(
-                          fontSize: 12, color: Colors.white60)),
-                  Container(width: 1, height: 6, color: Colors.white24),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _header() {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
@@ -626,23 +596,28 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     );
   }
 
-  Widget _grid(List<Channel> l, double colW) {
+  Widget _grid(List<Channel> l) {
     return LayoutBuilder(builder: (context, box) {
-      final tlW = box.maxWidth - colW - 4;
+      // Kanal adları tam okunsun diye kanal sütunu rehberin yarısı.
+      final colW = (box.maxWidth * 0.5).clamp(190.0, 320.0).toDouble();
       final now = DateTime.now();
-      final nowMin = now.difference(_t0).inSeconds / 60.0;
-      final mins = _gdMin(tlW);
-      final lineX = colW + 2 + nowMin * (tlW / mins);
+      final lineX = colW + (box.maxWidth - colW) * 0.55;
       return Stack(
         clipBehavior: Clip.none,
         children: [
           Column(
             children: [
-              Row(
-                children: [
-                  SizedBox(width: colW + 2),
-                  Expanded(child: _timeAxis(tlW)),
-                ],
+              SizedBox(
+                height: 28,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(_gdDateLabel(now),
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.white60)),
+                  ),
+                ),
               ),
               Expanded(
                 child: l.isEmpty
@@ -659,7 +634,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                           channel: l[i],
                           number: i + 1,
                           t0: _t0,
-                          minutes: mins,
+                          minutes: _gdMin(box.maxWidth - colW),
                           colW: colW,
                           playing: _prev?.url == l[i].url,
                           autofocus: i == 0,
@@ -672,7 +647,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ),
             ],
           ),
-          if (nowMin >= 0 && nowMin <= mins) ...[
+          ...[
             Positioned(
               left: lineX - 1,
               top: 22,
@@ -731,6 +706,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
+                    // Ağır 4K yayında önizleme de gerçek video yüzeyine çizilir (tünelli).
                     pl!.buildVideo(fit: BoxFit.contain, live: true, underlay: true),
                     Positioned.fill(
                       child: IgnorePointer(
@@ -976,17 +952,17 @@ class _LiveGuideViewState extends State<LiveGuideView> {
           final narrow = box.maxWidth < 900;
           final catW = math.min(narrow ? 150.0 : 210.0, box.maxWidth * 0.2);
           final panW = math.min(320.0, box.maxWidth * 0.3);
-          final colW = narrow ? 128.0 : 170.0;
           return Padding(
             padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
             child: Row(
               children: [
                 _cats(catW),
-                Expanded(child: _grid(l, colW)),
+                Expanded(child: _grid(l)),
+                // RepaintBoundary yok: video deliği alttaki zemini de silebilmeli.
                 ValueListenableBuilder<int>(
-                    valueListenable: _panelRev,
-                    builder: (_, __, ___) => _panel(panW),
-                  ),
+                  valueListenable: _panelRev,
+                  builder: (_, __, ___) => _panel(panW),
+                ),
               ],
             ),
           );
@@ -1174,119 +1150,57 @@ class _GuideRowState extends State<_GuideRow> {
   Widget _blocks() {
     final eps = _eps;
     if (eps == null) return const SizedBox.shrink();
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
-      final mins = widget.minutes;
-      final ppm = w / mins;
-      final t0 = widget.t0;
-      final t1 = t0.add(Duration(minutes: mins));
-      final now = DateTime.now();
-      final sorted = [...eps]..sort((a, b) => a.start.compareTo(b.start));
-      final kids = <Widget>[];
-      var lastEnd = 0.0; // önceki hücrenin bittiği yer (px): üst üste binmeyi engeller
-      var overlap = false;
-      for (final p in sorted) {
-        if (!p.stop.isAfter(t0) || !p.start.isBefore(t1)) continue;
-        overlap = true;
-        var s = p.start.isBefore(t0)
-            ? 0.0
-            : p.start.difference(t0).inSeconds / 60.0 * ppm;
-        final e = p.stop.isAfter(t1)
-            ? w
-            : p.stop.difference(t0).inSeconds / 60.0 * ppm;
-        if (e <= lastEnd) continue; // tamamen başka programın içinde kalıyor
-        if (s < lastEnd) s = lastEnd;
-        final bw = e - s - 3;
-        lastEnd = e;
-        final cur = !p.start.isAfter(now) && p.stop.isAfter(now);
-        if (bw < 56) continue; // dar hücre: hiç gösterilmez (yazı sığmaz)
-        final hi = cur && _f; // odaktaki satırın şimdiki programı dolu renk
-        final total = p.stop.difference(p.start).inSeconds;
-        final double prog = cur && total > 0
-            ? (now.difference(p.start).inSeconds / total).clamp(0.0, 1.0).toDouble()
-            : 0.0;
-        final edge = _gdEdges[stableHash(p.title) % _gdEdges.length];
-        kids.add(Positioned(
-          left: s,
-          width: bw,
-          top: 6,
-          bottom: 6,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            clipBehavior: Clip.hardEdge,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ColoredBox(color: hi ? _gdAmber : _gdBlock),
-                ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 3,
-                  child: ColoredBox(color: edge),
-                ),
-                Positioned.fill(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 3, 6, 5),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(p.title,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: hi ? kOnAccent : Colors.white)),
-                          if (bw >= 96)
-                            Text('${_gdHm(p.start)} - ${_gdHm(p.stop)}',
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    color: hi ? kOnAccent : Colors.white54)),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (cur) ...[
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 3,
-                    child: ColoredBox(color: Color(0x33FFFFFF)),
-                  ),
-                  Positioned(
-                    left: 0,
-                    bottom: 0,
-                    width: bw * prog,
-                    height: 3,
-                    child: ColoredBox(color: hi ? kOnAccent : _gdAmber),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ));
+    final now = DateTime.now();
+    Programme? p;
+    for (final e in eps) {
+      if (!e.start.isAfter(now) && e.stop.isAfter(now)) {
+        p = e;
+        break;
       }
-      if (kids.isEmpty && overlap) return const SizedBox.shrink();
-      if (kids.isEmpty) {
-        return const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.only(left: 8),
-            child: Text('Bilgi Yok',
-                style: TextStyle(fontSize: 12, color: Colors.white38)),
+    }
+    if (p == null) {
+      return const Align(
+        alignment: Alignment.centerLeft,
+        child: Text('Bilgi Yok',
+            style: TextStyle(fontSize: 12, color: Colors.white38)),
+      );
+    }
+    final total = p.stop.difference(p.start).inSeconds;
+    final prog = total > 0
+        ? (now.difference(p.start).inSeconds / total).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(p.title,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 13.5, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Expanded(
+                child: LinearProgressIndicator(
+                  value: prog,
+                  minHeight: 4,
+                  backgroundColor: Colors.white12,
+                  valueColor: AlwaysStoppedAnimation<Color>(_gdAmber),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('${_gdHm(p.start)} - ${_gdHm(p.stop)}',
+                  style:
+                      const TextStyle(fontSize: 10.5, color: Colors.white60)),
+            ],
           ),
-        );
-      }
-      return Stack(children: kids);
-    });
+        ],
+      ),
+    );
   }
 
   @override
@@ -1308,9 +1222,6 @@ class _GuideRowState extends State<_GuideRow> {
                 : (widget.playing ? _gdAmber.withOpacity(0.85) : Colors.transparent),
             width: _f ? 3 : (widget.playing ? 2.5 : 0),
           ),
-          boxShadow: _f
-              ? [BoxShadow(color: _gdAmber.withOpacity(0.45), blurRadius: 14)]
-              : null,
         ),
         child: Material(
           color: Colors.transparent,
@@ -1335,59 +1246,38 @@ class _GuideRowState extends State<_GuideRow> {
                 SizedBox(
                   width: widget.colW,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(5, 5, 2, 5),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(
-                        color: _f ? _gdAmber : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 26,
-                            child: Text(
-                                widget.number.toString().padLeft(3, '0'),
-                                style: TextStyle(
-                                    fontSize: 10,
-                                    color:
-                                        _f ? kOnAccent.withOpacity(0.7) : Colors.white38)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                            width: 46,
+                            height: 36,
+                            child: logoBox(c.logo, 36)),
+                        const SizedBox(width: 8),
+                        if (widget.playing)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Icon(Icons.play_circle_fill_rounded,
+                                size: 16, color: _gdAmber),
                           ),
-                          Container(
-                            width: 34,
+                        Expanded(
+                          child: Text(c.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.bold,
+                                  color: widget.playing
+                                      ? _gdAmber
+                                      : Colors.white)),
+                        ),
+                        Container(
+                            width: 2,
                             height: 34,
-                            decoration: BoxDecoration(
-                              color: _tint(0.05),
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(color: Colors.white12),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: logoBox(c.logo, 28),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          if (widget.playing)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Icon(Icons.play_circle_fill_rounded,
-                                  size: 18, color: _f ? kOnAccent : _gdAmber),
-                            ),
-                          Expanded(
-                            child: Text(c.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: _f
-                                        ? kOnAccent
-                                        : (widget.playing
-                                            ? _gdAmber
-                                            : Colors.white))),
-                          ),
-                        ],
-                      ),
+                            margin: const EdgeInsets.only(left: 6, right: 4),
+                            color: _gdAmber.withOpacity(0.6)),
+                      ],
                     ),
                   ),
                 ),
