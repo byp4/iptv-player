@@ -700,7 +700,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         lastOutFmt = null;
         player.stop();
         player.prepare();
-        player.seekTo(pos);
+        // Canlı yayında eski konuma atlanmaz: doğrudan canlı noktadan başlanır (bekleme olmaz).
+        if (liveMode) player.seekToDefaultPosition(); else player.seekTo(pos);
         player.setPlayWhenReady(play);
     }
 
