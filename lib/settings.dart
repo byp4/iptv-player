@@ -129,7 +129,7 @@ class _SettingsViewState extends State<SettingsView> {
   }
   static const _names = [
     'Hesaplar', 'Profiller', 'Portal', 'Oynatıcı', 'Dil', 'Altyazı',
-    'Arayüz', 'Yapay Zeka', 'Hakkında',
+    'Arayüz', 'AI', 'Hakkında',
   ];
 
   void _push(BuildContext c, Widget p) =>
