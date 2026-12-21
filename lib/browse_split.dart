@@ -69,6 +69,8 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
   int _cols = 6;
   double _rowExtent = 300;
   final Map<String, FocusNode> _catNodes = {};
+  final ScrollController _catCtl = ScrollController();
+  double _catExtent = 0; // bir kategori satırının yüksekliği (alt boşluk dahil)
 
   String _ck = '';
   List<Channel> _cl = const [];
@@ -89,6 +91,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     Future.microtask(() => browseFull.value = false);
     _gridFirst.dispose();
     _gridCtl.dispose();
+    _catCtl.dispose();
     _hover.dispose();
     for (final n in _catNodes.values) {
       n.dispose();
@@ -225,6 +228,62 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     _catT?.cancel();
     final p = _pendingCat;
     if (p != null) _applySel(p);
+  }
+
+  // ---- kategori listesinde yukarı / aşağı ------------------------------------------
+  // Tuşa basılı tutulunca varsayılan odak gezintisi, henüz kurulmamış (ekran dışı) alttaki
+  // satırı bulamayıp odağı sağdaki afişlere atıyordu ve liste aşağı kaymıyordu. Burada
+  // sıradaki satır doğrudan listeden seçilir, gerekirse kaydırılıp kurulur; odak listede kalır.
+  KeyEventResult _catKey(KeyEvent e, List<_CatRow> rows) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final down = e.logicalKey == LogicalKeyboardKey.arrowDown;
+    final up = e.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (!down && !up) return KeyEventResult.ignored;
+    var cur = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (_catNodes[rows[i].key]?.hasPrimaryFocus ?? false) {
+        cur = i;
+        break;
+      }
+    }
+    if (cur < 0) return KeyEventResult.ignored;
+    final next = cur + (down ? 1 : -1);
+    if (next < 0) {
+      // En üstte: tek basışta başlığa/aramaya çıkılır; basılı tutmak odağı listeden atmaz.
+      return e is KeyDownEvent ? KeyEventResult.ignored : KeyEventResult.handled;
+    }
+    if (next >= rows.length) return KeyEventResult.handled; // en altta yerinde kal
+    _focusCat(rows, cur, next, down);
+    return KeyEventResult.handled;
+  }
+
+  void _focusCat(List<_CatRow> rows, int cur, int next, bool down) {
+    final h = _catNodes[rows[cur].key]?.context?.size?.height;
+    if (h != null && h > 0) _catExtent = h + 4; // satırın altında 4 px boşluk var
+    final n = _catNodes.putIfAbsent(rows[next].key, () => FocusNode());
+    final policy = down
+        ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+        : ScrollPositionAlignmentPolicy.keepVisibleAtStart;
+    final ctx = n.context;
+    if (ctx != null) {
+      n.requestFocus();
+      Scrollable.ensureVisible(ctx,
+          duration: Duration.zero, alignmentPolicy: policy);
+      return;
+    }
+    // Satır henüz kurulmadı: tahmini konuma atla, kurulunca odakla.
+    if (!_catCtl.hasClients || _catExtent <= 0) return;
+    final pos = _catCtl.position;
+    final to = (next * _catExtent - pos.viewportDimension / 2)
+        .clamp(0.0, pos.maxScrollExtent)
+        .toDouble();
+    _catCtl.jumpTo(to);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = n.context;
+      if (!mounted || c == null) return;
+      n.requestFocus();
+      Scrollable.ensureVisible(c, duration: Duration.zero, alignmentPolicy: policy);
+    });
   }
 
   void _focusGrid() {
@@ -425,7 +484,12 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: ListView.builder(
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, e) => _catKey(e, rows),
+            child: ListView.builder(
+            controller: _catCtl,
             itemCount: rows.length,
             itemBuilder: (context, i) {
               final r = rows[i];
@@ -448,6 +512,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
                     : () => CategoriesView(kind: kind)._menu(context, r.cat!),
               );
             },
+          ),
           ),
         ),
       ],
