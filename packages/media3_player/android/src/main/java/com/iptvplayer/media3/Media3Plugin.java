@@ -95,50 +95,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private long dropped = 0;
     private String decoderName = "-";
     private String currentUrl = null;
-
-    // ---- Canlı yayın kurtarma (tek yer burası) ----
-    private static final int LIVE_MAX_TRIES = 4;       // 1, 2, 4, 8 sn arayla
-    private static final long LIVE_STABLE_MS = 15000;  // bu kadar sorunsuz akarsa sayaç sıfırlanır
-    private int liveTries = 0;
-    private boolean recovering = false;
-    private String lastError = "";
-
-    private final Runnable liveRecover = new Runnable() {
-        @Override
-        public void run() {
-            if (player == null || !liveMode || !recovering) return;
-            player.stop(); // eski bağlantıyı bırak (tek bağlantılı hesaplar için)
-            recovering = false;
-            player.seekToDefaultPosition();
-            player.prepare();
-        }
-    };
-
-    private final Runnable liveStable = new Runnable() {
-        @Override
-        public void run() {
-            liveTries = 0;
-            lastError = "";
-        }
-    };
-
-    /** Deneme hakkı varsa yeniden bağlanmayı planlar; yoksa false. */
-    private boolean scheduleLiveRecover() {
-        if (!liveMode || player == null) return false;
-        if (recovering) return true;
-        if (liveTries >= LIVE_MAX_TRIES) return false;
-        recovering = true;
-        main.removeCallbacks(liveStable);
-        main.postDelayed(liveRecover, 1000L << liveTries);
-        liveTries++;
-        return true;
-    }
-
-    private void cancelLiveRecover() {
-        recovering = false;
-        main.removeCallbacks(liveRecover);
-        main.removeCallbacks(liveStable);
-    }
+    // 4K 10-bit canlı yayın: 4K ayarları yalnızca bu modda açılır, diğer kanallar standart ExoPlayer.
+    private boolean heavyMode = false;
+    private Runnable reopenLast;
     private String audioProblem = "";
     private String audioDecoder = "-";
     private boolean hlsTried = false;
@@ -421,7 +380,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     break;
                 }
                 case "stop": {
-                    cancelLiveRecover();
                     if (player != null) {
                         player.stop();
                         player.clearMediaItems();
@@ -453,6 +411,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
         releasePlayer();
         liveMode = live;
+        final boolean heavy = heavyMode;
         dropped = 0;
         decoderName = "-";
 
@@ -468,7 +427,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                                Handler handler,
                                                androidx.media3.exoplayer.video.VideoRendererEventListener listener,
                                                long joiningMs, ArrayList<androidx.media3.exoplayer.Renderer> out) {
-                if (!live) {
+                if (!heavy) {
                     super.buildVideoRenderers(context, extensionRendererMode, selector, fallback,
                             handler, listener, joiningMs, out);
                     return;
@@ -528,7 +487,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) filmde kare düşürmeyi azaltır.
         // Canlıda zorlanmaz: Amlogic 4K HEVC çözücüsünde eşzamansız kuyruk, TiviMate'in (varsayılan
         // ExoPlayer) sorunsuz oynattığı yayında bile kare atmaya yol açabiliyor.
-        if (!live) rf.forceEnableMediaCodecAsynchronousQueueing();
+        if (!heavy) rf.forceEnableMediaCodecAsynchronousQueueing();
 
         int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
         // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
@@ -616,10 +575,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
             @Override
             public void onPlaybackStateChanged(int state) {
-                main.removeCallbacks(liveStable);
-                if (liveMode && state == Player.STATE_READY) main.postDelayed(liveStable, LIVE_STABLE_MS);
-                // Canlı yayın "bitmez": sunucu bağlantıyı kapattıysa yeniden bağlan.
-                if (state == Player.STATE_ENDED) scheduleLiveRecover();
                 emitState();
             }
 
@@ -664,7 +619,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
             @Override
             public void onPlayerError(@NonNull PlaybackException e) {
-                lastError = e.getErrorCodeName();
                 if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && player != null) {
                     player.seekToDefaultPosition();
                     player.prepare();
@@ -680,11 +634,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                             .build());
                     player.prepare();
                     player.setPlayWhenReady(true);
-                    return;
-                }
-                // Canlıda önce kendimiz yeniden bağlanırız; hak biterse Dart'a bildirilir.
-                if (scheduleLiveRecover()) {
-                    emitState();
                     return;
                 }
                 Map<String, Object> m = new HashMap<>();
@@ -716,6 +665,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                 || format.codecs.startsWith("hev1.2")));
                     if (ten) {
                         tunnelPrefs().edit().putBoolean(currentUrl, true).apply();
+                        if (!heavyMode) {
+                            // İlk kez görülen 4K 10-bit kanal: oynatıcıyı 4K ayarlarıyla baştan kur.
+                            final String url4k = currentUrl;
+                            main.post(() -> {
+                                if (reopenLast != null && player != null && url4k.equals(currentUrl)
+                                        && player.getPlaybackState() != Player.STATE_IDLE) reopenLast.run();
+                            });
+                            return;
+                        }
                         // Küçük önizleme Flutter dokusuna çizer; tünelleme orada görüntü vermez.
                         if (underlay != null && underlayReady) setTunnel(true);
                     }
@@ -858,7 +816,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     }
 
     private void releasePlayer() {
-        cancelLiveRecover();
         main.removeCallbacks(ticker);
         for (PlayerView v : views) v.setPlayer(null);
         if (player != null) {
@@ -874,14 +831,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private void open(String url, Map<String, String> headers, boolean live, int bufMb,
                       String alang, String slang, int liveStartMs) {
         if (url == null) return;
-        cancelLiveRecover();
-        // Aynı adresin yeniden açılması sayacı sıfırlamaz (sonsuz döngü olmasın).
-        if (!url.equals(currentUrl)) {
-            liveTries = 0;
-            lastError = "";
-        }
-        if (player != null) player.stop(); // önceki bağlantıyı hemen bırak
-        String key = live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
+        heavyMode = live && tunnelPrefs().getBoolean(url, false);
+        reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
+        String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
         if (live) removeUnderlay(); // canlıda her zaman Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
@@ -946,9 +898,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         int st = player.getPlaybackState();
         Map<String, Object> m = new HashMap<>();
         m.put("t", "state");
-        m.put("playing", player.getPlayWhenReady() && (recovering || st != Player.STATE_ENDED));
-        m.put("buffering", recovering || st == Player.STATE_BUFFERING);
-        m.put("ended", !recovering && st == Player.STATE_ENDED);
+        m.put("playing", player.getPlayWhenReady() && st != Player.STATE_ENDED);
+        m.put("buffering", st == Player.STATE_BUFFERING);
+        m.put("ended", st == Player.STATE_ENDED);
         emit(m);
     }
 
@@ -1311,8 +1263,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             case Player.STATE_READY: ps = "hazır"; break;
             case Player.STATE_ENDED: ps = "bitti"; break;
         }
-        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı")
-                + (lastError.isEmpty() ? "" : " • son hata: " + lastError));
+        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı"));
         m.put("ff", firstFrame);
         return m;
     }
