@@ -34,7 +34,6 @@ class HybridEngine implements PEngine {
   // Değer: yazılım görüntü çözümü (hwdec kapalı) gerekiyor mu. Yalnızca film/dizi (canlı yayın değil).
   static Map<String, bool>? _memo;
   bool _mpvSw = false; // şu anki MPV motorunun yazılım modu
-  int _liveRetry = 0; // canlıda Media3'ü yeniden deneme sayısı
 
   static Future<Map<String, bool>> _loadMemo() async {
     final cur = _memo;
@@ -82,14 +81,14 @@ class HybridEngine implements PEngine {
       e.errorStream.listen((m) {
         // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası. Ağ hataları geçiş yaptırmaz.
         final c = e.lastErrorCode;
-        if (e is Media3Engine && c >= 3000 && c < 6000) {
+        if (e is Media3Engine && !_live && c >= 3000 && c < 6000) {
           _fallback('');
         } else {
           _err.add(m);
         }
       }),
       e.audioFailStream.listen((p) {
-        if (e is Media3Engine) {
+        if (e is Media3Engine && !_live) {
           _fallback(p);
         } else {
           _fail.add(p);
@@ -111,24 +110,7 @@ class HybridEngine implements PEngine {
   }
 
   void _fallback(String problem) {
-    if (_switching || _disposed || _url == null) return;
-    // Canlı yayında MPV'ye geçilmez: Media3 yayını en fazla iki kez yeniden açar.
-    if (_live) {
-      final session = _session;
-      if (_liveRetry >= 2) {
-        _err.add(problem.isEmpty ? 'Yayın oynatılamadı' : problem);
-        return;
-      }
-      _liveRetry++;
-      _serial(() async {
-        if (_disposed || session != _session) return;
-        await _e.stop();
-        await _e.open(_url!, _headers, live: true);
-      }).catchError((Object e) {
-        if (!_disposed) _err.add('$e');
-      });
-      return;
-    }
+    if (_switching || _disposed || _url == null || _live) return;
     _switching = true;
     final session = _session;
     _serial(() async {
@@ -156,7 +138,6 @@ class HybridEngine implements PEngine {
     _headers = headers;
     _live = live;
     _pendingSeek = null;
-    _liveRetry = 0;
     return _serial(() async {
       // Daha önce MPV'ye geçmiş film doğrudan MPV ile açılır; diğerleri önce ExoPlayer ile denenir.
       final memo = live ? null : (await _loadMemo())[url];

@@ -156,6 +156,7 @@ class _PlayerPageState extends State<PlayerPage> {
   int _retries = 0;
   String? _epgNow;
   String? _err;
+  Duration _errPos = Duration.zero; // hata anındaki konum
   String? _mediaProblem; // cihaz bu yayının görüntü/ses biçimini çözemiyor
   Timer? _nameTimer;
   Timer? _hideTimer;
@@ -234,6 +235,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _errCheck = Timer(const Duration(seconds: 3), () {
         if (!mounted) return;
         if (eng.position != before) return;
+        _errPos = eng.position;
         setState(() => _err = e);
         _scheduleRetry();
       });
@@ -242,7 +244,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_err != null &&
           mounted &&
           eng.playing &&
-          !eng.buffering) {
+          !eng.buffering &&
+          eng.position > _errPos) {
         setState(() => _err = null);
       }
     }));
@@ -421,7 +424,10 @@ class _PlayerPageState extends State<PlayerPage> {
       // Yayın akıyor.
       _wdPos = p;
       _wdStill = 0;
-      if (++_wdGood >= 5) _wdFails = 0;
+      if (++_wdGood >= 5) {
+        _wdFails = 0;
+        _retries = 0;
+      }
       return;
     }
     _wdGood = 0;
