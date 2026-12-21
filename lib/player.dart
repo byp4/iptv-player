@@ -1404,7 +1404,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted && _cur == c) setState(() {});
   }
 
-  // Dizide "Bölüm 1 • 2024", filmde "2024".
+  // Dizide "Bölüm 1 • 2024 • Dram • Suç", filmde "2024 • Dram • Aksiyon".
   String _vodSub(Channel ch) {
     if (_live) return _epgNow == null ? '' : 'Şimdi: $_epgNow';
     final parts = <String>[];
@@ -1420,8 +1420,12 @@ class _PlayerPageState extends State<PlayerPage> {
         }
       }
     }
-    final y = _playMetaOf(ch)?.year ?? '';
+    final pm = _playMetaOf(ch);
+    final y = pm?.year ?? '';
     if (y.isNotEmpty) parts.add(y);
+    // Birleşik metin sözlükte olmadığından türler tek tek çevrilir (İngilizce modda).
+    final gs = _genreTxt(pm?.genre ?? '').split(' • ').map(tr).join(' • ');
+    if (gs.isNotEmpty) parts.add(gs);
     return parts.join(' • ');
   }
 
@@ -1569,7 +1573,10 @@ class _PlayerPageState extends State<PlayerPage> {
             final mx =
                 dur.inMilliseconds > 0 ? dur.inMilliseconds.toDouble() : 1.0;
             final shown = _scrubTo ?? pos;
-            final v = shown.inMilliseconds.toDouble().clamp(0.0, mx).toDouble();
+            // Süre henüz bilinmiyorsa (motor değişirken/yüklenirken) çubuk sona değil başa durur.
+            final v = dur.inMilliseconds > 0
+                ? shown.inMilliseconds.toDouble().clamp(0.0, mx).toDouble()
+                : 0.0;
             final tx = TextStyle(
                 color: Colors.white,
                 fontSize: 19 * u,
@@ -1636,10 +1643,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_live) {
       genre = ch.group;
     } else {
-      // Filmde: kategori adı + yanında tür (ör. "TR ☀ Film | 4K  •  Korku • Bilim Kurgu").
+      // Filmde alt çubukta yalnızca kategori adı (ör. "TR ☀ Film | 4K") görünür;
+      // türler ve yıl üstte, başlığın altındaki satırda gösterilir (_vodSub).
       final cat = ch.kind == Kind.movie ? ch.group.trim() : '';
-      final gs = _genreTxt(meta?.genre ?? '');
-      genre = [if (cat.isNotEmpty) cat, if (gs.isNotEmpty) gs].join('  •  ');
+      genre = cat;
       if (genre.isEmpty) genre = ch.kind == Kind.series ? 'Dizi' : 'Film';
     }
     final title = _vodTitle(ch);
