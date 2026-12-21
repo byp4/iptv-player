@@ -353,7 +353,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
     final audio = <String>[];
     if (ac.isNotEmpty) audio.add(aNames[ac] ?? ac.toUpperCase());
     if (ch > 0) {
-      audio.add(ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'Stereo' : (ch == 1 ? 'Mono' : '$ch.0')))));
+      audio.add(ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'STEREO' : (ch == 1 ? 'MONO' : '$ch.0')))));
     }
     if (sr > 0) {
       audio.add(sr % 1000 == 0

@@ -651,7 +651,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     var a = '';
     if (ch > 0) {
-      a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'Stereo' : (ch == 1 ? 'Mono' : '$ch.0'))));
+      a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'STEREO' : (ch == 1 ? 'MONO' : '$ch.0'))));
     }
     final q = h >= 2160
         ? '4K'
