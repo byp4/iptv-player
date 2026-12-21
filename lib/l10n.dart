@@ -112,6 +112,8 @@ String _trDyn(String s) {
   if ((r = _pre(s, 'Canlı Yayınlar\n')) != null) {
     return 'Live TV\n${r!.replaceAll(' Kanal • Yayın Akışı', ' Channels • Schedule')}';
   }
+  final bgm = RegExp(r'^(\d\d\.\d\d \d\d:\d\d) • (.*)$').firstMatch(s);
+  if (bgm != null) return '${bgm.group(1)} • ${_trBgNote(bgm.group(2)!)}';
   if ((r = _pre(s, 'Bağlantı: ')) != null) return 'Connections: $r';
   if ((r = _pre(s, 'Portal yanıtı: ')) != null) return 'Portal response: $r';
   if ((r = _pre(s, 'Kaldığın yerden devam: ')) != null) return 'Resume from: $r';
@@ -159,7 +161,7 @@ String _trDyn(String s) {
   if ((r = _pre(s, 'Dizi • ')) != null) return 'Series • $r';
   if ((r = _pre(s, 'Canlı • ')) != null) return 'Live • $r';
   if ((r = _pre(s, 'Otomatik (ŞU AN: ')) != null && s.endsWith('). Rehber ileri ise geri alınır.')) {
-    return 'Automatic (CURRENT: ${r!.substring(0, r!.length - '). Rehber ileri ise geri alınır.'.length)}). If the guide is ahead it is moved back.';
+    return 'Automatic (CURRENT: ${r!.substring(0, r!.length - '). Rehber ileri ise geri alınır.'.length).replaceAll(' sa', ' h').replaceAll('Yok', 'None')}). If the guide is ahead it is moved back.';
   }
   if ((r = _pre(s, 'Gemini sunucusuna bağlanılamadı. İnternet bağlantını, VPN/DNS ayarını kontrol et. (')) != null) {
     return 'Could not reach the Gemini server. Check your internet connection and VPN/DNS settings. ($r';
@@ -186,6 +188,28 @@ String _trDyn(String s) {
   return s;
 }
 
+
+/// Arka plan EPG güncellemesinin durum notunu çevirir ("rehber güncellendi • ..." vb.).
+const List<List<String>> _kBgNote = [
+  ['rehber güncellendi', 'guide updated'],
+  ['rehber güncel', 'guide up to date'],
+  ['rehber alınamadı', 'guide could not be fetched'],
+  ['stalker rehberi güncel', 'stalker guide up to date'],
+  ['EPG adresi bulunamadı', 'EPG address not found'],
+  ['veritabanı açılamadı', 'database could not be opened'],
+  ['etkin liste bulunamadı', 'no active list found'],
+  ['EPG yenilendi', 'EPG refreshed'],
+  ['EPG yenilenemedi', 'EPG could not be refreshed'],
+  ['hata:', 'error:'],
+];
+
+String _trBgNote(String s) {
+  var o = _trFrag(s);
+  for (final p in _kBgNote) {
+    o = o.replaceAll(p[0], p[1]);
+  }
+  return o;
+}
 
 /// "A · B · C" biçimli birleşik metinlerin her parçasını ayrı çevirir.
 String _trParts(String s) => s.split(' · ').map(tr).join(' · ');
@@ -790,6 +814,17 @@ const Map<String, String> _kEn = {
   "Son İzlenen": "Recently Watched",
   "Canlı Yayınlar\nYayın Akışı": "Live TV\nSchedule",
   "Tüm Filmler • Kategoriler • 4K Ultra HD": "All Movies • Categories • 4K Ultra HD",
+  "Haber": "News",
+  "Spor": "Sports",
+  "Belgesel": "Documentary",
+  "Dram": "Drama",
+  "Bilim Kurgu": "Sci-Fi",
+  "Yerli": "Local",
+  "Detay": "Details",
+  "Yasal bilgiler": "Legal information",
+  "Koşullar, gizlilik, KVKK, iade, veri silme, telif": "Terms, privacy, data protection, refunds, data deletion, copyright",
+  "Yeni Eklenenler": "Recently Added",
+  "Diziler • Sezonlar • Yeni Eklenenler": "Series • Seasons • Recently Added",
   "Yabancı": "Foreign",
   "Popüler": "Popular",
   "Suç": "Crime",
