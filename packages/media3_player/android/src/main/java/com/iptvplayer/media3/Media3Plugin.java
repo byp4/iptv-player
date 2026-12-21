@@ -282,6 +282,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                 @Override
                                 public void surfaceCreated(android.view.SurfaceHolder holder) {
                                     underlayReady = true;
+                                    if (liveMode && currentUrl != null && tunnelPrefs().getBoolean(currentUrl, false)) setTunnel(true);
                                     restartOnUnderlayIfNeeded();
                                 }
 
@@ -654,19 +655,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 emitHdrIfChanged();
                 // Deneme: canlı 4K 10-bit yayında tünelli oynatma (görüntü/ses eşlemesi ve kare
                 // zamanlaması donanımda). Zayıf Amlogic kutularda ExoPlayer'ın kare atma mantığını aşar.
-                if (liveMode && !tunnelTried && format != null && format.height >= 2000 && player != null) {
+                if (liveMode && format != null && format.height >= 2000 && player != null) {
                     boolean ten = (format.colorInfo != null && format.colorInfo.lumaBitdepth == 10)
                             || (format.codecs != null && (format.codecs.startsWith("hvc1.2")
                                 || format.codecs.startsWith("hev1.2")));
                     if (ten) {
-                        tunnelTried = true;
                         tunnelPrefs().edit().putBoolean(currentUrl, true).apply();
-                        androidx.media3.exoplayer.trackselection.TrackSelector ts = player.getTrackSelector();
-                        if (ts instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector) {
-                            androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
-                                    (androidx.media3.exoplayer.trackselection.DefaultTrackSelector) ts;
-                            dts.setParameters(dts.getParameters().buildUpon().setTunnelingEnabled(true));
-                        }
+                        // Küçük önizleme Flutter dokusuna çizer; tünelleme orada görüntü vermez.
+                        if (underlay != null && underlayReady) setTunnel(true);
                     }
                 }
             }
@@ -710,6 +706,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     private void removeUnderlay() {
         if (underlay == null) return;
+        setTunnel(false);
         if (player != null) {
             player.clearVideoSurfaceView(underlay);
             if (texSurface != null) player.setVideoSurface(texSurface);
@@ -722,7 +719,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     // Otomatik kare hızı (AFR): canlı 4K'da kaynak kare hızına (ör. 50 fps) tam katı olan bir ekran
     // modu varsa ona geçilir; 50 fps'i 60 Hz'de göstermek periyodik takılma (judder) yapar.
     private volatile double lateAvgUs = 0;
-    private boolean tunnelTried = false;
     private volatile boolean afrDone = true;
     private int afrN = 0;
     private final long[] afrPts = new long[120];
@@ -734,7 +730,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private void resetAfr() {
         sourceFps = 0;
         afrN = 0;
-        tunnelTried = false;
         afrDone = !liveMode; // FPS ölçümü her canlı kanalda çalışır
     }
 
@@ -876,15 +871,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         readySince = 0;
         readyRendered = 0;
         player.setPlaybackSpeed(1.0f);
-        // Tünel gerektiği bilinen kanal baştan tünelli açılır (çözücü iki kez kurulmaz);
-        // diğer kanallarda önceki 4K kanaldan kalan tünel kapatılır.
-        boolean tunnel = live && tunnelPrefs().getBoolean(url, false);
-        if (player.getTrackSelector() instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector) {
-            androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
-                    (androidx.media3.exoplayer.trackselection.DefaultTrackSelector) player.getTrackSelector();
-            dts.setParameters(dts.getParameters().buildUpon().setTunnelingEnabled(tunnel));
-        }
-        tunnelTried = tunnel;
+        setTunnel(false); // SurfaceView hazır olunca açılır
         player.setMediaItem(mib.build());
         player.prepare();
         player.setPlayWhenReady(true);
@@ -1185,6 +1172,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    private void setTunnel(boolean on) {
+        if (player == null || !(player.getTrackSelector()
+                instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector)) return;
+        androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
+                (androidx.media3.exoplayer.trackselection.DefaultTrackSelector) player.getTrackSelector();
+        dts.setParameters(dts.getParameters().buildUpon().setTunnelingEnabled(on));
     }
 
     private android.content.SharedPreferences tunnelPrefs() {
