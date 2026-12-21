@@ -903,7 +903,22 @@ class _CatExpandState extends State<CatExpand> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _portal.isShowing) _portal.hide();
     });
-    if (widget.focused) _t = Timer(const Duration(seconds: 2), _open);
+    if (widget.focused) {
+      // Odak kaydırması yalnızca iç kutuyu hizalıyor, üst/alt çerçeve birkaç piksel
+      // kesiliyordu. Satırın tamamını (çerçevesiyle) görünür yap.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showWhole());
+      _t = Timer(const Duration(seconds: 2), _open);
+    }
+  }
+
+  void _showWhole() {
+    if (!mounted || !widget.focused) return;
+    for (final p in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ]) {
+      Scrollable.ensureVisible(context, alignmentPolicy: p);
+    }
   }
 
   void _open() {
