@@ -638,8 +638,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     final m = await eng.stats();
     if (m.isEmpty) return;
-    var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
-    if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
+    // Rozet: cihazın ekrana verdiği kare sayısı (kaynak FPS'i bilgi panelinde).
+    var fps = (double.tryParse(m['fps'] ?? '') ?? 0.0).roundToDouble();
     final h = int.tryParse(m['h'] ?? '') ?? 0;
     final ch = int.tryParse(m['ach'] ?? '') ?? 0;
     var f = '';
