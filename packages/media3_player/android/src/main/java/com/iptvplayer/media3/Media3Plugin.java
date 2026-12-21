@@ -97,6 +97,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private String currentUrl = null;
     // 4K 10-bit canlı yayın: 4K ayarları yalnızca bu modda açılır, diğer kanallar standart ExoPlayer.
     private boolean heavyMode = false;
+    private volatile boolean hasAudio = false; // oynatma iş parçacığından okunur
     private Runnable reopenLast;
     private String audioProblem = "";
     private String audioDecoder = "-";
@@ -441,7 +442,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                                              boolean isLastBuffer) {
                         // Tanı: karelerin ortalama erkenlik/gecikmesi (panelde "A/V farkı").
                         lateAvgUs = lateAvgUs * 0.97 + earlyUs * 0.03;
-                        return earlyUs < -400000;
+                        // Ses yoksa eşlenecek bir şey yok: geciken kare de gösterilir.
+                        return hasAudio && earlyUs < -400000;
+                    }
+
+                    // Anahtar kareye sıçrama sessiz 4K'da uzun donmalara yol açıyordu.
+                    @Override
+                    protected boolean shouldDropBuffersToKeyframe(long earlyUs, long elapsedRealtimeUs,
+                                                                  boolean isLastBuffer) {
+                        return hasAudio && super.shouldDropBuffersToKeyframe(earlyUs, elapsedRealtimeUs, isLastBuffer);
                     }
 
                     // Gerçek kaynak FPS'i: çözücüye GİREN karelerin zaman damgalarından.
@@ -585,6 +594,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
             @Override
             public void onTracksChanged(@NonNull Tracks tracks) {
+                hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO);
                 emitTracks();
                 emitHdrIfChanged();
             }
@@ -834,7 +844,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         heavyMode = live && tunnelPrefs().getBoolean(url, false);
         reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
         String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
-        if (live) removeUnderlay(); // canlıda her zaman Flutter Texture
+        if (live && !heavyMode) removeUnderlay(); // 4K 10-bit dışında canlı: Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
             playerKey = key;
@@ -864,6 +874,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     .build());
         }
         dropped = 0;
+        hasAudio = false;
         audioProblem = "";
         audioDecoder = "-";
         currentUrl = url;
