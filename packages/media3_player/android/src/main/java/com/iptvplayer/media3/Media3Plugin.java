@@ -656,6 +656,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             public void onVideoInputFormatChanged(AnalyticsListener.EventTime eventTime, Format format,
                                                   androidx.media3.exoplayer.DecoderReuseEvaluation reuse) {
                 emitHdrIfChanged();
+                // Deneme: canlı 4K 10-bit yayında tünelli oynatma (görüntü/ses eşlemesi ve kare
+                // zamanlaması donanımda). Zayıf Amlogic kutularda ExoPlayer'ın kare atma mantığını aşar.
+                if (liveMode && !tunnelTried && format != null && format.height >= 2000 && player != null) {
+                    boolean ten = (format.colorInfo != null && format.colorInfo.lumaBitdepth == 10)
+                            || (format.codecs != null && (format.codecs.startsWith("hvc1.2")
+                                || format.codecs.startsWith("hev1.2")));
+                    if (ten) {
+                        tunnelTried = true;
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
+                                .buildUpon().setTunnelingEnabled(true).build());
+                    }
+                }
             }
 
             public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
@@ -709,6 +721,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     // Otomatik kare hızı (AFR): canlı 4K'da kaynak kare hızına (ör. 50 fps) tam katı olan bir ekran
     // modu varsa ona geçilir; 50 fps'i 60 Hz'de göstermek periyodik takılma (judder) yapar.
     private volatile double lateAvgUs = 0;
+    private boolean tunnelTried = false;
     private volatile boolean afrDone = true;
     private long afrLastPts = -1;
     private int afrN = 0;
@@ -720,6 +733,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private void resetAfr() {
         afrLastPts = -1;
         afrN = 0;
+        tunnelTried = false;
         afrDone = !liveMode || !AFR_ENABLED;
     }
 
