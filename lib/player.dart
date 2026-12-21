@@ -156,7 +156,6 @@ class _PlayerPageState extends State<PlayerPage> {
   int _retries = 0;
   String? _epgNow;
   String? _err;
-  Duration _errPos = Duration.zero; // hata anındaki konum
   String? _mediaProblem; // cihaz bu yayının görüntü/ses biçimini çözemiyor
   Timer? _nameTimer;
   Timer? _hideTimer;
@@ -235,7 +234,6 @@ class _PlayerPageState extends State<PlayerPage> {
       _errCheck = Timer(const Duration(seconds: 3), () {
         if (!mounted) return;
         if (eng.position != before) return;
-        _errPos = eng.position;
         setState(() => _err = e);
         _scheduleRetry();
       });
@@ -244,8 +242,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_err != null &&
           mounted &&
           eng.playing &&
-          !eng.buffering &&
-          eng.position > _errPos) {
+          !eng.buffering) {
         setState(() => _err = null);
       }
     }));
@@ -424,10 +421,7 @@ class _PlayerPageState extends State<PlayerPage> {
       // Yayın akıyor.
       _wdPos = p;
       _wdStill = 0;
-      if (++_wdGood >= 5) {
-        _wdFails = 0;
-        _retries = 0;
-      }
+      if (++_wdGood >= 5) _wdFails = 0;
       return;
     }
     _wdGood = 0;
@@ -644,8 +638,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     final m = await eng.stats();
     if (m.isEmpty) return;
-    // Rozet: cihazın ekrana verdiği kare sayısı (kaynak FPS'i bilgi panelinde).
-    var fps = (double.tryParse(m['fps'] ?? '') ?? 0.0).roundToDouble();
+    var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
+    if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
     final h = int.tryParse(m['h'] ?? '') ?? 0;
     final ch = int.tryParse(m['ach'] ?? '') ?? 0;
     var f = '';
@@ -657,7 +651,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     var a = '';
     if (ch > 0) {
-      a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : '$ch.0'));
+      a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'Stereo' : (ch == 1 ? 'Mono' : '$ch.0'))));
     }
     final q = h >= 2160
         ? '4K'
