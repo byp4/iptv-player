@@ -286,16 +286,23 @@ class MpvEngine implements PEngine {
         _lastError = m;
       }),
     ]);
+    // MPV'de duraklatmak donanım çözücüsünü bırakmaz: arka planda tamamen durdurulur.
+    // Kullanıcı duraklatmış olsa da çözücü bırakılmalı, bu yüzden koşul 'açık medya var mı'.
+    var wasPlaying = false;
+    var at = Duration.zero;
     _bg = _BgGuard(
-      isPlaying: () => _p.state.playing,
-      pause: () => _p.pause(),
+      isPlaying: () => _url != null,
+      pause: () {
+        wasPlaying = _p.state.playing;
+        at = _wantSeek ?? _p.state.position;
+        return _p.stop();
+      },
       resume: () async {
         final u = _url;
-        if (_live && u != null) {
-          await open(u, _hdrs, live: true);
-        } else {
-          await _p.play();
-        }
+        if (u == null) return;
+        await open(u, _hdrs, live: _live);
+        if (!_live && at > Duration.zero) await seek(at);
+        if (!wasPlaying) await _p.pause();
       },
     );
   }
@@ -419,7 +426,11 @@ class MpvEngine implements PEngine {
   @override
   set hdrHint(bool v) {}
   @override
-  Future<void> stop() => _p.stop();
+  Future<void> stop() {
+    _url = null; // durdurulan yayın arka plandan dönüşte yeniden açılmasın
+    return _p.stop();
+  }
+
   @override
   Future<void> playOrPause() => _p.playOrPause();
   @override
