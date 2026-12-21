@@ -1310,9 +1310,6 @@ class _GuideRowState extends State<_GuideRow> {
                 : (widget.playing ? _gdAmber.withOpacity(0.85) : Colors.transparent),
             width: _f ? 3 : (widget.playing ? 2.5 : 0),
           ),
-          boxShadow: _f
-              ? [BoxShadow(color: _gdAmber.withOpacity(0.45), blurRadius: 14)]
-              : null,
         ),
         child: Material(
           color: Colors.transparent,
