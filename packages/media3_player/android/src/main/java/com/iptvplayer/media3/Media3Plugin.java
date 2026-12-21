@@ -664,8 +664,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                 || format.codecs.startsWith("hev1.2")));
                     if (ten) {
                         tunnelTried = true;
-                        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
-                                .buildUpon().setTunnelingEnabled(true).build());
+                        androidx.media3.exoplayer.trackselection.TrackSelector ts = player.getTrackSelector();
+                        if (ts instanceof androidx.media3.exoplayer.trackselection.DefaultTrackSelector) {
+                            androidx.media3.exoplayer.trackselection.DefaultTrackSelector dts =
+                                    (androidx.media3.exoplayer.trackselection.DefaultTrackSelector) ts;
+                            dts.setParameters(dts.getParameters().buildUpon().setTunnelingEnabled(true));
+                        }
                     }
                 }
             }
