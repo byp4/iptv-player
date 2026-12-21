@@ -1,4 +1,3 @@
-import 'dart:async';
 part of 'main.dart';
 
 // Projedeki tüm TextField bunu kullanır: kumandada aşağı/yukarı alan değiştirir.
@@ -141,18 +140,28 @@ class ProBadge extends StatelessWidget {
 final RegExp _tmdbBig =
     RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280|w780|w500)/');
 
-Widget posterImg(String? url, {int cacheWidth = 240}) {
+// Büyük görsel bilgisi sonradan gelen içeriğin adresi: ilgili afiş kartı yenilensin.
+final ValueNotifier<String> cmArrived = ValueNotifier<String>('');
+
+// [fallbacks]: ilk adres boşsa ya da açılmazsa sırayla denenir.
+Widget posterImg(String? url,
+    {int cacheWidth = 240, List<String?> fallbacks = const []}) {
   final ph = Container(
     color: const Color(0xFF1B1B25),
     child: const Center(
         child: Icon(Icons.movie_outlined, color: Colors.white24, size: 36)),
   );
-  if (url == null || url.isEmpty) return ph;
+  Widget next() => fallbacks.isEmpty
+      ? ph
+      : posterImg(fallbacks.first,
+          cacheWidth: cacheWidth, fallbacks: fallbacks.sublist(1));
+  if (url == null || url.isEmpty) return next();
   final u = cacheWidth <= 400 ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/') : url;
   return _IdlePoster(
       key: ValueKey('$u@$cacheWidth'),
       image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
-      placeholder: ph);
+      placeholder: ph,
+      onError: fallbacks.isEmpty ? null : next);
 }
 
 /// Afişi ancak kart ekranda 200 ms kalırsa çözer: hızlı gezinirken geçilen
@@ -160,7 +169,12 @@ Widget posterImg(String? url, {int cacheWidth = 240}) {
 class _IdlePoster extends StatefulWidget {
   final ImageProvider image;
   final Widget placeholder;
-  const _IdlePoster({super.key, required this.image, required this.placeholder});
+  final Widget Function()? onError; // yedek görsel
+  const _IdlePoster(
+      {super.key,
+      required this.image,
+      required this.placeholder,
+      this.onError});
   @override
   State<_IdlePoster> createState() => _IdlePosterState();
 }
@@ -197,7 +211,7 @@ class _IdlePosterState extends State<_IdlePoster> {
     fit: BoxFit.cover,
     filterQuality: FilterQuality.low,
     gaplessPlayback: true,
-    errorBuilder: (_, __, ___) => ph,
+    errorBuilder: (_, __, ___) => widget.onError?.call() ?? ph,
     frameBuilder: (c, child, frame, sync) =>
         (frame == null && !sync) ? ph : child,
     );
@@ -256,7 +270,27 @@ class _PosterCardState extends State<PosterCard> {
   @override
   void initState() {
     super.initState();
+    cmArrived.addListener(_onArrived);
     _loadMeta();
+  }
+
+  @override
+  void dispose() {
+    cmArrived.removeListener(_onArrived);
+    super.dispose();
+  }
+
+  void _onArrived() {
+    if (mounted && cmArrived.value == widget.item.url) setState(() {});
+  }
+
+  // Sıra: Cinemeta afişi, listedeki afiş, en son büyük arka plan görseli.
+  Widget _art(Channel c) {
+    final m = cmCached(c);
+    final p = _poster ?? m?.poster;
+    return posterImg(p == null || p.isEmpty ? null : cmPoster(p, 'medium'),
+        cacheWidth: widget.cacheWidth,
+        fallbacks: [c.logo, m?.background]);
   }
 
   @override
@@ -329,8 +363,7 @@ class _PosterCardState extends State<PosterCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      posterImg(_poster == null ? c.logo : cmPoster(_poster!, 'medium'),
-                          cacheWidth: widget.cacheWidth),
+                      _art(c),
                       if (widget.rank != null)
                         Positioned(
                           left: 8,

@@ -734,7 +734,11 @@ class _HeroLayerState extends State<_HeroLayer> {
     _m = cmCached(it);
     // Geç gelen yanıt başka bir afişin üstüne yazılmasın.
     void show(CmMeta m) {
-      if (mounted && widget.item.url == it.url) setState(() => _m = m);
+      if (mounted && widget.item.url == it.url) {
+        setState(() => _m = m);
+        cmArrived.value = ''; // aynı adres tekrar gelse de haber verilsin
+        cmArrived.value = it.url;
+      }
     }
 
     cmFull(it, partial: show).then((m) {
