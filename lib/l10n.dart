@@ -814,6 +814,7 @@ const Map<String, String> _kEn = {
   "Son İzlenen": "Recently Watched",
   "Canlı Yayınlar\nYayın Akışı": "Live TV\nSchedule",
   "Tüm Filmler • Kategoriler • 4K Ultra HD": "All Movies • Categories • 4K Ultra HD",
+  "Bu sayfa gizli. Ayarlar > Arayüz bölümünden açabilirsin.": "This page is hidden. You can turn it back on in Settings > Interface.",
   "Haber": "News",
   "Spor": "Sports",
   "Belgesel": "Documentary",

@@ -888,35 +888,69 @@ class _HomeViewState extends State<HomeView> {
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
 
+  // Ayarlardan "sayfayı gizle" açıksa menüden kalkar; ana sayfadaki kart ise düzen bozulmasın
+  // diye yerinde kalır, kilit simgesi taşır ve açılmaz.
+  bool _locked(String id) => app.b('hide_$id');
+
+  void _lockedMsg() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(tr('Bu sayfa gizli. Ayarlar > Arayüz bölümünden açabilirsin.'))));
+  }
+
+  // Kartın yalnızca çizilen (opak) yerlerini karartır; yuvarlak köşeler bozulmaz.
+  Widget _dim(Widget w) => ColorFiltered(
+      colorFilter: ColorFilter.mode(
+          Colors.black.withOpacity(0.45), BlendMode.srcATop),
+      child: w);
+
   Widget _tile(String id, double u,
       {bool big = false, bool af = false, bool wide = false}) {
     final Kind k = id == 'live'
         ? Kind.live
         : (id == 'movie' ? Kind.movie : Kind.series);
-    if (!isNeon) {
-      return GlassHomeTile(
-        id: id,
-        u: u,
-        count: app.count(k),
-        autofocus: af,
-        onTap: () => widget.go(id),
-      );
-    }
-    return NeonPicTile(
-      id: id,
-      wide: wide,
-      autofocus: af,
-      onTap: () => widget.go(id),
+    final locked = _locked(id);
+    final VoidCallback open = locked ? _lockedMsg : () => widget.go(id);
+    final Widget tile = !isNeon
+        ? GlassHomeTile(
+            id: id,
+            u: u,
+            count: app.count(k),
+            autofocus: af,
+            onTap: open,
+          )
+        : NeonPicTile(
+            id: id,
+            wide: wide,
+            autofocus: af,
+            onTap: open,
+          );
+    if (!locked) return tile;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _dim(tile),
+        IgnorePointer(
+          child: Center(
+            child: Container(
+              padding: EdgeInsets.all(18 * u),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.black.withOpacity(0.55),
+                border: Border.all(color: Colors.white54, width: 2),
+              ),
+              child: Icon(Icons.lock_rounded, size: 46 * u, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _tiles(double u) {
-    final vis = <String>[
-      if (!app.b('hide_live')) 'live',
-      if (!app.b('hide_movie')) 'movie',
-      if (!app.b('hide_series')) 'series',
-    ];
-    if (vis.isEmpty) return const SizedBox.shrink();
+    // Gizlenen sayfaların kartı da yerinde kalır (kilitli görünür): ana sayfa düzeni bozulmaz.
+    const vis = <String>['live', 'movie', 'series'];
     final gap = 18 * u;
     if (vis.length == 3 && isNeon) {
       // Neon düzen (tasarım görseliyle aynı, düz kartlar): solda tek sütun uzun Canlı TV,
@@ -957,11 +991,16 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 at(wide ? liveW : live,
                     _tile('live', u, big: true, af: true, wide: wide)),
-                at(wide ? liveRW : liveR, NeonPicRefl('live', wide: wide)),
+                at(wide ? liveRW : liveR,
+                    _locked('live')
+                        ? _dim(NeonPicRefl('live', wide: wide))
+                        : NeonPicRefl('live', wide: wide)),
                 at(wide ? movieW : movie, _tile('movie', u, wide: wide)),
                 at(wide ? seriesW : series, _tile('series', u, wide: wide)),
                 at(wide ? seriesRW : seriesR,
-                    NeonPicRefl('series', wide: wide)),
+                    _locked('series')
+                        ? _dim(NeonPicRefl('series', wide: wide))
+                        : NeonPicRefl('series', wide: wide)),
               ],
             ),
           ),
