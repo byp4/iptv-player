@@ -97,6 +97,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private String currentUrl = null;
     // 4K 10-bit canlı yayın: 4K ayarları yalnızca bu modda açılır, diğer kanallar standart ExoPlayer.
     private boolean heavyMode = false;
+    // Sessiz 4K yayın: tünelleme ses izi istediği için yayına boş ses eklenir.
+    private DefaultMediaSourceFactory mediaFactory;
+    private String silentUrl = null;       // boş ses eklenecek adres
+    private String silentFailedUrl = null; // boş sesle hata veren adres (tekrar denenmez)
+    private boolean silentActive = false;
     private volatile boolean hasAudio = false; // oynatma iş parçacığından okunur
     private Runnable reopenLast;
     private String audioProblem = "";
@@ -529,6 +534,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 new DefaultDataSource.Factory(appContext, httpFactory), extractors);
         msf.setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(6));
 
+        mediaFactory = msf;
         player = new ExoPlayer.Builder(appContext, rf)
                 .setMediaSourceFactory(msf)
                 .setLoadControl(lc)
@@ -594,7 +600,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
             @Override
             public void onTracksChanged(@NonNull Tracks tracks) {
-                hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO);
+                hasAudio = !silentActive && tracks.isTypeSelected(C.TRACK_TYPE_AUDIO);
+                if (heavyMode && !silentActive && currentUrl != null && !currentUrl.equals(silentFailedUrl)
+                        && tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.containsType(C.TRACK_TYPE_AUDIO)) {
+                    final String quiet = currentUrl;
+                    silentUrl = quiet;
+                    main.post(() -> {
+                        if (reopenLast != null && player != null && quiet.equals(currentUrl)
+                                && player.getPlaybackState() != Player.STATE_IDLE) reopenLast.run();
+                    });
+                }
                 emitTracks();
                 emitHdrIfChanged();
             }
@@ -629,6 +644,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
             @Override
             public void onPlayerError(@NonNull PlaybackException e) {
+                if (silentActive) { // boş ses bu cihazda çalışmadıysa bir sonraki açılışta eklenmez
+                    silentFailedUrl = currentUrl;
+                    silentUrl = null;
+                }
                 if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && player != null) {
                     player.seekToDefaultPosition();
                     player.prepare();
@@ -899,7 +918,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         readyRendered = 0;
         player.setPlaybackSpeed(1.0f);
         setTunnel(false); // SurfaceView hazır olunca açılır
-        player.setMediaItem(mib.build());
+        silentActive = heavyMode && url.equals(silentUrl);
+        if (silentActive) {
+            player.setMediaSource(new androidx.media3.exoplayer.source.MergingMediaSource(
+                    mediaFactory.createMediaSource(mib.build()),
+                    new androidx.media3.exoplayer.source.SilenceMediaSource(24L * 3600 * 1000000)));
+        } else {
+            player.setMediaItem(mib.build());
+        }
         player.prepare();
         player.setPlayWhenReady(true);
     }
@@ -1026,6 +1052,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             case MimeTypes.AUDIO_E_AC3: return "E-AC3";
             case MimeTypes.AUDIO_AAC: return "AAC";
             case MimeTypes.AUDIO_MPEG: return "MP3";
+            case MimeTypes.AUDIO_MPEG_L2: return "MP2";
+            case MimeTypes.AUDIO_MPEG_L1: return "MP1";
             case MimeTypes.AUDIO_DTS: return "DTS";
             case MimeTypes.AUDIO_OPUS: return "Opus";
             case MimeTypes.VIDEO_H264: return "h264";
@@ -1274,7 +1302,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             case Player.STATE_READY: ps = "hazır"; break;
             case Player.STATE_ENDED: ps = "bitti"; break;
         }
-        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı"));
+        m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı")
+                + (silentActive ? " • boş ses izi" : ""));
         m.put("ff", firstFrame);
         return m;
     }
