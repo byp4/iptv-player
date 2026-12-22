@@ -150,6 +150,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     // Canlıda oynatıcı tamamen bırakıldıysa dönüşte yeniden kurulur.
     private boolean liveReleased = false;
     private boolean livePlayWhenReady = true;
+    // Arka planda kaldırılan alt katmanın yeri (dönüşte aynı yere eklenir).
+    private android.widget.FrameLayout.LayoutParams savedUnderlayLp;
 
     // Uygulama görünmez olunca oynatıcı durdurulur: yalnızca duraklatmak çözücüyü elde tutar,
     // tek donanım çözücülü cihazlarda YouTube vb. görüntü veremez.
@@ -165,6 +167,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         public void onActivityStarted(@NonNull Activity a) {
             if (a != activity) return;
             main.removeCallbacks(releaseCodecTask);
+            if (savedUnderlayLp != null && underlay == null) addUnderlay(savedUnderlayLp);
+            savedUnderlayLp = null;
             if (liveReleased) {
                 liveReleased = false;
                 if (reopenLast != null) {
@@ -187,24 +191,31 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     };
 
     private final Runnable releaseCodecTask = () -> {
-        if (player == null || player.getPlaybackState() == Player.STATE_IDLE) return;
-        if (liveMode) {
-            // 10-bit/tünelli yayında stop() yetmiyor: tünel kapatılır, yüzey ayrılır,
-            // oynatıcı (video + ses çıkışı) tamamen bırakılır.
-            livePlayWhenReady = player.getPlayWhenReady();
-            setTunnel(false);
-            player.clearVideoSurface();
-            releasePlayer();
-            liveReleased = true;
-            return;
+        final android.widget.FrameLayout.LayoutParams lp = underlay == null ? null
+                : (android.widget.FrameLayout.LayoutParams) underlay.getLayoutParams();
+        if (player != null && player.getPlaybackState() != Player.STATE_IDLE) {
+            if (liveMode) {
+                // 10-bit/tünelli yayında stop() yetmiyor: tünel kapatılır, yüzey ayrılır,
+                // oynatıcı (video + ses çıkışı) tamamen bırakılır.
+                livePlayWhenReady = player.getPlayWhenReady();
+                setTunnel(false);
+                player.clearVideoSurface();
+                releasePlayer();
+                liveReleased = true;
+            } else {
+                codecReleased = true;
+                decoderInited = false;
+                decoderOnUnderlay = false;
+                videoInitAt = 0;
+                readySince = 0;
+                lastOutFmt = null;
+                player.stop(); // çözücüleri serbest bırakır; liste ve konum kalır
+            }
         }
-        codecReleased = true;
-        decoderInited = false;
-        decoderOnUnderlay = false;
-        videoInitAt = 0;
-        readySince = 0;
-        lastOutFmt = null;
-        player.stop(); // çözücüleri serbest bırakır; liste ve konum kalır
+        // SurfaceView de kaldırılır: donanım video katmanı uygulamada asılı kalmasın.
+        removeUnderlay();
+        underlayReady = false;
+        savedUnderlayLp = lp;
     };
 
     // ------------------------------------------------------------ eklenti
@@ -353,33 +364,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                         android.view.Gravity.TOP | android.view.Gravity.LEFT);
                         lp.leftMargin = l;
                         lp.topMargin = t;
-                        if (underlay == null) {
-                            // Canlıda alt katmanı yalnızca Dart tarafı ister (yalnızca ağır 4K 10-bit yayın).
-                            underlay = new android.view.SurfaceView(activity);
-                            underlayReady = false;
-                            underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
-                                @Override
-                                public void surfaceCreated(android.view.SurfaceHolder holder) {
-                                    underlayReady = true;
-                                    if (liveMode && currentUrl != null && tunnelPrefs().getBoolean(currentUrl, false)) setTunnel(true);
-                                    restartOnUnderlayIfNeeded();
-                                }
-
-                                @Override
-                                public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int h) {
-                                }
-
-                                @Override
-                                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
-                                    underlayReady = false;
-                                }
-                            });
-                            ((android.view.ViewGroup) activity.findViewById(android.R.id.content))
-                                    .addView(underlay, 0, lp);
-                            if (player != null) player.setVideoSurfaceView(underlay);
-                        } else {
-                            underlay.setLayoutParams(lp);
-                        }
+                        if (underlay == null) addUnderlay(lp);
+                        else underlay.setLayoutParams(lp);
                     } else {
                         removeUnderlay();
                     }
@@ -818,7 +804,35 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         player.setPlayWhenReady(play);
     }
 
+    // HDR / 4K 10-bit için Flutter yüzeyinin arkasına SurfaceView ekler.
+    private void addUnderlay(android.widget.FrameLayout.LayoutParams lp) {
+        // Canlıda alt katmanı yalnızca Dart tarafı ister (yalnızca ağır 4K 10-bit yayın).
+        underlay = new android.view.SurfaceView(activity);
+        underlayReady = false;
+        underlay.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(android.view.SurfaceHolder holder) {
+                underlayReady = true;
+                if (liveMode && currentUrl != null && tunnelPrefs().getBoolean(currentUrl, false)) setTunnel(true);
+                restartOnUnderlayIfNeeded();
+            }
+
+            @Override
+            public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int h) {
+            }
+
+            @Override
+            public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                underlayReady = false;
+            }
+        });
+        ((android.view.ViewGroup) activity.findViewById(android.R.id.content))
+                .addView(underlay, 0, lp);
+        if (player != null) player.setVideoSurfaceView(underlay);
+    }
+
     private void removeUnderlay() {
+        savedUnderlayLp = null;
         if (underlay == null) return;
         setTunnel(false);
         if (player != null) {
