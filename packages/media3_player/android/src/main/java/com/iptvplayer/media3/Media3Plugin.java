@@ -147,6 +147,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     // Uygulama arka plandayken donanım video çözücüsü bırakıldı mı?
     private boolean codecReleased = false;
+    // Canlıda oynatıcı tamamen bırakıldıysa dönüşte yeniden kurulur.
+    private boolean liveReleased = false;
+    private boolean livePlayWhenReady = true;
 
     // Uygulama görünmez olunca oynatıcı durdurulur: yalnızca duraklatmak çözücüyü elde tutar,
     // tek donanım çözücülü cihazlarda YouTube vb. görüntü veremez.
@@ -162,6 +165,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         public void onActivityStarted(@NonNull Activity a) {
             if (a != activity) return;
             main.removeCallbacks(releaseCodecTask);
+            if (liveReleased) {
+                liveReleased = false;
+                if (reopenLast != null) {
+                    reopenLast.run();
+                    if (player != null) player.setPlayWhenReady(livePlayWhenReady);
+                }
+                return;
+            }
             if (!codecReleased || player == null) return;
             codecReleased = false;
             if (liveMode) player.seekToDefaultPosition(); // canlı: güncel noktadan
@@ -177,6 +188,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     private final Runnable releaseCodecTask = () -> {
         if (player == null || player.getPlaybackState() == Player.STATE_IDLE) return;
+        if (liveMode) {
+            // 10-bit/tünelli yayında stop() yetmiyor: tünel kapatılır, yüzey ayrılır,
+            // oynatıcı (video + ses çıkışı) tamamen bırakılır.
+            livePlayWhenReady = player.getPlayWhenReady();
+            setTunnel(false);
+            player.clearVideoSurface();
+            releasePlayer();
+            liveReleased = true;
+            return;
+        }
         codecReleased = true;
         decoderInited = false;
         decoderOnUnderlay = false;
@@ -435,6 +456,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     break;
                 }
                 case "stop": {
+                    liveReleased = false;
                     if (player != null) {
                         player.stop();
                         player.clearMediaItems();
@@ -895,6 +917,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     private void releasePlayer() {
         codecReleased = false;
+        liveReleased = false;
         main.removeCallbacks(ticker);
         for (PlayerView v : views) v.setPlayer(null);
         if (player != null) {
