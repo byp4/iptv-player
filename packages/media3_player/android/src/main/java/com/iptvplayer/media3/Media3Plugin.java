@@ -150,6 +150,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     // Canlıda oynatıcı tamamen bırakıldıysa dönüşte yeniden kurulur.
     private boolean liveReleased = false;
     private boolean livePlayWhenReady = true;
+    // Kilit: uygulama arka plandayken oynatıcı kurulmaz, istek dönüşte çalışır.
+    private boolean inBackground = false;
+    private long pendingSeekMs = 0;
     // Arka planda kaldırılan alt katmanın yeri (dönüşte aynı yere eklenir).
     private android.widget.FrameLayout.LayoutParams savedUnderlayLp;
 
@@ -159,6 +162,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         @Override
         public void onActivityStopped(@NonNull Activity a) {
             if (a != activity || a.isChangingConfigurations()) return;
+            inBackground = true;
             // post: Flutter tarafı 'paused' bildirimini oynatıcı hâlâ çalıyorken alsın.
             main.post(releaseCodecTask);
         }
@@ -166,6 +170,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         @Override
         public void onActivityStarted(@NonNull Activity a) {
             if (a != activity) return;
+            inBackground = false;
             main.removeCallbacks(releaseCodecTask);
             if (savedUnderlayLp != null && underlay == null) addUnderlay(savedUnderlayLp);
             savedUnderlayLp = null;
@@ -173,8 +178,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 liveReleased = false;
                 if (reopenLast != null) {
                     reopenLast.run();
-                    if (player != null) player.setPlayWhenReady(livePlayWhenReady);
+                    if (player != null) {
+                        if (pendingSeekMs > 0) player.seekTo(pendingSeekMs);
+                        player.setPlayWhenReady(livePlayWhenReady);
+                    }
                 }
+                pendingSeekMs = 0;
                 return;
             }
             if (!codecReleased || player == null) return;
@@ -198,6 +207,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 // 10-bit/tünelli yayında stop() yetmiyor: tünel kapatılır, yüzey ayrılır,
                 // oynatıcı (video + ses çıkışı) tamamen bırakılır.
                 livePlayWhenReady = player.getPlayWhenReady();
+                pendingSeekMs = 0;
                 setTunnel(false);
                 player.clearVideoSurface();
                 releasePlayer();
@@ -270,6 +280,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (activity != null) activity.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
         main.removeCallbacks(releaseCodecTask);
         releasePlayer();
+        inBackground = false;
         activity = null;
     }
 
@@ -364,7 +375,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                         android.view.Gravity.TOP | android.view.Gravity.LEFT);
                         lp.leftMargin = l;
                         lp.topMargin = t;
-                        if (underlay == null) addUnderlay(lp);
+                        if (inBackground) savedUnderlayLp = lp; // dönüşte eklenir
+                        else if (underlay == null) addUnderlay(lp);
                         else underlay.setLayoutParams(lp);
                     } else {
                         removeUnderlay();
@@ -947,6 +959,21 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private void open(String url, Map<String, String> headers, boolean live, int bufMb,
                       String alang, String slang, int liveStartMs) {
         if (url == null) return;
+        if (inBackground) {
+            boolean same = url.equals(currentUrl);
+            // Durdurulmuş filmin aynısı isteniyorsa konumu zaten oynatıcıda duruyor.
+            if (same && !live && codecReleased) return;
+            long at = same && !live && player != null ? player.getCurrentPosition() : 0;
+            if (same && !live && at == 0) at = pendingSeekMs;
+            releasePlayer();
+            currentUrl = url;
+            liveMode = live;
+            pendingSeekMs = at;
+            livePlayWhenReady = true;
+            liveReleased = true; // dönüşte reopenLast ile kurulur
+            reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
+            return;
+        }
         heavyMode = live && tunnelPrefs().getBoolean(url, false);
         reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
         String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
