@@ -1053,11 +1053,14 @@ class _HomeViewState extends State<HomeView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const GlassTvIcon(size: 230),
-                const SizedBox(height: 14),
+                GlassTvIcon(
+                    size: MediaQuery.of(context).size.height < 480
+                        ? 140
+                        : 190),
+                const SizedBox(height: 8),
                 const Text('Henüz hesap yok',
                     style:
-                        TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 const SizedBox(
                   width: 420,
@@ -1067,7 +1070,7 @@ class _HomeViewState extends State<HomeView> {
                       style: TextStyle(
                           fontSize: 10, height: 1.35, color: Colors.white54)),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 GlowPillButton(
                   autofocus: true,
                   onTap: () => _push(context, const AccountEditPage()),

@@ -473,13 +473,7 @@ class _GlassTvPainter extends CustomPainter {
     canvas.drawOval(
         orbit,
         ring
-          ..strokeWidth = 5
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
-    canvas.drawOval(
-        orbit,
-        ring
-          ..strokeWidth = 1.2
-          ..maskFilter = null);
+          ..strokeWidth = 1.2);
     canvas.restore();
 
     // Anten ve ayaklar.
@@ -497,17 +491,10 @@ class _GlassTvPainter extends CustomPainter {
     canvas.drawLine(
         Offset(w * 0.66, h * 0.86), Offset(w * 0.69, h * 0.97), line);
 
-    // Gövde: parlama, dolgu, ışıklı kenar.
+    // Gövde: dolgu ve kenar.
     final body = RRect.fromRectAndRadius(
         Rect.fromLTWH(w * 0.26, h * 0.20, w * 0.49, h * 0.68),
         Radius.circular(w * 0.045));
-    canvas.drawRRect(
-        body,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 8
-          ..shader = edge
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
     canvas.drawRRect(
         body,
         Paint()
@@ -618,42 +605,41 @@ class _GlowPillButtonState extends State<GlowPillButton> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Transform.scale(
-          scale: _f ? 1.06 : 1.0,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 15),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(40),
-              gradient: const LinearGradient(
-                colors: [Color(0xFF5B12D6), Color(0xFF2F2BE6), Color(0xFF12A0FF)],
+          scale: _f ? 1.04 : 1.0,
+          // Buğulu cam (iOS tarzı): arka plan bulanık, yarı saydam beyaz, ince kenar.
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: _f
+                        ? const [Color(0x59FFFFFF), Color(0x33FFFFFF)]
+                        : const [Color(0x2BFFFFFF), Color(0x14FFFFFF)],
+                  ),
+                  border: Border.all(
+                      color: _f ? Colors.white : const Color(0x40FFFFFF),
+                      width: _f ? 1.6 : 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(widget.icon, color: Colors.white, size: 18),
+                    const SizedBox(width: 8),
+                    Text(widget.label,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
               ),
-              border: Border.all(
-                  color: _f ? Colors.white : const Color(0xFF8E7BFF),
-                  width: _f ? 2.4 : 1.6),
-              boxShadow: [
-                BoxShadow(
-                    color: const Color(0xFF7A2BF0).withOpacity(_f ? 0.75 : 0.45),
-                    blurRadius: _f ? 26 : 18,
-                    offset: const Offset(-6, 0)),
-                BoxShadow(
-                    color: const Color(0xFF12A0FF).withOpacity(_f ? 0.75 : 0.45),
-                    blurRadius: _f ? 26 : 18,
-                    offset: const Offset(6, 0)),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(widget.icon, color: Colors.white, size: 24),
-                const SizedBox(width: 12),
-                Text(widget.label,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(width: 14),
-                const Icon(Icons.chevron_right,
-                    color: Color(0xB3FFFFFF), size: 22),
-              ],
             ),
           ),
         ),
