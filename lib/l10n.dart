@@ -543,6 +543,8 @@ const Map<String, String> _kEn = {
   "Hesapları yönet": "Manage accounts",
   "Hesap": "Account",
   "Henüz hesap yok": "No accounts yet",
+  "Oynatma Listesi Ekle": "Add Playlist",
+  "Bu uygulama yalnızca bir medya oynatıcıdır; hiçbir kanal, film, dizi veya yayın içeriği barındırmaz ve sağlamaz. Eklenen listelerin sorumluluğu kullanıcıya aittir.": "This app is only a media player; it does not host or provide any channels, movies, series or broadcasts. Users are responsible for the playlists they add.",
   "Yayın, Film & Dizi ara": "Search channels, movies & series",
   "Son İzlenenler": "Recently Watched",
   "Son Eklenenler": "Recently Added",

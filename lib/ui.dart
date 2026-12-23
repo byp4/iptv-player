@@ -437,119 +437,141 @@ class _PosterCardState extends State<PosterCard> {
 // Boş ekran (hesap yok): camsı TV simgesi + ışıklı gradyan "Oynatma listesi ekle" düğmesi.
 // ---------------------------------------------------------------------------
 class GlassTvIcon extends StatelessWidget {
-  final double size; // genişlik
-  const GlassTvIcon({super.key, this.size = 130});
+  final double size; // genişlik (yörünge halkası dahil)
+  const GlassTvIcon({super.key, this.size = 220});
 
   @override
   Widget build(BuildContext context) => SizedBox(
         width: size,
-        height: size * 0.92,
+        height: size * 0.56,
         child: CustomPaint(painter: _GlassTvPainter()),
       );
 }
 
 class _GlassTvPainter extends CustomPainter {
+  static const _cyan = Color(0xFF4FC3FF);
+  static const _blue = Color(0xFF1668E8);
+  static const _violet = Color(0xFF7A2BF0);
+
   @override
   void paint(Canvas canvas, Size s) {
     final w = s.width, h = s.height;
-    const cyan = Color(0xFF5CE1FF);
-    const violet = Color(0xFF9B6BFF);
-    const pink = Color(0xFFD16BFF);
+    final edge = const LinearGradient(colors: [_cyan, _blue, _violet])
+        .createShader(Rect.fromLTWH(w * 0.26, 0, w * 0.50, h));
 
-    // Gövde ölçüleri (üstte anten payı, altta ayak payı).
-    final body = RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * 0.04, h * 0.22, w * 0.92, h * 0.64),
-        Radius.circular(w * 0.12));
-    final screen = RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * 0.16, h * 0.33, w * 0.68, h * 0.42),
-        Radius.circular(w * 0.07));
+    // Eğik yörünge halkası (TV'nin arkasında).
+    canvas.save();
+    canvas.translate(w * 0.5, h * 0.56);
+    canvas.rotate(-0.22);
+    final orbit =
+        Rect.fromCenter(center: Offset.zero, width: w * 0.98, height: h * 0.52);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..shader = const LinearGradient(
+              colors: [Color(0x662F7BFF), Color(0x222F7BFF), Color(0xCC8A2BFF)])
+          .createShader(orbit);
+    canvas.drawOval(
+        orbit,
+        ring
+          ..strokeWidth = 5
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    canvas.drawOval(
+        orbit,
+        ring
+          ..strokeWidth = 1.2
+          ..maskFilter = null);
+    canvas.restore();
 
     // Anten ve ayaklar.
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = w * 0.045
-      ..shader = const LinearGradient(colors: [cyan, violet])
-          .createShader(Rect.fromLTWH(0, 0, w, h));
+      ..strokeWidth = w * 0.012
+      ..shader = edge;
     canvas.drawLine(
-        Offset(w * 0.36, h * 0.22), Offset(w * 0.26, h * 0.06), line);
+        Offset(w * 0.45, h * 0.20), Offset(w * 0.39, h * 0.02), line);
     canvas.drawLine(
-        Offset(w * 0.64, h * 0.22), Offset(w * 0.74, h * 0.06), line);
+        Offset(w * 0.57, h * 0.20), Offset(w * 0.63, h * 0.02), line);
     canvas.drawLine(
-        Offset(w * 0.22, h * 0.86), Offset(w * 0.16, h * 0.96), line);
+        Offset(w * 0.36, h * 0.86), Offset(w * 0.33, h * 0.97), line);
     canvas.drawLine(
-        Offset(w * 0.78, h * 0.86), Offset(w * 0.84, h * 0.96), line);
+        Offset(w * 0.66, h * 0.86), Offset(w * 0.69, h * 0.97), line);
 
-    // Cam gövde.
+    // Gövde: parlama, dolgu, ışıklı kenar.
+    final body = RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.26, h * 0.20, w * 0.49, h * 0.68),
+        Radius.circular(w * 0.045));
     canvas.drawRRect(
         body,
         Paint()
-          ..shader = LinearGradient(
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 8
+          ..shader = edge
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
+    canvas.drawRRect(
+        body,
+        Paint()
+          ..shader = const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              cyan.withOpacity(0.55),
-              const Color(0xFF6C7BFF).withOpacity(0.50),
-              pink.withOpacity(0.55),
-            ],
+            colors: [Color(0xFF2A8CF0), Color(0xFF12308F), Color(0xFF3B127A)],
           ).createShader(body.outerRect));
     canvas.drawRRect(
         body,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.02
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white.withOpacity(0.85),
-              Colors.white.withOpacity(0.15),
-              Colors.white.withOpacity(0.5),
-            ],
-          ).createShader(body.outerRect));
-
-    // Ekran.
+          ..strokeWidth = w * 0.014
+          ..shader = edge);
     canvas.drawRRect(
-        screen,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              const Color(0xFFBDEBFF).withOpacity(0.75),
-              const Color(0xFF8C9BFF).withOpacity(0.65),
-              const Color(0xFFC77BFF).withOpacity(0.70),
-            ],
-          ).createShader(screen.outerRect));
-    canvas.drawRRect(
-        screen,
+        body.deflate(w * 0.022),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.012
-          ..color = Colors.white.withOpacity(0.55));
+          ..strokeWidth = 1
+          ..color = Colors.white.withOpacity(0.18));
 
-    // Üst yansıma.
-    canvas.save();
-    canvas.clipRRect(body);
+    // Oynat üçgeni.
+    final c = body.center;
+    final tw = w * 0.085;
     canvas.drawPath(
         Path()
-          ..moveTo(w * 0.04, h * 0.22)
-          ..lineTo(w * 0.55, h * 0.22)
-          ..lineTo(w * 0.30, h * 0.52)
-          ..lineTo(w * 0.04, h * 0.52)
+          ..moveTo(c.dx - tw * 0.40, c.dy - tw * 0.62)
+          ..lineTo(c.dx + tw * 0.66, c.dy)
+          ..lineTo(c.dx - tw * 0.40, c.dy + tw * 0.62)
           ..close(),
-        Paint()..color = Colors.white.withOpacity(0.10));
-    canvas.restore();
+        Paint()
+          ..color = Colors.white
+          ..strokeJoin = StrokeJoin.round);
 
-    // Oynat üçgeni (yumuşak parlamalı).
-    final c = screen.center;
-    final tw = w * 0.17;
-    final tri = Path()
-      ..moveTo(c.dx - tw * 0.42, c.dy - tw * 0.62)
-      ..lineTo(c.dx + tw * 0.70, c.dy)
-      ..lineTo(c.dx - tw * 0.42, c.dy + tw * 0.62)
-      ..close();
-    canvas.drawPath(tri, Paint()..color = Colors.white);
+    // Sağ alttaki "+" rozeti.
+    final p = Offset(w * 0.735, h * 0.80);
+    final r = w * 0.072;
+    canvas.drawCircle(
+        p,
+        r,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF4A4C86), Color(0xFF15163A)],
+          ).createShader(Rect.fromCircle(center: p, radius: r)));
+    canvas.drawCircle(
+        p,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = const Color(0xFF9C9CFF).withOpacity(0.8));
+    final plus = Paint()
+      ..color = Colors.white
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * 0.012;
+    canvas.drawLine(p.translate(-r * 0.42, 0), p.translate(r * 0.42, 0), plus);
+    canvas.drawLine(p.translate(0, -r * 0.42), p.translate(0, r * 0.42), plus);
+
+    // Küçük ışık noktaları.
+    final dot = Paint()..color = _cyan.withOpacity(0.8);
+    canvas.drawCircle(Offset(w * 0.08, h * 0.30), 1.6, dot);
+    canvas.drawCircle(Offset(w * 0.91, h * 0.72), 1.4, dot..color = _violet);
   }
 
   @override
@@ -602,13 +624,21 @@ class _GlowPillButtonState extends State<GlowPillButton> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(40),
               gradient: const LinearGradient(
-                colors: [Color(0xFF4FC3FF), Color(0xFF7B61FF), Color(0xFFC044FF)],
+                colors: [Color(0xFF5B12D6), Color(0xFF2F2BE6), Color(0xFF12A0FF)],
               ),
               border: Border.all(
-                  color: _f
-                      ? Colors.white
-                      : const Color(0xFFFFB3F0).withOpacity(0.75),
+                  color: _f ? Colors.white : const Color(0xFF8E7BFF),
                   width: _f ? 2.4 : 1.6),
+              boxShadow: [
+                BoxShadow(
+                    color: const Color(0xFF7A2BF0).withOpacity(_f ? 0.75 : 0.45),
+                    blurRadius: _f ? 26 : 18,
+                    offset: const Offset(-6, 0)),
+                BoxShadow(
+                    color: const Color(0xFF12A0FF).withOpacity(_f ? 0.75 : 0.45),
+                    blurRadius: _f ? 26 : 18,
+                    offset: const Offset(6, 0)),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -620,6 +650,9 @@ class _GlowPillButtonState extends State<GlowPillButton> {
                         color: Colors.white,
                         fontSize: 19,
                         fontWeight: FontWeight.w700)),
+                const SizedBox(width: 14),
+                const Icon(Icons.chevron_right,
+                    color: Color(0xB3FFFFFF), size: 22),
               ],
             ),
           ),

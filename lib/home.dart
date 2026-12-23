@@ -1046,19 +1046,36 @@ class _HomeViewState extends State<HomeView> {
     if (!app.ready) return const Center(child: CircularProgressIndicator());
     if (app.accounts.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const GlassTvIcon(size: 130),
-            const SizedBox(height: 18),
-            const Text('Henüz hesap yok', style: TextStyle(fontSize: 22)),
-            const SizedBox(height: 22),
-            GlowPillButton(
-              autofocus: true,
-              onTap: () => _push(context, const AccountEditPage()),
-              label: 'Oynatma listesi ekle',
+        child: FittedBox(
+          fit: BoxFit.scaleDown, // kısa ekranlarda taşmasın
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const GlassTvIcon(size: 230),
+                const SizedBox(height: 14),
+                const Text('Henüz hesap yok',
+                    style:
+                        TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                const SizedBox(
+                  width: 420,
+                  child: Text(
+                      'Bu uygulama yalnızca bir medya oynatıcıdır; hiçbir kanal, film, dizi veya yayın içeriği barındırmaz ve sağlamaz. Eklenen listelerin sorumluluğu kullanıcıya aittir.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 10, height: 1.35, color: Colors.white54)),
+                ),
+                const SizedBox(height: 18),
+                GlowPillButton(
+                  autofocus: true,
+                  onTap: () => _push(context, const AccountEditPage()),
+                  label: 'Oynatma Listesi Ekle',
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }
