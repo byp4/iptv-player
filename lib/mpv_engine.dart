@@ -269,6 +269,33 @@ class HybridEngine implements PEngine {
   }
 }
 
+/// Uygulama ön plandaysa hemen, arka plandaysa geri dönülünce tamamlanır.
+class _Foreground with WidgetsBindingObserver {
+  final Completer<void> _done = Completer<void>();
+
+  static bool get _hidden {
+    final s = WidgetsBinding.instance.lifecycleState;
+    return s == AppLifecycleState.paused ||
+        s == AppLifecycleState.hidden ||
+        s == AppLifecycleState.detached;
+  }
+
+  static Future<void> wait() async {
+    if (!_hidden) return;
+    final o = _Foreground();
+    WidgetsBinding.instance.addObserver(o);
+    await o._done.future;
+    WidgetsBinding.instance.removeObserver(o);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_done.isCompleted) {
+      _done.complete();
+    }
+  }
+}
+
 class MpvEngine implements PEngine {
   MpvEngine({bool softwareVideo = false}) {
     _c = mkv.VideoController(_p,
@@ -325,6 +352,9 @@ class MpvEngine implements PEngine {
     _hdrs = headers;
     _live = live;
     _wantSeek = null;
+    // Kilit: arka plandayken MPV başlatılmaz, uygulamaya dönülünce açılır.
+    await _Foreground.wait();
+    if (_url != url) return; // beklerken durduruldu ya da başka yayın istendi
     final n = _p.platform;
     if (n is mk.NativePlayer) {
       if (app.s('alang').isNotEmpty) await n.setProperty('alang', app.s('alang'));
