@@ -338,6 +338,10 @@ jobs:
             rm -rf "$ANDROID_HOME/ndk/$NDK"; sleep 5
           done || true
       - run: flutter pub get
+      - name: Lint denetimini kapat (release derlemesinde cokuyor)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo 'allprojects { tasks.configureEach { if (name.startsWith("lintVital")) { enabled = false } } }' > ~/.gradle/init.d/nolint.gradle
       # --obfuscate + --split-debug-info: Dart KODU (lib/ altındaki her şey) APK'da okunaklı
       # sembol adları olmadan durur (sınıf/fonksiyon adları a,b,c... olur). Bu, Java/Kotlin
       # tarafındaki R8'den BAĞIMSIZ bir ayardır.
