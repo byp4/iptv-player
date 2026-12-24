@@ -11,7 +11,7 @@ part of 'main.dart';
 //  Yanıt (JSON):
 //    {"active": true, "plan": "monthly|yearly|lifetime", "expires": "2027-11-28",
 //     "trial_start": 1764300000000}          // ms (sunucunun ilk gördüğü an)
-//    ömür boyu için "expires" boş/null olabilir; aktif değilse {"active": false}
+//    sınırsız plan için "expires" boş/null olabilir; aktif değilse {"active": false}
 //  Cihaz kimliği ANDROID_ID'den türetilir: uygulama silinip yüklense de aynı
 //  kalır. Deneme başlangıcını sunucu bu kimliğe göre saklar (sıfırlanmaz).
 // ======================================================================
@@ -212,7 +212,7 @@ class PlanInfo {
 const List<PlanInfo> kPlans = [
   PlanInfo('monthly', 'Aylık', '₺49', '/ ay', '1 ay kullanım'),
   PlanInfo('yearly', 'Yıllık', '₺399', '/ yıl', '2 ay bedava', 'EN POPÜLER'),
-  PlanInfo('lifetime', 'Ömür Boyu', '₺999', 'tek sefer', 'Bir kez öde, hep kullan',
+  PlanInfo('lifetime', 'Sınırsız', '₺999', 'tek sefer', 'Bir kez öde, hep kullan',
       'EN AVANTAJLI'),
 ];
 
@@ -243,7 +243,7 @@ class LicenseState extends ChangeNotifier {
   bool messageOk = false; // mesaj başarı mı (yeşil, büyük gösterilir)
   String mac = ''; // Premium cihaz kimliği (silip yükleyince değişmez)
   String plan = ''; // '', monthly, yearly, lifetime
-  DateTime? until; // ömür boyu için null
+  DateTime? until; // sınırsız plan için null
   DateTime? _trialStart;
   DateTime? _verifiedAt; // sunucuyla son başarılı (imzası doğrulanmış) kontrol
   DateTime? _trialEnd; // sunucunun İMZALADIĞI deneme bitişi (yoksa deneme yok)
@@ -359,7 +359,7 @@ class LicenseState extends ChangeNotifier {
     return 'Premium';
   }
 
-  /// Ana ekran sağ üstteki rozet: ömür boyu = SINIRSIZ, aylık/yıllık = paket adı,
+  /// Ana ekran sağ üstteki rozet: lifetime = SINIRSIZ, aylık/yıllık = paket adı,
   /// yöneticiden verilen deneme = DENEME N GÜN.
   String get badgeText {
     switch (plan) {

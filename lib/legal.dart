@@ -671,7 +671,7 @@ Premium satın almak ve satın alma/destek yazışması yapmak için 18 yaşın�
 # 6. Deneme ve Premium
 Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir. Deneme süresi bittiğinde Premium yoksa Uygulama kilitlenir ve Premium ekranı gösterilir.
 
-Premium; aylık, yıllık veya tek seferlik ödemeyle “ömür boyu” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Ömür boyu plan, Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
+Premium; aylık, yıllık veya tek seferlik ödemeyle “Sınırsız” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Sınırsız plan, Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
 
 Deneme ve Premium hakkı, hesaba değil cihaza tanımlanır. Cihaz, Android kimliğinden türetilen bir tanımlayıcıyla (Premium ekranında ve satın alma mesajında “cihaz kimliği” olarak görünür) tanınır. Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Premium hakkı yalnızca satın alma sırasında bildirilen cihaz için geçerlidir; başka bir cihaza aktarılması için işletmeciyle iletişime geçilmelidir.
 
@@ -849,7 +849,7 @@ You must be at least 18, or of legal age in your country, to buy Premium or to c
 # 6. Trial and Premium
 The App offers a trial period from first use. The trial length and remaining days are shown in the App. When the trial ends and there is no Premium, the App is locked and the Premium screen is shown.
 
-Premium may be offered as a monthly or yearly plan, or as a one-time payment “lifetime” plan. Prices and plans are shown on the Premium screen in the App. The lifetime plan is a one-time software license valid for as long as Akıncılar IPTV Player continues to be offered.
+Premium may be offered as a monthly or yearly plan, or as a one-time payment “Unlimited” plan. Prices and plans are shown on the Premium screen in the App. The Unlimited plan is a one-time software license valid for as long as Akıncılar IPTV Player continues to be offered.
 
 Trial and Premium rights are assigned to the device, not to an account. The device is recognized by an identifier derived from the Android ID (shown as the “device ID” on the Premium screen and in the purchase message). Uninstalling and reinstalling the App or using “Delete all data” does not reset the trial. Premium is valid only for the device reported at purchase; contact the operator to move it to another device.
 
@@ -1010,7 +1010,7 @@ Cihazınız; seçtiğiniz IPTV kaynağına, film/dizi bilgileri için Cinemeta�
 # 4. İşlediğimiz veri kategorileri
 4.1 Cihaz tanımlayıcısı, deneme ve Premium bilgisi
 - Android kimliğinden (ANDROID_ID) tek yönlü özetleme (SHA-256) ile türetilen, cihaza özgü bir kod. MAC adresi biçiminde gösterilir ancak cihazınızın gerçek ağ MAC adresi değildir; ham Android kimliği gönderilmez.
-- Deneme başlangıç ve bitiş zamanı, paket türü (aylık, yıllık, ömür boyu), bitiş tarihi ve doğrulama zamanı. Sunucunun dijital imzalı yanıtı cihazınızda da saklanır.
+- Deneme başlangıç ve bitiş zamanı, paket türü (aylık, yıllık, sınırsız), bitiş tarihi ve doğrulama zamanı. Sunucunun dijital imzalı yanıtı cihazınızda da saklanır.
 - Deneme hakkının tekrar kullanılmasını önlemek için bu kayıt, Uygulama silinse veya “Tüm verileri sil” kullanılsa bile sunucuda cihaz tanımlayıcısıyla tutulur.
 
 4.2 Doğrulama kodları ve cihaz bilgileri
@@ -1202,7 +1202,7 @@ Your device may connect directly to the IPTV source you choose, to Cinemeta for 
 # 4. Categories of data we process
 4.1 Device identifier, trial and Premium information
 - A device-specific code derived from the Android ID using one-way hashing (SHA-256). It is displayed in a MAC-address format but is not your device’s real network MAC address; the raw Android ID is not sent.
-- Trial start and end time, plan type (monthly, yearly, lifetime), expiry date and verification time. The server’s digitally signed reply is also stored on your device.
+- Trial start and end time, plan type (monthly, yearly, unlimited), expiry date and verification time. The server’s digitally signed reply is also stored on your device.
 - To prevent the trial from being reused, this record is kept on the server with the device identifier even if the App is deleted or “Delete all data” is used.
 
 4.2 Verification codes and device information
@@ -1789,14 +1789,14 @@ The user obtains the source they will play and any required content subscription
 Premium may be offered in these forms:
 - Monthly plan: valid for one month from the date of purchase.
 - Yearly plan: valid for one year from the date of purchase.
-- Lifetime plan: obtained with a one-time payment. It is valid for as long as Akıncılar IPTV Player continues to be offered; it is not a commitment tied to a person’s lifetime.
+- Unlimited plan: obtained with a one-time payment. It is valid for as long as Akıncılar IPTV Player continues to be offered; it is not a promise that the service will be offered forever.
 
 Current plans and prices are shown on the Premium screen in the App and are confirmed with you via Telegram before payment. Plans and prices may vary with campaigns.
 
 Purchases are made from the App via Telegram (@giyotinX). No card number, card security code or other payment instrument information is collected inside the App. After payment, activating Premium on your device may take a few minutes.
 
 # 4. Renewal
-Because purchases are made manually through Telegram, Premium plans do not renew automatically; no charge is made automatically to a saved card or account. When a monthly or yearly plan ends, Premium ends. If you wish to continue, you need to make a new purchase. There is no renewal on the lifetime plan.
+Because purchases are made manually through Telegram, Premium plans do not renew automatically; no charge is made automatically to a saved card or account. When a monthly or yearly plan ends, Premium ends. If you wish to continue, you need to make a new purchase. There is no renewal on the Unlimited plan.
 
 # 5. Trial period, campaigns and gift Premium
 The App offers a trial period from first use. The trial period and remaining days are shown in the App; when it ends and there is no Premium, the App is locked. The trial is free of charge, does not convert into a paid plan on its own and is not subject to refund.
