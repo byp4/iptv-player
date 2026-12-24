@@ -1,0 +1,365 @@
+name: Play AAB derle
+on:
+  workflow_dispatch:
+concurrency:
+  group: play-build
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Diskte yer ac
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /usr/local/share/powershell
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Android iskeleti olustur
+        run: |
+          flutter create --org com.akincilarplayer --project-name iptvplayer --platforms=android tmp_app
+          cp -r tmp_app/android ./android
+          rm -rf tmp_app
+      - name: Logo, simge ve TV banner
+        run: |
+          if [ -f logo_temiz.png ]; then
+            SRC=logo_temiz.png
+          else
+            SRC=$(find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) | sort | head -n 1)
+          fi
+          if [ -z "$SRC" ]; then echo "Depoya logo resmi yukleyin"; exit 1; fi
+          echo "Logo: $SRC"
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install pillow
+          /tmp/v/bin/python - "$SRC" <<'PY'
+          import sys, os
+          from PIL import Image
+          img = Image.open(sys.argv[1]).convert('RGB')
+          s = min(img.size)
+          x = (img.width - s) // 2
+          y = (img.height - s) // 2
+          img = img.crop((x, y, x + s, y + s))
+          os.makedirs('assets/gen', exist_ok=True)
+          img.resize((512, 512), Image.LANCZOS).save('assets/gen/logo.png')
+          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          for k, v in sizes.items():
+              d = 'android/app/src/main/res/mipmap-' + k
+              os.makedirs(d, exist_ok=True)
+              img.resize((v, v), Image.LANCZOS).save(d + '/ic_launcher.png')
+          # Android TV banner (320x180 dp -> xhdpi 640x360): siyah zemin, büyük logo
+          bd = 'android/app/src/main/res/drawable-xhdpi'
+          os.makedirs(bd, exist_ok=True)
+          banner = Image.new('RGB', (640, 360), (0, 0, 0))
+          logo = img.resize((340, 340), Image.LANCZOS)
+          banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
+          banner.save(bd + '/tv_banner.png')
+          PY
+      - name: Avatar resimleri (Microsoft Fluent Emoji 3D, MIT)
+        run: |
+          mkdir -p assets/avatars
+          while IFS='|' read -r idx folder file; do
+            [ -z "$idx" ] && continue
+            url="https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/${folder// /%20}/3D/${file}_3d.png"
+            curl -fsSL --retry 2 -o "assets/avatars/${idx}.png" "$url" || rm -f "assets/avatars/${idx}.png"
+          done <<'LIST'
+          0|Cat face|cat_face
+          1|Dog face|dog_face
+          2|Fox|fox
+          3|Owl|owl
+          4|Penguin|penguin
+          5|Panda|panda
+          6|Robot|robot
+          7|Alien|alien
+          8|Rocket|rocket
+          9|Clapper board|clapper_board
+          10|Bear|bear
+          11|Koala|koala
+          12|Mouse face|mouse_face
+          13|Dolphin|dolphin
+          14|Octopus|octopus
+          15|Butterfly|butterfly
+          16|Turtle|turtle
+          17|Raccoon|raccoon
+          18|Hedgehog|hedgehog
+          19|Ghost|ghost
+          20|Disguised face|disguised_face
+          21|Skull|skull
+          22|Alien monster|alien_monster
+          23|Smiling face with sunglasses|smiling_face_with_sunglasses
+          24|Star-struck|star-struck
+          25|Smiling face with halo|smiling_face_with_halo
+          26|Shushing face|shushing_face
+          27|Jack-o-lantern|jack-o-lantern
+          28|Ogre|ogre
+          29|Goblin|goblin
+          30|Cold face|cold_face
+          31|Exploding head|exploding_head
+          32|Popcorn|popcorn
+          33|Video game|video_game
+          34|Star|star
+          35|Fire|fire
+          36|Movie camera|movie_camera
+          37|Camera|camera
+          38|Performing arts|performing_arts
+          39|Artist palette|artist_palette
+          40|Gem stone|gem_stone
+          41|Puzzle piece|puzzle_piece
+          42|Bowling|bowling
+          43|Direct hit|direct_hit
+          44|Headphone|headphone
+          45|Cherry blossom|cherry_blossom
+          46|Sunflower|sunflower
+          47|Rainbow|rainbow
+          48|Crescent moon|crescent_moon
+          49|Sun|sun
+          50|High voltage|high_voltage
+          51|Four leaf clover|four_leaf_clover
+          52|Cactus|cactus
+          53|Water wave|water_wave
+          54|Snowflake|snowflake
+          55|Mushroom|mushroom
+          56|Palm tree|palm_tree
+          57|Ringed planet|ringed_planet
+          58|Volcano|volcano
+          LIST
+          ls assets/avatars | wc -l
+      - name: Izinler, TV destegi, banner ve uygulama adi
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application android:banner="@drawable/tv_banner" android:usesCleartextTraffic="true"|' $M
+          sed -i 's|<category android:name="android.intent.category.LAUNCHER"/>|<category android:name="android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' $M
+          sed -i 's|</application>|    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>\n    </application>|' $M
+          sed -i 's|android:label="[^"]*"|android:label="Akıncılar IPTV Player"|' $M
+          # Play: eklentilerden gelebilecek kurulum iznini de kaldir.
+          sed -i 's|<manifest |<manifest xmlns:tools="http://schemas.android.com/tools" |' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <application|' $M
+          cat $M
+      - name: Play yukleme anahtari
+        env:
+          KS: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          PLAY_SHA: ${{ secrets.PLAY_CERT_SHA }}
+        run: |
+          if [ -z "$KS" ]; then echo "HATA: UPLOAD_KEYSTORE_B64 secret'i tanimli degil"; exit 1; fi
+          mkdir -p ~/.android
+          echo "$KS" | base64 -d > ~/.android/debug.keystore
+          # PLAY_CERT_SHA = Play Console'daki UYGULAMA imzalama sertifikasinin SHA-256'si (kucuk harf, iki noktasiz).
+          SHA=$(echo "$PLAY_SHA" | tr -d ':' | tr 'A-Z' 'a-z')
+          echo "CERT_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: HDR icin seffaf Flutter yuzeyi (MainActivity)
+        run: |
+          F=$(find android/app/src/main -name MainActivity.kt | head -n1)
+          PKG=$(grep '^package ' "$F")
+          printf '%s\n\n' "$PKG" > "$F"
+          cat >> "$F" <<'KOTLIN'
+          import android.content.pm.ApplicationInfo
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Debug
+          import android.os.Process
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.android.RenderMode
+          import io.flutter.embedding.android.TransparencyMode
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.File
+          import java.net.InetSocketAddress
+          import java.net.Socket
+          import java.security.MessageDigest
+          import java.util.zip.ZipFile
+
+          class MainActivity : FlutterActivity() {
+              // Derleme sirasinda doldurulur (build.yml). Doldurulmamissa ilgili kontrol yapilmaz.
+              private val wantCert = "__CERT__"
+              private val wantApp = mapOf(
+                  "arm64-v8a" to "__APP64__",
+                  "armeabi-v7a" to "__APP32__"
+              )
+
+              override fun getRenderMode() = RenderMode.surface
+              override fun getTransparencyMode() = TransparencyMode.transparent
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  // Dart'tan BAGIMSIZ ikinci imza kontrolu: farkliysa uygulama kapanir.
+                  if (!wantCert.startsWith("__") && certs() != listOf(wantCert)) {
+                      finishAffinity()
+                      Process.killProcess(Process.myPid())
+                  }
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "akincilar/sig")
+                      .setMethodCallHandler { call, result ->
+                          when (call.method) {
+                              "certs" -> result.success(certs())
+                              "env" -> Thread {
+                                  Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                                  val r = env()
+                                  runOnUiThread { result.success(r) }
+                              }.start()
+                              "integrity" -> Thread {
+                                  Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                                  val r = libappState()
+                                  runOnUiThread { result.success(r) }
+                              }.start()
+                              else -> result.notImplemented()
+                          }
+                      }
+              }
+
+              @Suppress("DEPRECATION")
+              private fun certs(): List<String> {
+                  return try {
+                      val list = if (Build.VERSION.SDK_INT >= 28) {
+                          packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                              .signingInfo?.apkContentsSigners
+                      } else {
+                          packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                      }
+                      list?.map { s ->
+                          MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
+                              .joinToString("") { "%02x".format(it) }
+                      } ?: emptyList()
+                  } catch (_: Throwable) {
+                      emptyList()
+                  }
+              }
+
+              // Bos liste = temiz. Root TEK BASINA engellenmez (root'lu TV kutulari yaygin).
+              private fun env(): List<String> {
+                  val f = ArrayList<String>()
+                  if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) f.add("debuggable")
+                  if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) f.add("debugger")
+                  try {
+                      File("/proc/self/maps").forEachLine { l ->
+                          val s = l.lowercase()
+                          if ((s.contains("frida") || s.contains("gum-js")) && !f.contains("frida")) f.add("frida")
+                          if ((s.contains("xposed") || s.contains("lspd") || s.contains("edxp")) && !f.contains("xposed")) f.add("xposed")
+                      }
+                  } catch (_: Throwable) {
+                  }
+                  try {
+                      Socket().use { it.connect(InetSocketAddress("127.0.0.1", 27042), 150) }
+                      if (!f.contains("frida")) f.add("frida")
+                  } catch (_: Throwable) {
+                  }
+                  return f
+              }
+
+              // libapp.so (Dart kodu) APK icinden okunup derlemede gomulen parmak iziyle karsilastirilir.
+              private fun libappState(): String {
+                  try {
+                      // Aynı APK (boyut + değiştirilme zamanı) bir kez "ok" çıktıysa her açılışta tekrar
+                      // özetlenmez (zayıf TV kutularında depolama okumasını ve takılmayı önler).
+                      // APK başka anahtarla yeniden imzalanıp kurulursa uygulama verisi sıfırlanır, kontrol yine çalışır.
+                      val apkFile = File(applicationInfo.sourceDir)
+                      val apkKey = "${apkFile.length()}:${apkFile.lastModified()}"
+                      val sp = getSharedPreferences("akincilar_sec", MODE_PRIVATE)
+                      if (sp.getString("integrity_ok", "") == apkKey) return "ok"
+                      ZipFile(applicationInfo.sourceDir).use { z ->
+                          for (abi in Build.SUPPORTED_ABIS) {
+                              val e = z.getEntry("lib/$abi/libapp.so") ?: continue
+                              val want = wantApp[abi] ?: return "na"
+                              if (want.startsWith("__")) return "na"
+                              val md = MessageDigest.getInstance("SHA-256")
+                              z.getInputStream(e).use { s ->
+                                  val buf = ByteArray(65536)
+                                  var nap = 0
+                                  while (true) {
+                                      val n = s.read(buf)
+                                      if (n < 0) break
+                                      md.update(buf, 0, n)
+                                      // Her ~1 MB'ta kısa mola: diskin oynatma ile yarışmasını azaltır.
+                                      nap += n
+                                      if (nap >= 1048576) {
+                                          nap = 0
+                                          Thread.sleep(4)
+                                      }
+                                  }
+                              }
+                              val got = md.digest().joinToString("") { "%02x".format(it) }
+                              if (got == want) {
+                                  sp.edit().putString("integrity_ok", apkKey).apply()
+                                  return "ok"
+                              }
+                              return "bad"
+                          }
+                      }
+                  } catch (_: Throwable) {
+                      return "na"
+                  }
+                  return "na"
+              }
+          }
+          KOTLIN
+          if [ -n "$CERT_SHA" ]; then sed -i "s/__CERT__/$CERT_SHA/" "$F"; fi
+          cat "$F"
+      - name: FFmpeg ses AAR onbellegi
+        id: ffcache
+        uses: actions/cache/restore@v4
+        with:
+          path: packages/media3_player/android/maven
+          key: ffmpeg-audio-${{ hashFiles('tools/build_ffmpeg_audio.sh') }}
+      - name: FFmpeg ses cozucusunu derle (LGPL)
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: bash tools/build_ffmpeg_audio.sh
+      - name: FFmpeg AAR'i hemen onbellege al
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: packages/media3_player/android/maven
+          key: ${{ steps.ffcache.outputs.cache-primary-key }}
+      - name: Derleme artiklarini sil
+        run: |
+          rm -rf /tmp/tmp.* ~/.gradle/caches
+          sudo rm -rf "$ANDROID_HOME/ndk/26.1.10909125"
+          df -h /
+      # NDK indirmesi ara sira bozuk iniyor ("Error reading Zip content"); Gradle'a birakmadan
+      # once 3 kez deneyerek yukle. Basarisiz olsa bile derleme kendi denemesini yapar.
+      - name: NDK on-yukle (3 deneme)
+        run: |
+          NDK=28.2.13676358
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for i in 1 2 3; do
+            if yes | "$SM" "ndk;$NDK" >/dev/null 2>&1 && [ -f "$ANDROID_HOME/ndk/$NDK/source.properties" ]; then
+              echo "NDK $NDK hazir"; break
+            fi
+            echo "NDK denemesi $i basarisiz, tekrar deneniyor"
+            rm -rf "$ANDROID_HOME/ndk/$NDK"; sleep 5
+          done || true
+      - run: flutter pub get
+      # --obfuscate + --split-debug-info: Dart KODU (lib/ altındaki her şey) APK'da okunaklı
+      # sembol adları olmadan durur (sınıf/fonksiyon adları a,b,c... olur). Bu, Java/Kotlin
+      # tarafındaki R8'den BAĞIMSIZ bir ayardır.
+      # R8 AÇIK (--no-shrink yok). Koruma kuralları: packages/media3_player/android/proguard-rules.pro
+      # GEMINI_API_KEY ve TMDB_API_KEY artık burada YOK: gerçek anahtarlar APK'ya hiç gömülmüyor,
+      # sadece mevcut lisans Worker'ının (worker/license-worker.js) Secrets'ında duruyor. Uygulama
+      # TMDB/Gemini isteklerini zaten lisans kontrolünde kullandığı cihaz kimliğiyle (mac) o
+      # Worker'a gönderiyor.
+      - name: AAB derle
+        run: |
+          flutter build appbundle --release --target-platform android-arm,android-arm64 \
+            --obfuscate --split-debug-info=build/debug-symbols \
+            --dart-define=PLAY=true --dart-define=CERT_SHA=$CERT_SHA \
+            --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
+            --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
+      - name: Imza yukleme anahtari mi
+        run: |
+          WANT=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}')
+          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | grep -q "$WANT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-aab
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            build/debug-symbols
