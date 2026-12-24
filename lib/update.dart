@@ -17,9 +17,10 @@ const String _kAppPackage = 'com.akincilarplayer.iptvplayer';
 const String kBuildName = String.fromEnvironment('BUILD_NAME', defaultValue: '0.8.0');
 
 bool _updateShowing = false;
+// Play derlemesi: güncellemeyi Google Play yapar, uygulama APK indirmez.
 
 Future<void> checkForUpdate({bool manual = false, BuildContext? context}) async {
-  if (kLicenseApi.isEmpty || _updateShowing) return;
+  if (kPlayBuild || kLicenseApi.isEmpty || _updateShowing) return;
   try {
     final base = Uri.parse(kLicenseApi);
     final rnd = math.Random.secure();

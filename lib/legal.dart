@@ -625,7 +625,7 @@ Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve telif bildirimleri: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX
+Destek (Telegram): @giyotinX
 
 # 1. Sözleşmenin kabulü ve kapsamı
 Bu Kullanım Koşulları ve Son Kullanıcı Lisans Sözleşmesi (“Koşullar”), Akıncılar IPTV Player uygulamasının (“Uygulama”) Android TV, Android telefon ve Android tablet sürümlerinin ve buna bağlı deneme, Premium ve destek hizmetlerinin (birlikte “Hizmet”) kullanımını düzenler.
@@ -647,7 +647,7 @@ Akıncılar IPTV Player:
 - kullanıcı adına içerik lisansı edinmez ve kullanıcının kaynağındaki içerik üzerinde hak iddia etmez;
 - kullanıcının özel listesini veya kaynak bilgilerini başka kullanıcılara açmaz.
 
-Ana ekrandaki raflar, kategoriler ve öne çıkan alanlar yalnızca kullanıcının kendi kaynağındaki kayıtların cihaz üzerinde düzenlenmiş görünümüdür. Premium satın alma yalnızca yazılım özelliklerini açar; kanal, içerik veya üçüncü taraf yayın aboneliği içermez. Premium satışının Telegram üzerinden yapılması, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
+Ana ekrandaki raflar, kategoriler ve öne çıkan alanlar yalnızca kullanıcının kendi kaynağındaki kayıtların cihaz üzerinde düzenlenmiş görünümüdür. Premium satın alma yalnızca yazılım özelliklerini açar; kanal, içerik veya üçüncü taraf yayın aboneliği içermez. Premium satışı, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
 # 3. Teknik çalışma modeli
 Kullanıcının seçtiği medya, kullanıcının eklediği üçüncü taraf kaynaktan doğrudan kullanıcının cihazına iletilir. Akıncılar IPTV Player sunucuları oynatılabilir medya akışını barındırmaz, vekil sunucu (proxy) üzerinden geçirmez, dönüştürmez, önbelleğe almaz, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
@@ -671,11 +671,11 @@ Premium satın almak ve satın alma/destek yazışması yapmak için 18 yaşın�
 # 6. Deneme ve Premium
 Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir. Deneme süresi bittiğinde Premium yoksa Uygulama kilitlenir ve Premium ekranı gösterilir.
 
-Premium; aylık, yıllık veya tek seferlik ödemeyle “Sınırsız” plan olarak sunulabilir. Fiyatlar ve paketler Uygulamadaki Premium ekranında gösterilir. Sınırsız plan, Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
+Premium; aylık veya yıllık abonelik ya da tek seferlik ödemeyle “Sınırsız” plan olarak yalnızca Google Play üzerinden sunulur. Fiyatlar Uygulamadaki Premium ekranında ve Google Play ödeme ekranında gösterilir. Sınırsız plan, Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerli olan tek seferlik bir yazılım lisansıdır.
 
 Deneme ve Premium hakkı, hesaba değil cihaza tanımlanır. Cihaz, Android kimliğinden türetilen bir tanımlayıcıyla (Premium ekranında ve satın alma mesajında “cihaz kimliği” olarak görünür) tanınır. Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Premium hakkı yalnızca satın alma sırasında bildirilen cihaz için geçerlidir; başka bir cihaza aktarılması için işletmeciyle iletişime geçilmelidir.
 
-Premium satın alma, Uygulamada Telegram üzerinden yapılır; Uygulama içinde kart bilgisi alınmaz. Ödeme sonrası aktivasyon birkaç dakika sürebilir. Aktivasyon yapılmazsa veya hatalı ödeme yapılırsa Abonelik İptal ve İade Politikası uygulanır.
+Ödeme Google Play tarafından alınır; Uygulama kart bilgisi almaz. Telegram yalnızca destek içindir. İptal ve iadede Abonelik İptal ve İade Politikası ile Google Play kuralları uygulanır.
 
 Premium durumu, Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Sunucuyla en son başarılı doğrulamadan sonra internet bağlantısı yoksa Premium sınırlı bir süre (şu an 7 gün) çevrimdışı çalışır; bu süre dolarsa internete bağlanıp yeniden doğrulama yapmanız gerekir.
 
@@ -794,7 +794,7 @@ Bu hukuk seçimi, mutat meskeninizin bulunduğu ülkenin vazgeçilemez tüketici
 # 25. İletişim
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek, KVKK ve telif bildirimleri: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX
+Destek (Telegram): @giyotinX
 
 © 2026 Tolga Vural / Akıncılar IPTV Player. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
     r'''AKINCILAR IPTV PLAYER TERMS OF USE AND END USER LICENSE AGREEMENT
@@ -803,7 +803,7 @@ Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and copyright notices: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX
+Support (Telegram): @giyotinX
 
 # 1. Acceptance and scope
 These Terms of Use and End User License Agreement (“Terms”) govern the use of the Android TV, Android phone and Android tablet versions of the Akıncılar IPTV Player application (the “App”) and the related trial, Premium and support services (together, the “Service”).
@@ -825,7 +825,7 @@ Akıncılar IPTV Player:
 - does not obtain content licenses on behalf of the user or claim rights in the content of the user’s source;
 - does not open the user’s private list or source details to other users.
 
-The shelves, categories and featured areas on the home screen are only an on-device arranged view of the records in the user’s own source. Buying Premium only unlocks software features; it includes no channels, content or third-party streaming subscription. Premium being sold through Telegram does not mean the operator sells IPTV or content.
+The shelves, categories and featured areas on the home screen are only an on-device arranged view of the records in the user’s own source. Buying Premium only unlocks software features; it includes no channels, content or third-party streaming subscription. Selling Premium does not mean the operator sells IPTV or content.
 
 # 3. Technical operating model
 The media chosen by the user is delivered directly from the third-party source the user added to the user’s device. Akıncılar IPTV Player servers do not host playable media streams and do not proxy, transform, cache, rebroadcast or distribute them to other users.
@@ -849,11 +849,11 @@ You must be at least 18, or of legal age in your country, to buy Premium or to c
 # 6. Trial and Premium
 The App offers a trial period from first use. The trial length and remaining days are shown in the App. When the trial ends and there is no Premium, the App is locked and the Premium screen is shown.
 
-Premium may be offered as a monthly or yearly plan, or as a one-time payment “Unlimited” plan. Prices and plans are shown on the Premium screen in the App. The Unlimited plan is a one-time software license valid for as long as Akıncılar IPTV Player continues to be offered.
+Premium is offered only through Google Play, as a monthly or yearly subscription or as a one-time “Unlimited” plan. Prices are shown on the Premium screen in the App and on the Google Play payment screen. The Unlimited plan is a one-time software license valid for as long as Akıncılar IPTV Player continues to be offered.
 
 Trial and Premium rights are assigned to the device, not to an account. The device is recognized by an identifier derived from the Android ID (shown as the “device ID” on the Premium screen and in the purchase message). Uninstalling and reinstalling the App or using “Delete all data” does not reset the trial. Premium is valid only for the device reported at purchase; contact the operator to move it to another device.
 
-Premium is purchased through Telegram; no card details are taken inside the App. Activation may take a few minutes after payment. If it is not activated or a wrong payment is made, the Cancellation and Refund Policy applies.
+Payment is processed by Google Play; the App receives no card details. Telegram is for support only. Cancellations and refunds follow the Cancellation and Refund Policy and Google Play rules.
 
 The App regularly verifies Premium status with the server. If there is no internet connection after the last successful verification, Premium keeps working offline for a limited period (currently 7 days); after that you must connect to the internet to verify again.
 
@@ -971,7 +971,7 @@ This choice of law does not remove your right to the non-waivable consumer, data
 # 25. Contact
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support, KVKK and copyright notices: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX
+Support (Telegram): @giyotinX
 
 © 2026 Tolga Vural / Akıncılar IPTV Player. Third-party rights and open source licenses are reserved.''',
   ),
@@ -985,7 +985,7 @@ Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
 Telif bildirimleri: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX
+Destek (Telegram): @giyotinX
 
 # 1. Politikanın amacı ve kapsamı
 Bu Gizlilik Politikası, Akıncılar IPTV Player’ın (“Uygulama”) Android TV, Android telefon ve Android tablet sürümleri, deneme ve Premium doğrulaması ile destek hizmetleri kapsamında kişisel verilerin nasıl işlendiğini açıklar.
@@ -1037,7 +1037,7 @@ Cihazınız; seçtiğiniz IPTV kaynağına, film/dizi bilgileri için Cinemeta�
 - Sunucumuza yapılan isteklerin IP adresi, tarih-saat ve istek adresi; güvenlik, hata giderme ve kötüye kullanımın önlenmesi amacıyla sunucu altyapısında (Cloudflare) kayıt altına alınabilir.
 
 4.8 Satın alma, destek ve yazışmalar
-- Premium satın alma Telegram üzerinden yapılır. Yazışmalarda paylaştığınız bilgiler: Telegram kullanıcı adı veya e-posta adresi, cihaz tanımlayıcınız, seçtiğiniz paket, ödeme bildirimi veya dekontu ve mesaj içeriği.
+- Premium satın alma Google Play üzerinden yapılır; ödeme bilgileriniz Google tarafından işlenir. Destek için Telegram veya e-posta ile yazarsanız paylaştığınız bilgiler: kullanıcı adı veya e-posta adresi, cihaz tanımlayıcınız ve mesaj içeriği.
 - Uygulama içinde kart numarası ve ödeme aracı bilgisi alınmaz.
 
 4.9 Yalnızca cihazınızda kalan veriler
@@ -1107,7 +1107,7 @@ YouTube Hizmet Şartları: https://www.youtube.com/t/terms
 Google Gizlilik Politikası: https://policies.google.com/privacy
 
 8.6 Telegram ve e-posta sağlayıcıları
-Satın alma, destek ve başvuru yazışmaları Telegram veya e-posta üzerinden yürütülür; bu hizmetler kendi gizlilik koşullarına tabidir.
+Destek ve başvuru yazışmaları Telegram veya e-posta üzerinden yürütülür; bu hizmetler kendi gizlilik koşullarına tabidir.
 
 8.7 IPTV sağlayıcınız
 Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
@@ -1169,7 +1169,7 @@ Bu Politika Türkçe hazırlanmıştır. Dil sürümleri arasında farklılık o
 # 20. İletişim
 Veri sorumlusu ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX''',
+Destek (Telegram): @giyotinX''',
     r'''AKINCILAR IPTV PLAYER PRIVACY POLICY
 
 Version: 2026.12.20-5
@@ -1177,7 +1177,7 @@ Last updated and effective: 20 December 2026
 Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
 Copyright notices: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX
+Support (Telegram): @giyotinX
 
 # 1. Purpose and scope of this policy
 This Privacy Policy explains how personal data is processed in connection with the Android TV, Android phone and Android tablet versions of Akıncılar IPTV Player (the “App”), trial and Premium verification, and support services.
@@ -1229,7 +1229,7 @@ Your device may connect directly to the IPTV source you choose, to Cinemeta for 
 - The IP address, date-time and request address of requests to our server may be logged on the server infrastructure (Cloudflare) for security, troubleshooting and abuse prevention.
 
 4.8 Purchases, support and correspondence
-- Premium purchases are made through Telegram. Information you share in correspondence: Telegram username or e-mail address, your device identifier, the plan you choose, payment notice or receipt, and message content.
+- Premium purchases are made through Google Play; your payment details are processed by Google. If you contact support by Telegram or e-mail, you share: username or e-mail address, your device identifier and the message content.
 - No card number or payment instrument information is collected inside the App.
 
 4.9 Data that stays only on your device
@@ -1299,7 +1299,7 @@ YouTube Terms of Service: https://www.youtube.com/t/terms
 Google Privacy Policy: https://policies.google.com/privacy
 
 8.6 Telegram and e-mail providers
-Purchase, support and request correspondence is conducted via Telegram or e-mail; these services are subject to their own privacy terms.
+Support and request correspondence is conducted via Telegram or e-mail; these services are subject to their own privacy terms.
 
 8.7 Your IPTV provider
 The connection to your own IPTV or media provider is made directly from your device on your instruction. This provider does not process data on behalf of Akıncılar IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
@@ -1361,7 +1361,7 @@ This Policy was prepared in Turkish. If the language versions differ, the Turkis
 # 20. Contact
 Data controller and operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX''',
+Support (Telegram): @giyotinX''',
   ),
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
@@ -1375,7 +1375,7 @@ Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 v
 KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Akıncılar IPTV Player”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
 - Adres: Küçükçekmece / İstanbul
 - KVKK ve ilgili kişi başvuruları, telif hakkı bildirimleri ve destek: akincilartechnology@gmail.com
-- Satın alma ve destek (Telegram): @giyotinX
+- Destek (Telegram): @giyotinX
 
 # 2. Hizmetin niteliği
 Akıncılar IPTV Player yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
@@ -1408,9 +1408,9 @@ C) Yalnızca cihazınızda kalan veriler:
 - İzleme ve ilerleme: son izlenenler ve kaldığınız yer.
 - Ayarlar, EPG verisi ve görsel önbelleği.
 
-D) Yazışmalar: Telegram veya e-posta ile satın alma, destek, iade, telif ve KVKK başvurularında paylaştığınız bilgiler (e-posta adresi, Telegram kullanıcı adı, cihaz tanımlayıcısı, seçilen paket, ödeme bildirimi veya dekontu, mesaj içeriği).
+D) Yazışmalar: Telegram veya e-posta ile destek, iade, telif ve KVKK başvurularında paylaştığınız bilgiler (e-posta adresi, Telegram kullanıcı adı, cihaz tanımlayıcısı, Google Play sipariş numarası, mesaj içeriği).
 
-Uygulama içinde ödeme alınmaz; kart numarası gibi ödeme aracı bilgileri uygulamaya girilmez ve uygulama tarafından toplanmaz. Özel nitelikli kişisel veri bilerek işlenmez.
+Ödemeler Google Play tarafından alınır; kart numarası gibi ödeme aracı bilgileri uygulamaya girilmez ve uygulama tarafından toplanmaz. Özel nitelikli kişisel veri bilerek işlenmez.
 
 # 4. İşlenmeyen veya sunucuya gönderilmeyen veriler
 Akıncılar IPTV Player:
@@ -1525,7 +1525,7 @@ Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu
 
 Veri sorumlusu: Tolga Vural — Akıncılar IPTV Player
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
-Satın alma ve destek: Telegram @giyotinX''',
+Destek: Telegram @giyotinX''',
     r'''Version: 2026.12.20-5
 Effective date: 20 December 2026
 
@@ -1535,7 +1535,7 @@ This notice is prepared under Article 10 of the Turkish Personal Data Protection
 Under the KVKK, your personal data is processed by Tolga Vural (“Akıncılar IPTV Player”) as the data controller, within the scope described below.
 - Address: Küçükçekmece / Istanbul, Türkiye
 - KVKK and data subject requests, copyright notices and support: akincilartechnology@gmail.com
-- Purchases and support (Telegram): @giyotinX
+- Support (Telegram): @giyotinX
 
 # 2. Nature of the service
 Akıncılar IPTV Player is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
@@ -1568,9 +1568,9 @@ C) Data that stays only on your device:
 - Viewing and progress: recently watched items and where you left off.
 - Settings, EPG data and image cache.
 
-D) Correspondence: information you share by Telegram or email in purchase, support, refund, copyright and KVKK requests (email address, Telegram username, device identifier, chosen plan, payment notice or receipt, message content).
+D) Correspondence: information you share by Telegram or email in support, refund, copyright and KVKK requests (email address, Telegram username, device identifier, Google Play order number, message content).
 
-No payments are taken inside the App; payment instrument details such as card numbers are not entered into or collected by the App. Special categories of personal data are not knowingly processed.
+Payments are processed by Google Play; payment instrument details such as card numbers are not entered into or collected by the App. Special categories of personal data are not knowingly processed.
 
 # 4. Data not processed or not sent to the server
 Akıncılar IPTV Player:
@@ -1682,7 +1682,7 @@ If the data categories, purposes, recipients or legal bases change, this notice 
 
 Data controller: Tolga Vural — Akıncılar IPTV Player
 KVKK and data subject requests: akincilartechnology@gmail.com
-Purchases and support: Telegram @giyotinX''',
+Support: Telegram @giyotinX''',
   ),
   'iade': _LegalDoc(
     'Abonelik İptal ve İade Politikası',
@@ -1693,7 +1693,7 @@ Sürüm: 2026.12.20-5
 Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve iade talepleri: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX
+Destek (Telegram): @giyotinX
 
 # 1. Politikanın kapsamı
 Bu politika, Akıncılar IPTV Player’ın (“Uygulama”) Premium planlarının satın alınması, süresi, cihaza tanımlanması, iptali ve iadesiyle ilgili esasları açıklar. Kullanım Koşullarının ve Gizlilik Politikasının tamamlayıcı parçasıdır.
@@ -1704,20 +1704,20 @@ Akıncılar IPTV Player Premium, Uygulamada Premium olarak belirtilen yazılım 
 - IPTV aboneliği, yayın paketi, M3U listesi, Xtream hesabı veya sunucu erişimi içermez;
 - kullanıcının kendi kaynağındaki içerik üzerinde lisans veya kullanım hakkı vermez.
 
-Kullanıcı, oynatacağı kaynağı ve gerekli içerik aboneliğini Akıncılar IPTV Player’dan bağımsız olarak ve hukuka uygun biçimde edinir. Premium’un Telegram üzerinden satılması, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
+Kullanıcı, oynatacağı kaynağı ve gerekli içerik aboneliğini Akıncılar IPTV Player’dan bağımsız olarak ve hukuka uygun biçimde edinir. Premium satışı, işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
 # 3. Planlar, fiyatlar ve ödeme
-Premium şu biçimlerde sunulabilir:
+Premium yalnızca Google Play üzerinden şu biçimlerde sunulur:
 - Aylık plan: satın alındığı tarihten itibaren bir ay geçerlidir.
 - Yıllık plan: satın alındığı tarihten itibaren bir yıl geçerlidir.
-- Ömür boyu plan: tek seferlik ödemeyle alınır. Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerlidir; kişinin ömrüne bağlı bir taahhüt değildir.
+- Sınırsız plan: abonelik değildir, tek seferlik ödemeyle alınır. Akıncılar IPTV Player’ın sunulmaya devam ettiği süre boyunca geçerlidir; hizmetin sonsuza kadar sunulacağına dair bir taahhüt değildir.
 
-Geçerli planlar ve fiyatlar Uygulamadaki Premium ekranında gösterilir ve ödeme öncesinde Telegram üzerinden sizinle teyit edilir. Plan ve fiyatlar kampanyaya göre değişebilir.
+Geçerli fiyatlar ödeme öncesinde Google Play ekranında gösterilir.
 
-Satın alma Uygulamadan Telegram üzerinden (@giyotinX) yapılır. Uygulamanın içinde kart numarası, kart güvenlik kodu veya başka bir ödeme aracı bilgisi alınmaz. Ödeme sonrası Premium’un cihazınıza tanımlanması birkaç dakika sürebilir.
+Satın alma ve ödeme Google Play üzerinden yapılır. Uygulama kart bilgisi almaz. Telegram (@giyotinX) yalnızca destek içindir.
 
 # 4. Yenileme
-Satın alma Telegram üzerinden elle yapıldığı için Premium planları otomatik yenilenmez; kayıtlı kartınızdan veya hesabınızdan kendiliğinden tahsilat yapılmaz. Aylık veya yıllık planın süresi dolduğunda Premium sona erer. Devam etmek isterseniz yeni bir satın alma yapmanız gerekir. Ömür boyu planda yenileme yoktur.
+Aylık ve yıllık abonelikler, iptal edilmediği sürece dönem sonunda Google Play tarafından otomatik olarak yenilenir. Sınırsız plan tek seferliktir ve yenilenmez.
 
 # 5. Deneme süresi, kampanyalar ve hediye Premium
 Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve kalan gün Uygulamada gösterilir; süre bitince Premium yoksa Uygulama kilitlenir. Deneme süresi bedelsizdir, ücretli bir plana kendiliğinden dönüşmez ve iade konusu olmaz.
@@ -1725,7 +1725,7 @@ Uygulama, ilk kullanımdan itibaren bir deneme süresi sunar. Deneme süresi ve 
 Deneme hakkı cihaza tanımlıdır; Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Kampanya hakkı nakde çevrilemez ve devredilemez. İşletmeci tarafından bedelsiz tanımlanan promosyon veya hediye Premium süreleri süresi sonunda kendiliğinden sona erer ve iade konusu olmaz.
 
 # 6. İptal ve Premium’un sona ermesi
-Premium otomatik yenilenmediği için iptal edilecek bir abonelik bulunmaz; kullanmayı dilediğiniz zaman bırakabilirsiniz. Ödenen dönem sonuna kadar Premium özelliklerini kullanmaya devam edersiniz. Dönem ortasında kullanımı bırakmak veya Uygulamayı cihazdan kaldırmak, kalan süre için kısmi ya da orantılı iade veya kredi hakkı doğurmaz; emredici tüketici haklarınız saklıdır.
+Aboneliğinizi Google Play uygulamasındaki Abonelikler bölümünden dilediğiniz zaman iptal edebilirsiniz. İptalden sonra ödenen dönem sonuna kadar Premium kullanılır. Uygulamayı cihazdan kaldırmak aboneliği iptal etmez.
 
 Premium durumu Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Son başarılı doğrulamadan sonra internet bağlantısı yoksa Premium sınırlı bir süre (şu an 7 gün) çevrimdışı çalışır; bu süre dolarsa yeniden doğrulama için internete bağlanmanız gerekir.
 
@@ -1748,10 +1748,10 @@ Premium, satın alma ve aktivasyonla birlikte elektronik ortamda anında ifa edi
 İade talep edebileceğiniz durumlar:
 - ödemenizi yaptığınız hâlde Premium cihazınıza tanımlanmadıysa ve sorun giderilemediyse;
 - aynı plan için mükerrer (çift) ödeme yaptıysanız;
-- hatalı cihaz kimliği veya yanlış plan nedeniyle yapılan ödeme, Premium kullanılmadan düzeltilemediyse;
+- satın alma Google Play hesabınızda görünmesine rağmen Premium açılmadıysa;
 - Premium’un temel özelliklerini kullanılamaz kılan ve makul sürede giderilemeyen teknik bir sorun varsa.
 
-İade talebi için; Telegram kullanıcı adınızı veya e-posta adresinizi, cihaz kimliğinizi, planı, ödeme tarihini ve dekontu paylaşın. Talep incelendikten sonra uygun bulunan iade, mümkünse ödemenin yapıldığı yöntemle ve en kısa sürede yapılır. Bir iade onaylandığında ilgili Premium hakkı sona erdirilebilir veya geri alınabilir.
+İade talepleri Google Play’in iade kurallarına göre yürütülür. Destek için sipariş numaranızı bize iletebilirsiniz. İade onaylandığında ilgili Premium hakkı sona erer.
 
 Ödemeniz bir banka, ödeme kuruluşu veya platform üzerinden yapıldıysa itiraz, ters ibraz ve benzeri haklarınız ilgili kuruluşun kurallarına göre saklıdır.
 
@@ -1772,7 +1772,7 @@ Version: 2026.12.20-5
 Last updated and effective: 20 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and refund requests: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX
+Support (Telegram): @giyotinX
 
 # 1. Scope of this policy
 This policy explains the rules on purchasing, duration, activation on your device, cancellation and refunds for the Premium plans of Akıncılar IPTV Player (the “App”). It is a complementary part of the Terms of Use and the Privacy Policy.
@@ -1783,20 +1783,20 @@ Akıncılar IPTV Player Premium unlocks the software and user-experience feature
 - does not include an IPTV subscription, broadcast package, M3U list, Xtream account or server access;
 - does not grant any license or right to use content on the user’s own source.
 
-The user obtains the source they will play and any required content subscription independently of Akıncılar IPTV Player and in a lawful manner. The sale of Premium through Telegram does not mean the operator sells IPTV or content.
+The user obtains the source they will play and any required content subscription independently of Akıncılar IPTV Player and in a lawful manner. The sale of Premium does not mean the operator sells IPTV or content.
 
 # 3. Plans, prices and payment
-Premium may be offered in these forms:
+Premium is offered only through Google Play in these forms:
 - Monthly plan: valid for one month from the date of purchase.
 - Yearly plan: valid for one year from the date of purchase.
-- Unlimited plan: obtained with a one-time payment. It is valid for as long as Akıncılar IPTV Player continues to be offered; it is not a promise that the service will be offered forever.
+- Unlimited plan: not a subscription; obtained with a one-time payment. It is valid for as long as Akıncılar IPTV Player continues to be offered; it is not a promise that the service will be offered forever.
 
-Current plans and prices are shown on the Premium screen in the App and are confirmed with you via Telegram before payment. Plans and prices may vary with campaigns.
+Current prices are shown on the Google Play screen before payment.
 
-Purchases are made from the App via Telegram (@giyotinX). No card number, card security code or other payment instrument information is collected inside the App. After payment, activating Premium on your device may take a few minutes.
+Purchases and payments are made through Google Play. The App collects no card details. Telegram (@giyotinX) is for support only.
 
 # 4. Renewal
-Because purchases are made manually through Telegram, Premium plans do not renew automatically; no charge is made automatically to a saved card or account. When a monthly or yearly plan ends, Premium ends. If you wish to continue, you need to make a new purchase. There is no renewal on the Unlimited plan.
+Monthly and yearly subscriptions renew automatically through Google Play at the end of each period unless cancelled. The Unlimited plan is a one-time purchase and does not renew.
 
 # 5. Trial period, campaigns and gift Premium
 The App offers a trial period from first use. The trial period and remaining days are shown in the App; when it ends and there is no Premium, the App is locked. The trial is free of charge, does not convert into a paid plan on its own and is not subject to refund.
@@ -1804,7 +1804,7 @@ The App offers a trial period from first use. The trial period and remaining day
 The trial entitlement is tied to the device; deleting and reinstalling the App or using “Delete all data” does not reset the trial. A campaign entitlement cannot be converted to cash or transferred. Promotional or gift Premium periods granted free of charge by the operator end on their own when they expire and are not subject to refund.
 
 # 6. Cancellation and end of Premium
-Because Premium does not renew automatically, there is no subscription to cancel; you may stop using it at any time. You can keep using Premium features until the end of the paid period. Stopping use mid-period or removing the App from your device does not create a right to a partial or pro-rata refund or credit for the remaining time; your mandatory consumer rights are reserved.
+You can cancel your subscription at any time in the Subscriptions section of the Google Play app. After cancelling, Premium remains until the end of the paid period. Removing the App does not cancel the subscription.
 
 The App regularly verifies Premium status with the server. If there is no internet connection after the last successful verification, Premium works offline for a limited time (currently 7 days); after that you need to connect to the internet to verify again.
 
@@ -1827,10 +1827,10 @@ Premium is a digital service performed instantly in electronic form upon purchas
 Cases in which you may request a refund:
 - you paid but Premium was not activated on your device and the problem could not be resolved;
 - you made a duplicate payment for the same plan;
-- a payment made for a wrong device ID or the wrong plan could not be corrected without Premium being used;
+- the purchase appears in your Google Play account but Premium was not activated;
 - a technical problem makes the core Premium features unusable and cannot be fixed within a reasonable time.
 
-For a refund request, share your Telegram username or e-mail address, device ID, the plan, the payment date and the receipt. After the request is reviewed, an approved refund is made, where possible, by the payment method used and as soon as possible. When a refund is approved, the related Premium entitlement may be ended or revoked.
+Refund requests are handled under Google Play’s refund rules. You can send us your order number for support. When a refund is approved, the related Premium entitlement ends.
 
 If your payment was made through a bank, payment institution or platform, your rights to dispute, chargeback and similar are reserved under that institution’s rules.
 
@@ -1905,7 +1905,7 @@ Akıncılar IPTV Player:
 
 Ana ekrandaki raflar, kategoriler veya öne çıkan alanlar yalnızca kullanıcının kendi eklediği kaynaktan gelen katalog üzerinde, cihazda oluşturulan bir sunumdur. Bunlar Akıncılar IPTV Player tarafından sağlanan ortak bir içerik kataloğu değildir.
 
-Akıncılar IPTV Player için yapılan Premium veya benzeri ücretli satın alma yalnızca yazılım özelliklerine erişim sağlar. Ödeme; kanal, yayın, film, dizi, IPTV hizmeti veya üçüncü taraf aboneliği içermez. Premium satışının Telegram üzerinden yapılması işletmecinin IPTV veya içerik sattığı anlamına gelmez.
+Akıncılar IPTV Player için yapılan Premium veya benzeri ücretli satın alma yalnızca yazılım özelliklerine erişim sağlar. Ödeme; kanal, yayın, film, dizi, IPTV hizmeti veya üçüncü taraf aboneliği içermez. Premium satışı işletmecinin IPTV veya içerik sattığı anlamına gelmez.
 
 # 3. Medya akışı ile lisans sunucusunun ayrılığı
 Kullanıcı tarafından seçilen medya, kullanıcının eklediği üçüncü taraf kaynak sunucudan doğrudan kullanıcının cihazına iletilir. Akıncılar IPTV Player’a ait lisans, vekil ve güncelleme sunucusu medya akışının arasına girmez; oynatılabilir medya dosyasını barındırmaz, önbelleğe almaz, dönüştürmez, vekil sunucu üzerinden geçirmez, yeniden yayınlamaz veya başka kullanıcılara dağıtmaz.
@@ -2015,7 +2015,7 @@ Bu Politika; mevzuat, üçüncü taraf hizmet şartları veya Uygulamanın tekni
 Bu Politikadaki hiçbir hüküm, yürürlükteki emredici hukuk uyarınca sınırlandırılamayan bir hakkı veya sorumluluğu ortadan kaldırmaz. Akıncılar IPTV Player’ın hukuki statüsü ve sorumluluğu, yalnızca bu metindeki bir nitelemeye göre değil, hizmetin fiili teknik işleyişi ve uygulanabilir hukuk çerçevesinde belirlenir.
 
 Telif hakkı bildirimleri, kullanıcı itirazları ve destek: akincilartechnology@gmail.com
-Satın alma ve destek (Telegram): @giyotinX
+Destek (Telegram): @giyotinX
 © 2026 Akıncılar IPTV Player. Özgün yazılım ve marka unsurları üzerindeki haklar saklıdır. Üçüncü taraf eser, marka ve açık kaynak hakları ilgili hak sahiplerine ve lisans koşullarına tabidir.''',
     r'''AKINCILAR IPTV PLAYER COPYRIGHT AND CONTENT POLICY
 
@@ -2053,7 +2053,7 @@ Akıncılar IPTV Player:
 
 Shelves, categories and featured areas on the home screen are only a presentation built on the device from the catalog of the source the user added. They are not a shared content catalog provided by Akıncılar IPTV Player.
 
-A Premium or similar paid purchase for Akıncılar IPTV Player gives access to software features only. The payment does not include channels, broadcasts, movies, series, IPTV services or third-party subscriptions. Selling Premium through Telegram does not mean the operator sells IPTV or content.
+A Premium or similar paid purchase for Akıncılar IPTV Player gives access to software features only. The payment does not include channels, broadcasts, movies, series, IPTV services or third-party subscriptions. Selling Premium does not mean the operator sells IPTV or content.
 
 # 3. Separation of the media stream from the license server
 The media chosen by the user is delivered directly from the third-party source server added by the user to the user’s device. The license, proxy and update server of Akıncılar IPTV Player does not sit in the media path; it does not host, cache, convert, route through a proxy, rebroadcast or distribute playable media files to other users.
@@ -2163,7 +2163,7 @@ This Policy may be updated because of changes in legislation, third-party servic
 No provision of this Policy removes a right or liability that cannot be limited under applicable mandatory law. The legal status and responsibility of Akıncılar IPTV Player is determined not only by a characterization in this text but by the actual technical operation of the service and within the framework of applicable law.
 
 Copyright notices, user objections and support: akincilartechnology@gmail.com
-Purchases and support (Telegram): @giyotinX
+Support (Telegram): @giyotinX
 © 2026 Akıncılar IPTV Player. Rights in the original software and brand elements are reserved. Third-party works, trademarks and open source rights are subject to their respective rights holders and license terms.''',
   ),
   'gorseller': _LegalDoc(

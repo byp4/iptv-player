@@ -21,7 +21,9 @@ const int kTrialDays = 7;
 // Sunucuyla en son başarılı doğrulamadan sonra internet yoksa Premium kaç gün daha çalışsın.
 const int kOfflineDays = 7;
 const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
-// Satın alma: kullanıcı Telegram'da bu hesaba yönlendirilir (cihaz kimliği + paket mesajı hazır gelir).
+// Google Play derlemesi (--dart-define=PLAY=true).
+const bool kPlayBuild = bool.fromEnvironment('PLAY');
+// Telegram yalnızca destek içindir.
 const String kTelegramUser = 'giyotinX';
 const String kContactText = 'Telegram: @giyotinX';
 const String kContactUrl = 'https://t.me/giyotinX';
@@ -212,7 +214,7 @@ class PlanInfo {
 const List<PlanInfo> kPlans = [
   PlanInfo('monthly', 'Aylık', '₺49', '/ ay', '1 ay kullanım'),
   PlanInfo('yearly', 'Yıllık', '₺399', '/ yıl', '2 ay bedava', 'EN POPÜLER'),
-  PlanInfo('lifetime', 'Sınırsız', '₺999', 'tek sefer', 'Bir kez öde, hep kullan',
+  PlanInfo('lifetime', 'Sınırsız', '₺999', 'tek sefer', 'Tek seferlik ödeme',
       'EN AVANTAJLI'),
 ];
 
@@ -663,7 +665,6 @@ class PremiumScreen extends StatefulWidget {
 class _PremiumScreenState extends State<PremiumScreen> {
   String _sel = 'yearly';
   Timer? _auto;
-  int _msgIdx = 0;
   final ScrollController _leftSc = ScrollController();
   final ScrollController _rightSc = ScrollController();
   // Paket kartları için açık odak düğümleri: sol/sağ tuşları geometriye bırakılmadan
@@ -730,44 +731,36 @@ class _PremiumScreenState extends State<PremiumScreen> {
     super.dispose();
   }
 
+  int _msgIdx = 0;
   PlanInfo get _plan => kPlans.firstWhere((p) => p.id == _sel);
 
-  // Telegram'a gönderilecek hazır mesaj: her seferinde farklı, samimi bir metin.
-  String _buyMessage() {
-    final p = _plan;
-    final plan = '${p.title} (${p.price} ${p.per})';
-    final left = lic.trialActive ? lic.trialDaysLeft : 0;
+  // Telegram yardım isteği: hazır mesaj (satışla ilgili ifade içermez).
+  String _helpMessage() {
     final tail = '\n\n📺 Cihaz kimliğim: ${lic.mac}';
     final msgs = <String>[
-      'Merhaba! 👋 Akıncılar IPTV Player\'ı çok beğendim, $plan paketini satın almak istiyorum. Yardımcı olur musunuz?$tail',
-      'Selamlar, uygulama harika çalışıyor! 🎬 Premium\'a geçmek istiyorum, paket: $plan. Ödeme için nasıl ilerleyebiliriz?$tail',
-      'İyi günler! 🚀 Kesintisiz izlemeye devam etmek için $plan paketini almak istiyorum. Bana yardımcı olabilir misiniz?$tail',
-      if (left > 0)
-        'Merhaba, deneme sürem $left gün kaldı ama beklemeden Premium\'a geçmek istiyorum. ⭐ Paket: $plan. Yardımcı olur musunuz?$tail'
-      else
-        'Merhaba, deneme sürem bitti ve izlemeye devam etmek istiyorum. ⭐ Paket: $plan. Yardımcı olur musunuz?$tail',
+      'Merhaba! 👋 Akıncılar IPTV Player ile ilgili yardıma ihtiyacım var. Yardımcı olur musunuz?$tail',
+      'Selamlar, uygulamayı kullanırken bir konuda desteğe ihtiyacım oldu. Bakabilir misiniz?$tail',
+      'İyi günler, Akıncılar IPTV Player hakkında bir sorum var. Yardımcı olabilir misiniz?$tail',
     ];
     return msgs[_msgIdx % msgs.length];
   }
 
   String _chatLink() =>
-      'https://t.me/$kTelegramUser?text=${Uri.encodeQueryComponent(_buyMessage())}';
+      'https://t.me/$kTelegramUser?text=${Uri.encodeQueryComponent(_helpMessage())}';
 
   Future<void> _openChat() async {
     // Mesajı panoya al: Telegram metni otomatik doldurmazsa yapıştırman yeterli.
-    await Clipboard.setData(ClipboardData(text: _buyMessage()));
+    await Clipboard.setData(ClipboardData(text: _helpMessage()));
     await openUrl('tg://resolve?domain=$kTelegramUser');
     // tg:// açılmadıysa (Telegram kurulu değil) tarayıcı bağlantısı.
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await openUrl(_chatLink());
   }
 
-  // Satın al: Telegram sohbetine yönlendirir. TV'de Telegram olmayabilir; bu yüzden QR kod
-  // ve kopyalanabilir mesaj da gösterilir (telefonla okutup sohbeti telefonda aç).
-  Future<void> _buy() async {
-    final p = _plan;
+  // Yardım: QR kod ve kopyalanabilir mesaj (TV'de Telegram olmayabilir).
+  Future<void> _help() async {
     _msgIdx = math.Random().nextInt(100); // her açılışta farklı mesaj
-    final msg = _buyMessage();
+    final msg = _helpMessage();
     await showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -781,12 +774,12 @@ class _PremiumScreenState extends State<PremiumScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${p.title} · ${p.price} ${p.per}',
-                      style: const TextStyle(
+                  const Text('Yardım ve destek',
+                      style: TextStyle(
                           fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
                   const Text(
-                      'Satın alma Telegram üzerinden yapılır. Aşağıdaki mesajı @giyotinX hesabına gönder, ödeme bilgisini sana iletelim; ödemeden sonra Premium cihazına tanımlanır.',
+                      'Aşağıdaki mesajı Telegram’dan @giyotinX hesabına gönder, sana yardımcı olalım.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13, color: Colors.white70)),
                   const SizedBox(height: 14),
@@ -866,8 +859,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
         ),
       ),
     );
-    // Dönüşte aktivasyonu sessizce kontrol et (aktifse ekran kendiliğinden güncellenir).
-    lic.refresh();
+  }
+
+  // Satış yalnızca Google Play üzerinden.
+  Future<void> _buy() async {
+    final err = kPlayBuild
+        ? await PlayBilling.buy(_sel)
+        : 'Satın alma yalnızca Google Play sürümünde yapılır.';
+    if (err != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
   }
 
   @override
@@ -1250,9 +1251,26 @@ class _PremiumScreenState extends State<PremiumScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
-            'Satın alma Telegram üzerinden yapılır. Premium bu cihaz kimliğine tanımlanır.',
+        const Text('Satın alma Google Play üzerinden yapılır.',
             style: TextStyle(fontSize: 11, color: Colors.white54)),
+        const SizedBox(height: 6),
+        if (kPlayBuild) ...[
+          FocusCard(
+            radius: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            onTap: PlayBilling.restore,
+            child: const Text('Satın alımı geri yükle',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 6),
+        ],
+        FocusCard(
+          radius: 12,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          onTap: _help,
+          child: const Text('Yardım al (Telegram)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ),
       ],
     );
   }
@@ -1425,5 +1443,68 @@ class _MsgBoxState extends State<_MsgBox> {
         ],
       ),
     );
+  }
+}
+
+// ---- Google Play satın alma ---------------------------------------------------------------
+// Premium'u yalnızca lisans sunucusu açar: satın alma belirteci sunucuya gönderilir, sunucu
+// Google'dan doğrular. Doğrulanmadan satın alma tamamlanmaz (Google parayı otomatik iade eder).
+class PlayBilling {
+  static StreamSubscription<List<iap.PurchaseDetails>>? _sub;
+  static iap.InAppPurchase get _store => iap.InAppPurchase.instance;
+
+  static void init() {
+    _sub ??= _store.purchaseStream.listen(_onPurchases, onError: (_) {});
+  }
+
+  /// Hata varsa kullanıcıya gösterilecek metni döndürür.
+  static Future<String?> buy(String id) async {
+    const fail = 'Google Play’e ulaşılamadı. Daha sonra tekrar deneyin.';
+    try {
+      init();
+      if (!await _store.isAvailable()) return fail;
+      final r = await _store.queryProductDetails({id});
+      if (r.productDetails.isEmpty) return fail;
+      // Abonelikler de bu çağrıyla alınır (eklentinin kuralı).
+      await _store.buyNonConsumable(
+          purchaseParam:
+              iap.PurchaseParam(productDetails: r.productDetails.first));
+      return null;
+    } catch (_) {
+      return fail;
+    }
+  }
+
+  static Future<void> restore() async {
+    try {
+      init();
+      await _store.restorePurchases();
+    } catch (_) {}
+  }
+
+  static Future<void> _onPurchases(List<iap.PurchaseDetails> list) async {
+    for (final p in list) {
+      if (p.status != iap.PurchaseStatus.purchased &&
+          p.status != iap.PurchaseStatus.restored) {
+        continue;
+      }
+      try {
+        final res = await http
+            .post(Uri.parse('$kLicenseApi/play'),
+                headers: {'content-type': 'application/json'},
+                body: jsonEncode({
+                  'mac': lic.mac,
+                  'productId': p.productID,
+                  'token': p.verificationData.serverVerificationData,
+                }))
+            .timeout(const Duration(seconds: 20));
+        if (res.statusCode == 200 && jsonDecode(res.body)['ok'] == true) {
+          if (p.pendingCompletePurchase) await _store.completePurchase(p);
+          await lic.refresh();
+        }
+      } catch (_) {
+        // Sonraki açılışta / geri yüklemede yeniden denenir.
+      }
+    }
   }
 }

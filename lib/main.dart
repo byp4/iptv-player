@@ -30,6 +30,7 @@ import 'package:flutter/material.dart' as fm show TextField, Text;
 import 'package:flutter/services.dart'; // YENİ: Landscape için gerekli
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:http/http.dart' as http;
+import 'package:in_app_purchase/in_app_purchase.dart' as iap;
 import 'imgcache.dart';
 import 'tabler_icons.dart';
 import 'package:media3_player/media3_player.dart';
@@ -90,6 +91,7 @@ void main() async {
   // Açılışta seri beklemeler yerine paralel: yön, SQLite (EPG) ve tema birlikte hazırlanır.
   app.init(); // ayarları/hesapları okumaya hemen başlar (beklenmez)
   lic.init();
+  if (kPlayBuild) PlayBilling.init();
   await Future.wait([
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,

@@ -607,7 +607,7 @@ class _SettingsViewState extends State<SettingsView> {
                   ? 'Aktif · ${lic.planTitle} · ${lic.untilLabel}'
                   : 'Deneme: ${lic.trialDaysLeft} gün kaldı · Paketleri gör',
               onTap: () => _push(context, const PremiumScreen())),
-          _row(Icons.system_update, 'Güncellemeleri denetle',
+          if (!kPlayBuild) _row(Icons.system_update, 'Güncellemeleri denetle',
               sub: 'Sürüm: $kBuildName',
               onTap: () => checkForUpdate(manual: true, context: context)),
           _row(Icons.memory, 'Cihaz MAC adresi',
