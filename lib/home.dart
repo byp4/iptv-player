@@ -91,6 +91,19 @@ class _ShellState extends State<Shell> {
           body: Stack(
             fit: StackFit.expand,
             children: [
+              // Neon ana ekran zemini (yalnız ana sayfada).
+              if (_tab == 0 && isNeon)
+                const IgnorePointer(
+                  child: Image(
+                    image: ResizeImage(
+                        AssetImage('assets/Gen/neon_bg.webp'),
+                        width: 1280),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
+                )
+              else
+                const SizedBox.shrink(),
               ValueListenableBuilder<bool>(
             valueListenable: browseFull,
             builder: (context, edge, child) => SafeArea(
@@ -965,19 +978,19 @@ class _HomeViewState extends State<HomeView> {
         final scr = MediaQuery.of(context).size;
         final wide = scr.height < 480 && scr.width / scr.height > 1.9;
         // [sol, üst, genişlik, yükseklik]
-        // TV düzeni (DEĞİŞMEDİ):
-        const live = [0.0, 0.0, 658.0, 1000.0];
-        const movie = [680.0, 0.0, 917.0, 489.0];
-        const series = [680.0, 511.0, 917.0, 489.0];
-        const liveR = [0.0, 1000.0, 658.0, 60.0];
-        const seriesR = [680.0, 1000.0, 917.0, 60.0];
+        // TV düzeni:
+        const live = [0.0, 0.0, 765.0, 1000.0];
+        const movie = [787.0, 0.0, 1064.0, 489.0];
+        const series = [787.0, 511.0, 1064.0, 489.0];
+        const liveR = [0.0, 1000.0, 765.0, 60.0];
+        const seriesR = [787.0, 1000.0, 1064.0, 60.0];
         // Telefon (yatay, çok geniş ekran): pic_*_w görselleri (TV görsellerinin sol/sağ kenardan dengeli uzatılmış hali).
         const liveW = [0.0, 0.0, 765.0, 1000.0];
         const movieW = [787.0, 0.0, 1064.0, 489.0];
         const seriesW = [787.0, 511.0, 1064.0, 489.0];
         const liveRW = [0.0, 1000.0, 765.0, 60.0];
         const seriesRW = [787.0, 1000.0, 1064.0, 60.0];
-        final gw = wide ? 1851.0 : 1597.0;
+        const gw = 1851.0;
         const gh = 1060.0;
         final cap = wide ? 1.5 : 1.20;
         var sx = c.maxWidth / gw, sy = c.maxHeight / gh;
