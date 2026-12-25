@@ -901,31 +901,41 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     Expanded(
                       child: LayoutBuilder(builder: (context, box) {
                         if (box.maxWidth >= 700) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          return Column(
                             children: [
                               Expanded(
-                                  flex: 5,
-                                  child: SingleChildScrollView(
-                                      controller: _leftSc,
-                                      child: Focus(
-                                          canRequestFocus: false,
-                                          skipTraversal: true,
-                                          onKeyEvent: _leftKey,
-                                          child: _left()))),
-                              const SizedBox(width: 22),
-                              Expanded(
-                                  flex: 6,
-                                  child: Column(
-                                    children: [
-                                      Expanded(
-                                          child: SingleChildScrollView(
-                                              controller: _rightSc,
-                                              child: _right())),
-                                      const SizedBox(height: 8),
-                                      _buyBtn(),
-                                    ],
-                                  )),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                        flex: 5,
+                                        child: SingleChildScrollView(
+                                            controller: _leftSc,
+                                            child: Focus(
+                                                canRequestFocus: false,
+                                                skipTraversal: true,
+                                                onKeyEvent: _leftKey,
+                                                child: _left(
+                                                    withActions: false)))),
+                                    const SizedBox(width: 22),
+                                    Expanded(
+                                        flex: 6,
+                                        child: SingleChildScrollView(
+                                            controller: _rightSc,
+                                            child: _right())),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              // Aktivasyon ve satın al butonlarının üstü aynı hizada.
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 5, child: _activation()),
+                                  const SizedBox(width: 22),
+                                  Expanded(flex: 6, child: _buyBtn()),
+                                ],
+                              ),
                             ],
                           );
                         }
@@ -1001,7 +1011,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 
   // ---- Sol sütun: durum, MAC, adımlar
-  Widget _left() {
+  Widget _left({bool withActions = true}) {
     final Color c;
     final IconData ic;
     final String t1;
@@ -1098,11 +1108,25 @@ class _PremiumScreenState extends State<PremiumScreen> {
             'Sağdaki satın al butonuna dokun.'),
         _step(3, 'Aktivasyon',
             'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.'),
-        const SizedBox(height: 8),
-        FocusCard(
+        // Geniş ekranda bu bölüm satın al butonuyla aynı hizada, altta durur.
+        if (withActions) ...[const SizedBox(height: 8), _activation()],
+      ],
+    );
+  }
+
+  static const double _kActionH = 54;
+
+  Widget _activation() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: _kActionH,
+          child: FocusCard(
           onTap: () => lic.refresh(manual: true),
           radius: 16,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1118,15 +1142,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700)),
             ],
           ),
+          ),
         ),
         if (lic.message.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: _MsgBox(message: lic.message, ok: lic.messageOk),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         InkWell(
-          onTap: () => openUrl(kContactUrl),
+          onTap: _help, // QR kod, adres ve hazır mesaj
           borderRadius: BorderRadius.circular(8),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1229,14 +1254,17 @@ class _PremiumScreenState extends State<PremiumScreen> {
     final p = _plan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        FocusCard(
+        SizedBox(
+          height: _kActionH,
+          child: FocusCard(
           onTap: _buy,
           radius: 16,
           padding: EdgeInsets.zero,
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
               gradient: const LinearGradient(
@@ -1261,6 +1289,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
             ),
           ),
         ),
+        ),
         const SizedBox(height: 6),
         const Text('Satın alma Google Play üzerinden yapılır.',
             style: TextStyle(fontSize: 11, color: Colors.white54)),
@@ -1275,13 +1304,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
           ),
           const SizedBox(height: 6),
         ],
-        FocusCard(
-          radius: 12,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          onTap: _help,
-          child: const Text('Yardım al (E-posta)',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-        ),
       ],
     );
   }
