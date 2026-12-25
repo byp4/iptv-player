@@ -20,6 +20,7 @@ import 'dart:io'
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 import 'package:android_id/android_id.dart';
 import 'package:android_intent_plus/android_intent.dart';
@@ -78,6 +79,20 @@ part 'license.dart';
 part 'update.dart';
 part 'bg_epg.dart';
 
+// Ana ekran zemini açılışta bir kez çözülür ve bellekte tutulur: ana ekranın
+// ilk karesinde hazırdır, görsel önbelleğinden de atılmaz.
+ui.Image? homeBg;
+
+Future<void> loadHomeBg() async {
+  try {
+    final data = await rootBundle.load('assets/Gen/neon_bg.webp');
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(),
+        targetWidth: 1672);
+    homeBg = (await codec.getNextFrame()).image;
+    codec.dispose();
+  } catch (_) {}
+}
+
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,6 +114,7 @@ void main() async {
     ]),
     AppDb.init(), // yalnızca EPG için SQLite
     loadSavedTheme(),
+    loadHomeBg(),
   ]);
   Future.delayed(const Duration(seconds: 6), () => checkForUpdate());
   app.startConnWatch();
@@ -174,14 +190,14 @@ class _RootState extends State<Root> {
     super.didChangeDependencies();
     if (_bgStarted) return;
     _bgStarted = true;
-    // Neon zemin görseli (Image.asset ile aynı önbellek anahtarı: cacheWidth 1280)
+    // Neon zemin görseli (Image.asset ile aynı önbellek anahtarı: cacheWidth 1672)
     // splash sırasında çözülsün; profil ekranı açılınca siyah ekran görünmesin.
     precacheImage(
       ResizeImage(
           AssetImage(isNeon
               ? 'assets/Gen/neon_bg.webp'
               : 'assets/Gen/glass_bg.webp'),
-          width: 1280),
+          width: 1672),
       context,
       onError: (_, __) {},
     ).whenComplete(() {

@@ -93,14 +93,8 @@ class _ShellState extends State<Shell> {
             children: [
               // Neon ana ekran zemini (yalnız ana sayfada).
               if (_tab == 0 && isNeon)
-                const IgnorePointer(
-                  child: Image(
-                    image: ResizeImage(
-                        AssetImage('assets/Gen/neon_bg.webp'),
-                        width: 1672),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
+                IgnorePointer(
+                  child: RawImage(image: homeBg, fit: BoxFit.cover),
                 )
               else
                 const SizedBox.shrink(),
