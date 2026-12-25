@@ -64,6 +64,13 @@ jobs:
           banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
           banner.save(bd + '/tv_banner.png')
           PY
+      - name: DiceBear avatarları (Thumbs ve Lorelei, CC0)
+        run: |
+          mkdir -p /tmp/dicebear
+          cp tools/avatars.mjs /tmp/dicebear/
+          npm install --prefix /tmp/dicebear @dicebear/core@9.2.2 @dicebear/thumbs@9.2.2 @dicebear/lorelei@9.2.2 @resvg/resvg-js@2.6.2
+          node /tmp/dicebear/avatars.mjs "$PWD/assets/avatars"
+
       - name: Avatar resimleri (Microsoft Fluent Emoji 3D, MIT)
         run: |
           mkdir -p assets/avatars
