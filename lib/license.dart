@@ -23,10 +23,10 @@ const int kOfflineDays = 7;
 const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
 // Google Play derlemesi (--dart-define=PLAY=true).
 const bool kPlayBuild = bool.fromEnvironment('PLAY');
-// Telegram yalnızca destek içindir.
-const String kTelegramUser = 'giyotinX';
-const String kContactText = 'Telegram: @giyotinX';
-const String kContactUrl = 'https://t.me/giyotinX';
+// Destek yalnızca e-posta ile verilir.
+const String kSupportEmail = 'akincilartechnology@gmail.com';
+const String kContactText = kSupportEmail;
+const String kContactUrl = 'mailto:$kSupportEmail';
 
 // ---- Lisans Worker'ının yanıtını doğrulamak için genel anahtar (public key) --------------
 // Bu anahtar açıkta olsa (APK'da gömülü olsa) SORUN DEĞİL: genel anahtarla imza yalnızca
@@ -734,7 +734,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   int _msgIdx = 0;
   PlanInfo get _plan => kPlans.firstWhere((p) => p.id == _sel);
 
-  // Telegram yardım isteği: hazır mesaj (satışla ilgili ifade içermez).
+  // E-posta yardım isteği: hazır mesaj (satışla ilgili ifade içermez).
   String _helpMessage() {
     final tail = '\n\n📺 Cihaz kimliğim: ${lic.mac}';
     final msgs = <String>[
@@ -745,19 +745,23 @@ class _PremiumScreenState extends State<PremiumScreen> {
     return msgs[_msgIdx % msgs.length];
   }
 
-  String _chatLink() =>
-      'https://t.me/$kTelegramUser?text=${Uri.encodeQueryComponent(_helpMessage())}';
+  String _mailLink() =>
+      'mailto:$kSupportEmail?subject=${Uri.encodeComponent('Akıncılar IPTV Player - Destek')}'
+      '&body=${Uri.encodeComponent(_helpMessage())}';
 
-  Future<void> _openChat() async {
-    // Mesajı panoya al: Telegram metni otomatik doldurmazsa yapıştırman yeterli.
-    await Clipboard.setData(ClipboardData(text: _helpMessage()));
-    await openUrl('tg://resolve?domain=$kTelegramUser');
-    // tg:// açılmadıysa (Telegram kurulu değil) tarayıcı bağlantısı.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    await openUrl(_chatLink());
+  Future<void> _sendMail() async {
+    try {
+      await AndroidIntent(action: 'action_sendto', data: _mailLink()).launch();
+    } catch (_) {
+      // E-posta uygulaması yoksa (ör. TV) adres panoya alınır.
+      await Clipboard.setData(const ClipboardData(text: kSupportEmail));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('E-posta uygulaması bulunamadı. Adres kopyalandı.')));
+    }
   }
 
-  // Yardım: QR kod ve kopyalanabilir mesaj (TV'de Telegram olmayabilir).
+  // Yardım: QR kod ve kopyalanabilir mesaj (TV'de e-posta uygulaması olmayabilir).
   Future<void> _help() async {
     _msgIdx = math.Random().nextInt(100); // her açılışta farklı mesaj
     final msg = _helpMessage();
@@ -779,9 +783,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
                   const Text(
-                      'Aşağıdaki mesajı Telegram’dan @giyotinX hesabına gönder, sana yardımcı olalım.',
+                      'Aşağıdaki mesajı e-posta ile bize gönder, sana yardımcı olalım.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13, color: Colors.white70)),
+                  const SizedBox(height: 8),
+                  const SelectableText(kSupportEmail,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white)),
                   const SizedBox(height: 14),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -792,7 +803,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(14)),
                         child: QrImageView(
-                            data: _chatLink(),
+                            data: _mailLink(),
                             size: 150,
                             backgroundColor: Colors.white),
                       ),
@@ -812,7 +823,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text('Telefonunla QR kodu okutarak sohbeti telefonunda da açabilirsin.',
+                  const Text('Telefonunla QR kodu okutarak e-postayı telefonundan da gönderebilirsin.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11, color: Colors.white54)),
                   const SizedBox(height: 14),
@@ -826,8 +837,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                         radius: 14,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 18, vertical: 12),
-                        onTap: _openChat,
-                        child: const Text('Telegram\'da aç',
+                        onTap: _sendMail,
+                        child: const Text('E-posta gönder',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
                       FocusCard(
@@ -1268,7 +1279,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
           radius: 12,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           onTap: _help,
-          child: const Text('Yardım al (Telegram)',
+          child: const Text('Yardım al (E-posta)',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
         ),
       ],

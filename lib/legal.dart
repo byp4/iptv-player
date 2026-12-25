@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.20-5';
+const String kLegalVersion = '2026.12.25-1';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -621,11 +621,10 @@ const Map<String, _LegalDoc> _kLegalDocs = {
     'Terms of Use',
     r'''AKINCILAR IPTV PLAYER KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
 
-Sürüm: 2026.12.20-5
-Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+Sürüm: 2026.12.25-1
+Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve telif bildirimleri: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX
 
 # 1. Sözleşmenin kabulü ve kapsamı
 Bu Kullanım Koşulları ve Son Kullanıcı Lisans Sözleşmesi (“Koşullar”), Akıncılar IPTV Player uygulamasının (“Uygulama”) Android TV, Android telefon ve Android tablet sürümlerinin ve buna bağlı deneme, Premium ve destek hizmetlerinin (birlikte “Hizmet”) kullanımını düzenler.
@@ -675,7 +674,7 @@ Premium; aylık veya yıllık abonelik ya da tek seferlik ödemeyle “Sınırs�
 
 Deneme ve Premium hakkı, hesaba değil cihaza tanımlanır. Cihaz, Android kimliğinden türetilen bir tanımlayıcıyla (Premium ekranında ve satın alma mesajında “cihaz kimliği” olarak görünür) tanınır. Uygulamayı silip yeniden yüklemek veya “Tüm verileri sil” seçeneğini kullanmak deneme süresini sıfırlamaz. Premium hakkı yalnızca satın alma sırasında bildirilen cihaz için geçerlidir; başka bir cihaza aktarılması için işletmeciyle iletişime geçilmelidir.
 
-Ödeme Google Play tarafından alınır; Uygulama kart bilgisi almaz. Telegram yalnızca destek içindir. İptal ve iadede Abonelik İptal ve İade Politikası ile Google Play kuralları uygulanır.
+Ödeme Google Play tarafından alınır; Uygulama kart bilgisi almaz. Destek yalnızca e-posta ile verilir. İptal ve iadede Abonelik İptal ve İade Politikası ile Google Play kuralları uygulanır.
 
 Premium durumu, Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Sunucuyla en son başarılı doğrulamadan sonra internet bağlantısı yoksa Premium sınırlı bir süre (şu an 7 gün) çevrimdışı çalışır; bu süre dolarsa internete bağlanıp yeniden doğrulama yapmanız gerekir.
 
@@ -750,7 +749,7 @@ Askıya alma yalnızca Akıncılar IPTV Player’ın kontrolündeki lisans doğr
 # 16. Fikrî mülkiyet ve açık kaynak yazılımlar
 Tolga Vural tarafından oluşturulan Akıncılar IPTV Player kaynak kodu, özgün arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf eserler, markalar, sistem unsurları ve açık kaynak yazılımlar bu sahiplik beyanının dışındadır.
 
-Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libmpv/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
+Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libmpv/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
 
 # 17. Geri bildirim
 Hizmete ilişkin öneri ve geri bildirimleriniz, size bir ücret ödenmesi veya Akıncılar IPTV Player için bir yükümlülük doğması gerekmeksizin Hizmetin geliştirilmesi amacıyla kullanılabilir.
@@ -794,16 +793,14 @@ Bu hukuk seçimi, mutat meskeninizin bulunduğu ülkenin vazgeçilemez tüketici
 # 25. İletişim
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek, KVKK ve telif bildirimleri: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX
 
 © 2026 Tolga Vural / Akıncılar IPTV Player. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
     r'''AKINCILAR IPTV PLAYER TERMS OF USE AND END USER LICENSE AGREEMENT
 
-Version: 2026.12.20-5
-Last updated and effective: 20 December 2026
+Version: 2026.12.25-1
+Last updated and effective: 25 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and copyright notices: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX
 
 # 1. Acceptance and scope
 These Terms of Use and End User License Agreement (“Terms”) govern the use of the Android TV, Android phone and Android tablet versions of the Akıncılar IPTV Player application (the “App”) and the related trial, Premium and support services (together, the “Service”).
@@ -853,7 +850,7 @@ Premium is offered only through Google Play, as a monthly or yearly subscription
 
 Trial and Premium rights are assigned to the device, not to an account. The device is recognized by an identifier derived from the Android ID (shown as the “device ID” on the Premium screen and in the purchase message). Uninstalling and reinstalling the App or using “Delete all data” does not reset the trial. Premium is valid only for the device reported at purchase; contact the operator to move it to another device.
 
-Payment is processed by Google Play; the App receives no card details. Telegram is for support only. Cancellations and refunds follow the Cancellation and Refund Policy and Google Play rules.
+Payment is processed by Google Play; the App receives no card details. Support is provided by e-mail only. Cancellations and refunds follow the Cancellation and Refund Policy and Google Play rules.
 
 The App regularly verifies Premium status with the server. If there is no internet connection after the last successful verification, Premium keeps working offline for a limited period (currently 7 days); after that you must connect to the internet to verify again.
 
@@ -927,7 +924,7 @@ Suspension only stops the license verification controlled by Akıncılar IPTV Pl
 # 16. Intellectual property and open source software
 Rights in the Akıncılar IPTV Player source code, original interface, logo and texts created by Tolga Vural belong to the operator. Third-party works, trademarks, system elements and open source software are outside this ownership statement.
 
-The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libmpv/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, Telegram, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
+The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libmpv/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
 
 # 17. Feedback
 Your suggestions and feedback about the Service may be used to improve the Service without any fee being payable to you or any obligation arising for Akıncılar IPTV Player.
@@ -971,7 +968,6 @@ This choice of law does not remove your right to the non-waivable consumer, data
 # 25. Contact
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support, KVKK and copyright notices: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX
 
 © 2026 Tolga Vural / Akıncılar IPTV Player. Third-party rights and open source licenses are reserved.''',
   ),
@@ -980,12 +976,12 @@ Support (Telegram): @giyotinX
     'Privacy Policy',
     r'''AKINCILAR IPTV PLAYER GİZLİLİK POLİTİKASI
 
-Sürüm: 2026.12.20-5
-Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+Sürüm: 2026.12.25-1
+Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
 Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
 Telif bildirimleri: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX
+Destek: akincilartechnology@gmail.com
 
 # 1. Politikanın amacı ve kapsamı
 Bu Gizlilik Politikası, Akıncılar IPTV Player’ın (“Uygulama”) Android TV, Android telefon ve Android tablet sürümleri, deneme ve Premium doğrulaması ile destek hizmetleri kapsamında kişisel verilerin nasıl işlendiğini açıklar.
@@ -1037,7 +1033,7 @@ Cihazınız; seçtiğiniz IPTV kaynağına, film/dizi bilgileri için Cinemeta�
 - Sunucumuza yapılan isteklerin IP adresi, tarih-saat ve istek adresi; güvenlik, hata giderme ve kötüye kullanımın önlenmesi amacıyla sunucu altyapısında (Cloudflare) kayıt altına alınabilir.
 
 4.8 Satın alma, destek ve yazışmalar
-- Premium satın alma Google Play üzerinden yapılır; ödeme bilgileriniz Google tarafından işlenir. Destek için Telegram veya e-posta ile yazarsanız paylaştığınız bilgiler: kullanıcı adı veya e-posta adresi, cihaz tanımlayıcınız ve mesaj içeriği.
+- Premium satın alma Google Play üzerinden yapılır; ödeme bilgileriniz Google tarafından işlenir. Destek için e-posta ile yazarsanız paylaştığınız bilgiler: e-posta adresiniz, cihaz tanımlayıcınız ve mesaj içeriği.
 - Uygulama içinde kart numarası ve ödeme aracı bilgisi alınmaz.
 
 4.9 Yalnızca cihazınızda kalan veriler
@@ -1106,8 +1102,8 @@ Yapay zekâ özelliğini kullanırsanız yazdığınız metin ve aday içerik ad
 YouTube Hizmet Şartları: https://www.youtube.com/t/terms
 Google Gizlilik Politikası: https://policies.google.com/privacy
 
-8.6 Telegram ve e-posta sağlayıcıları
-Destek ve başvuru yazışmaları Telegram veya e-posta üzerinden yürütülür; bu hizmetler kendi gizlilik koşullarına tabidir.
+8.6 E-posta sağlayıcıları
+Destek ve başvuru yazışmaları e-posta üzerinden yürütülür; e-posta hizmetleri kendi gizlilik koşullarına tabidir.
 
 8.7 IPTV sağlayıcınız
 Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
@@ -1144,7 +1140,7 @@ Saklama amacı sona eren veriler silinir, yok edilir veya geri döndürülemez b
 # 13. Hesap ve veri silme
 Cihazınızdaki verileri Ayarlar → “Tüm verileri sil” ile veya Uygulamayı kaldırarak silebilirsiniz. Lisans sunucusundaki cihaz kaydınızın silinmesi için akincilartechnology@gmail.com adresine başvurabilirsiniz; kapsam ve istisnalar Hesap ve Veri Silme Politikasında açıklanır.
 
-Silme işlemleri; Telegram/e-posta yazışmalarını, yasal saklama yükümlülüğü olan kayıtları ve üçüncü taraf sağlayıcıların (IPTV sağlayıcınız, Google vb.) kendi kayıtlarını kapsamaz. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
+Silme işlemleri; e-posta yazışmalarını, yasal saklama yükümlülüğü olan kayıtları ve üçüncü taraf sağlayıcıların (IPTV sağlayıcınız, Google vb.) kendi kayıtlarını kapsamaz. Cihaz kaydı silinirse deneme ve Premium hakkınız sona erebilir.
 
 # 14. Gizlilik haklarınız
 Uygulanabilir hukuka bağlı olarak; verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme, silme, işlemeye itiraz etme ve zarar hâlinde tazminat talep etme haklarına sahipsiniz. Türkiye’deki kullanıcılar için KVKK m.11 kapsamındaki haklar ve başvuru yöntemi KVKK Aydınlatma Metninde ayrıntılı olarak açıklanır. Taleplerinizi akincilartechnology@gmail.com adresine iletebilirsiniz.
@@ -1153,7 +1149,7 @@ Uygulanabilir hukuka bağlı olarak; verilerinizin işlenip işlenmediğini öğ
 Akıncılar IPTV Player çocuklara yönelik bağımsız bir hizmet değildir. Çocuk modu, cihazı yöneten yetişkinin kendi cihazında kullandığı bir ebeveyn denetimi aracıdır; çocuk profiline ilişkin bilgiler yalnızca cihazda tutulur. Profil alanlarına bir çocuğu doğrudan tanımlayan gereksiz bilgi eklememenizi ve Uygulamanın kullanımını gözetmenizi öneririz. Bir çocuğa ait verinin yetkisiz biçimde işlendiğini düşünen veli veya vasi akincilartechnology@gmail.com adresinden silme ya da inceleme talebinde bulunabilir.
 
 # 16. Uluslararası veri işleme
-Veri sorumlusu Türkiye’dedir. Cloudflare, TMDB, Google (YouTube dâhil), Stremio, Wikimedia ve Telegram gibi hizmet sağlayıcılar verileri Türkiye dışındaki ülkelerde, başta Amerika Birleşik Devletleri ve Avrupa Birliği ülkeleri olmak üzere farklı yerlerde işleyebilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalıştığından verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Yurt dışı veri aktarımlarına ilişkin veri alıcısı rolleri, veri kategorileri ve KVKK’nın 9. maddesinde öngörülen aktarım mekanizmaları sağlayıcı bazında değerlendirilmektedir.
+Veri sorumlusu Türkiye’dedir. Cloudflare, TMDB, Google (YouTube dâhil), Stremio, Wikimedia gibi hizmet sağlayıcılar verileri Türkiye dışındaki ülkelerde, başta Amerika Birleşik Devletleri ve Avrupa Birliği ülkeleri olmak üzere farklı yerlerde işleyebilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalıştığından verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Yurt dışı veri aktarımlarına ilişkin veri alıcısı rolleri, veri kategorileri ve KVKK’nın 9. maddesinde öngörülen aktarım mekanizmaları sağlayıcı bazında değerlendirilmektedir.
 
 Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez. Kendi IPTV sağlayıcınıza doğrudan bağlanmanız, Akıncılar IPTV Player tarafından yönlendirilen bir sunucu aktarımı değildir; kaynak sağlayıcının ülkesi ve veri işleme uygulamaları sizinle o sağlayıcı arasındaki ilişkinin kapsamındadır.
 
@@ -1168,16 +1164,15 @@ Bu Politika Türkçe hazırlanmıştır. Dil sürümleri arasında farklılık o
 
 # 20. İletişim
 Veri sorumlusu ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
-Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX''',
+Gizlilik, kullanıcı talepleri ve destek: akincilartechnology@gmail.com''',
     r'''AKINCILAR IPTV PLAYER PRIVACY POLICY
 
-Version: 2026.12.20-5
-Last updated and effective: 20 December 2026
+Version: 2026.12.25-1
+Last updated and effective: 25 December 2026
 Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
 Copyright notices: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX
+Support: akincilartechnology@gmail.com
 
 # 1. Purpose and scope of this policy
 This Privacy Policy explains how personal data is processed in connection with the Android TV, Android phone and Android tablet versions of Akıncılar IPTV Player (the “App”), trial and Premium verification, and support services.
@@ -1229,7 +1224,7 @@ Your device may connect directly to the IPTV source you choose, to Cinemeta for 
 - The IP address, date-time and request address of requests to our server may be logged on the server infrastructure (Cloudflare) for security, troubleshooting and abuse prevention.
 
 4.8 Purchases, support and correspondence
-- Premium purchases are made through Google Play; your payment details are processed by Google. If you contact support by Telegram or e-mail, you share: username or e-mail address, your device identifier and the message content.
+- Premium purchases are made through Google Play; your payment details are processed by Google. If you contact support by e-mail, you share: your e-mail address, your device identifier and the message content.
 - No card number or payment instrument information is collected inside the App.
 
 4.9 Data that stays only on your device
@@ -1298,8 +1293,8 @@ If you use the AI feature, the text you type and candidate titles are sent to Go
 YouTube Terms of Service: https://www.youtube.com/t/terms
 Google Privacy Policy: https://policies.google.com/privacy
 
-8.6 Telegram and e-mail providers
-Support and request correspondence is conducted via Telegram or e-mail; these services are subject to their own privacy terms.
+8.6 E-mail providers
+Support and request correspondence is conducted via e-mail; e-mail services are subject to their own privacy terms.
 
 8.7 Your IPTV provider
 The connection to your own IPTV or media provider is made directly from your device on your instruction. This provider does not process data on behalf of Akıncılar IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
@@ -1336,7 +1331,7 @@ Data whose retention purpose has ended is deleted, destroyed or irreversibly ano
 # 13. Account and data deletion
 You can delete the data on your device with Settings → “Delete all data” or by uninstalling the App. To have your device record on the license server deleted, you can write to akincilartechnology@gmail.com; the scope and exceptions are explained in the Account and Data Deletion Policy.
 
-Deletion does not cover Telegram/e-mail correspondence, records subject to a legal retention obligation, or the own records of third-party providers (your IPTV provider, Google, etc.). If the device record is deleted, your trial and Premium entitlement may end.
+Deletion does not cover e-mail correspondence, records subject to a legal retention obligation, or the own records of third-party providers (your IPTV provider, Google, etc.). If the device record is deleted, your trial and Premium entitlement may end.
 
 # 14. Your privacy rights
 Depending on applicable law, you have the right to learn whether your data is processed, request information, correct, delete, object to processing and claim compensation for damage. For users in Türkiye, the rights under KVKK Art. 11 and how to apply are explained in detail in the Data Protection Notice. You can send your requests to akincilartechnology@gmail.com.
@@ -1345,7 +1340,7 @@ Depending on applicable law, you have the right to learn whether your data is pr
 Akıncılar IPTV Player is not a standalone service directed at children. Kids mode is a parental control tool used by the adult managing the device on their own device; information about a child profile is kept only on the device. We recommend not adding unnecessary information that directly identifies a child to profile fields and supervising use of the App. A parent or guardian who believes a child’s data has been processed without authorization may request deletion or review at akincilartechnology@gmail.com.
 
 # 16. International data processing
-The data controller is in Türkiye. Service providers such as Cloudflare, TMDB, Google (including YouTube), Stremio, Wikimedia and Telegram may process data in countries outside Türkiye, mainly the United States and European Union countries. Because the license and proxy server runs on Cloudflare’s global network, the country where data is processed may vary with that network. The recipient roles, data categories and transfer mechanisms under Article 9 of KVKK for transfers abroad are assessed provider by provider.
+The data controller is in Türkiye. Service providers such as Cloudflare, TMDB, Google (including YouTube), Stremio, Wikimedia may process data in countries outside Türkiye, mainly the United States and European Union countries. Because the license and proxy server runs on Cloudflare’s global network, the country where data is processed may vary with that network. The recipient roles, data categories and transfer mechanisms under Article 9 of KVKK for transfers abroad are assessed provider by provider.
 
 Movie/series information and AI features are optional; no data is sent to these providers if you do not use them. Connecting directly to your own IPTV provider is not a server transfer directed by Akıncılar IPTV Player; the source provider’s country and data practices fall within your relationship with that provider.
 
@@ -1360,14 +1355,13 @@ This Policy was prepared in Turkish. If the language versions differ, the Turkis
 
 # 20. Contact
 Data controller and operator: Tolga Vural, Küçükçekmece / Istanbul
-Privacy and user requests: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX''',
+Privacy, user requests and support: akincilartechnology@gmail.com''',
   ),
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''Sürüm: 2026.12.20-5
-Yürürlük tarihi: 20 Aralık 2026
+    r'''Sürüm: 2026.12.25-1
+Yürürlük tarihi: 25 Aralık 2026
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
 
@@ -1375,7 +1369,6 @@ Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 v
 KVKK uyarınca kişisel verileriniz, veri sorumlusu sıfatıyla Tolga Vural (“Akıncılar IPTV Player”) tarafından aşağıda açıklanan kapsamda işlenmektedir.
 - Adres: Küçükçekmece / İstanbul
 - KVKK ve ilgili kişi başvuruları, telif hakkı bildirimleri ve destek: akincilartechnology@gmail.com
-- Destek (Telegram): @giyotinX
 
 # 2. Hizmetin niteliği
 Akıncılar IPTV Player yalnızca bağımsız bir medya oynatıcısıdır. Kanal, canlı yayın, film, dizi, IPTV aboneliği, M3U listesi, Xtream veya Stalker hesabı ya da yayın sunucusu sağlamaz, satmaz ve yeniden yayımlamaz.
@@ -1408,7 +1401,7 @@ C) Yalnızca cihazınızda kalan veriler:
 - İzleme ve ilerleme: son izlenenler ve kaldığınız yer.
 - Ayarlar, EPG verisi ve görsel önbelleği.
 
-D) Yazışmalar: Telegram veya e-posta ile destek, iade, telif ve KVKK başvurularında paylaştığınız bilgiler (e-posta adresi, Telegram kullanıcı adı, cihaz tanımlayıcısı, Google Play sipariş numarası, mesaj içeriği).
+D) Yazışmalar: E-posta ile destek, iade, telif ve KVKK başvurularında paylaştığınız bilgiler (e-posta adresi, cihaz tanımlayıcısı, Google Play sipariş numarası, mesaj içeriği).
 
 Ödemeler Google Play tarafından alınır; kart numarası gibi ödeme aracı bilgileri uygulamaya girilmez ve uygulama tarafından toplanmaz. Özel nitelikli kişisel veri bilerek işlenmez.
 
@@ -1447,7 +1440,7 @@ Sözleşmenin ifası veya başka bir kanuni şart kapsamındaki işlemler için 
 Kişisel verileriniz tamamen veya kısmen otomatik yollarla, elektronik ortamda:
 - uygulamanın sunucumuzla otomatik bağlantılarından (lisans, film/dizi bilgisi, yapay zekâ, güncelleme);
 - yapay zekâ asistanına yazdığınız metinlerden;
-- Telegram veya e-posta ile bizimle kurduğunuz iletişimden;
+- E-posta ile bizimle kurduğunuz iletişimden;
 - sunucu erişim kayıtlarından
 elde edilir.
 
@@ -1457,7 +1450,7 @@ Kişisel verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Veri minimizas
 - TMDB: film/dizi bilgisi için, sunucumuz üzerinden;
 - Google: yapay zekâ özelliği için (Gemini) ve fragman oynatıldığında (YouTube);
 - Cinemeta (Stremio): yedek film/dizi bilgisi için, doğrudan cihazınızdan;
-- Telegram ve e-posta hizmet sağlayıcınız: yazışmalar için;
+- E-posta hizmet sağlayıcınız: yazışmalar için;
 - yetkili kamu kurum ve kuruluşlarına, mahkemelere ve hukuki danışmanlara: hukuki yükümlülük veya bir hakkın tesisi, kullanılması ya da korunması için;
 - hizmetin devri hâlinde yeni işletmeciye: size önceden bildirilmek kaydıyla
 aktarılabilir.
@@ -1465,7 +1458,7 @@ aktarılabilir.
 Kendi IPTV veya medya sağlayıcınıza bağlantı, sizin talimatınızla doğrudan cihazınızdan yapılır. Bu sağlayıcı Akıncılar IPTV Player adına veri işleyen değildir; IP adresinizi, kendi erişim bilgilerinizi ve talep edilen medya adresini kendi kuralları kapsamında işleyebilir.
 
 # 9. Yurt dışına veri aktarımı
-Cloudflare, TMDB, Google, Stremio ve Telegram gibi sağlayıcıların sunucuları Türkiye dışında olabilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalışır; verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Bu nedenle ilgili özelliği kullandığınızda kişisel verileriniz, hizmetin sunulması için gerekli olduğu ölçüde yurt dışında işlenebilir.
+Cloudflare, TMDB, Google ve Stremio gibi sağlayıcıların sunucuları Türkiye dışında olabilir. Lisans ve vekil sunucusu Cloudflare’in küresel ağı üzerinde çalışır; verilerin hangi ülkede işleneceği bu ağa göre değişebilir. Bu nedenle ilgili özelliği kullandığınızda kişisel verileriniz, hizmetin sunulması için gerekli olduğu ölçüde yurt dışında işlenebilir.
 
 Yurt dışına aktarımlar KVKK m.9 hükümlerine uygun olarak yapılır; aktarım mekanizması sağlayıcı bazında değerlendirilir. Film/dizi bilgisi ve yapay zekâ özellikleri isteğe bağlıdır; kullanmadığınızda bu sağlayıcılara veri gönderilmez.
 
@@ -1525,9 +1518,9 @@ Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu
 
 Veri sorumlusu: Tolga Vural — Akıncılar IPTV Player
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
-Destek: Telegram @giyotinX''',
-    r'''Version: 2026.12.20-5
-Effective date: 20 December 2026
+Destek: akincilartechnology@gmail.com''',
+    r'''Version: 2026.12.25-1
+Effective date: 25 December 2026
 
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
 
@@ -1535,7 +1528,6 @@ This notice is prepared under Article 10 of the Turkish Personal Data Protection
 Under the KVKK, your personal data is processed by Tolga Vural (“Akıncılar IPTV Player”) as the data controller, within the scope described below.
 - Address: Küçükçekmece / Istanbul, Türkiye
 - KVKK and data subject requests, copyright notices and support: akincilartechnology@gmail.com
-- Support (Telegram): @giyotinX
 
 # 2. Nature of the service
 Akıncılar IPTV Player is only an independent media player. It does not provide, sell or rebroadcast channels, live streams, movies, series, IPTV subscriptions, M3U lists, Xtream or Stalker accounts, or stream servers.
@@ -1568,7 +1560,7 @@ C) Data that stays only on your device:
 - Viewing and progress: recently watched items and where you left off.
 - Settings, EPG data and image cache.
 
-D) Correspondence: information you share by Telegram or email in support, refund, copyright and KVKK requests (email address, Telegram username, device identifier, Google Play order number, message content).
+D) Correspondence: information you share by email in support, refund, copyright and KVKK requests (email address, device identifier, Google Play order number, message content).
 
 Payments are processed by Google Play; payment instrument details such as card numbers are not entered into or collected by the App. Special categories of personal data are not knowingly processed.
 
@@ -1607,7 +1599,7 @@ Unnecessary explicit consent is not requested for processing carried out to perf
 Your personal data is obtained wholly or partly by automatic means, in electronic form, from:
 - the App’s automatic connections to our server (license, movie/series information, AI, updates);
 - the text you type into the AI assistant;
-- your communication with us by Telegram or email;
+- your communication with us by email;
 - server access logs.
 
 # 8. Parties to whom personal data is transferred
@@ -1616,14 +1608,14 @@ Your personal data is not sold or shared for advertising. Following the principl
 - TMDB: for movie/series information, through our server;
 - Google: for the AI feature (Gemini) and when a trailer is played (YouTube);
 - Cinemeta (Stremio): for fallback movie/series information, directly from your device;
-- Telegram and your email service provider: for correspondence;
+- Your email service provider: for correspondence;
 - competent public authorities, courts and legal advisors: to meet a legal obligation or to establish, exercise or protect a right;
 - a new operator if the service is transferred: provided you are notified in advance.
 
 Connections to your own IPTV or media provider are made directly from your device on your instruction. That provider does not process data on behalf of Akıncılar IPTV Player; it may process your IP address, your own access details and the requested media address under its own rules.
 
 # 9. Transfers abroad
-The servers of providers such as Cloudflare, TMDB, Google, Stremio and Telegram may be outside Türkiye. The license and proxy server runs on Cloudflare’s global network, so the country where data is processed may vary with that network. When you use the related feature, your personal data may therefore be processed abroad as far as needed to provide the service.
+The servers of providers such as Cloudflare, TMDB, Google and Stremio may be outside Türkiye. The license and proxy server runs on Cloudflare’s global network, so the country where data is processed may vary with that network. When you use the related feature, your personal data may therefore be processed abroad as far as needed to provide the service.
 
 Transfers abroad are made in accordance with KVKK Art. 9; the transfer mechanism is assessed provider by provider. The movie/series information and AI features are optional; if you do not use them, no data is sent to these providers.
 
@@ -1682,18 +1674,17 @@ If the data categories, purposes, recipients or legal bases change, this notice 
 
 Data controller: Tolga Vural — Akıncılar IPTV Player
 KVKK and data subject requests: akincilartechnology@gmail.com
-Support: Telegram @giyotinX''',
+Support: akincilartechnology@gmail.com''',
   ),
   'iade': _LegalDoc(
     'Abonelik İptal ve İade Politikası',
     'Cancellation and Refund Policy',
     r'''AKINCILAR IPTV PLAYER ABONELİK İPTAL VE İADE POLİTİKASI
 
-Sürüm: 2026.12.20-5
-Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+Sürüm: 2026.12.25-1
+Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve iade talepleri: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX
 
 # 1. Politikanın kapsamı
 Bu politika, Akıncılar IPTV Player’ın (“Uygulama”) Premium planlarının satın alınması, süresi, cihaza tanımlanması, iptali ve iadesiyle ilgili esasları açıklar. Kullanım Koşullarının ve Gizlilik Politikasının tamamlayıcı parçasıdır.
@@ -1714,7 +1705,7 @@ Premium yalnızca Google Play üzerinden şu biçimlerde sunulur:
 
 Geçerli fiyatlar ödeme öncesinde Google Play ekranında gösterilir.
 
-Satın alma ve ödeme Google Play üzerinden yapılır. Uygulama kart bilgisi almaz. Telegram (@giyotinX) yalnızca destek içindir.
+Satın alma ve ödeme Google Play üzerinden yapılır. Uygulama kart bilgisi almaz. Destek yalnızca e-posta (akincilartechnology@gmail.com) ile verilir.
 
 # 4. Yenileme
 Aylık ve yıllık abonelikler, iptal edilmediği sürece dönem sonunda Google Play tarafından otomatik olarak yenilenir. Sınırsız plan tek seferliktir ve yenilenmez.
@@ -1732,7 +1723,7 @@ Premium durumu Uygulama tarafından düzenli olarak sunucuyla doğrulanır. Son 
 # 7. Cihaza bağlı kullanım ve cihaz değişikliği
 Akıncılar IPTV Player’da hesap veya üyelik yoktur; Premium hakkı hesaba değil, Premium ekranında “cihaz kimliği” olarak görünen cihaz tanımlayıcısına tanımlanır. Premium yalnızca satın alma sırasında bildirilen cihazda geçerlidir.
 
-Premium’u başka bir cihaza aktarmak istiyorsanız akincilartechnology@gmail.com adresine veya Telegram üzerinden destek isteyebilirsiniz. Taşıma talepleri, kalan süre korunarak ve kötüye kullanım kontrolünden sonra işletmeci tarafından değerlendirilir. Premium hakkı satılamaz, kiralanamaz ve yetkisiz kişilerle paylaşılamaz.
+Premium’u başka bir cihaza aktarmak istiyorsanız akincilartechnology@gmail.com adresine e-posta göndererek destek isteyebilirsiniz. Taşıma talepleri, kalan süre korunarak ve kötüye kullanım kontrolünden sonra işletmeci tarafından değerlendirilir. Premium hakkı satılamaz, kiralanamaz ve yetkisiz kişilerle paylaşılamaz.
 
 # 8. Yeniden kurulum ve kurtarma
 Uygulamayı silip yeniden yüklemek, “Tüm verileri sil” seçeneğini kullanmak veya Uygulamayı güncellemek Premium hakkınızı kaldırmaz; hak sunucuda cihaz kimliğinize tanımlıdır. Yeniden kurulumdan sonra internete bağlandığınızda Premium otomatik olarak doğrulanır. Premium görünmüyorsa Premium ekranındaki “yeniden doğrula” seçeneğini kullanın, hâlâ görünmüyorsa cihaz kimliğinizi bize iletin.
@@ -1764,15 +1755,13 @@ Kullanım Koşullarının ağır veya tekrarlanan biçimde ihlali (ör. deneme v
 # 13. İletişim
 Satın alma, aktivasyon, cihaz değişikliği ve iade talepleri için:
 Satıcı ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
-E-posta: akincilartechnology@gmail.com
-Telegram: @giyotinX''',
+E-posta: akincilartechnology@gmail.com''',
     r'''AKINCILAR IPTV PLAYER SUBSCRIPTION CANCELLATION AND REFUND POLICY
 
-Version: 2026.12.20-5
-Last updated and effective: 20 December 2026
+Version: 2026.12.25-1
+Last updated and effective: 25 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and refund requests: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX
 
 # 1. Scope of this policy
 This policy explains the rules on purchasing, duration, activation on your device, cancellation and refunds for the Premium plans of Akıncılar IPTV Player (the “App”). It is a complementary part of the Terms of Use and the Privacy Policy.
@@ -1793,7 +1782,7 @@ Premium is offered only through Google Play in these forms:
 
 Current prices are shown on the Google Play screen before payment.
 
-Purchases and payments are made through Google Play. The App collects no card details. Telegram (@giyotinX) is for support only.
+Purchases and payments are made through Google Play. The App collects no card details. Support is provided by e-mail (akincilartechnology@gmail.com) only.
 
 # 4. Renewal
 Monthly and yearly subscriptions renew automatically through Google Play at the end of each period unless cancelled. The Unlimited plan is a one-time purchase and does not renew.
@@ -1811,7 +1800,7 @@ The App regularly verifies Premium status with the server. If there is no intern
 # 7. Device-based use and changing devices
 Akıncılar IPTV Player has no account or membership; Premium is assigned not to an account but to the device identifier shown as the “device ID” on the Premium screen. Premium is valid only on the device reported at the time of purchase.
 
-If you want to move Premium to another device, you can ask for support at akincilartechnology@gmail.com or via Telegram. Transfer requests are assessed by the operator, preserving the remaining time and after an abuse check. Premium cannot be sold, rented or shared with unauthorized persons.
+If you want to move Premium to another device, you can ask for support by e-mail at akincilartechnology@gmail.com. Transfer requests are assessed by the operator, preserving the remaining time and after an abuse check. Premium cannot be sold, rented or shared with unauthorized persons.
 
 # 8. Reinstallation and recovery
 Deleting and reinstalling the App, using “Delete all data” or updating the App does not remove your Premium entitlement; it is assigned to your device ID on the server. After reinstalling, Premium is verified automatically when you connect to the internet. If Premium does not appear, use the “verify again” option on the Premium screen; if it still does not appear, send us your device ID.
@@ -1843,8 +1832,7 @@ In case of serious or repeated violation of the Terms of Use (for example bypass
 # 13. Contact
 For purchases, activation, device changes and refund requests:
 Seller and operator: Tolga Vural, Küçükçekmece / Istanbul
-E-mail: akincilartechnology@gmail.com
-Telegram: @giyotinX''',
+E-mail: akincilartechnology@gmail.com''',
   ),
   'silme': _LegalDoc(
     'Hesap ve Veri Silme Politikası',
@@ -1871,8 +1859,8 @@ If your device record is deleted, your existing Premium and trial rights may als
     'Copyright and Content Policy',
     r'''AKINCILAR IPTV PLAYER TELİF HAKKI VE İÇERİK POLİTİKASI
 
-Sürüm: 2026.12.20-5
-Son güncelleme ve yürürlük tarihi: 20 Aralık 2026
+Sürüm: 2026.12.25-1
+Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Telif bildirimleri ve destek: akincilartechnology@gmail.com
 
@@ -1987,8 +1975,8 @@ Askıya alma, elle kaldırılıncaya kadar devam eder ve sebebi kullanıcıya bi
 Bir bildirimin incelenmesi veya önlem alınması, Akıncılar IPTV Player’ın ihlali, kusuru ya da hukuki sorumluluğu kabul ettiği anlamına gelmez.
 
 # 10. Kullanıcının itiraz yolu ve tekrarlanan ihlaller
-Telif bildirimi nedeniyle lisansı askıya alınan kullanıcı, akincilartechnology@gmail.com adresine e-posta göndererek veya Telegram üzerinden (@giyotinX) itiraz edebilir. İtirazda şunlar bulunmalıdır:
-- kullanıcının adı ve iletişim bilgisi (e-posta veya Telegram kullanıcı adı) ile cihaz kimliği;
+Telif bildirimi nedeniyle lisansı askıya alınan kullanıcı, akincilartechnology@gmail.com adresine e-posta göndererek itiraz edebilir. İtirazda şunlar bulunmalıdır:
+- kullanıcının adı ve iletişim bilgisi (e-posta adresi) ile cihaz kimliği;
 - mümkünse ilgili bildirim veya işlem referansı;
 - bildirilen kaynak veya unsurun açıklaması;
 - kaynağa ve ilgili kullanıma ilişkin lisans, abonelik, izin veya diğer hukuki dayanak;
@@ -2007,7 +1995,7 @@ Akıncılar IPTV Player’ın Tolga Vural tarafından oluşturulan kaynak kodu, 
 
 Uygulamada kullanılan açık kaynak bileşenler kendi lisans koşullarına tabidir; ilgili lisans ve kaynak bilgileri Uygulamadaki ilgili bölümde sunulur. Bu Politika, açık kaynak lisanslarının kullanıcıya tanıdığı hakları daraltmaz.
 
-Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player, Telegram ve adı geçen diğer üçüncü taraf marka ve hizmet adları ilgili sahiplerinin markalarıdır. Bunların anılması, söz konusu kuruluşların Akıncılar IPTV Player’ı desteklediği, onayladığı veya onunla ortaklık kurduğu anlamına gelmez.
+Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player ve adı geçen diğer üçüncü taraf marka ve hizmet adları ilgili sahiplerinin markalarıdır. Bunların anılması, söz konusu kuruluşların Akıncılar IPTV Player’ı desteklediği, onayladığı veya onunla ortaklık kurduğu anlamına gelmez.
 
 # 13. Değişiklikler, emredici hukuk ve iletişim
 Bu Politika; mevzuat, üçüncü taraf hizmet şartları veya Uygulamanın teknik işleyişindeki değişiklikler nedeniyle güncellenebilir. Güncel sürüm Uygulama içinde yayımlanır ve sürüm tarihiyle belirtilir.
@@ -2015,12 +2003,11 @@ Bu Politika; mevzuat, üçüncü taraf hizmet şartları veya Uygulamanın tekni
 Bu Politikadaki hiçbir hüküm, yürürlükteki emredici hukuk uyarınca sınırlandırılamayan bir hakkı veya sorumluluğu ortadan kaldırmaz. Akıncılar IPTV Player’ın hukuki statüsü ve sorumluluğu, yalnızca bu metindeki bir nitelemeye göre değil, hizmetin fiili teknik işleyişi ve uygulanabilir hukuk çerçevesinde belirlenir.
 
 Telif hakkı bildirimleri, kullanıcı itirazları ve destek: akincilartechnology@gmail.com
-Destek (Telegram): @giyotinX
 © 2026 Akıncılar IPTV Player. Özgün yazılım ve marka unsurları üzerindeki haklar saklıdır. Üçüncü taraf eser, marka ve açık kaynak hakları ilgili hak sahiplerine ve lisans koşullarına tabidir.''',
     r'''AKINCILAR IPTV PLAYER COPYRIGHT AND CONTENT POLICY
 
-Version: 2026.12.20-5
-Last updated and effective: 20 December 2026
+Version: 2026.12.25-1
+Last updated and effective: 25 December 2026
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Copyright notices and support: akincilartechnology@gmail.com
 
@@ -2135,8 +2122,8 @@ If the complained-of content is hosted or published on a third-party server, a r
 Review of a notice or taking of a measure does not mean Akıncılar IPTV Player accepts infringement, fault or legal liability.
 
 # 10. The user’s right to object and repeated violations
-A user whose license has been suspended due to a copyright notice can object by sending an e-mail to akincilartechnology@gmail.com or via Telegram (@giyotinX). The objection should include:
-- the user’s name and contact details (e-mail or Telegram username) and device ID;
+A user whose license has been suspended due to a copyright notice can object by sending an e-mail to akincilartechnology@gmail.com. The objection should include:
+- the user’s name and contact details (e-mail address) and device ID;
 - if possible, the related notice or case reference;
 - a description of the reported source or element;
 - the license, subscription, permission or other legal basis for the source and the use;
@@ -2155,7 +2142,7 @@ The rights in the source code, original user interface, logo and texts of Akınc
 
 Open source components used in the App are subject to their own license terms; the relevant license and source information is provided in the relevant section of the App. This Policy does not narrow the rights that open source licenses grant to users.
 
-Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player, Telegram and other third-party brand and service names mentioned are trademarks of their respective owners. Mentioning them does not mean those organizations support, endorse or partner with Akıncılar IPTV Player.
+Google, YouTube, Android, Android TV, Stremio, Cinemeta, TMDB, Wikipedia, VLC, MX Player and other third-party brand and service names mentioned are trademarks of their respective owners. Mentioning them does not mean those organizations support, endorse or partner with Akıncılar IPTV Player.
 
 # 13. Changes, mandatory law and contact
 This Policy may be updated because of changes in legislation, third-party service terms or the technical operation of the App. The current version is published in the App and is indicated by its version date.
@@ -2163,7 +2150,6 @@ This Policy may be updated because of changes in legislation, third-party servic
 No provision of this Policy removes a right or liability that cannot be limited under applicable mandatory law. The legal status and responsibility of Akıncılar IPTV Player is determined not only by a characterization in this text but by the actual technical operation of the service and within the framework of applicable law.
 
 Copyright notices, user objections and support: akincilartechnology@gmail.com
-Support (Telegram): @giyotinX
 © 2026 Akıncılar IPTV Player. Rights in the original software and brand elements are reserved. Third-party works, trademarks and open source rights are subject to their respective rights holders and license terms.''',
   ),
   'gorseller': _LegalDoc(
