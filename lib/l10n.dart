@@ -584,6 +584,7 @@ const Map<String, String> _kEn = {
   "Karakterler": "Characters",
   "Medya": "Media",
   "Doğa": "Nature",
+  "Portreler": "Portraits",
   "Medya & Oyun": "Media & Games",
   "Doğa & Elementler": "Nature & Elements",
   "Avatar Seç": "Choose Avatar",

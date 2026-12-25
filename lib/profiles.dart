@@ -50,6 +50,8 @@ const kAvatarCats = [
   'Karakterler',
   'Medya & Oyun',
   'Doğa & Elementler',
+  'Thumbs',
+  'Portreler',
 ];
 
 // İlk 10 sıra eski sürümle aynı kalmalı.
@@ -113,6 +115,23 @@ const kAvatars = [
   AvatarDef('🌴', 3, Color(0xFF66BB6A), Color(0xFF004D40)),
   AvatarDef('🪐', 3, Color(0xFFCE93D8), Color(0xFF4A148C)),
   AvatarDef('🌋', 3, Color(0xFFFF8A65), Color(0xFF3E2723)),
+  // 59-66: DiceBear Thumbs, 67-74: DiceBear Lorelei (tools/avatars.mjs).
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 4, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
+  AvatarDef('🙂', 5, Color(0xFF7986CB), Color(0xFF283593)),
 ];
 
 List<int> avatarIndexes(int cat) => [
@@ -147,11 +166,13 @@ Widget avatarView(int i, double size,
     );
   }
   final d = kAvatars[i];
+  final full = d.cat >= 4; // DiceBear resimleri kutuyu tam doldurur.
   return Container(
     width: size,
     height: size,
     alignment: Alignment.center,
-    padding: EdgeInsets.all(size * 0.13),
+    padding: EdgeInsets.all(full ? 0 : size * 0.13),
+    clipBehavior: full ? Clip.antiAlias : Clip.none,
     decoration: BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.topLeft,
@@ -163,7 +184,9 @@ Widget avatarView(int i, double size,
     child: Image.asset(
       'assets/avatars/$i.png',
       cacheWidth: (size * decode).round(),
-      fit: BoxFit.contain,
+      width: full ? size : null,
+      height: full ? size : null,
+      fit: full ? BoxFit.cover : BoxFit.contain,
       errorBuilder: (_, __, ___) => FittedBox(
         child: Text(d.emoji, style: TextStyle(fontSize: size * 0.5)),
       ),
