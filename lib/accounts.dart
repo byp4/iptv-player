@@ -81,13 +81,28 @@ class AccountsPage extends StatelessWidget {
                                           style: const TextStyle(
                                               fontSize: 17,
                                               fontWeight: FontWeight.bold)),
-                                      Text(
-                                        accountSub(a),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.white54),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 3),
+                                        child: Row(
+                                          children: [
+                                            AccBadge(a.type),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                // tür rozette yazıyor; yalnız adres
+                                                accountSub(a).substring(
+                                                    accountSub(a).indexOf('• ') +
+                                                        2),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: Colors.white54),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       if (app.expiryOf(a).isNotEmpty ||
                                           app.connOf(a).isNotEmpty)

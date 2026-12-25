@@ -676,9 +676,11 @@ void showAccountSheet(BuildContext context) {
                   color: a.id == app.activeId ? kAccent : null,
                 ),
                 title: Text(a.name),
-                subtitle: Text(a.type == 'xtream'
-                    ? 'Xtream'
-                    : (a.type == 'stalker' ? 'Stalker' : 'M3U')),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Align(
+                      alignment: Alignment.centerLeft, child: AccBadge(a.type)),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   app.switchTo(a);
@@ -992,6 +994,56 @@ class _CatExpandState extends State<CatExpand> {
         ),
       ),
       child: CompositedTransformTarget(link: _link, child: widget.child),
+    );
+  }
+}
+
+// Oynatma listesi türü rozeti (M3U / Xtream / Stalker).
+class AccBadge extends StatelessWidget {
+  final String type;
+  const AccBadge(this.type, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final (String label, IconData icon, Color bg, Color edge) = switch (type) {
+      'xtream' => (
+          'Xtream',
+          Icons.bolt,
+          const Color(0xFF3C3489),
+          const Color(0xFFAFA9EC)
+        ),
+      'stalker' => (
+          'Stalker',
+          Icons.dns_outlined,
+          const Color(0xFF085041),
+          const Color(0xFF5DCAA5)
+        ),
+      _ => (
+          'M3U',
+          Icons.playlist_play,
+          const Color(0xFF0C447C),
+          const Color(0xFF85B7EB)
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: edge),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white),
+          const SizedBox(width: 4),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white)),
+        ],
+      ),
     );
   }
 }

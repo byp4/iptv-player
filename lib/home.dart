@@ -97,7 +97,7 @@ class _ShellState extends State<Shell> {
                   child: Image(
                     image: ResizeImage(
                         AssetImage('assets/Gen/neon_bg.webp'),
-                        width: 1280),
+                        width: 1672),
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                   ),
@@ -344,7 +344,11 @@ void showAccountsMenu(BuildContext context) {
                   color: a.id == app.activeId ? kAccent : null,
                 ),
                 title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(_accTypeName(a)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Align(
+                      alignment: Alignment.centerLeft, child: AccBadge(a.type)),
+                ),
                 trailing: (app.expiryOf(a).isEmpty && app.connOf(a).isEmpty)
                     ? null
                     : Row(
