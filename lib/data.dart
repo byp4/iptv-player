@@ -20,10 +20,10 @@ class AppTheme {
 
 const kThemes = <AppTheme>[
   AppTheme('neon', 'Neon', Color(0xFF8E7CFF), 245, 0.55),
-  AppTheme('glass', 'Cam', Color(0xFF9DB7DE), 215, 0.30),
+  AppTheme('glass', 'Klasik', Color(0xFF9DB7DE), 215, 0.30),
 ];
 
-AppTheme _curTheme = kThemes.first; // varsayılan: neon
+AppTheme _curTheme = kThemes.last; // varsayılan: klasik
 final ValueNotifier<int> themeTick = ValueNotifier<int>(0);
 
 AppTheme get curTheme => _curTheme;
@@ -50,13 +50,13 @@ Color get kSheet => _tint(0.08);
 Future<void> loadSavedTheme() async {
   try {
     final sp = await SharedPreferences.getInstance();
-    final id = sp.getString('ui_theme') ?? 'neon';
-    // Eski "standart" renk temaları kaldırıldı: neon dışındaki her kayıt cam temasına gider.
+    final id = sp.getString('ui_theme') ?? 'glass';
+    // Eski "standart" renk temaları kaldırıldı: neon dışındaki her kayıt klasik temaya gider.
     _curTheme = id == 'neon' ? kThemes.first : kThemes.last;
   } catch (_) {}
 }
 
-/// Arayüz stili: Neon <-> Cam.
+/// Arayüz stili: Neon <-> Klasik.
 Future<void> setUiStyle(bool neon) => setTheme(neon ? 'neon' : 'glass');
 
 void _rebuildAll() {
@@ -69,7 +69,7 @@ void _rebuildAll() {
 }
 
 Future<void> setTheme(String id) async {
-  _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
+  _curTheme = kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.last);
   themeTick.value++;
   // Tema rengini sabit okuyan tüm ekranlar yeniden çizilsin.
   WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());

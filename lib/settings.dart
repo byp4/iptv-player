@@ -509,9 +509,9 @@ class _SettingsViewState extends State<SettingsView> {
         return [
           _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
               sub: isNeon
-                  ? 'Neon (varsayılan) • dokununca Cam olur'
-                  : 'Cam (sade, akıcı) • dokununca Neon olur',
-              trailing: _pill(isNeon ? 'Neon' : 'Cam'),
+                  ? 'Neon • dokununca Klasik olur'
+                  : 'Klasik (varsayılan) • dokununca Neon olur',
+              trailing: _pill(isNeon ? 'Neon' : 'Klasik'),
               onTap: () => setUiStyle(!isNeon)),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
