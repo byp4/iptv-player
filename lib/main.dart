@@ -215,15 +215,12 @@ class _RootState extends State<Root> {
       await Future.delayed(const Duration(milliseconds: 50));
     }
     if (!mounted) return;
-    final scr = MediaQuery.of(context).size;
-    final wide = scr.height < 480 && scr.width / scr.height > 1.9;
     final en = isEn ? '_en' : '';
-    final w = wide ? '_w' : '';
     for (final id in const ['live', 'movie', 'series']) {
       for (final name in [
-        'pic_$id$w$en.webp',
-        'pic_$id${w}_focus.webp',
-        'pic_$id${w}_refl.webp',
+        'pic_$id$en.webp',
+        'pic_${id}_focus.webp',
+        'pic_${id}_refl.webp',
       ]) {
         if (!mounted) return;
         await precacheImage(AssetImage('assets/Gen/$name'), context,

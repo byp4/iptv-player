@@ -132,7 +132,7 @@ class _NeonButtonState extends State<NeonButton> {
 class NeonPicTile extends StatefulWidget {
   final String id; // live | movie | series
   final bool autofocus;
-  final bool wide; // telefon (geniş ekran) varyantı: pic_<id>_w*.webp
+  final bool wide; // telefon (geniş ekran) varyantı: aynı görseller
   final VoidCallback onTap;
   const NeonPicTile({
     super.key,
@@ -157,7 +157,7 @@ class _NeonPicTileState extends State<NeonPicTile> {
       children: [
         RepaintBoundary(
           child: Image.asset(
-            'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}$en.webp',
+            'assets/Gen/pic_${widget.id}$en.webp',
             fit: BoxFit.fill,
             gaplessPlayback: true,
             filterQuality: FilterQuality.low,
@@ -167,7 +167,7 @@ class _NeonPicTileState extends State<NeonPicTile> {
         if (_f)
           IgnorePointer(
             child: Image.asset(
-              'assets/Gen/pic_${widget.id}${widget.wide ? '_w' : ''}_focus.webp',
+              'assets/Gen/pic_${widget.id}_focus.webp',
               fit: BoxFit.fill,
               gaplessPlayback: true,
               filterQuality: FilterQuality.low,
@@ -202,7 +202,7 @@ class NeonPicRefl extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: Image.asset(
-        'assets/Gen/pic_${id}${wide ? '_w' : ''}_refl.webp',
+        'assets/Gen/pic_${id}_refl.webp',
         fit: BoxFit.fill,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
