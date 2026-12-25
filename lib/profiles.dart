@@ -140,7 +140,7 @@ List<int> avatarIndexes(int cat) => [
     ];
 
 Widget avatarView(int i, double size,
-    {String name = '', double decode = 3}) {
+    {String name = '', double decode = 3, int? cacheW}) {
   final r = BorderRadius.circular(size * 0.22);
   if (i < 0 || i >= kAvatars.length) {
     final t = name.trim();
@@ -183,7 +183,10 @@ Widget avatarView(int i, double size,
     ),
     child: Image.asset(
       'assets/avatars/$i.png',
-      cacheWidth: (size * decode).round(),
+      // Boyutu animasyonla değişen yerlerde cacheW sabit verilir: yoksa her
+      // karede resim yeniden çözülür ve avatar bir an kaybolur.
+      cacheWidth: cacheW ?? (size * decode).round(),
+      gaplessPlayback: true,
       width: full ? size : null,
       height: full ? size : null,
       fit: full ? BoxFit.cover : BoxFit.contain,
@@ -459,7 +462,8 @@ class _ProfilePickerState extends State<ProfilePicker> {
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: s),
             duration: const Duration(milliseconds: 160),
-            builder: (_, v, __) => avatarView(p.avatar, v, name: p.name),
+            builder: (_, v, __) => avatarView(p.avatar, v,
+                name: p.name, cacheW: (176 * u * 3).round()),
           ),
         ),
         if (_manage)
