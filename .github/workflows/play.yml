@@ -62,6 +62,43 @@ jobs:
           banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
           banner.save(bd + '/tv_banner.png')
           PY
+      - name: Gradle yedek indirme adresi (429 hatasina karsi)
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/mirror.gradle" <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = mirror }
+                  google()
+                  gradlePluginPortal()
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url = mirror }
+                  google()
+              }
+          }
+          allprojects {
+              buildscript.repositories {
+                  maven { url = mirror }
+                  google()
+              }
+              repositories {
+                  maven { url = mirror }
+                  google()
+              }
+          }
+          GRADLE
+
+      - name: Gradle onbellegi
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', '.github/workflows/*.yml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: DiceBear avatarları (Thumbs ve Lorelei, CC0)
         run: |
           mkdir -p /tmp/dicebear
@@ -364,10 +401,23 @@ jobs:
             --dart-define=PLAY=true --dart-define=CERT_SHA=$CERT_SHA \
             --build-number=${{ github.run_number }} --build-name=0.8.${{ github.run_number }} \
             --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=BUILD_NAME=0.8.${{ github.run_number }}
-      - name: Imza yukleme anahtari mi
+      # Gradle baska bir debug anahtari kullanabiliyor; AAB'yi yukleme anahtariyla burada imzala.
+      - name: AAB'yi yukleme anahtariyla imzala ve dogrula
         run: |
-          WANT=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}')
-          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | grep -q "$WANT"
+          set -euo pipefail
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          KEY="$HOME/.android/debug.keystore"
+          WANT=$(keytool -list -v -keystore "$KEY" -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}')
+          test -n "$WANT"
+          if keytool -list -v -keystore "$KEY" -storepass android -alias androiddebugkey | grep -q 'CN=Android Debug'; then
+            echo "HATA: UPLOAD_KEYSTORE_B64 bir debug anahtari; Play kabul etmez"; exit 1
+          fi
+          zip -q -d "$AAB" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
+          jarsigner -keystore "$KEY" -storepass android -keypass android "$AAB" androiddebugkey > /dev/null
+          GOT=$(keytool -printcert -jarfile "$AAB" | grep 'SHA256:' | awk '{print $2}')
+          echo "Beklenen: $WANT"
+          echo "Imzalayan: $GOT"
+          test "$GOT" = "$WANT"
       - uses: actions/upload-artifact@v4
         with:
           name: play-aab
