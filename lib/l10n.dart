@@ -364,6 +364,7 @@ const Map<String, String> _kEn = {
   'tek sefer': 'one-time',
   '1 ay kullanım': '1 month of use',
   '2 ay bedava': '2 months free',
+  '5 ay bedava': '5 months free',
   'Bir kez öde, hep kullan': 'Pay once, use forever',
   'Sınırsız oynatma listesi': 'Unlimited playlists',
   'Yapay zeka ile arama ve öneri': 'AI search and recommendations',

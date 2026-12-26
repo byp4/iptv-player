@@ -212,9 +212,9 @@ class PlanInfo {
 }
 
 const List<PlanInfo> kPlans = [
-  PlanInfo('monthly', 'Aylık', '₺49', '/ ay', '1 ay kullanım'),
-  PlanInfo('yearly', 'Yıllık', '₺399', '/ yıl', '2 ay bedava', 'EN POPÜLER'),
-  PlanInfo('lifetime', 'Sınırsız', '₺999', 'tek sefer', 'Tek seferlik ödeme',
+  PlanInfo('monthly', 'Aylık', '₺79', '/ ay', '1 ay kullanım'),
+  PlanInfo('yearly', 'Yıllık', '₺499', '/ yıl', '5 ay bedava', 'EN POPÜLER'),
+  PlanInfo('lifetime', 'Sınırsız', '₺1.299', 'tek sefer', 'Tek seferlik ödeme',
       'EN AVANTAJLI'),
 ];
 
