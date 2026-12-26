@@ -167,7 +167,9 @@ jobs:
           mkdir -p ~/.android
           echo "$KS" | base64 -d > ~/.android/debug.keystore
           # PLAY_CERT_SHA = Play Console'daki UYGULAMA imzalama sertifikasinin SHA-256'si (kucuk harf, iki noktasiz).
-          SHA=$(echo "$PLAY_SHA" | tr -d ':' | tr 'A-Z' 'a-z')
+          # Kopyalanan metindeki tum SHA-256 degerlerini al (SHA-1 ve diger yazilar atlanir).
+          SHA=$(echo "$PLAY_SHA" | tr -d ':' | tr 'A-Z' 'a-z' | grep -owE '[0-9a-f]{64}' | paste -sd, - || true)
+          if [ -z "$SHA" ]; then echo "HATA: PLAY_CERT_SHA icinde SHA-256 bulunamadi"; exit 1; fi
           echo "CERT_SHA=$SHA" >> "$GITHUB_ENV"
       - name: HDR icin seffaf Flutter yuzeyi (MainActivity)
         run: |
@@ -206,7 +208,9 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   // Dart'tan BAGIMSIZ ikinci imza kontrolu: farkliysa uygulama kapanir.
-                  if (!wantCert.startsWith("__") && certs() != listOf(wantCert)) {
+                  val mine = certs()
+                  val allowed = wantCert.split(",")
+                  if (!wantCert.startsWith("__") && (mine.isEmpty() || !allowed.containsAll(mine))) {
                       finishAffinity()
                       Process.killProcess(Process.myPid())
                   }
