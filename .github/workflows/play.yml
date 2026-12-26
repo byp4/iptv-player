@@ -157,6 +157,10 @@ jobs:
           # Play: eklentilerden gelebilecek kurulum iznini de kaldir.
           sed -i 's|<manifest |<manifest xmlns:tools="http://schemas.android.com/tools" |' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>\n    <application|' $M
+          # Play: eklentilerden (open_filex) gelen fotograf/video/ses izinlerini kaldir; uygulama kullanmiyor.
+          for P in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_VISUAL_USER_SELECTED READ_EXTERNAL_STORAGE; do
+            sed -i "s|<application|<uses-permission android:name=\"android.permission.$P\" tools:node=\"remove\"/>\n    <application|" $M
+          done
           cat $M
       - name: Play yukleme anahtari
         env:
