@@ -64,6 +64,15 @@ jobs:
           banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
           banner.save(bd + '/tv_banner.png')
           PY
+      - name: Gradle onbellegi
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', '.github/workflows/*.yml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: DiceBear avatarları (Thumbs ve Lorelei, CC0)
         run: |
           mkdir -p /tmp/dicebear

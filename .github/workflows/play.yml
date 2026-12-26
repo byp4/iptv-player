@@ -62,34 +62,6 @@ jobs:
           banner.paste(logo, ((640 - 340) // 2, (360 - 340) // 2))
           banner.save(bd + '/tv_banner.png')
           PY
-      - name: Gradle yedek indirme adresi (429 hatasina karsi)
-        run: |
-          mkdir -p "$HOME/.gradle/init.d"
-          cat > "$HOME/.gradle/init.d/mirror.gradle" <<'GRADLE'
-          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-          beforeSettings { settings ->
-              settings.pluginManagement.repositories {
-                  maven { url = mirror }
-                  google()
-                  gradlePluginPortal()
-              }
-              settings.dependencyResolutionManagement.repositories {
-                  maven { url = mirror }
-                  google()
-              }
-          }
-          allprojects {
-              buildscript.repositories {
-                  maven { url = mirror }
-                  google()
-              }
-              repositories {
-                  maven { url = mirror }
-                  google()
-              }
-          }
-          GRADLE
-
       - name: Gradle onbellegi
         uses: actions/cache@v4
         with:
