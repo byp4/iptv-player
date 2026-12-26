@@ -285,7 +285,9 @@ class LicenseState extends ChangeNotifier {
         await Future.delayed(const Duration(milliseconds: 300));
       }
     }
-    if (got == null || got.length != 1 || got.first != want) {
+    // CERT_SHA virgülle ayrılmış birden çok parmak izi olabilir (Play anahtar değişimi).
+    final allowed = want.split(',').toSet();
+    if (got == null || got.isEmpty || !got.every(allowed.contains)) {
       tampered = true;
     }
   }
