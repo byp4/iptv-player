@@ -715,11 +715,27 @@ class _PremiumScreenState extends State<PremiumScreen> {
   @override
   void dispose() {
     _auto?.cancel();
+    _resultTimer?.cancel();
     _leftSc.dispose();
     for (final n in _planFn.values) {
       n.dispose();
     }
     super.dispose();
+  }
+
+  // Aktivasyon sonucu, butonun yerinde birkaç saniye gösterilir.
+  bool _showResult = false;
+  Timer? _resultTimer;
+
+  Future<void> _checkActivation() async {
+    _resultTimer?.cancel();
+    if (_showResult) setState(() => _showResult = false);
+    await lic.refresh(manual: true);
+    if (!mounted || lic.message.isEmpty) return;
+    setState(() => _showResult = true);
+    _resultTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _showResult = false);
+    });
   }
 
   int _msgIdx = 0;
@@ -1124,37 +1140,54 @@ class _PremiumScreenState extends State<PremiumScreen> {
         ),
         const SizedBox(height: 10),
         _box(
-          border: _gold,
+          border: _showResult && lic.messageOk ? _green : _gold,
           glow: true,
           radius: 30,
           height: 60,
-          onTap: () => lic.refresh(manual: true),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (lic.checking)
-                const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2.5, color: _gold))
-              else
-                const Icon(Icons.sync, color: _gold, size: 28),
-              _divider(),
-              const Text('Aktivasyonu kontrol et',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            ],
-          ),
+          onTap: _checkActivation,
+          child: _showResult && !lic.checking
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                          lic.messageOk
+                              ? Icons.check_circle
+                              : Icons.info_outline,
+                          color: lic.messageOk ? _green : _gold,
+                          size: 26),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(lic.message,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: lic.messageOk ? 16 : 12,
+                                fontWeight: FontWeight.w700,
+                                color: lic.messageOk ? _green : Colors.white)),
+                      ),
+                    ],
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (lic.checking)
+                      const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: _gold))
+                    else
+                      const Icon(Icons.sync, color: _gold, size: 28),
+                    _divider(),
+                    const Text('Aktivasyonu kontrol et',
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w800)),
+                  ],
+                ),
         ),
-        // Yalnızca sorun/uyarı mesajı: başarı zaten yeşil kartta görünüyor.
-        if (lic.message.isNotEmpty && !lic.messageOk)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(lic.message,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: _gold)),
-          ),
         const SizedBox(height: 8),
         InkWell(
           onTap: _help,
