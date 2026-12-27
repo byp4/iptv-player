@@ -668,7 +668,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
   String _sel = 'yearly';
   Timer? _auto;
   final ScrollController _leftSc = ScrollController();
-  final ScrollController _rightSc = ScrollController();
   // Paket kartları için açık odak düğümleri: sol/sağ tuşları geometriye bırakılmadan
   // doğrudan komşu karta geçer (kumandayla paket seçilemiyordu).
   final Map<String, FocusNode> _planFn = {
@@ -703,15 +702,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
     return KeyEventResult.handled;
   }
 
-  // Kumandayla en üstteki öğeye gelince sayfayı da en başa kaydır:
-  // yoksa üstteki başlık/uyarı yarım görünür kalıyordu.
-  void _toTop(ScrollController c) {
-    if (c.hasClients && c.offset > 0) {
-      c.animateTo(0,
-          duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -726,7 +716,6 @@ class _PremiumScreenState extends State<PremiumScreen> {
   void dispose() {
     _auto?.cancel();
     _leftSc.dispose();
-    _rightSc.dispose();
     for (final n in _planFn.values) {
       n.dispose();
     }
@@ -884,6 +873,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
     }
   }
 
+  static const Color _gold = Color(0xFFFFC928);
+  static const Color _green = Color(0xFF22E04B);
+  static const Color _card = Color(0xFF12151C);
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -895,84 +888,40 @@ class _PremiumScreenState extends State<PremiumScreen> {
             child: ListenableBuilder(
               listenable: lic,
               builder: (context, _) => Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: Column(
-                  children: [
-                    _top(context),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: LayoutBuilder(builder: (context, box) {
-                        // Yatay telefon: ekran geniş ama kısa. Butonlar alta sabitlenmez,
-                        // paketlerin ve cihaz kimliğinin hemen altında durur. TV değişmez.
-                        if (box.maxWidth >= 560 && box.maxHeight < 420) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                  flex: 5,
-                                  child: SingleChildScrollView(
-                                      controller: _leftSc,
-                                      child: Focus(
-                                          canRequestFocus: false,
-                                          skipTraversal: true,
-                                          onKeyEvent: _leftKey,
-                                          child: _left(compact: true)))),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                  flex: 6,
-                                  child: SingleChildScrollView(
-                                      controller: _rightSc,
-                                      child: _right(compact: true))),
-                            ],
-                          );
-                        }
-                        if (box.maxWidth >= 700) {
-                          return Column(
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                        flex: 5,
-                                        child: SingleChildScrollView(
-                                            controller: _leftSc,
-                                            child: Focus(
-                                                canRequestFocus: false,
-                                                skipTraversal: true,
-                                                onKeyEvent: _leftKey,
-                                                child: _left(
-                                                    withActions: false)))),
-                                    const SizedBox(width: 22),
-                                    Expanded(
-                                        flex: 6,
-                                        child: SingleChildScrollView(
-                                            controller: _rightSc,
-                                            child: _right())),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              // Aktivasyon ve satın al butonlarının üstü aynı hizada.
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(flex: 5, child: _activation()),
-                                  const SizedBox(width: 22),
-                                  Expanded(flex: 6, child: _buyBtn()),
-                                ],
-                              ),
-                            ],
-                          );
-                        }
-                        return SingleChildScrollView(
-                          controller: _leftSc,
-                          child: Column(children: [_left(), const SizedBox(height: 16), _right(), const SizedBox(height: 8), _buyBtn()]),
-                        );
-                      }),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                // Sayfa sabit ölçüde çizilip ekrana göre ölçeklenir: telefonda da
+                // TV'de de kaydırmadan sığar.
+                child: LayoutBuilder(builder: (context, box) {
+                  final left = SizedBox(
+                      width: 390,
+                      child: Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: _leftKey,
+                          child: _leftCol(context)));
+                  final right =
+                      SizedBox(width: 390, child: _rightCol(context));
+                  if (box.maxWidth < box.maxHeight) {
+                    // Dikey ekran: iki sütun alt alta.
+                    return SingleChildScrollView(
+                      controller: _leftSc,
+                      child: Column(children: [
+                        FittedBox(fit: BoxFit.scaleDown, child: right),
+                        const SizedBox(height: 14),
+                        FittedBox(fit: BoxFit.scaleDown, child: left),
+                      ]),
+                    );
+                  }
+                  return SizedBox.expand(
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [left, const SizedBox(width: 24), right],
+                      ),
                     ),
-                  ],
-                ),
+                  );
+                }),
               ),
             ),
           ),
@@ -981,213 +930,245 @@ class _PremiumScreenState extends State<PremiumScreen> {
     );
   }
 
-  Widget _top(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-                colors: [Color(0xFFFFD86B), Color(0xFFC8921A)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight),
-          ),
-          child: const Center(
-              child: PremiumGem(size: 24, color: Color(0xFF2A220B))),
-        ),
-        const SizedBox(width: 12),
-        const Text('Premium',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-        if (lic.premium) ...[
-          const SizedBox(width: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2E9E5B),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.check_circle, size: 18, color: Colors.white),
-                const SizedBox(width: 6),
-                const Text('AKTİF',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-                const Text(' · ',
-                    style: TextStyle(fontSize: 14, color: Colors.white)),
-                Text(lic.planTitle,
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-              ],
-            ),
-          ),
-        ],
-        const Spacer(),
-        if (!widget.locked)
-          FocusIconBtn(icon: Icons.close, onTap: () => Navigator.pop(context)),
-      ],
-    );
-  }
+  // Odaklanınca beyaz çerçeve alan kart (kumanda ve dokunma).
+  Widget _box({
+    required Widget child,
+    required Color border,
+    VoidCallback? onTap,
+    VoidCallback? onFocus,
+    FocusNode? focusNode,
+    bool autofocus = false,
+    bool glow = false,
+    double radius = 18,
+    double? height,
+    List<Color> colors = const [_card, _card],
+  }) =>
+      _PBox(
+        border: border,
+        onTap: onTap,
+        onFocus: onFocus,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        glow: glow,
+        radius: radius,
+        height: height,
+        colors: colors,
+        child: child,
+      );
 
-  // ---- Sol sütun: durum, MAC, adımlar
-  Widget _left({bool withActions = true, bool compact = false}) {
+  Widget _divider() => Container(
+      width: 1,
+      height: 40,
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      color: Colors.white24);
+
+  // ---- Sol sütun: başlık, durum, cihaz kimliği, aktivasyon
+  Widget _leftCol(BuildContext context) {
     final Color c;
-    final IconData ic;
     final String t1;
-    String t2 = '';
+    final String t2;
     if (lic.premium) {
-      c = const Color(0xFF2E9E5B);
-      ic = Icons.verified;
+      c = _green;
       t1 = 'Premium aktif · ${lic.planTitle}';
       t2 = 'Bitiş: ${lic.untilLabel}';
     } else if (lic.trialActive) {
-      c = const Color(0xFFD4A82E);
-      ic = Icons.hourglass_bottom;
+      c = _gold;
       t1 = 'Deneme süresi: ${lic.trialDaysLeft} gün kaldı';
       t2 = 'Süre bitince devam etmek için Premium gerekir.';
     } else {
       c = const Color(0xFFE5484D);
-      ic = Icons.lock_outline;
       t1 = '$kTrialDays günlük deneme süren sona erdi';
       t2 = 'Uygulamayı kullanmaya devam etmek için Premium satın al.';
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(compact ? 10 : 14),
-          decoration: BoxDecoration(
-            color: c.withOpacity(0.14),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: c.withOpacity(0.6)),
-          ),
-          child: Row(
-            children: [
-              lic.premium
-                  ? PremiumGem(size: 28, color: c)
-                  : Icon(ic, color: c, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t1,
-                        style: TextStyle(
-                            fontSize: lic.premium ? 20 : 16,
-                            fontWeight: FontWeight.w800)),
-                    if (t2.isNotEmpty)
-                      Text(t2,
-                          style: const TextStyle(
-                              fontSize: 13, color: Colors.white70)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: compact ? 8 : 14),
-        FocusCard(
-          onFocus: () => _toTop(_leftSc),
-          onTap: () {
-            Clipboard.setData(ClipboardData(text: lic.mac));
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Cihaz kimliği kopyalandı')));
-          },
-          radius: 16,
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 8 : 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Cihaz kimliğin',
-                        style: TextStyle(fontSize: 12, color: Colors.white60)),
-                    const SizedBox(height: 2),
-                    Text(lic.mac.isEmpty ? '…' : lic.mac,
-                        style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.5,
-                            fontFamily: 'monospace')),
-                  ],
-                ),
-              ),
-              Icon(Icons.copy_rounded, color: kAccent),
-            ],
-          ),
-        ),
-        if (compact) ...[const SizedBox(height: 8), _activation()],
-        const SizedBox(height: 16),
-        const Text('Nasıl satın alınır?',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        _step(1, 'Cihaz kimliğini kopyala', 'Yukarıdaki kutuya dokunman yeterli.'),
-        _step(2, 'Paketini seç ve satın al',
-            'Sağdaki satın al butonuna dokun.'),
-        _step(3, 'Aktivasyon',
-            'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.'),
-        // Geniş ekranda bu bölüm satın al butonuyla aynı hizada, altta durur.
-        if (withActions && !compact) ...[const SizedBox(height: 8), _activation()],
-      ],
-    );
-  }
-
-  static const double _kActionH = 54;
-
-  Widget _activation() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: _kActionH,
-          child: FocusCard(
+          height: 56,
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _card,
+                  border: Border.all(color: _gold, width: 2),
+                ),
+                child: const Center(
+                    child: Icon(Icons.workspace_premium,
+                        color: _gold, size: 30)),
+              ),
+              const SizedBox(width: 10),
+              const Text('Premium',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+              if (lic.premium) ...[
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B4A1C),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: _green, width: 1.4),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_circle,
+                            size: 18, color: Colors.white),
+                        const SizedBox(width: 6),
+                        const Text('AKTİF',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white)),
+                        const Text(' · ',
+                            style:
+                                TextStyle(fontSize: 14, color: Colors.white)),
+                        Flexible(
+                          child: Text(lic.planTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _box(
+          border: c,
+          glow: true,
+          height: 100,
+          colors: [Color.lerp(_card, c, 0.22)!, Color.lerp(_card, c, 0.06)!],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                PremiumGem(size: 44, color: c),
+                _divider(),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t1,
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(t2,
+                          maxLines: 2,
+                          style: const TextStyle(
+                              fontSize: 14, color: Colors.white)),
+                    ],
+                  ),
+                ),
+                if (lic.premium)
+                  const Icon(Icons.check_circle_outline,
+                      color: _green, size: 32),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _box(
+          border: const Color(0x33FFFFFF),
+          height: 74,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: lic.mac));
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Cihaz kimliği kopyalandı')));
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              children: [
+                const Icon(Icons.desktop_windows_outlined, size: 30),
+                _divider(),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Cihaz kimliğin',
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.white60)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(lic.mac.isEmpty ? '…' : lic.mac,
+                            style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1,
+                                fontFamily: 'monospace')),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.copy_rounded, size: 24),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _box(
+          border: _gold,
+          glow: true,
+          radius: 30,
+          height: 60,
           onTap: () => lic.refresh(manual: true),
-          radius: 16,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (lic.checking)
                 const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.5, color: _gold))
               else
-                const Icon(Icons.refresh, size: 20),
-              const SizedBox(width: 10),
+                const Icon(Icons.sync, color: _gold, size: 28),
+              _divider(),
               const Text('Aktivasyonu kontrol et',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             ],
           ),
-          ),
         ),
-        if (lic.message.isNotEmpty)
+        // Yalnızca sorun/uyarı mesajı: başarı zaten yeşil kartta görünüyor.
+        if (lic.message.isNotEmpty && !lic.messageOk)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: _MsgBox(message: lic.message, ok: lic.messageOk),
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(lic.message,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: _gold)),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         InkWell(
-          onTap: _help, // QR kod, adres ve hazır mesaj
+          onTap: _help,
           borderRadius: BorderRadius.circular(8),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.support_agent, size: 18, color: Colors.white60),
+                const Icon(Icons.support_agent, size: 17, color: Colors.white60),
                 const SizedBox(width: 8),
                 Text('Yardım: $kContactText',
-                    style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.white60)),
               ],
             ),
           ),
@@ -1196,320 +1177,236 @@ class _PremiumScreenState extends State<PremiumScreen> {
     );
   }
 
-  Widget _step(int n, String title, String sub) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration:
-                BoxDecoration(color: kAccent, shape: BoxShape.circle),
-            child: Text('$n',
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: kOnAccent)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
-                Text(sub,
-                    style: const TextStyle(fontSize: 12, color: Colors.white60)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ---- Sağ sütun: paketler, avantajlar, satın al
-  Widget _right({bool compact = false}) {
+  // ---- Sağ sütun: kapat, paketler, satın al
+  Widget _rightCol(BuildContext context) {
     final p = _plan;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (!compact) ...const [
-          Text('Paketini seç',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          SizedBox(height: 8),
-        ],
+        SizedBox(
+          height: 56,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: widget.locked
+                ? null
+                : SizedBox(
+                    width: 52,
+                    child: _box(
+                      border: _gold,
+                      radius: 26,
+                      height: 52,
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: const Center(child: Icon(Icons.close, size: 26)),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
         Focus(
           canRequestFocus: false,
           skipTraversal: true,
           onKeyEvent: _planKey,
           child: Row(
-            // Kaydırılan alanda 'stretch' kartları sonsuz uzatıp altındaki
-            // Satın al butonunu ekran dışına itiyordu.
-            crossAxisAlignment: compact
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.stretch,
             children: [
               for (int i = 0; i < kPlans.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(child: _planTile(kPlans[i], compact: compact)),
+                if (i > 0) const SizedBox(width: 9),
+                Expanded(child: _plan3(kPlans[i])),
               ],
             ],
           ),
         ),
-        if (compact) ...[const SizedBox(height: 8), _buyBtn()],
-        const SizedBox(height: 16),
-        const Text('Premium ile neler kazanırsın?',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        for (int i = 0; i < kPerks.length; i += 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(child: _perk(kPerks[i])),
-                Expanded(
-                    child: i + 1 < kPerks.length
-                        ? _perk(kPerks[i + 1])
-                        : const SizedBox.shrink()),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  // Sabit "Satın al" butonu (kaydırmadan her zaman görünür).
-  Widget _buyBtn() {
-    final p = _plan;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: _kActionH,
-          child: FocusCard(
+        const SizedBox(height: 14),
+        _box(
+          border: const Color(0xFFFFE08A),
+          colors: const [Color(0xFFFFD86B), Color(0xFFC8921A)],
+          glow: true,
+          radius: 30,
+          height: 56,
           onTap: _buy,
-          radius: 16,
-          padding: EdgeInsets.zero,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
-              gradient: const LinearGradient(
-                  colors: [Color(0xFFFFD86B), Color(0xFFC8921A)]),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.shopping_cart_checkout,
-                    color: Color(0xFF2A220B)),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text('Satın al · ${p.title} · ${p.price}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Color(0xFF2A220B),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16)),
-                ),
-              ],
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.shopping_cart_checkout,
+                  color: Color(0xFF2A220B)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text('Satın al · ${p.title} · ${p.price}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Color(0xFF2A220B),
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800)),
+              ),
+            ],
           ),
         ),
-        ),
-        const SizedBox(height: 6),
-        const Text('Satın alma Google Play üzerinden yapılır.',
-            style: TextStyle(fontSize: 11, color: Colors.white54)),
-        const SizedBox(height: 6),
         if (kPlayBuild) ...[
-          FocusCard(
-            radius: 12,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            onTap: PlayBilling.restore,
-            child: const Text('Satın alımı geri yükle',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-          ),
           const SizedBox(height: 6),
+          Center(
+            child: TextButton(
+              onPressed: PlayBilling.restore,
+              child: const Text('Satın alımı geri yükle',
+                  style: TextStyle(fontSize: 12, color: Colors.white70)),
+            ),
+          ),
         ],
       ],
     );
   }
 
-  Widget _perk(PerkInfo k) {
-    return Row(
-      children: [
-        Icon(k.icon, size: 18, color: const Color(0xFFD4A82E)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(k.text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: Colors.white70)),
-        ),
-      ],
-    );
-  }
-
-  Widget _planTile(PlanInfo p, {bool compact = false}) {
+  Widget _plan3(PlanInfo p) {
     final on = p.id == _sel;
-    return FocusCard(
-      onTap: () => setState(() => _sel = p.id),
-      onFocus: () {
-        _toTop(_rightSc);
-        if (_sel != p.id) setState(() => _sel = p.id); // kumandada odak = seçim
-      },
-      autofocus: p.id == 'yearly',
-      focusNode: _planFn[p.id],
-      radius: 16,
-      padding: EdgeInsets.zero,
-      child: ListenableBuilder(
-        listenable: _planFn[p.id]!,
-        builder: (context, child) {
-          final f = _planFn[p.id]!.hasFocus;
-          return Container(
-            padding: EdgeInsets.fromLTRB(6, 6, 6, compact ? 6 : 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
-              color: on ? kAccent.withOpacity(0.22) : Colors.transparent,
-              border: Border.all(
-                  color: f ? Colors.white : (on ? kAccent : Colors.transparent),
-                  width: f ? 3 : 2),
-            ),
-            child: child,
-          );
-        },
-        child: Column(
-          children: [
-            SizedBox(
-              height: 18,
-              child: p.badge.isEmpty
-                  ? null
-                  : Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          color: const Color(0xFFD4A82E),
-                          borderRadius: BorderRadius.circular(9)),
-                      child: Text(p.badge,
+    final icon = p.id == 'monthly'
+        ? Icons.star_rounded
+        : (p.id == 'yearly' ? Icons.calendar_month : Icons.diamond_outlined);
+    final noteIcon = p.id == 'monthly'
+        ? Icons.person
+        : (p.id == 'yearly' ? Icons.card_giftcard : Icons.all_inclusive);
+    return SizedBox(
+      height: 232,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            top: 11,
+            child: _box(
+              border: on ? _gold : const Color(0x33FFFFFF),
+              glow: on,
+              radius: 16,
+              colors: on ? const [Color(0xFF2A2208), _card] : const [_card, _card],
+              focusNode: _planFn[p.id],
+              autofocus: p.id == 'yearly',
+              onFocus: () {
+                if (_sel != p.id) setState(() => _sel = p.id);
+              },
+              onTap: () => setState(() => _sel = p.id),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 16, 6, 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Icon(icon, color: _gold, size: 40),
+                    Text(p.title,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(p.price,
                           style: const TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF2A220B))),
+                              fontSize: 28, fontWeight: FontWeight.w900)),
                     ),
+                    Text(p.per, style: const TextStyle(fontSize: 13)),
+                    Container(height: 1, color: Colors.white24),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        children: [
+                          Icon(noteIcon, size: 16, color: _gold),
+                          const SizedBox(width: 5),
+                          Text(p.note,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: on ? _gold : Colors.white)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            SizedBox(height: compact ? 2 : 6),
-            Text(p.title,
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            SizedBox(height: compact ? 0 : 4),
-            Text(p.price,
-                style: TextStyle(
-                    fontSize: compact ? 20 : 24, fontWeight: FontWeight.w800)),
-            Text(p.per,
-                style: const TextStyle(fontSize: 12, color: Colors.white60)),
-            SizedBox(height: compact ? 2 : 6),
-            Text(p.note,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                style: const TextStyle(fontSize: 11, color: Colors.white54)),
-            if (!compact) ...[
-              const SizedBox(height: 6),
-              Icon(on ? Icons.check_circle : Icons.radio_button_unchecked,
-                  size: 20, color: on ? kAccent : Colors.white38),
-            ],
-          ],
-        ),
+          ),
+          if (p.badge.isNotEmpty)
+            Positioned(
+              top: 0,
+              left: 8,
+              right: 8,
+              child: IgnorePointer(
+                child: Container(
+                  height: 23,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: _gold, borderRadius: BorderRadius.circular(8)),
+                  child: Text(p.badge,
+                      maxLines: 1,
+                      style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF12151C))),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-
-// Aktivasyon sonucu kutusu: yeşil = Premium aktif, kırmızı = Premium bulunamadı,
-// sarı = sunucuya ulaşılamadı. Görünce ekranda belirsin diye kendiliğinden kaydırılır.
-class _MsgBox extends StatefulWidget {
-  final String message;
-  final bool ok;
-  const _MsgBox({required this.message, required this.ok});
+// Premium ekranı kartı: koyu/altın zemin, odakta beyaz çerçeve.
+class _PBox extends StatefulWidget {
+  final Widget child;
+  final Color border;
+  final List<Color> colors;
+  final VoidCallback? onTap, onFocus;
+  final FocusNode? focusNode;
+  final bool autofocus, glow;
+  final double radius;
+  final double? height;
+  const _PBox({
+    required this.child,
+    required this.border,
+    required this.colors,
+    required this.onTap,
+    required this.onFocus,
+    required this.focusNode,
+    required this.autofocus,
+    required this.glow,
+    required this.radius,
+    required this.height,
+  });
   @override
-  State<_MsgBox> createState() => _MsgBoxState();
+  State<_PBox> createState() => _PBoxState();
 }
 
-class _MsgBoxState extends State<_MsgBox> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        Scrollable.ensureVisible(context,
-            duration: const Duration(milliseconds: 250),
-            alignment: 0.6,
-            curve: Curves.easeOut);
-      } catch (_) {}
-    });
-  }
+class _PBoxState extends State<_PBox> {
+  bool _f = false;
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.message;
-    final Color border;
-    final Color fg;
-    final IconData ic;
-    String title = m;
-    String body = '';
-    if (widget.ok) {
-      border = const Color(0xFF2E9E5B);
-      fg = const Color(0xFF3DDC84);
-      ic = Icons.check_circle;
-    } else if (m.startsWith('Bu cihaz için aktif Premium bulunamadı')) {
-      border = const Color(0xFFE5484D);
-      fg = const Color(0xFFFF6B6F);
-      ic = Icons.cancel_rounded;
-      title = 'Premium bulunamadı';
-      body = 'Ödemeden sonra aktivasyon birkaç dakika sürebilir.';
-    } else {
-      border = const Color(0xFFD4A82E);
-      fg = const Color(0xFFFFD86B);
-      ic = Icons.wifi_off_rounded;
-    }
+    final r = BorderRadius.circular(widget.radius);
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      height: widget.height,
       decoration: BoxDecoration(
-        color: border.withOpacity(0.2),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border, width: 1.5),
+        borderRadius: r,
+        gradient: LinearGradient(
+            colors: widget.colors,
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter),
+        border: Border.all(
+            color: _f ? Colors.white : widget.border, width: _f ? 3 : 1.6),
+        boxShadow: widget.glow || _f
+            ? [
+                BoxShadow(
+                    color: widget.border.withOpacity(0.45), blurRadius: 14)
+              ]
+            : null,
       ),
-      child: Row(
-        children: [
-          Icon(ic, color: fg, size: 30),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800, color: fg)),
-                if (body.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(body,
-                        style: const TextStyle(
-                            fontSize: 13, color: Colors.white70)),
-                  ),
-              ],
-            ),
-          ),
-        ],
+      child: Material(
+        color: Colors.transparent,
+        child: widget.onTap == null
+            ? widget.child
+            : InkWell(
+                borderRadius: r,
+                focusNode: widget.focusNode,
+                autofocus: widget.autofocus,
+                focusColor: Colors.transparent,
+                onFocusChange: (v) {
+                  setState(() => _f = v);
+                  if (v) widget.onFocus?.call();
+                },
+                onTap: widget.onTap,
+                child: widget.child,
+              ),
       ),
     );
   }
