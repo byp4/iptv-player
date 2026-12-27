@@ -1545,7 +1545,10 @@ class EpgService {
           .send(http.Request('GET', Uri.parse(url))
             ..headers.addAll(panelHeaders(url)))
           .timeout(const Duration(seconds: 240)); // bazı paneller dosyayı istek anında üretir
-      if (res.statusCode != 200) return;
+      if (res.statusCode != 200) {
+        status = 'hata: sunucu ${res.statusCode}';
+        return;
+      }
       final sink = tmp.openWrite();
       var total = 0;
       status = 'indiriliyor…';
@@ -1621,9 +1624,17 @@ class EpgService {
       _check();
       if (!AppDb.ok) return;
       final manual = manualUrl;
-      final url = manual.isNotEmpty
+      var url = manual.isNotEmpty
           ? manual
           : _autoXmltvUrl(Channel('', '', null, '', Kind.live));
+      // Liste adresinden çıkmıyorsa (düz M3U linki), liste okununca kanal
+      // adreslerinden çıkarılır (warmUp ile aynı yöntem).
+      if (url == null) {
+        for (final c in app.channels.take(60)) {
+          url = _autoXmltvUrl(c);
+          if (url != null) break;
+        }
+      }
       if (url == null) return;
       status = 'liste yüklenirken indiriliyor…';
       await _ensureXmltv(url);
