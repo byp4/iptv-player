@@ -210,7 +210,8 @@ class LoadingView extends StatelessWidget {
                             fontWeight: FontWeight.w500)),
                   ),
                   if (chipText.isNotEmpty)
-                    Flexible(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
                       child: Container(
                         margin: const EdgeInsets.only(left: 12),
                         padding: const EdgeInsets.symmetric(
@@ -357,7 +358,8 @@ class LoadingView extends StatelessWidget {
                                                         FontWeight.w500)),
                                           ),
                                           if (chipText.isNotEmpty)
-                                            Flexible(
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(maxWidth: 280),
                                               child: Container(
                                                 margin: const EdgeInsets.only(
                                                     left: 12),
