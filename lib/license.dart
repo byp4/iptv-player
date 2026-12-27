@@ -1248,7 +1248,11 @@ class _PremiumScreenState extends State<PremiumScreen> {
           skipTraversal: true,
           onKeyEvent: _planKey,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            // Kaydırılan alanda 'stretch' kartları sonsuz uzatıp altındaki
+            // Satın al butonunu ekran dışına itiyordu.
+            crossAxisAlignment: compact
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.stretch,
             children: [
               for (int i = 0; i < kPlans.length; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
