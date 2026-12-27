@@ -269,13 +269,15 @@ class _LegalGateState extends State<LegalGate> {
               final wide = c.maxWidth >= 720;
               final maxW = c.maxWidth > 1100 ? 1100.0 : c.maxWidth;
               final w = maxW - 56;
+              // Yatay telefon (kısa ekran): kartlar alçalır, altta ve üstte boşluk kalır.
+              final short = c.maxHeight < 440;
               final Widget body = wide
                   ? Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         header,
-                        const SizedBox(height: 26),
+                        SizedBox(height: short ? 12 : 26),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -284,7 +286,7 @@ class _LegalGateState extends State<LegalGate> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: docs(64, 7.5),
+                                children: docs(short ? 54 : 64, short ? 7 : 7.5),
                               ),
                             ),
                             const SizedBox(width: 30),
@@ -294,11 +296,11 @@ class _LegalGateState extends State<LegalGate> {
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  checks(84, 8),
-                                  const SizedBox(height: 12),
-                                  accept(76),
-                                  const SizedBox(height: 10),
-                                  decline(76),
+                                  checks(short ? 70 : 84, 8),
+                                  SizedBox(height: short ? 9 : 12),
+                                  accept(short ? 60 : 76),
+                                  SizedBox(height: short ? 7 : 10),
+                                  decline(short ? 60 : 76),
                                 ],
                               ),
                             ),
@@ -326,9 +328,12 @@ class _LegalGateState extends State<LegalGate> {
                       ],
                     );
               return Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: SizedBox(width: w, child: body),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: short ? 14 : 0),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(width: w, child: body),
+                  ),
                 ),
               );
             }),
