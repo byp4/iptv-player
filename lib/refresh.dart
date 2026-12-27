@@ -62,7 +62,7 @@ class LoadingView extends StatelessWidget {
         ),
       );
 
-  Widget _card(Kind k) {
+  Widget _card(Kind k, {bool compact = false}) {
     final st = app.stage[k] ?? 'wait';
     final run = st == 'run';
     final done = st == 'done';
@@ -97,9 +97,11 @@ class LoadingView extends StatelessWidget {
     final double? barValue = done ? 1.0 : (run ? frac : 0.0);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(12, 10, 12, 10)
+          : const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(compact ? 14 : 22),
         border: Border.all(
             color: run ? c.withOpacity(0.55) : const Color(0x22FFFFFF)),
         gradient: const LinearGradient(
@@ -111,7 +113,34 @@ class LoadingView extends StatelessWidget {
             ? [BoxShadow(color: c.withOpacity(0.18), blurRadius: 22)]
             : null,
       ),
-      child: Column(
+      child: compact
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Icon(_iconOf(k), color: c, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(kindName(k),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
+                const SizedBox(height: 4),
+                // Bitince durum yerine sayı gösterilir.
+                Text(done ? '✓ $countText' : status,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13, color: wait ? Colors.white38 : c)),
+                const SizedBox(height: 8),
+                _smallBar(barValue, c),
+              ],
+            )
+          : Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
@@ -162,6 +191,101 @@ class LoadingView extends StatelessWidget {
     );
   }
 
+  // Yatay telefon: her şey kaydırmadan tek ekranda.
+  Widget _phoneLandscape(int pct, String chipText) => SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [
+                  const Expanded(
+                    child: Text('Oynatma listesi ekleniyor…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 18,
+                            color: Color(0xFFD4D0F5),
+                            fontWeight: FontWeight.w500)),
+                  ),
+                  if (chipText.isNotEmpty)
+                    Flexible(
+                      child: Container(
+                        margin: const EdgeInsets.only(left: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0x33FFFFFF)),
+                        ),
+                        child: Text(chipText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, color: Colors.white70)),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(child: _card(Kind.live, compact: true)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _card(Kind.series, compact: true)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _card(Kind.movie, compact: true)),
+                ]),
+                const SizedBox(height: 16),
+                Row(children: [
+                  Expanded(
+                    child: Text(tr(app.progressLabel),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, color: Colors.white54)),
+                  ),
+                  Text('$pct%',
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.white54)),
+                ]),
+                const SizedBox(height: 6),
+                _mainBar(app.progress),
+                const SizedBox(height: 16),
+                Row(children: [
+                  const Expanded(
+                    child: Text(
+                        'Program rehberi (EPG) hazırlanıyor, birkaç dakika sürebilir. En fazla 8 dakika beklenir.',
+                        style: TextStyle(
+                            fontSize: 12, height: 1.4, color: Colors.white38)),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: 140,
+                    child: FocusCard(
+                      autofocus: true,
+                      radius: 30,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      onTap: app.cancelLoad,
+                      child: const Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.arrow_back,
+                                size: 20, color: Colors.white70),
+                            SizedBox(width: 8),
+                            Text('İptal', style: TextStyle(fontSize: 16)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -198,6 +322,12 @@ class LoadingView extends StatelessWidget {
                     ),
                   ),
                 ),
+                // TV'nin kısa kenarı 540 civarı; 500 altı yatay ekran = telefon.
+                if (MediaQuery.sizeOf(context).shortestSide < 500 &&
+                    MediaQuery.sizeOf(context).width >
+                        MediaQuery.sizeOf(context).height)
+                  _phoneLandscape(pct, chipText)
+                else
                 SafeArea(
                   child: Center(
                     child: ConstrainedBox(
