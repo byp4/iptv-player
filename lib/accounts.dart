@@ -340,16 +340,21 @@ class _AccountEditPageState extends State<AccountEditPage> {
   }
 
   Widget _field(TextEditingController c, String label,
-      {bool obscure = false, TextInputType? type}) {
+      {required IconData icon, bool obscure = false, TextInputType? type}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 8),
       child: TextField(
         controller: c,
         obscureText: obscure,
         keyboardType: type,
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+          prefixIcon: Icon(icon, size: 20),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 52, minHeight: 38),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
     );
@@ -360,13 +365,17 @@ class _AccountEditPageState extends State<AccountEditPage> {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: transparentBar(
-            widget.edit == null ? 'Oynatma listesi ekle' : 'Oynatma listesini düzenle'),
-        body: Center(
+        // Başlık çubuğu yok: form en üstten başlar, geri oku sol üstte durur.
+        body: SafeArea(
+          child: Stack(children: [
+          Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 560),
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              // Dar (dikey) ekranda geri okuna yer bırak.
+              padding: EdgeInsets.fromLTRB(16,
+                  MediaQuery.sizeOf(context).width < 672 ? 52 : 10, 16, 10),
               children: [
                 if (widget.edit == null) ...[
                   FocusCard(
@@ -374,7 +383,9 @@ class _AccountEditPageState extends State<AccountEditPage> {
                         context,
                         MaterialPageRoute(
                             builder: (_) => const QrUploadPage())),
-                    radius: 18,
+                    radius: 14,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8),
                     child: Row(
                       children: [
                         Icon(Icons.qr_code_2, size: 36, color: kAccent),
@@ -398,9 +409,13 @@ class _AccountEditPageState extends State<AccountEditPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 10),
                 ],
                 SegmentedButton<String>(
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity(vertical: -2),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   segments: const [
                     ButtonSegment(value: 'm3u', label: Text('M3U')),
                     ButtonSegment(value: 'xtream', label: Text('Xtream')),
@@ -409,20 +424,21 @@ class _AccountEditPageState extends State<AccountEditPage> {
                   selected: {_type},
                   onSelectionChanged: (s) => setState(() => _type = s.first),
                 ),
-                const SizedBox(height: 16),
-                _field(_name, 'Hesap adı (isteğe bağlı)'),
+                const SizedBox(height: 10),
+                _field(_name, 'Hesap adı (isteğe bağlı)',
+                    icon: Icons.account_circle_outlined),
                 if (_type == 'm3u')
                   _field(_url, 'M3U liste adresi (URL)',
-                      type: TextInputType.url)
+                      icon: Icons.link, type: TextInputType.url)
                 else if (_type == 'xtream') ...[
                   _field(_server, 'Sunucu (ör. http://ornek.com:8080)',
-                      type: TextInputType.url),
-                  _field(_user, 'Kullanıcı adı'),
-                  _field(_pass, 'Şifre', obscure: true),
+                      icon: Icons.dns_outlined, type: TextInputType.url),
+                  _field(_user, 'Kullanıcı adı', icon: Icons.person_outline),
+                  _field(_pass, 'Şifre', icon: Icons.lock_outline, obscure: true),
                 ] else ...[
                   _field(_portal, 'Portal adresi (ör. http://ornek.com/c/)',
-                      type: TextInputType.url),
-                  _field(_mac, 'MAC adresi'),
+                      icon: Icons.link, type: TextInputType.url),
+                  _field(_mac, 'MAC adresi', icon: Icons.memory),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -447,8 +463,9 @@ class _AccountEditPageState extends State<AccountEditPage> {
                   ),
                 if (widget.edit == null)
                   Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
                       color: const Color(0x14FFFFFF),
                       borderRadius: BorderRadius.circular(12),
@@ -462,20 +479,24 @@ class _AccountEditPageState extends State<AccountEditPage> {
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
-                            'Liste eklenirken program rehberi (EPG) de indirilir. Liste büyükse bu işlem birkaç dakika sürebilir; lütfen bekle. En fazla 8 dakika beklenir. Bu süre dolarsa liste açılır, ancak rehber arka planda işlenmeye devam edebilir ve bazı programlar biraz geç görünebilir.',
+                            'Liste eklenirken program rehberi (EPG) de indirilir. Liste büyükse bu işlem birkaç dakika sürebilir; lütfen bekle.',
                             style: TextStyle(
-                                color: Colors.white60, fontSize: 13, height: 1.4),
+                                color: Colors.white60, fontSize: 12.5, height: 1.3),
                           ),
                         ),
                       ],
                     ),
                   ),
-                FilledButton(
+                FilledButton.icon(
                     onPressed: _busy ? null : _save,
-                    child: const Text('Kaydet')),
+                    icon: const Icon(Icons.save, size: 20),
+                    label: const Text('Kaydet')),
               ],
             ),
           ),
+          ),
+          const Positioned(top: 4, left: 8, child: BackButton()),
+          ]),
         ),
       ),
     );
