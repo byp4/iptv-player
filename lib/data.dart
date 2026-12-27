@@ -1383,8 +1383,22 @@ class AppState extends ChangeNotifier {
   }
 
   void cancelLoad() {
+    final added = _pendingNew;
+    _pendingNew = null;
     _token++;
     loading = false;
+    if (added != null) {
+      // Yeni liste iptal edildi: kaydı sil, önceki listeye dön.
+      activeId = accounts.any((x) => x.id == _pendingPrevId)
+          ? _pendingPrevId
+          : null;
+      channels = [];
+      favorites = {};
+      myMovies = [];
+      mySeries = [];
+      _invalidate();
+      remove(added); // önceki liste varsa önbellekten geri açılır
+    }
     notifyListeners();
   }
 
@@ -1863,6 +1877,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // Eklenmekte olan YENİ liste ve ondan önce açık olan liste (iptal için).
+  Account? _pendingNew;
+  String? _pendingPrevId;
+
   Future<void> addOrUpdate(Account a) async {
     final i = allAccounts.indexWhere((x) => x.id == a.id);
     if (a.profileId.isEmpty) {
@@ -1872,12 +1890,15 @@ class AppState extends ChangeNotifier {
       allAccounts[i] = a;
     } else {
       allAccounts.add(a);
+      _pendingNew = a;
+      _pendingPrevId = activeId;
     }
     activeId = a.id;
     channels = [];
     _invalidate();
     await _save();
     await load();
+    if (identical(_pendingNew, a)) _pendingNew = null;
   }
 
   Future<void> switchTo(Account a) async {
