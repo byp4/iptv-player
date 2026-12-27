@@ -279,6 +279,18 @@ Future<List<int>> epgImportFile(List<Object> args) async {
       chRows.add(
           [gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
       bump();
+      // Bazı panellerde programlar "KANAL.D.HD.tr" gibi ikinci bir kimlikte durur:
+      // kimlikten de ad türetilir ("KANAL D HD"), dolu olan kimlik okurken seçilir.
+      final im = RegExp(r'^(.+)\.[A-Za-z]{2}$').firstMatch(id);
+      if (im != null) {
+        final alias = _epgKey(im.group(1)!.replaceAll(RegExp(r'[._]+'), ' '), id);
+        final ab = alias.indexOf('|');
+        if (alias != key && ab < alias.length - 1) {
+          chRows.add(
+              [gen, id, alias, alias.substring(0, ab), alias.substring(ab + 1)]);
+          bump();
+        }
+      }
     }
 
     try {
@@ -518,6 +530,7 @@ class EpgService {
     _gen = 0;
     _loading = null;
     _badHosts.clear();
+    _hostFails.clear();
     _xtIds = null;
     _xtIdsFor = null;
     _xtIdsLoading = null;
@@ -565,6 +578,7 @@ class EpgService {
 
   static void reset() {
     _badHosts.clear();
+    _hostFails.clear();
     _cache.clear();
     _cacheAt.clear();
     _xmltvUrl = null; // sonraki istekte veritabanından yeniden bağlanır (indirme yok)
@@ -883,11 +897,24 @@ class EpgService {
                 ['name', gen, _from, n, cc, isEn ? 'en' : 'tr']))
             .length;
       }
+      var short = 'adres uygun değil';
+      final m = _xtUrl.firstMatch(c.url);
+      if (m != null) {
+        try {
+          final l = await _xtreamRaw(m.group(1)!, Uri.decodeComponent(m.group(2)!),
+              Uri.decodeComponent(m.group(3)!), m.group(4)!,
+              strict: true);
+          short = '${l.length} kayıt';
+        } catch (e) {
+          short = 'hata ${e.runtimeType}';
+        }
+        if (_badHosts.contains(m.group(1)!)) short += ' (sunucu engelli)';
+      }
       final shown = await forChannel(c);
       final names = db.select(
           'SELECT ckey FROM epg_chan WHERE gen = ? AND nname LIKE ? LIMIT 4',
           [gen, '%$n%']).map((r) => r['ckey']).join(', ');
-      return 'benzer adlar: $names\ntanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
+      return 'kısa EPG: $short\nbenzer adlar: $names\ntanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
           ' • kayıt: ${gen != 0 ? 'var' : 'yok'} • eşleşen kanal: ${ids.length}'
           ' • program: $total (şu an $current) • okuyucu: $reader • ekrana giden: ${shown.length}';
     } catch (e) {
@@ -1185,9 +1212,11 @@ class EpgService {
     final base = '${u.scheme}://${u.host}${u.hasPort ? ':${u.port}' : ''}';
     if (_badHosts.contains(base)) return null;
     try {
-      return await _xtreamRaw(base, user, pass, id, strict: true);
+      final r2 = await _xtreamRaw(base, user, pass, id, strict: true);
+      _hostFails.remove(base);
+      return r2;
     } catch (err) {
-      if (err is _NotXtream || err is FormatException) _badHosts.add(base);
+      if (err is _NotXtream || err is FormatException) _hostFail(base);
       return null;
     }
   }
@@ -1195,6 +1224,13 @@ class EpgService {
   static final RegExp _xtUrl = RegExp(
       r'^(https?://[^/]+)/(?:live/|movie/|series/)?([^/]+)/([^/]+)/(\d+)(?:\.\w+)?(?:\?.*)?$');
   static final Set<String> _badHosts = {};
+  // Tek bozuk yanıt (ör. yoğunlukta HTML sayfası) kısa EPG'yi tamamen kapatmasın.
+  static final Map<String, int> _hostFails = {};
+  static void _hostFail(String h) {
+    final n = (_hostFails[h] ?? 0) + 1;
+    _hostFails[h] = n;
+    if (n >= 8) _badHosts.add(h);
+  }
 
   // null = bu adres Xtream tarzı değil / sunucu Xtream API'si vermiyor.
   static Future<List<Programme>?> _xtreamFromUrl(Channel c) async {
@@ -1203,12 +1239,14 @@ class EpgService {
     final host = m.group(1)!;
     if (_badHosts.contains(host)) return null;
     try {
-      return await _xtreamRaw(host, Uri.decodeComponent(m.group(2)!),
+      final r = await _xtreamRaw(host, Uri.decodeComponent(m.group(2)!),
           Uri.decodeComponent(m.group(3)!), m.group(4)!,
           strict: true);
+      _hostFails.remove(host);
+      return r;
     } catch (err) {
       // Zaman aşımı / ağ hatası geçici: ana makineyi kalıcı kara listeye alma.
-      if (err is _NotXtream || err is FormatException) _badHosts.add(host);
+      if (err is _NotXtream || err is FormatException) _hostFail(host);
       return null;
     }
   }
@@ -1544,6 +1582,7 @@ class EpgService {
   static Future<void> _loadXmltv(String url) async {
     // Eski kopya varsa hemen o kullanılır; eşiği geçtiyse yenisi arkada hazırlanır.
     if (_attach(url)) {
+      status = 'hazır (kayıtlı rehber)';
       if (DateTime.now().difference(_xmltvAt!).inHours >= _autoStaleHours) {
         _refreshLater(url);
       }
@@ -1559,8 +1598,14 @@ class EpgService {
       return;
     }
     // Elle adres verilmediyse ve hazır rehber yetiyorsa ikinci bir kopya indirilmez.
-    if (url != manualUrl && _coveredByShared() != false) return;
-    if (_interrupted(const Duration(minutes: 30))) return;
+    if (url != manualUrl && _coveredByShared() != false) {
+      status = 'başka listenin rehberi kullanılıyor';
+      return;
+    }
+    if (_interrupted(const Duration(minutes: 30))) {
+      status = 'yarım kalan indirme var, 30 dk içinde yeniden denenmez';
+      return;
+    }
     await _downloadXmltv(url);
   }
 
