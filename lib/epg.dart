@@ -837,9 +837,55 @@ class EpgService {
     } catch (e) {
       return 'EPG yenilenemedi: $e';
     }
+    // Tanı: indirilen rehber bir kanala bağlanabiliyor mu? (EPG durumu kartında görünür)
+    status = '$status\n${await _diag(url)}';
     return status.startsWith('hata')
         ? 'EPG yenilenemedi: $status'
         : 'EPG yenilendi';
+  }
+
+  // Geçici tanı: zincirin hangi halkasında veri kaybolduğunu gösterir (şifre yazılmaz).
+  static Future<String> _diag(String downloaded) async {
+    try {
+      final live = app.channels.where((c) => c.kind == Kind.live);
+      if (live.isEmpty) return 'tanı: canlı kanal yok';
+      final c = live.firstWhere((x) => normName(x.name) == 'trt1',
+          orElse: () => live.first);
+      final db = AppDb.db;
+      if (db == null) return 'tanı: veritabanı kapalı';
+      final url = manualUrl.isNotEmpty ? manualUrl : _autoXmltvUrl(c);
+      final src = url == null
+          ? const <dynamic>[]
+          : db.select('SELECT gen FROM epg_src WHERE src = ?', [_srcOf(url)]).toList();
+      final gen = src.isEmpty ? 0 : (src.first['gen'] as num).toInt();
+      final n = normName(c.name);
+      final cc = epgCcOfChannel(c);
+      final ids = db.select(
+          'SELECT cid FROM epg_chan WHERE gen = ? AND ckey IN (?, ?)',
+          [gen, '$cc|$n', '|$n']).toList();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      var total = 0, current = 0;
+      for (final r in ids) {
+        final q = db.select(
+            'SELECT COUNT(*) AS t, SUM(st <= ? AND en > ?) AS s '
+            'FROM epg_prog WHERE gen = ? AND cid = ?',
+            [now, now, gen, r['cid']]).first;
+        total += (q['t'] as num?)?.toInt() ?? 0;
+        current += (q['s'] as num?)?.toInt() ?? 0;
+      }
+      var reader = 0;
+      if (gen != 0) {
+        reader = (await _EpgReader.run(
+                ['name', gen, _from, n, cc, isEn ? 'en' : 'tr']))
+            .length;
+      }
+      final shown = await forChannel(c);
+      return 'tanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
+          ' • kayıt: ${gen != 0 ? 'var' : 'yok'} • eşleşen kanal: ${ids.length}'
+          ' • program: $total (şu an $current) • okuyucu: $reader • ekrana giden: ${shown.length}';
+    } catch (e) {
+      return 'tanı hatası: ${e.runtimeType}';
+    }
   }
 
   static bool headless = false; // WorkManager isolate'ında çalışıyor
