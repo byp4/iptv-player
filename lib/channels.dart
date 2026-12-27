@@ -109,7 +109,7 @@ class _SearchPageState extends State<SearchPage> {
                       style: TextStyle(color: Colors.white54)));
             }
             final l = app.channels
-                .where((c) => foldedName(c).contains(_q))
+                .where((c) => !app.groupHidden(c) && foldedName(c).contains(_q))
                 .take(300)
                 .toList();
             if (l.isEmpty) {

@@ -752,6 +752,13 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
       widget.kind == null ? app.locked : app.hiddenOf(widget.kind!));
   late final List<String> _groups = _loadGroups();
 
+  @override
+  void initState() {
+    super.initState();
+    final k = widget.kind;
+    if (k != null) _sel.addAll(_groups.where((g) => app.categoryHidden(k, g)));
+  }
+
   // Kumanda: SOL tuş = en alta, SAĞ tuş = en üste atla (uzun liste için hızlı gezinme)
   final ScrollController _scroll = ScrollController();
   final Map<int, FocusNode> _nodes = {};

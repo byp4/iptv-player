@@ -703,6 +703,9 @@ const _scopedKeys = [
   'hid_live_',
   'hid_movie_',
   'hid_series_',
+  'hidp_live_',
+  'hidp_movie_',
+  'hidp_series_',
   'lock_',
   'rec_',
   'my_movie_',
@@ -730,6 +733,9 @@ class AppState extends ChangeNotifier {
   Set<String> hiddenLive = {};
   Set<String> hiddenMovie = {};
   Set<String> hiddenSeries = {};
+  // Tamamı gizlenen ülke/dil önekleri ("DE" gibi). Listeye sonradan eklenen
+  // aynı önekli kategoriler de otomatik gizlenir.
+  Map<Kind, Set<String>> hiddenPrefix = {};
   Set<String> locked = {};
   final Set<String> unlocked = {};
   List<String> recent = [];
@@ -923,10 +929,22 @@ class AppState extends ChangeNotifier {
       r'(\bxxx\b|\badult|\bporn|\berotik|\berotic|\bsex|\byeti[şs]kin|18\+|\+18|\b18\s*plus)',
       caseSensitive: false);
 
+  static final RegExp _prefixRe = RegExp(
+      r'^\s*[\[\|(┃▎]?\s*([A-ZÇĞİÖŞÜ]{2,4})\s*[\]\)/|:\-–—•★✦►▶▎▏┃]');
+
+  static String? prefixOf(String group) => _prefixRe.firstMatch(group)?.group(1);
+
+  /// Kategori adı bu türde gizli mi (tek tek seçilmiş ya da öneki tamamen gizli).
+  bool categoryHidden(Kind k, String g) {
+    if (hiddenOf(k).contains(g)) return true;
+    final px = prefixOf(g);
+    return px != null && (hiddenPrefix[k]?.contains(px) ?? false);
+  }
+
   bool groupHidden(Channel c) {
     final g = groupOf(c);
     if (isKids && _adultRe.hasMatch('$g ${c.name}')) return true;
-    if (hiddenOf(c.kind).contains(g)) return true;
+    if (categoryHidden(c.kind, g)) return true;
     return b('hide_global') && g.toLowerCase().contains('global');
   }
 
@@ -1220,6 +1238,7 @@ class AppState extends ChangeNotifier {
     hiddenLive = {};
     hiddenMovie = {};
     hiddenSeries = {};
+    hiddenPrefix = {};
     locked = {};
     recent = [];
     watchProgress = [];
@@ -1281,6 +1300,7 @@ class AppState extends ChangeNotifier {
     hiddenLive = {};
     hiddenMovie = {};
     hiddenSeries = {};
+    hiddenPrefix = {};
     locked = {};
     recent = [];
     watchProgress = [];
@@ -1391,6 +1411,10 @@ class AppState extends ChangeNotifier {
     hiddenLive = (p.getStringList('hid_live_$sc') ?? []).toSet();
     hiddenMovie = (p.getStringList('hid_movie_$sc') ?? []).toSet();
     hiddenSeries = (p.getStringList('hid_series_$sc') ?? []).toSet();
+    hiddenPrefix = {
+      for (final k in Kind.values)
+        k: (p.getStringList('hidp_${k.name}_$sc') ?? []).toSet()
+    };
     locked = (p.getStringList('lock_$sc') ?? []).toSet();
     recent = p.getStringList('rec_$sc') ?? [];
     watchProgress = [];
@@ -1868,9 +1892,23 @@ class AppState extends ChangeNotifier {
     hiddenOf(k)
       ..clear()
       ..addAll(v);
+    // Bir önekin listedeki TÜM kategorileri (en az 2) gizlendiyse öneki de hatırla.
+    final byPrefix = <String, Set<String>>{};
+    for (final c in channels) {
+      if (c.kind != k) continue;
+      final g = groupOf(c);
+      final px = prefixOf(g);
+      if (px != null) (byPrefix[px] ??= <String>{}).add(g);
+    }
+    final px = {
+      for (final e in byPrefix.entries)
+        if (e.value.length >= 2 && e.value.every(v.contains)) e.key
+    };
+    hiddenPrefix[k] = px;
     _invalidate();
     notifyListeners();
     await _saveList('hid_${k.name}_${_sc(a)}', v);
+    await _saveList('hidp_${k.name}_${_sc(a)}', px);
   }
 
   Future<void> setLocked(Set<String> v) async {
@@ -1957,8 +1995,8 @@ class AppState extends ChangeNotifier {
         for (final e in watchProgress)
           if (e['k'] == k.index &&
               resumeOf('${e['u']}') != null &&
-              !hiddenOf(k).contains(
-                  '${e['g'] ?? ''}'.isEmpty ? 'Diğer' : '${e['g']}'))
+              !categoryHidden(
+                  k, '${e['g'] ?? ''}'.isEmpty ? 'Diğer' : '${e['g']}'))
             Channel('${e['n']}', '${e['u']}', e['l'] as String?,
                 '${e['g'] ?? ''}', k)
       ].take(5).toList();

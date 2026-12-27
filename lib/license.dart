@@ -902,6 +902,30 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     const SizedBox(height: 8),
                     Expanded(
                       child: LayoutBuilder(builder: (context, box) {
+                        // Yatay telefon: ekran geniş ama kısa. Butonlar alta sabitlenmez,
+                        // paketlerin ve cihaz kimliğinin hemen altında durur. TV değişmez.
+                        if (box.maxWidth >= 560 && box.maxHeight < 420) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  flex: 5,
+                                  child: SingleChildScrollView(
+                                      controller: _leftSc,
+                                      child: Focus(
+                                          canRequestFocus: false,
+                                          skipTraversal: true,
+                                          onKeyEvent: _leftKey,
+                                          child: _left(compact: true)))),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                  flex: 6,
+                                  child: SingleChildScrollView(
+                                      controller: _rightSc,
+                                      child: _right(compact: true))),
+                            ],
+                          );
+                        }
                         if (box.maxWidth >= 700) {
                           return Column(
                             children: [
@@ -1013,7 +1037,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 
   // ---- Sol sütun: durum, MAC, adımlar
-  Widget _left({bool withActions = true}) {
+  Widget _left({bool withActions = true, bool compact = false}) {
     final Color c;
     final IconData ic;
     final String t1;
@@ -1039,7 +1063,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
       children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(compact ? 10 : 14),
           decoration: BoxDecoration(
             color: c.withOpacity(0.14),
             borderRadius: BorderRadius.circular(16),
@@ -1069,7 +1093,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: compact ? 8 : 14),
         FocusCard(
           onFocus: () => _toTop(_leftSc),
           onTap: () {
@@ -1078,7 +1102,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 const SnackBar(content: Text('Cihaz kimliği kopyalandı')));
           },
           radius: 16,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 8 : 12),
           child: Row(
             children: [
               Expanded(
@@ -1101,6 +1125,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
             ],
           ),
         ),
+        if (compact) ...[const SizedBox(height: 8), _activation()],
         const SizedBox(height: 16),
         const Text('Nasıl satın alınır?',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1111,7 +1136,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
         _step(3, 'Aktivasyon',
             'Ödemeden sonra Premium bu cihaz kimliğine tanımlanır. Aşağıdan kontrol et.'),
         // Geniş ekranda bu bölüm satın al butonuyla aynı hizada, altta durur.
-        if (withActions) ...[const SizedBox(height: 8), _activation()],
+        if (withActions && !compact) ...[const SizedBox(height: 8), _activation()],
       ],
     );
   }
@@ -1208,14 +1233,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 
   // ---- Sağ sütun: paketler, avantajlar, satın al
-  Widget _right() {
+  Widget _right({bool compact = false}) {
     final p = _plan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Paketini seç',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
+        if (!compact) ...const [
+          Text('Paketini seç',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          SizedBox(height: 8),
+        ],
         Focus(
           canRequestFocus: false,
           skipTraversal: true,
@@ -1225,11 +1252,12 @@ class _PremiumScreenState extends State<PremiumScreen> {
             children: [
               for (int i = 0; i < kPlans.length; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
-                Expanded(child: _planTile(kPlans[i])),
+                Expanded(child: _planTile(kPlans[i], compact: compact)),
               ],
             ],
           ),
         ),
+        if (compact) ...[const SizedBox(height: 8), _buyBtn()],
         const SizedBox(height: 16),
         const Text('Premium ile neler kazanırsın?',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1325,7 +1353,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     );
   }
 
-  Widget _planTile(PlanInfo p) {
+  Widget _planTile(PlanInfo p, {bool compact = false}) {
     final on = p.id == _sel;
     return FocusCard(
       onTap: () => setState(() => _sel = p.id),
@@ -1342,7 +1370,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
         builder: (context, child) {
           final f = _planFn[p.id]!.hasFocus;
           return Container(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+            padding: EdgeInsets.fromLTRB(6, 6, 6, compact ? 6 : 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
               color: on ? kAccent.withOpacity(0.22) : Colors.transparent,
@@ -1372,24 +1400,26 @@ class _PremiumScreenState extends State<PremiumScreen> {
                               color: Color(0xFF2A220B))),
                     ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 2 : 6),
             Text(p.title,
                 style:
                     const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
+            SizedBox(height: compact ? 0 : 4),
             Text(p.price,
-                style:
-                    const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    fontSize: compact ? 20 : 24, fontWeight: FontWeight.w800)),
             Text(p.per,
                 style: const TextStyle(fontSize: 12, color: Colors.white60)),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 2 : 6),
             Text(p.note,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 style: const TextStyle(fontSize: 11, color: Colors.white54)),
-            const SizedBox(height: 6),
-            Icon(on ? Icons.check_circle : Icons.radio_button_unchecked,
-                size: 20, color: on ? kAccent : Colors.white38),
+            if (!compact) ...[
+              const SizedBox(height: 6),
+              Icon(on ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 20, color: on ? kAccent : Colors.white38),
+            ],
           ],
         ),
       ),
