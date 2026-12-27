@@ -837,7 +837,9 @@ class EpgService {
     } catch (e) {
       return 'EPG yenilenemedi: $e';
     }
-    return status.startsWith('hata') ? 'EPG yenilenemedi' : 'EPG yenilendi';
+    return status.startsWith('hata')
+        ? 'EPG yenilenemedi: $status'
+        : 'EPG yenilendi';
   }
 
   static bool headless = false; // WorkManager isolate'ında çalışıyor
@@ -1541,10 +1543,26 @@ class EpgService {
       _runMark.writeAsStringSync('1');
     } catch (_) {}
     try {
-      final res = await client
-          .send(http.Request('GET', Uri.parse(url))
-            ..headers.addAll(panelHeaders(url)))
-          .timeout(const Duration(seconds: 240)); // bazı paneller dosyayı istek anında üretir
+      status = 'sunucuya bağlanılıyor…';
+      // Liste indirmede olduğu gibi: panel bu oynatıcı kimliğini reddederse
+      // sıradaki denenir (tek kimlikle bazı panellerde rehber hiç inmiyordu).
+      final http.StreamedResponse res;
+      try {
+        res = await withPanelUa(url, (ua) async {
+          final r = await client
+              .send(http.Request('GET', Uri.parse(url))
+                ..headers['User-Agent'] = ua)
+              .timeout(const Duration(seconds: 240)); // bazı paneller dosyayı istek anında üretir
+          if (const [401, 403, 406, 451, 456, 458].contains(r.statusCode)) {
+            r.stream.drain<void>().ignore();
+            throw http.ClientException('sunucu ${r.statusCode}');
+          }
+          return r;
+        });
+      } catch (e) {
+        status = 'hata: $e';
+        rethrow;
+      }
       if (res.statusCode != 200) {
         status = 'hata: sunucu ${res.statusCode}';
         return;
@@ -1629,7 +1647,7 @@ class EpgService {
           : _autoXmltvUrl(Channel('', '', null, '', Kind.live));
       // Liste adresinden çıkmıyorsa (düz M3U linki), liste okununca kanal
       // adreslerinden çıkarılır (warmUp ile aynı yöntem).
-      if (url == null) {
+      if (url == null && app.active?.type != 'stalker') {
         for (final c in app.channels.take(60)) {
           url = _autoXmltvUrl(c);
           if (url != null) break;
@@ -1672,7 +1690,7 @@ class EpgService {
       if (_xmltvUrl != url && !_attach(url)) {
         status = 'başlıyor…';
         // Ağır indirme/içe aktarma, açılışta gezinmeyi yavaşlatmasın: biraz sonra başlar.
-        await Future.delayed(const Duration(minutes: 3));
+        await Future.delayed(const Duration(seconds: 10));
         if (playerActive) {
           status = 'oynatıcı açık, sonra denenecek';
           return;
