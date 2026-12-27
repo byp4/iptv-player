@@ -910,6 +910,36 @@ class EpgService {
         }
         if (_badHosts.contains(m.group(1)!)) short += ' (sunucu engelli)';
       }
+      // Geçici tanı: panelin ham cevabı (kanal portu ve liste portu ayrı ayrı).
+      if (m != null) {
+        final user = Uri.decodeComponent(m.group(2)!);
+        final pass = Uri.decodeComponent(m.group(3)!);
+        final bases = <String>{m.group(1)!};
+        final a = Uri.tryParse(app.active?.url ?? '');
+        if (a != null && a.host.isNotEmpty) {
+          bases.add('${a.scheme}://${a.host}${a.hasPort ? ':${a.port}' : ''}');
+        }
+        for (final base in bases) {
+          final u =
+              '$base/player_api.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}&action=get_short_epg&stream_id=${m.group(4)}&limit=12';
+          final port = Uri.parse(base).port;
+          try {
+            final res = await withPanelUa(
+                u,
+                (ua) => http.get(Uri.parse(u),
+                    headers: {'User-Agent': ua}).timeout(const Duration(seconds: 15)));
+            var body = utf8
+                .decode(res.bodyBytes, allowMalformed: true)
+                .replaceAll(RegExp(r'\s+'), ' ');
+            if (pass.isNotEmpty) body = body.replaceAll(pass, '***');
+            if (body.length > 150) body = body.substring(0, 150);
+            short +=
+                '\nport $port: HTTP ${res.statusCode} • ${res.bodyBytes.length} bayt • ${body.isEmpty ? '(boş)' : body}';
+          } catch (e) {
+            short += '\nport $port: hata ${e.runtimeType}';
+          }
+        }
+      }
       final shown = await forChannel(c);
       final names = db.select(
           'SELECT ckey FROM epg_chan WHERE gen = ? AND nname LIKE ? LIMIT 4',
