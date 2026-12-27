@@ -670,16 +670,8 @@ class _SettingsViewState extends State<SettingsView> {
       builder: (context, _) {
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Ayarlar',
-                    style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold)),
-              ),
-            ),
+            // Başlık yok: sekme menüsü en yukarıda dursun.
+            const SizedBox(height: 4),
             SizedBox(
               height: 70,
               child: ListView(
