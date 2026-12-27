@@ -271,7 +271,11 @@ Future<List<int>> epgImportFile(List<Object> args) async {
     void addChannel(String id, String display) {
       final key = _epgKey(display, id);
       final bar = key.indexOf('|');
-      idToKey[id] = key;
+      // Aynı kimlik birçok yayında geçebilir (TR, DE, FHD...): her ad saklanır.
+      // Programların dili için uygulama dilindeki ad önceliklidir.
+      if (!idToKey.containsKey(id) || key.startsWith('$appLang|')) {
+        idToKey[id] = key;
+      }
       chRows.add(
           [gen, id, key, key.substring(0, bar), key.substring(bar + 1)]);
       bump();
@@ -880,7 +884,10 @@ class EpgService {
             .length;
       }
       final shown = await forChannel(c);
-      return 'tanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
+      final names = db.select(
+          'SELECT ckey FROM epg_chan WHERE gen = ? AND nname LIKE ? LIMIT 4',
+          [gen, '%$n%']).map((r) => r['ckey']).join(', ');
+      return 'benzer adlar: $names\ntanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
           ' • kayıt: ${gen != 0 ? 'var' : 'yok'} • eşleşen kanal: ${ids.length}'
           ' • program: $total (şu an $current) • okuyucu: $reader • ekrana giden: ${shown.length}';
     } catch (e) {

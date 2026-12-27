@@ -12,7 +12,7 @@ part of 'main.dart';
 //   epg_short : kanal bazlı kısa EPG önbelleği (Xtream / Stalker)
 // ======================================================================
 
-const int _kDbVersion = 1;
+const int _kDbVersion = 2;
 
 const List<String> _kSchema = [
   '''CREATE TABLE IF NOT EXISTS epg_src(
@@ -28,7 +28,7 @@ const List<String> _kSchema = [
     ckey TEXT NOT NULL,
     cc TEXT NOT NULL,
     nname TEXT NOT NULL,
-    PRIMARY KEY(gen, cid)
+    PRIMARY KEY(gen, cid, ckey)
   ) WITHOUT ROWID''',
   'CREATE INDEX IF NOT EXISTS ix_epg_chan_key ON epg_chan(gen, ckey)',
   'CREATE INDEX IF NOT EXISTS ix_epg_chan_name ON epg_chan(gen, nname)',
@@ -179,9 +179,15 @@ class AppDb {
     if (v >= _kDbVersion) return;
     db.execute('BEGIN');
     try {
+      // Sürüm 2: epg_chan bir kimlik için birden çok kanal adı tutar.
+      db.execute('DROP TABLE IF EXISTS epg_chan');
       for (final s in _kSchema) {
         db.execute(s);
       }
+      // Eski rehberde adlar eksik: yeniden indirilsin.
+      db.execute('DELETE FROM epg_src');
+      db.execute('DELETE FROM epg_prog');
+      db.execute('DELETE FROM epg_short');
       db.execute('PRAGMA user_version = $_kDbVersion');
       db.execute('COMMIT');
     } catch (_) {
