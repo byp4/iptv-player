@@ -259,6 +259,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     @Override
     public void onAttachedToActivity(@NonNull ActivityPluginBinding binding) {
+        killHandler.removeCallbacks(killTask); // hemen yeniden açıldıysa kapatma
         activity = binding.getActivity();
         activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
     }
@@ -279,10 +280,25 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // Uygulamadan geri tuşuyla çıkış: oynatıcı ve çözücü tamamen bırakılır.
         if (activity != null) activity.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
         main.removeCallbacks(releaseCodecTask);
+        final boolean exiting = activity != null && activity.isFinishing();
+        // Sıra önemli: önce tünel ve yüzey ayrılır, sonra oynatıcı bırakılır.
+        try {
+            removeUnderlay();
+            if (player != null) player.clearVideoSurface();
+        } catch (Throwable ignored) {
+        }
         releasePlayer();
         inBackground = false;
         activity = null;
+        // Kısa gecikme: diğer eklentiler ve kayıtlar kapanışını tamamlasın.
+        if (exiting) killHandler.postDelayed(killTask, 1000);
     }
+
+    // Geri tuşuyla tam çıkışta süreç de kapatılır: tünelli/10-bit ya da MPV oturumundan
+    // asılı kalan donanım çözücüsünü Android ancak süreç ölünce kesin geri alır.
+    private static final Handler killHandler = new Handler(Looper.getMainLooper());
+    private static final Runnable killTask = () ->
+            android.os.Process.killProcess(android.os.Process.myPid());
 
     private void keepAwake(boolean on) {
         if (activity == null) return;
