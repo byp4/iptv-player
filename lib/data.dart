@@ -1028,6 +1028,76 @@ class AppState extends ChangeNotifier {
     return buf;
   }
 
+  // Aynı film farklı yazılmış olabilir ("X", "X (2025)", "TR - X", "X TR", "X 4K").
+  static final RegExp _yearRe = RegExp(r'[\(\[]\s*((?:19|20)\d\d)\s*[\)\]]');
+  static final RegExp _leadRe = RegExp(
+      r'^\s*[\[\|(]?\s*(TR|DE|EN|US|UK|FR|NL|AR|BR|IT|ES|PL|RU|AZ|KU|4K|VIP)\s*[\]\)/|:\-–—•]\s*');
+  static final RegExp _sepRe = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+  static const Set<String> _tagWords = {
+    'tr', '4k', 'uhd', 'fhd', 'hd', 'sd', '1080p', '720p', '2160p', 'hevc',
+    'h265', 'dublaj', 'altyazili', 'dual', 'multi'
+  };
+
+  static final RegExp _bracketRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
+  static final RegExp _codeRe = RegExp(r'^[A-ZÇĞİÖŞÜ]{2,3}$');
+  static final RegExp _lowerRe = RegExp(r'[a-zçğıöşü]');
+  // Devam filmi numarası (2, II, III...) ek sayılmaz: "Rocky" ile "Rocky II" ayrıdır.
+  static final RegExp _sequelRe =
+      RegExp(r'^(\d+|i{1,3}|iv|vi{0,3}|ix|x)$', caseSensitive: false);
+
+  static String _titleKey(String name) {
+    var t = name.replaceFirst(_leadRe, '').replaceAll(_bracketRe, ' ');
+    if (t.trim().isEmpty) t = name;
+    final w = t.split(_sepRe).where((e) => e.isNotEmpty).toList();
+    // Sondaki etiketler atılır: bilinenler (4K, Dublaj...) ve adın kalanı küçük
+    // harfli yazılmışsa her türlü kısa BÜYÜK harf kodu (TR, XX, NF...).
+    while (w.length > 1) {
+      final last = w.last;
+      final tag = _tagWords.contains(foldTr(last));
+      final code = _codeRe.hasMatch(last) &&
+          !_sequelRe.hasMatch(last) &&
+          _lowerRe.hasMatch(w.sublist(0, w.length - 1).join(' '));
+      if (!tag && !code) break;
+      w.removeLast();
+    }
+    return foldTr(w.join(' '));
+  }
+
+  // Afişi aynı ve biri diğerinin adına ek yapılmış hali mi ("X" / "X yeni kopya")?
+  static bool _extendsTitle(String a, String b) {
+    final long = a.length > b.length ? a : b;
+    final short = a.length > b.length ? b : a;
+    if (short.isEmpty || !long.startsWith('$short ')) return false;
+    return !long.substring(short.length + 1).split(' ').any(_sequelRe.hasMatch);
+  }
+
+  // Sırayı koruyarak her filmden bir tane alır. İki kayıtta da yıl yazıyor ve
+  // yıllar farklıysa bunlar ayrı filmdir (yeniden çekim), ikisi de kalır.
+  static List<Channel> _uniqueTitles(Iterable<Channel> src, int n) {
+    final out = <Channel>[];
+    final keys = <String>[];
+    final years = <String?>[];
+    for (final c in src) {
+      if (out.length >= n) break;
+      final key = _titleKey(c.name);
+      final year = _yearRe.firstMatch(c.name)?.group(1);
+      final logo = c.logo ?? '';
+      var dup = false;
+      for (var i = 0; i < out.length && !dup; i++) {
+        if (year != null && years[i] != null && year != years[i]) continue;
+        dup = key == keys[i] ||
+            (logo.isNotEmpty &&
+                logo == out[i].logo &&
+                _extendsTitle(key, keys[i]));
+      }
+      if (dup) continue;
+      out.add(c);
+      keys.add(key);
+      years.add(year);
+    }
+    return out;
+  }
+
   List<Channel> newest(Kind k, {int n = 12}) => _memo('new_${k.name}', () {
         final all = itemsOf(k);
         if (all.isEmpty) return <Channel>[];
@@ -1038,13 +1108,10 @@ class AppState extends ChangeNotifier {
             break;
           }
         }
-        if (hasAdded) return _topByAdded(all, n);
+        // Tekrarlar ayıklanınca n tane kalsın diye daha fazla aday alınır.
+        if (hasAdded) return _uniqueTitles(_topByAdded(all, n * 8), n);
         // Tarih yoksa listenin sonundakiler en yeni.
-        final out = <Channel>[];
-        for (var i = all.length - 1; i >= 0 && out.length < n; i--) {
-          out.add(all[i]);
-        }
-        return out;
+        return _uniqueTitles(all.reversed, n);
       });
 
   List<Channel> trend(Kind k) => _memo('trend_${k.name}', () {
