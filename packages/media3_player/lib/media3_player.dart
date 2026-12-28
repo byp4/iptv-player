@@ -113,6 +113,15 @@ class Media3Player {
     return r ?? <dynamic, dynamic>{};
   }
 
+  static Future<void> setAudioDelay(int ms) =>
+      _ch.invokeMethod<void>('audioDelay', <String, dynamic>{'ms': ms});
+
+  /// Medya sesi. Ses sabitse (ayarlanamıyorsa) null döner.
+  static Future<Map<dynamic, dynamic>?> volume(
+          {int dir = 0, bool mute = false}) =>
+      _ch.invokeMapMethod<dynamic, dynamic>(
+          'volume', <String, dynamic>{'dir': dir, 'mute': mute});
+
   static Future<void> keepAwake(bool on) async {
     await _ch.invokeMethod<void>('keepAwake', <String, dynamic>{'on': on});
   }
