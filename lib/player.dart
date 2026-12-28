@@ -209,6 +209,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _playerIsLive = () => _live;
+    _volume(show: false); // ses ayarlanabiliyor mu
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     EpgService.playerActive = true;
     _bindEngine();
@@ -273,6 +274,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _volTimer?.cancel();
     _playerIsLive = null;
     EpgService.playerActive = false;
     _lockTimer?.cancel();
@@ -1007,7 +1009,48 @@ class _PlayerPageState extends State<PlayerPage> {
     _root.requestFocus();
   }
 
+  // Uygulamanın kendi ses çubuğu (sistem çubuğu yerine).
+  bool _volOk = false;
+  int _vol = 0, _volMax = 1;
+  bool _volShown = false;
+  Timer? _volTimer;
+
+  Future<void> _volume({int dir = 0, bool mute = false, bool show = true}) async {
+    try {
+      final v = await Media3Player.volume(dir: dir, mute: mute);
+      if (!mounted) return;
+      _volOk = v != null;
+      if (v == null || !show) return;
+      _volTimer?.cancel();
+      _volTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _volShown = false);
+      });
+      setState(() {
+        _vol = v['level'] as int;
+        _volMax = v['max'] as int;
+        _volShown = true;
+      });
+    } catch (_) {
+      _volOk = false; // tuşlar sisteme kalır
+    }
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final key = e.logicalKey;
+    final isVol = key == LogicalKeyboardKey.audioVolumeUp ||
+        key == LogicalKeyboardKey.audioVolumeDown ||
+        key == LogicalKeyboardKey.audioVolumeMute;
+    // Tuş bırakma olayı da tüketilir; yoksa sistem çubuğu açılabilir.
+    if (isVol && _volOk) {
+      if (e is! KeyUpEvent) {
+        if (key == LogicalKeyboardKey.audioVolumeMute) {
+          if (e is KeyDownEvent) _volume(mute: true);
+        } else {
+          _volume(dir: key == LogicalKeyboardKey.audioVolumeUp ? 1 : -1);
+        }
+      }
+      return KeyEventResult.handled;
+    }
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
@@ -2227,6 +2270,15 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
               if (_ui) ..._overlay(ch),
+              if (_volShown)
+                Positioned(
+                  right: 40,
+                  top: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Center(child: _VolumeBar(_vol, _volMax)),
+                  ),
+                ),
             ],
           ),
         ),
@@ -2250,6 +2302,62 @@ double _menuBottom(BuildContext context) =>
 
 double _glassUnit(BuildContext context) =>
     (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
+
+// Ses çubuğu: oynatıcı menüleriyle aynı yüzey rengi ve kenar.
+class _VolumeBar extends StatelessWidget {
+  final int level, max;
+  const _VolumeBar(this.level, this.max);
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _glassUnit(context);
+    final br = BorderRadius.circular(40 * u);
+    // Buğulu cam: arkadaki görüntü bulanık olarak içinden görünür.
+    return ClipRRect(
+      borderRadius: br,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: br,
+            color: const Color(0x40252A36),
+            border: Border.all(color: const Color(0x55FFFFFF), width: 1.3),
+          ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 22 * u),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(level == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                color: Colors.white, size: 34 * u),
+            SizedBox(height: 16 * u),
+            SizedBox(
+              width: 10 * u,
+              height: 260 * u,
+              child: RotatedBox(
+                quarterTurns: 3,
+                child: LinearProgressIndicator(
+                  value: max > 0 ? level / max : 0,
+                  color: kAccent,
+                  backgroundColor: const Color(0x33FFFFFF),
+                  borderRadius: BorderRadius.circular(5 * u),
+                ),
+              ),
+            ),
+            SizedBox(height: 14 * u),
+            Text('$level',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24 * u,
+                    fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+        ),
+      ),
+    );
+  }
+}
 
 // Ortak cam yüzey: düz dolgu + ince kenar.
 class _GlassSurface extends StatelessWidget {
