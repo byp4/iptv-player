@@ -455,6 +455,16 @@ void _clearResume(BuildContext context, {String? url, String? series}) {
       .showSnackBar(const SnackBar(content: Text('Kaldığın yer silindi')));
 }
 
+Widget _dRow(List<Widget> chips) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < chips.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          chips[i],
+        ],
+      ],
+    );
+
 Widget _dChips(List<Widget> chips) => SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(vertical: 4),

@@ -355,7 +355,7 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() {
       _ui = true;
       _row = 1;
-      _sel = 1; // ilk seçili düğme 'Oynat/Durdur'
+      _sel = 2; // ilk seçili düğme 'Oynat/Durdur'
     });
     _poke();
   }
@@ -968,6 +968,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final fav = app.isFav(ch.url);
     final playing = eng.playing;
     return [
+      _Act(Icons.lock_outline_rounded, 'Kilitle', _lock),
       if (_live)
         _Act(Icons.skip_previous, 'Önceki', () => _step(-1))
       else
@@ -982,7 +983,6 @@ class _PlayerPageState extends State<PlayerPage> {
       else
         _Act(Icons.forward_5_rounded, '5 sn ileri', () => _seekBy(5)),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
-      if (!_live) _Act(Icons.audiotrack, 'Ses', () => _modal(_audioInner)),
       if (_live)
         _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
@@ -993,6 +993,7 @@ class _PlayerPageState extends State<PlayerPage> {
         setState(() {});
       }, color: fav ? Colors.redAccent : null),
       _Act(Icons.settings, 'Ayarlar', _settings),
+      if (!_live) _Act(Icons.replay_rounded, 'Baştan başlat', _restartFromStart),
     ];
   }
 
@@ -1346,8 +1347,8 @@ class _PlayerPageState extends State<PlayerPage> {
           // Film/dizide Altyazı ve Ses zaten alt çubukta var; canlıda burada kalır.
           if (_live) ...[
             _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
-            _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
           ],
+          _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
           if (!_live)
             _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
@@ -1368,8 +1369,6 @@ class _PlayerPageState extends State<PlayerPage> {
               kSubColorOpts[app.s('sub_color', 'white')],
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
                   kSubColorOpts, 'white', glass: true)),
-          if (!_live)
-            _PItem(Icons.lock_outline, 'Ekranı kilitle', null, () async => _lock()),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           if (_live)
             _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
@@ -1533,122 +1532,52 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  // Kumanda odağı: beyaz halka + mavi parıltı + hafif büyüme (cam görünüm bozulmaz).
-  List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) =>
-      const []; // neon/gölge yok (kasma yapıyordu)
-
-  // Başlık altındaki rozet (yıl / tür).
-  Widget _metaBadge(String t, double u) => Container(
-        padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 5 * u),
-        decoration: BoxDecoration(
-          color: const Color(0x73000000),
-          borderRadius: BorderRadius.circular(20 * u),
-          border: Border.all(color: const Color(0x59FFFFFF)),
-        ),
-        child: Text(t,
-            style: TextStyle(
-                fontSize: 17 * u,
-                fontWeight: FontWeight.w600,
-                color: Colors.white)),
-      );
-
-  // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
   Widget _vodPill(String t, double u, {Color? fill, TablerGlyph? icon}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
-        child: _glass(
-          r: 24 * u,
-          tint: fill ?? const Color(0x4D2A303C),
-          tintEnd: fill ?? const Color(0x331A1F2A),
-          border: fill ?? const Color(0x2EFFFFFF),
-          bw: 1.1,
-          padding: EdgeInsets.symmetric(horizontal: 20 * u, vertical: 10 * u),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                TablerIcon(icon, size: 22 * u),
-                SizedBox(width: 8 * u),
-              ],
-              Text(t,
-                  style: TextStyle(
-                      fontSize: 19 * u,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white)),
-            ],
+        child: Container(
+          height: 49 * u,
+          padding: EdgeInsets.symmetric(horizontal: 20 * u),
+          decoration: BoxDecoration(
+            color: fill ?? const Color(0x663A4150),
+            borderRadius: BorderRadius.circular(25 * u),
+            border: Border.all(color: const Color(0x33FFFFFF)),
           ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[
+              TablerIcon(icon, size: 21 * u),
+              SizedBox(width: 9 * u),
+            ],
+            Text(t,
+                style: TextStyle(
+                    fontSize: 18 * u,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white)),
+          ]),
         ),
       );
 
-  // Alt paneldeki yuvarlak cam düğme (oynat / önceki / sonraki).
-  Widget _vodGlassBtn(IconData icon, bool sel, VoidCallback onTap, double u,
-          {required double size, required double iconSize}) =>
+  // Alt paneldeki yuvarlak düğme; 'ring' = ortadaki halkalı oynat düğmesi.
+  Widget _vodRound(IconData icon, bool sel, VoidCallback onTap, double u,
+          {double size = 65, double iconSize = 30, bool ring = false, bool fill = true}) =>
       GestureDetector(
         onTap: onTap,
-        child: AnimatedScale(
-          scale: sel ? 1.08 : 1.0,
-          duration: const Duration(milliseconds: 120),
-          child: _glass(
-            r: 0,
-            circle: true,
-            tint: sel ? const Color(0x59FFFFFF) : const Color(0x2EFFFFFF),
-            tintEnd: sel ? const Color(0x33FFFFFF) : const Color(0x0FFFFFFF),
-            border: sel ? Colors.white : const Color(0x8CFFFFFF),
-            bw: sel ? 2.6 : 1.5,
-            child: SizedBox(
-              width: size * u,
-              height: size * u,
-              child: Icon(icon, size: iconSize * u, color: Colors.white),
-            ),
+        child: Container(
+          width: size * u,
+          height: size * u,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: sel
+                ? const Color(0x66FFFFFF)
+                : (fill ? const Color(0x1FFFFFFF) : Colors.transparent),
+            border: Border.all(
+                color: sel
+                    ? Colors.white
+                    : (ring ? const Color(0xB3FFFFFF) : Colors.transparent),
+                width: 2.5 * u),
           ),
+          child: Icon(icon, size: iconSize * u, color: Colors.white),
         ),
       );
-
-  Widget _vodSkip(IconData icon, bool sel, VoidCallback onTap, double u) =>
-      _vodGlassBtn(icon, sel, onTap, u, size: 62, iconSize: 32);
-
-  Widget _vodPlay(bool sel, VoidCallback onTap, double u) => _vodGlassBtn(
-      eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-      sel,
-      onTap,
-      u,
-      size: 80,
-      iconSize: 46);
-
-  // Altyazı / Ses / Ekran / Ayarlar: dairesiz, yalnızca simge + yazı. Odakta cam halka belirir.
-  Widget _vodCtl(
-      IconData icon, String label, bool sel, VoidCallback onTap, double u,
-      {Color? color}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 14 * u),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: Duration.zero,
-              width: 64 * u,
-              height: 64 * u,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: sel ? const Color(0x40FFFFFF) : Colors.transparent,
-                border: Border.all(
-                    color: sel ? Colors.white : Colors.transparent,
-                    width: 2.4),
-              ),
-              child: Icon(icon, size: 34 * u, color: color ?? Colors.white),
-            ),
-            SizedBox(height: 6 * u),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 15 * u,
-                    fontWeight: sel ? FontWeight.w700 : FontWeight.w400,
-                    color: Colors.white)),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _seekBarVod(double u) {
     return StreamBuilder<Duration>(
@@ -1687,13 +1616,13 @@ class _PlayerPageState extends State<PlayerPage> {
                     child: ExcludeFocus(
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
-                          trackHeight: 4 * u,
-                          activeTrackColor: const Color(0xFF4DA8FF),
-                          inactiveTrackColor: const Color(0x33FFFFFF),
+                          trackHeight: 6 * u,
+                          activeTrackColor: Colors.white,
+                          inactiveTrackColor: const Color(0x59FFFFFF),
                           thumbColor: Colors.white,
                           overlayShape: SliderComponentShape.noOverlay,
                           thumbShape: RoundSliderThumbShape(
-                              enabledThumbRadius: 10 * u,
+                              enabledThumbRadius: 11 * u,
                               elevation: 0,
                               pressedElevation: 0),
                         ),
@@ -1727,19 +1656,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   List<Widget> _overlayVod(Channel ch) {
     final u =
-        (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
+        (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
     final meta = _playMetaOf(ch);
     final poster = meta?.poster ?? ch.logo;
-    var genre = '';
-    if (_live) {
-      genre = ch.group;
-    } else {
-      // Filmde alt çubukta yalnızca kategori adı (ör. "TR ☀ Film | 4K") görünür;
-      // türler ve yıl üstte, başlığın altındaki satırda gösterilir (_vodSub).
-      final cat = ch.kind == Kind.movie ? ch.group.trim() : '';
-      genre = cat;
-      if (genre.isEmpty) genre = ch.kind == Kind.series ? 'Dizi' : 'Film';
-    }
     final title = _vodTitle(ch);
     final sub = _vodSub(ch);
 
@@ -1772,65 +1691,47 @@ class _PlayerPageState extends State<PlayerPage> {
           bottom: false,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-                30 * u, 28 * u, (app.b('hide_clock') ? 30 : 110) * u, 40 * u),
+                52 * u, 40 * u, (app.b('hide_clock') ? 52 : 160) * u, 40 * u),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_live)
-                  channelLogoPlate(ch.logo, 96 * u, 14 * u, 6 * u)
+                  channelLogoPlate(ch.logo, 90 * u, 10 * u, 6 * u)
                 else
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10 * u),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10 * u),
-                      child: SizedBox(
-                        width: 125 * u,
-                        height: 187 * u,
-                        child: posterImg(poster, cacheWidth: 300),
-                      ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10 * u),
+                    child: SizedBox(
+                      width: 84 * u,
+                      height: 92 * u,
+                      child: posterImg(poster, cacheWidth: 200),
                     ),
                   ),
-                SizedBox(width: 22 * u),
+                SizedBox(width: 26 * u),
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(top: 4 * u),
+                    padding: EdgeInsets.only(top: 6 * u),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 34 * u,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                shadows: const [Shadow(blurRadius: 6)])),
-                        if (sub.isNotEmpty && _live)
-                          Padding(
-                            padding: EdgeInsets.only(top: 4 * u),
-                            child: Text(sub,
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(
+                            child: Text(title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                    fontSize: 18 * u,
-                                    color: Colors.white60,
-                                    shadows: const [Shadow(blurRadius: 4)])),
+                                    fontSize: 28 * u,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white)),
                           ),
-                        // Film / dizi: bölüm, yıl ve türler ayrı rozetlerde.
-                        if (sub.isNotEmpty && !_live)
-                          Padding(
-                            padding: EdgeInsets.only(top: 8 * u),
-                            child: Wrap(
-                              spacing: 8 * u,
-                              runSpacing: 8 * u,
-                              children: [
-                                for (final t in sub.split(' • '))
-                                  _metaBadge(t, u),
-                              ],
-                            ),
-                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 36 * u, color: Colors.white70),
+                        ]),
+                        if (sub.isNotEmpty)
+                          Text(sub.replaceAll(' • ', ' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 23 * u, color: Colors.white60)),
                       ],
                     ),
                   ),
@@ -1862,29 +1763,6 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
 
-    final leftPill = genre.isEmpty
-        ? const SizedBox.shrink()
-        : _glass(
-            r: 40 * u,
-            tint: const Color(0x24FFFFFF),
-            border: const Color(0x33FFFFFF),
-            padding: EdgeInsets.symmetric(horizontal: 26 * u, vertical: 15 * u),
-            child: Text(genre,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 21 * u,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white)),
-          );
-
-    const ctlIcons = <IconData>[
-      Icons.message_outlined, // Altyazı
-      Icons.volume_up, // Ses
-      Icons.aspect_ratio, // Ekran
-      Icons.settings, // Ayarlar
-    ];
-
     final bottom = Positioned(
       left: 0,
       right: 0,
@@ -1907,88 +1785,76 @@ class _PlayerPageState extends State<PlayerPage> {
                 stream: eng.playingStream,
                 initialData: eng.playing,
                 builder: (context, _) {
-                  final acts = _acts(); // 0 oynat, 1 altyazı, 2 ses, 3 ekran, 4 ayarlar
+                  final acts = _acts(); // 0 kilit, 1 geri, 2 oynat, 3 ileri, 4+ sağ kapsül
                   final sel = math.min(_sel, acts.length - 1);
                   final onBtns = _row == 1;
+                  Widget small(int i) => _vodRound(
+                      acts[i].icon, onBtns && sel == i, acts[i].onTap, u,
+                      size: 62, fill: false);
                   return Padding(
-                    padding: EdgeInsets.fromLTRB(30 * u, 0, 30 * u, 34 * u),
-                    child: _glass(
-                    r: 34 * u,
-                    tint: _kGlassTint,
-                    tintEnd: _kGlassTintEnd,
-                    border: _kGlassBorder,
-                    bw: 1.3,
-                    child: Stack(
-                    children: [
-                    Padding(
-                    padding: EdgeInsets.fromLTRB(26 * u, 14 * u, 26 * u, 14 * u),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!_live) ...[
-                          RepaintBoundary(child: _seekBarVod(u)),
-                          SizedBox(height: 6 * u),
-                        ],
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: leftPill,
-                              ),
-                            ),
-                            _vodSkip(
-                                _live
-                                    ? Icons.skip_previous_rounded
-                                    : Icons.replay_5_rounded,
-                                onBtns && sel == 0,
-                                acts[0].onTap,
-                                u),
-                            SizedBox(width: 18 * u),
-                            _vodPlay(onBtns && sel == 1, acts[1].onTap, u),
-                            SizedBox(width: 18 * u),
-                            _vodSkip(
-                                _live
-                                    ? Icons.skip_next_rounded
-                                    : Icons.forward_5_rounded,
-                                onBtns && sel == 2,
-                                acts[2].onTap,
-                                u),
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    for (int i = 3; i < acts.length; i++) ...[
-                                      if (i > 3)
-                                        Container(
-                                            width: 1,
-                                            height: 56 * u,
-                                            color: const Color(0x33FFFFFF)),
-                                      _vodCtl(
-                                          !_live && i - 3 < ctlIcons.length
-                                              ? ctlIcons[i - 3]
-                                              : acts[i].icon,
-                                          acts[i].label,
-                                          onBtns && sel == i,
-                                          acts[i].onTap,
-                                          u,
-                                          color: acts[i].color),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                    padding: EdgeInsets.fromLTRB(52 * u, 0, 52 * u, 8 * u),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      if (!_live) ...[
+                        RepaintBoundary(child: _seekBarVod(u)),
+                        SizedBox(height: 4 * u),
                       ],
-                    ),
-                    ),
-                    ],
-                    ),
-                    ),
+                      _glass(
+                        r: 48 * u,
+                        tint: const Color(0x33394458),
+                        border: const Color(0x1FFFFFFF),
+                        child: SizedBox(
+                          height: 95 * u,
+                          child: Stack(alignment: Alignment.center, children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              _vodRound(acts[0].icon, onBtns && sel == 0, acts[0].onTap, u),
+                              SizedBox(width: 39 * u),
+                              _vodRound(
+                                  _live ? Icons.skip_previous_rounded : Icons.fast_rewind_rounded,
+                                  onBtns && sel == 1, acts[1].onTap, u),
+                              SizedBox(width: 30 * u),
+                              _vodRound(
+                                  eng.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                  onBtns && sel == 2, acts[2].onTap, u,
+                                  size: 90, iconSize: 46, ring: true),
+                              SizedBox(width: 39 * u),
+                              _vodRound(
+                                  _live ? Icons.skip_next_rounded : Icons.fast_forward_rounded,
+                                  onBtns && sel == 3, acts[3].onTap, u),
+                            ]),
+                            Positioned(
+                              right: 10 * u,
+                              child: Container(
+                                height: 74 * u,
+                                padding: EdgeInsets.symmetric(horizontal: 14 * u),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x14FFFFFF),
+                                  borderRadius: BorderRadius.circular(37 * u),
+                                ),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  for (int i = 4; i < acts.length; i++) ...[
+                                    if (i == acts.length - 1)
+                                      Container(
+                                          width: 1.5,
+                                          height: 46 * u,
+                                          margin: EdgeInsets.symmetric(horizontal: 18 * u),
+                                          color: const Color(0x55FFFFFF))
+                                    else if (i > 4)
+                                      SizedBox(width: 20 * u),
+                                    small(i),
+                                  ],
+                                ]),
+                              ),
+                            ),
+                          ]),
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _toggleUi,
+                        child: Icon(Icons.keyboard_arrow_down_rounded,
+                            size: 40 * u, color: Colors.white60),
+                      ),
+                    ]),
                   );
                 },
               ),
@@ -2237,12 +2103,20 @@ class _PlayerPageState extends State<PlayerPage> {
                   listenable: app,
                   builder: (context, _) => app.b('hide_clock')
                       ? const SizedBox.shrink()
-                      : const IgnorePointer(
+                      : IgnorePointer(
                           child: SafeArea(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(0, 16, 20, 0),
-                              child: _Clock(size: 18),
-                            ),
+                            child: Builder(builder: (context) {
+                              // Bilgi çubuğu açıkken rozetlerle aynı hizada.
+                              final u = (MediaQuery.of(context).size.width / 1526)
+                                  .clamp(0.5, 1.8)
+                                  .toDouble();
+                              return Padding(
+                                padding: _ui
+                                    ? EdgeInsets.fromLTRB(0, 48 * u, 58 * u, 0)
+                                    : const EdgeInsets.fromLTRB(0, 16, 20, 0),
+                                child: _Clock(size: _ui ? 26 * u : 18),
+                              );
+                            }),
                           ),
                         ),
                 ),
@@ -2263,7 +2137,7 @@ const Color _kGlassTintEnd = Color(0x99060A10);
 const Color _kGlassBorder = Color(0x33A8C8FF);
 
 double _glassUnit(BuildContext context) =>
-    (MediaQuery.of(context).size.width / 1344).clamp(0.6, 1.8).toDouble();
+    (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
 
 // Ortak cam yüzey: düz dolgu + ince kenar.
 class _GlassSurface extends StatelessWidget {

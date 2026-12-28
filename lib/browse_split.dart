@@ -410,7 +410,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
                             hover ??
                             (items.isNotEmpty ? items.first : null);
                         if (shown == null) {
-                          return const ColoredBox(color: Color(0xFF0B0B10));
+                          return const SizedBox.expand();
                         }
                         return _HeroLayer(
                           item: shown,
@@ -794,7 +794,7 @@ class _HeroLayerState extends State<_HeroLayer> {
       listenable: app,
       builder: (context, _) {
         final resume = !isSeries && app.resumeOf(it.url) != null;
-        return _dChips([
+        return _dRow([
           _DChip(
             label: isSeries ? 'Bölümler' : (resume ? 'Devam et' : 'Oynat'),
             icon: isSeries
@@ -844,16 +844,20 @@ class _HeroLayerState extends State<_HeroLayer> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: Color(0xFF0B0B10)),
-        // Sabit düz zemin; görsel yalnızca üst sağda (tam ekran katman yok).
+        // Zemin saydam (tema arka planı görünür); görsel yalnızca üst sağda (tam ekran katman yok).
         if (bg.isNotEmpty)
           Positioned(
             top: 0,
             right: 0,
             height: widget.topH + widget.pad.top,
             width: MediaQuery.of(context).size.width * 0.5,
-            child: Stack(fit: StackFit.expand, children: [
-              Image(
+            // Görsel sola ve aşağı doğru saydamlaşır: siyah perde yok.
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                colors: [Color(0x00000000), Color(0xFF000000)],
+              ).createShader(r),
+              child: Image(
                   image: ResizeImage(
                       DiskImage(bg.replaceFirstMapped(
                           RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
@@ -863,14 +867,7 @@ class _HeroLayerState extends State<_HeroLayer> {
                   filterQuality: FilterQuality.low,
                   gaplessPlayback: true,
                   errorBuilder: (_, __, ___) => const SizedBox()),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF0B0B10), Color(0x000B0B10)],
-                  ),
-                ),
-              ),
-            ]),
+            ),
           ),
         Align(
           alignment: Alignment.topLeft,
@@ -937,17 +934,26 @@ class _HeroLayerState extends State<_HeroLayer> {
                         );
                       }),
                     ),
-                    // Afişin üzerine gelince de görünür; OK'a basınca odak buraya geçer.
-                    if (widget.showActions)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: _actions(context, it, m),
-                      ),
+                    // Düğmelere altta yer ayrılır.
+                    if (widget.showActions) const SizedBox(height: 64),
                   ],
                 ),
               ),
           ),
         ),
+        // Tüm düğmeler her zaman görünür (dar ekranda birlikte küçülür).
+        if (widget.showActions)
+          Positioned(
+            top: widget.topH + widget.pad.top - 64,
+            left: 24 + widget.pad.left + widget.left,
+            right: 16 + widget.pad.right,
+            height: 60,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: _actions(context, it, m),
+            ),
+          ),
       ],
     );
   }
