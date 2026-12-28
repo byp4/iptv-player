@@ -106,6 +106,7 @@ class HybridEngine implements PEngine {
     final old = _e;
     // Önce eskiyi tamamen bırak (çözücü ve ses çıkışı boşalsın).
     await old.dispose();
+    await next.setAudioDelay(_delayMs);
     _active.value = next;
     _wire();
   }
@@ -233,6 +234,12 @@ class HybridEngine implements PEngine {
   Future<void> playOrPause() => _e.playOrPause();
   @override
   Future<void> setRate(double r) => _e.setRate(r);
+  int _delayMs = 0;
+  @override
+  Future<void> setAudioDelay(int ms) {
+    _delayMs = ms;
+    return _e.setAudioDelay(ms);
+  }
   @override
   Future<void> setAudio(ETrack t) => _e.setAudio(t);
   @override
@@ -359,6 +366,8 @@ class MpvEngine implements PEngine {
     if (n is mk.NativePlayer) {
       if (app.s('alang').isNotEmpty) await n.setProperty('alang', app.s('alang'));
       if (app.s('slang').isNotEmpty) await n.setProperty('slang', app.s('slang'));
+      // Altyazı dili seçilmemişse altyazı kapalı başlar.
+      await n.setProperty('sid', app.s('slang').isEmpty ? 'no' : 'auto');
     }
     await _p.open(mk.Media(url, httpHeaders: {
       'User-Agent':
@@ -465,6 +474,13 @@ class MpvEngine implements PEngine {
   Future<void> playOrPause() => _p.playOrPause();
   @override
   Future<void> setRate(double r) => _p.setRate(r);
+  @override
+  Future<void> setAudioDelay(int ms) async {
+    final n = _p.platform;
+    if (n is mk.NativePlayer) {
+      await n.setProperty('audio-delay', '${ms / 1000}');
+    }
+  }
 
   // ExoPlayer panelindeki 11 satırın aynısı. Okunamayan bilgi "-" görünür.
   Future<String> _panel() async {

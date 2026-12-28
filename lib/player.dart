@@ -275,6 +275,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _volTimer?.cancel();
+    eng.setAudioDelay(0); // ayar yalnızca bu kanala ait; önizlemelere taşınmasın
     _playerIsLive = null;
     EpgService.playerActive = false;
     _lockTimer?.cancel();
@@ -844,6 +845,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _wdPos = Duration.zero;
     _wdGrace = _wdGraceTicks;
     await _applyProps();
+    // Kanala / filme kayıtlı ses gecikmesi.
+    await eng.setAudioDelay(_delayOf(c));
     if (!mounted) return;
     if (first && reopen) {
       await _afterTransition();
@@ -1234,13 +1237,53 @@ class _PlayerPageState extends State<PlayerPage> {
     if (t != null) await eng.setSubtitle(t);
   }
 
+  int _delayOf(Channel c) =>
+      int.tryParse(app.s('ad_${stableHash(c.url)}')) ?? 0;
+
+  Future<void> _setDelay(int ms) async {
+    final v = ms.clamp(-5000, 5000);
+    await app.setS('ad_${stableHash(_cur.url)}', '$v');
+    await eng.setAudioDelay(v);
+  }
+
+  Widget _delayControls(StateSetter setSt) {
+    final ms = _delayOf(_cur);
+    Widget btn(IconData icon, String tip, int value) => IconButton(
+          tooltip: tip,
+          icon: Icon(icon, color: Colors.white),
+          focusColor: kAccent.withOpacity(0.35),
+          onPressed: () async {
+            await _setDelay(value);
+            if (mounted) setSt(() {});
+          },
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Ses gecikmesi'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            btn(Icons.fast_rewind_rounded, 'Sesi öne al', ms - 50),
+            Text('${ms > 0 ? '+' : ''}$ms ms'),
+            btn(Icons.fast_forward_rounded, 'Sesi geciktir', ms + 50),
+            btn(Icons.restart_alt_rounded, 'Sıfırla', 0),
+          ],
+        ),
+        const Divider(color: Color(0x33FFFFFF)),
+        const Text('Ses / dublaj'),
+      ],
+    );
+  }
+
   Future<void> _audioInner() async {
     final tracks = eng.audioTracks;
     final cur = eng.audioSel;
     final t = await showDialog<ETrack>(
       context: context,
-      builder: (ctx) => _GlassDialog(
-        title: const Text('Ses / dublaj'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => _GlassDialog(
+        title: _delayControls(setSt),
         children: [
           for (final x in tracks)
             ListTile(
@@ -1257,6 +1300,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   style: TextStyle(color: Colors.white54)),
             ),
         ],
+      ),
       ),
     );
     if (t != null) await eng.setAudio(t);

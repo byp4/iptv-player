@@ -41,6 +41,7 @@ abstract class PEngine {
   Future<void> seek(Duration d);
   Future<void> playOrPause();
   Future<void> setRate(double r);
+  Future<void> setAudioDelay(int ms);
   Future<void> setAudio(ETrack t);
   Future<void> setSubtitle(ETrack t);
   // Ortak anahtarlar: decoder, vo, codec, w, h, srcfps, fps, dropped, ddropped,
@@ -332,6 +333,9 @@ class Media3Engine implements PEngine {
   Future<void> seek(Duration d) => Media3Player.seek(d.inMilliseconds);
   @override
   Future<void> playOrPause() => Media3Player.playPause();
+
+  @override
+  Future<void> setAudioDelay(int ms) => Media3Player.setAudioDelay(ms);
 
   @override
   Future<void> setRate(double r) async {

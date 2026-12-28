@@ -501,7 +501,8 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.volume_up, 'Varsayılan ses',
               'Tercih edilen ses parçası', 'alang', kLangOpts, ''),
           _choice(context, Icons.subtitles, 'Varsayılan altyazı',
-              'Altyazı dilini otomatik seç', 'slang', kLangOpts, ''),
+              'Altyazı dilini otomatik seç', 'slang',
+              {...kLangOpts, '': 'Kapalı'}, ''),
         ];
       case 4:
         return [
