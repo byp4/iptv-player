@@ -1707,7 +1707,7 @@ class _PlayerPageState extends State<PlayerPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_live) ...[
-            channelLogoPlate(ch.logo, 90 * u, 10 * u, 6 * u),
+            channelLogoPlate(ch.logo, 112 * u, 10 * u, 6 * u),
             SizedBox(width: 26 * u),
           ],
           Expanded(
@@ -1778,13 +1778,13 @@ class _PlayerPageState extends State<PlayerPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_live)
-                  channelLogoPlate(ch.logo, 90 * u, 10 * u, 6 * u)
+                  channelLogoPlate(ch.logo, 112 * u, 10 * u, 6 * u)
                 else
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10 * u),
                     child: SizedBox(
-                      width: 84 * u,
-                      height: 92 * u,
+                      width: 126 * u,
+                      height: 138 * u,
                       child: posterImg(poster, cacheWidth: 200),
                     ),
                   ),
