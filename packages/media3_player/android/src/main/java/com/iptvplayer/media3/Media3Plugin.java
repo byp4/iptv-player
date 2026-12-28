@@ -576,7 +576,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 .setMediaCodecSelector((mimeType, requiresSecure, requiresTunneling) -> {
                     List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
                             .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
-                    if (!MimeTypes.VIDEO_MP4V.equals(mimeType) || all.size() < 2) return all;
+                    // AAC de yazılımla çözülür (işlemciye yük olmaz, kutudan kutuya aynı davranır).
+                    boolean preferSoft = MimeTypes.VIDEO_MP4V.equals(mimeType)
+                            || MimeTypes.AUDIO_AAC.equals(mimeType);
+                    if (!preferSoft || all.size() < 2) return all;
                     List<MediaCodecInfo> out = new ArrayList<>();
                     for (MediaCodecInfo i : all) if (i.softwareOnly) out.add(i);
                     for (MediaCodecInfo i : all) if (!i.softwareOnly) out.add(i);
@@ -607,6 +610,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
         httpFactory = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
+                .setTransferListener(netListener)
                 .setConnectTimeoutMs(12000)
                 .setReadTimeoutMs(live ? 10000 : 15000)
                 .setUserAgent("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36");
@@ -1026,6 +1030,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         hasAudio = false;
         audioProblem = "";
         audioDecoder = "-";
+        contentBytes = 0;
+        rateMbps = 0;
+        rateTime = 0;
         currentUrl = url;
         hlsTried = url.toLowerCase().contains(".m3u8");
         lastRendered = 0;
@@ -1379,6 +1386,195 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         return 0;
     }
 
+    // ---- istatistik paneli (satır: "Etiket\tDeğer") -------------------------
+    private final java.util.concurrent.atomic.AtomicLong netBytes =
+            new java.util.concurrent.atomic.AtomicLong();
+    private volatile long contentBytes = 0;
+    private long rateBytes = 0, rateTime = 0;
+    private double rateMbps = 0;
+
+    private final androidx.media3.datasource.TransferListener netListener =
+            new androidx.media3.datasource.TransferListener() {
+        @Override
+        public void onTransferInitializing(androidx.media3.datasource.DataSource src,
+                androidx.media3.datasource.DataSpec spec, boolean network) {}
+
+        @Override
+        public void onTransferStart(androidx.media3.datasource.DataSource src,
+                androidx.media3.datasource.DataSpec spec, boolean network) {
+            // Baştan açılan isteğin boyutu = dosya boyutu (ortalama bit hızı için).
+            if (spec.position != 0 || !(src instanceof androidx.media3.datasource.HttpDataSource)) return;
+            for (Map.Entry<String, List<String>> h :
+                    ((androidx.media3.datasource.HttpDataSource) src).getResponseHeaders().entrySet()) {
+                if (h.getKey() != null && h.getKey().equalsIgnoreCase("Content-Length")
+                        && !h.getValue().isEmpty()) {
+                    try { contentBytes = Long.parseLong(h.getValue().get(0).trim()); }
+                    catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+
+        @Override
+        public void onBytesTransferred(androidx.media3.datasource.DataSource src,
+                androidx.media3.datasource.DataSpec spec, boolean network, int bytes) {
+            if (network) netBytes.addAndGet(bytes);
+        }
+
+        @Override
+        public void onTransferEnd(androidx.media3.datasource.DataSource src,
+                androidx.media3.datasource.DataSpec spec, boolean network) {}
+    };
+
+    private static String codecName(String mime) {
+        if (mime == null) return "-";
+        switch (mime) {
+            case "video/avc": return "H.264";
+            case "video/hevc": return "H.265";
+            case "video/av01": return "AV1";
+            case "video/x-vnd.on2.vp9": return "VP9";
+            case "video/mpeg2": return "MPEG-2";
+            case "video/mp4v-es": return "MPEG-4";
+            case "audio/mp4a-latm": return "AAC";
+            case "audio/ac3": return "Dolby Digital";
+            case "audio/eac3":
+            case "audio/eac3-joc": return "Dolby Digital Plus";
+            case "audio/true-hd": return "Dolby TrueHD";
+            case "audio/vnd.dts": return "DTS";
+            case "audio/vnd.dts.hd": return "DTS-HD";
+            case "audio/mpeg": return "MP3";
+            case "audio/mpeg-L2": return "MP2";
+            case "audio/opus": return "Opus";
+            case "audio/flac": return "FLAC";
+            default: return mime.substring(mime.indexOf('/') + 1).toUpperCase(java.util.Locale.US);
+        }
+    }
+
+    private static String decoderLabel(String n) {
+        if (n == null || n.equals("-")) return "-";
+        String l = n.toLowerCase(java.util.Locale.US);
+        boolean soft = l.startsWith("omx.google.") || l.startsWith("c2.android.")
+                || l.startsWith("c2.google.") || l.contains("ffmpeg");
+        return n + (soft ? " (software)" : " (hardware)");
+    }
+
+    private static String language(Format f) {
+        if (f == null || f.language == null || f.language.equals("und")) return "";
+        return new java.util.Locale(f.language).getDisplayLanguage(java.util.Locale.ENGLISH);
+    }
+
+    // {seçili sıra (1'den), toplam}; seçili yoksa sıra 0.
+    private int[] trackPos(int type) {
+        int total = 0, sel = 0;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != type) continue;
+            for (int i = 0; i < g.length; i++) {
+                total++;
+                if (g.isTrackSelected(i)) sel = total;
+            }
+        }
+        return new int[] {sel, total};
+    }
+
+    private static String num(double v) {
+        return new java.text.DecimalFormat("0.###",
+                java.text.DecimalFormatSymbols.getInstance(java.util.Locale.US)).format(v);
+    }
+
+    private String statsPanel(Format vf, Format af, DecoderCounters dc) {
+        java.util.Locale us = java.util.Locale.US;
+        StringBuilder b = new StringBuilder();
+
+        String video = "-";
+        if (vf != null) {
+            video = codecName(vf.sampleMimeType);
+            if (vf.codecs != null) video += " (" + vf.codecs + ")";
+            video += ", " + vf.width + "×" + vf.height;
+            double fps = vf.frameRate > 0 ? vf.frameRate : sourceFps;
+            if (fps > 0) video += ", " + num(fps) + " fps";
+            int[] p = trackPos(C.TRACK_TYPE_VIDEO);
+            video += ", " + p[0] + " of " + p[1];
+        }
+        row(b, "Video", video);
+        row(b, "Video decoder", decoderLabel(decoderName));
+
+        long drop = dc == null ? dropped : Math.max(dropped, dc.droppedBufferCount);
+        long shown = dc == null ? 0 : dc.renderedOutputBufferCount;
+        row(b, "Dropped frames", drop + " of " + (shown + drop));
+
+        String audio = "-";
+        if (af != null) {
+            audio = codecName(af.sampleMimeType);
+            if (af.codecs != null) audio += " (" + af.codecs + ")";
+            int ch = af.channelCount;
+            if (ch > 0) audio += ", " + (ch == 1 ? "Mono" : ch == 2 ? "Stereo"
+                    : ch == 6 ? "5.1" : ch == 8 ? "7.1" : ch + " ch");
+            if (af.sampleRate > 0) audio += ", " + num(af.sampleRate / 1000.0) + " kHz";
+            String lang = language(af);
+            if (!lang.isEmpty()) audio += ", " + lang;
+            int[] p = trackPos(C.TRACK_TYPE_AUDIO);
+            audio += ", " + p[0] + " of " + p[1];
+        }
+        row(b, "Audio", audio);
+        row(b, "Audio decoder", decoderLabel(audioDecoder));
+        // Ses her zaman PCM'e çözülür, float çıkış kapalı.
+        row(b, "Audio output", af == null ? "-" : "PCM 16-bit");
+
+        String sub = "Off";
+        int subs = trackPos(C.TRACK_TYPE_TEXT)[1];
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSelected(i)) continue;
+                String lang = language(g.getTrackFormat(i));
+                sub = lang.isEmpty() ? "On" : lang;
+            }
+        }
+        row(b, "Subtitles", sub + ", " + subs + (subs == 1 ? " track" : " tracks"));
+
+        String display = "-";
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager)
+                appContext.getSystemService(Context.DISPLAY_SERVICE);
+        android.view.Display d = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        if (d != null && android.os.Build.VERSION.SDK_INT >= 23) {
+            display = d.getMode().getPhysicalWidth() + "×" + d.getMode().getPhysicalHeight()
+                    + ", " + String.format(us, "%.2f Hz", d.getRefreshRate());
+        }
+        row(b, "Display", display);
+
+        String mime = vf == null ? null : vf.containerMimeType;
+        String box = "-";
+        if (currentUrl != null && currentUrl.contains(".m3u8")) box = "HLS";
+        else if (mime != null && (mime.contains("matroska") || mime.contains("webm"))) box = "Matroska";
+        else if (mime != null && mime.contains("mp2t")) box = "MPEG-TS";
+        else if (mime != null && mime.contains("mp4")) box = "MP4";
+        long dur = player.getDuration();
+        if (!liveMode && contentBytes > 0 && dur > 0 && dur != C.TIME_UNSET && !"HLS".equals(box)) {
+            box += String.format(us, ", %.1f Mbps", contentBytes * 8.0 / dur / 1000.0);
+        } else if (vf != null && vf.bitrate > 0) {
+            int total = vf.bitrate + (af != null && af.bitrate > 0 ? af.bitrate : 0);
+            box += String.format(us, ", %.1f Mbps", total / 1e6);
+        }
+        row(b, "Stream", box);
+
+        long now = SystemClock.elapsedRealtime();
+        long bytes = netBytes.get();
+        if (rateTime == 0 || now - rateTime > 15000) {
+            rateTime = now;
+            rateBytes = bytes;
+        } else if (now - rateTime >= 3000) {
+            rateMbps = (bytes - rateBytes) * 8.0 / (now - rateTime) / 1000.0;
+            rateTime = now;
+            rateBytes = bytes;
+        }
+        row(b, "Data rate", String.format(us, "%.1f Mbps", rateMbps));
+        row(b, "Buffer", Math.round(player.getTotalBufferedDuration() / 1000.0) + " s");
+        return b.toString().trim();
+    }
+
+    private static void row(StringBuilder b, String label, String value) {
+        b.append(label).append('\t').append(value).append('\n');
+    }
+
     private Map<String, Object> stats() {
         Map<String, Object> m = new HashMap<>();
         if (player == null) return m;
@@ -1435,6 +1631,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         m.put("pstate", ps + (player.getPlayWhenReady() ? "/çalıyor" : "/duraklatıldı")
                 + (silentActive ? " • boş ses izi" : ""));
         m.put("ff", firstFrame);
+        m.put("panel", statsPanel(vf, af, dc));
         return m;
     }
 
