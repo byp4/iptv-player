@@ -960,7 +960,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ScrollConfiguration(
+        // EPG ekranında (kategori ve kanal listesi) kaydırma noktaları yok.
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: Builder(builder: _buildPage),
+      );
+
+  Widget _buildPage(BuildContext context) {
     // Her tuş basışı AFK sayacını yeniden başlatır (odak değişimi satırda zaten başlatır).
     return Focus(
       canRequestFocus: false,

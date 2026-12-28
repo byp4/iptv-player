@@ -291,6 +291,96 @@ class _DTopSnap extends StatelessWidget {
       );
 }
 
+// Detay sayfası açılınca Cinemeta puanını arar; bulunca sayfa yenilenir.
+extension _DetailKick on State {
+  void detailKick(Channel it) {
+    // Detay sayfası açılınca (kullanıcı filme tıkladı) puan çekilir.
+    void refresh() {
+      // ignore: invalid_use_of_protected_member
+      if (mounted) setState(() {});
+    }
+
+    // Yalnızca kullanıcının tıkladığı film için istek atılır; önceki filmlerden
+    // kalan bekleyen istekler bu noktada iptal olur, bunun istekleri sıra beklemez.
+    metaFocus(it);
+
+    // Yalnızca IMDb puanı (listede yoksa).
+    if (it.rating <= 0) ratingFor(it).then((_) => refresh());
+  }
+}
+
+String _itemKey(Channel c) => '${app.active?.id ?? ''}|${c.url}'; // panel/puan önbellek anahtarı
+
+// Sağlayıcı dışı kaynaklar (Wikidata / IMDb) kaldırıldı: tek meta kaynağı Cinemeta (cinemeta.dart).
+
+List<String> _splitTitle(String raw) {
+  var t = raw.split(' • ').first;
+  final ym = RegExp(r'(?<!\d)((?:19|20)\d{2})(?!\d)').allMatches(t).toList();
+  var year = ym.isEmpty ? '' : ym.last.group(1)!;
+  t = t.replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)|\{[^}]*\}'), ' ');
+  t = t.replaceFirst(RegExp(r'^\s*\|?\s*[A-Z]{2,3}\s*\|?\s*[:\-–]\s+'), '');
+  t = t.replaceAll(RegExp(r'\bS\d{1,2}\s?[EB]\d{1,3}\b.*$', caseSensitive: false), ' ');
+  t = t.replaceAll(RegExp(r'\b\d{1,2}\.?\s?(sezon|season)\b.*$', caseSensitive: false), ' ');
+  t = t.replaceAll(
+      RegExp(
+          r'\b(4k|uhd|fhd|hd|1080p|720p|2160p|web-?dl|blu-?ray|bdrip|x26[45]|hevc|dublaj\w*|t[üu]rk[çc]e|altyaz[ıi]l[ıi]|dual|multi)\b',
+          caseSensitive: false),
+      ' ');
+  t = t.replaceAll(RegExp(r'[_\.]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final tail = RegExp(r'\s+((?:19|20)\d{2})$').firstMatch(t);
+  if (tail != null && t.length > tail.group(0)!.length) {
+    year = tail.group(1)!;
+    t = t.substring(0, tail.start).trim();
+  }
+  t = t.replaceFirst(RegExp(r'[\s\-–:|]+$'), '');
+  return [t, year];
+}
+
+String _normT(String s) =>
+    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+// "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
+Widget _dMeta(String type, String date, String dur, String rating) {
+  final parts = <Widget>[];
+  void add(Widget w) {
+    if (parts.isNotEmpty) {
+      parts.add(const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 9),
+        child: Text('|', style: TextStyle(color: Colors.white24, fontSize: 16)),
+      ));
+    }
+    parts.add(w);
+  }
+
+  const st = TextStyle(fontSize: 15, color: Colors.white70);
+  add(Text(type, style: st));
+  if (date.isNotEmpty) add(Text(date, style: st));
+  if (dur.isNotEmpty) add(Text(dur, style: st));
+  if (rating.isNotEmpty) {
+    add(Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5C518),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('IMDb',
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black)),
+          const SizedBox(width: 5),
+          fm.Text(rating,
+              style: const TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
+        ],
+      ),
+    ));
+  }
+  return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
+}
+
+// Açıklama: 3 satır, dokununca tamamı açılır.
 class _DPlot extends StatefulWidget {
   final String text;
   const _DPlot(this.text);

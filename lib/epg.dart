@@ -1948,7 +1948,10 @@ class _EpgSheetState extends State<_EpgSheet> {
               if (curIdx < 0) curIdx = 0;
               _ctrl ??= ScrollController(
                   initialScrollOffset: (curIdx > 0 ? curIdx - 1 : 0) * 66.0);
-              return ListView.builder(
+              return ScrollConfiguration(
+                behavior:
+                    ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: ListView.builder(
                 controller: _ctrl,
                 itemCount: l.length,
                 itemBuilder: (context, i) {
@@ -1985,7 +1988,7 @@ class _EpgSheetState extends State<_EpgSheet> {
                         : null,
                   );
                 },
-              );
+              ));
             },
           ),
         ),

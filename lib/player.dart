@@ -1657,6 +1657,83 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  // Canlıda o an yayınlanan program: kırmızı "Şimdi" + program adı rozeti.
+  Widget _nowBadge(double u) => Padding(
+        padding: EdgeInsets.only(top: 8 * u),
+        child: Container(
+          padding: EdgeInsets.fromLTRB(6 * u, 6 * u, 18 * u, 6 * u),
+          decoration: BoxDecoration(
+            color: const Color(0x993A4150),
+            borderRadius: BorderRadius.circular(24 * u),
+            border: Border.all(color: const Color(0x55FFFFFF)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding:
+                  EdgeInsets.symmetric(horizontal: 12 * u, vertical: 3 * u),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF3B5C),
+                borderRadius: BorderRadius.circular(18 * u),
+              ),
+              child: Text('Şimdi',
+                  style: TextStyle(
+                      fontSize: 17 * u,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white)),
+            ),
+            SizedBox(width: 10 * u),
+            Flexible(
+              child: Text(_epgNow ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 20 * u,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white)),
+            ),
+          ]),
+        ),
+      );
+
+  // Kanal değiştirirken sol üstte: logo + kanal adı + "Şimdi" rozeti.
+  // Ölçüler orta tuşla açılan bilgi çubuğuyla aynı (yer değiştirmez).
+  Widget _zapBanner(Channel ch) {
+    final u =
+        (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          52 * u, 40 * u, (app.b('hide_clock') ? 52 : 160) * u, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_live) ...[
+            channelLogoPlate(ch.logo, 90 * u, 10 * u, 6 * u),
+            SizedBox(width: 26 * u),
+          ],
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: 6 * u),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(ch.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 28 * u,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          shadows: const [Shadow(blurRadius: 4)])),
+                  if (_live && _epgNow != null) _nowBadge(u),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _overlayVod(Channel ch) {
     final u =
         (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
@@ -1731,12 +1808,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           Icon(Icons.chevron_right_rounded,
                               size: 36 * u, color: Colors.white70),
                         ]),
-                        if (sub.isNotEmpty && _live)
-                          Text(sub,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 23 * u, color: Colors.white60)),
+                        if (sub.isNotEmpty && _live) _nowBadge(u),
                         // Filmde / dizide: bölüm, yıl ve türler ayrı rozet.
                         if (sub.isNotEmpty && !_live)
                           Padding(
@@ -2047,34 +2119,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: IgnorePointer(
-                    child: SafeArea(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                            20, 14, app.b('hide_clock') ? 20 : 84, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(ch.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 20,
-                                    color: Colors.white,
-                                    shadows: [Shadow(blurRadius: 4)])),
-                            if (_epgNow != null)
-                              Text(_epgNow!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Colors.white70,
-                                      shadows: [Shadow(blurRadius: 4)])),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: IgnorePointer(child: SafeArea(child: _zapBanner(ch))),
                 ),
               if (_locked && _lockHint)
                 Positioned.fill(
