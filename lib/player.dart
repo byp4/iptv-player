@@ -208,6 +208,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    _playerIsLive = () => _live;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     EpgService.playerActive = true;
     _bindEngine();
@@ -272,6 +273,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _playerIsLive = null;
     EpgService.playerActive = false;
     _lockTimer?.cancel();
     _progTimer?.cancel();
@@ -1728,12 +1730,39 @@ class _PlayerPageState extends State<PlayerPage> {
                           Icon(Icons.chevron_right_rounded,
                               size: 36 * u, color: Colors.white70),
                         ]),
-                        if (sub.isNotEmpty)
-                          Text(sub.replaceAll(' • ', ' · '),
+                        if (sub.isNotEmpty && _live)
+                          Text(sub,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                   fontSize: 23 * u, color: Colors.white60)),
+                        // Filmde / dizide: bölüm, yıl ve türler ayrı rozet.
+                        if (sub.isNotEmpty && !_live)
+                          Padding(
+                            padding: EdgeInsets.only(top: 6 * u),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(children: [
+                                for (final p in sub.split(' • '))
+                                  Container(
+                                    margin: EdgeInsets.only(right: 10 * u),
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 16 * u, vertical: 6 * u),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x663A4150),
+                                      borderRadius: BorderRadius.circular(22 * u),
+                                      border: Border.all(color: const Color(0x55FFFFFF)),
+                                    ),
+                                    child: Text(p,
+                                        style: TextStyle(
+                                            fontSize: 18 * u,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white)),
+                                  ),
+                              ]),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -2166,6 +2195,13 @@ const Color _kGlassTint = Color(0x800A0F18);
 const Color _kGlassTintEnd = Color(0x99060A10);
 const Color _kGlassBorder = Color(0x33A8C8FF);
 
+// Oynatıcı açıkken dolu: menüler oynatıcı renginde ve kontrollerin üstünde açılır.
+bool Function()? _playerIsLive;
+
+// Kontrol panelinin (filmde ilerleme çubuğu dahil) kapladığı yükseklik.
+double _menuBottom(BuildContext context) =>
+    (_playerIsLive!() ? 138 : 190) * _glassUnit(context);
+
 double _glassUnit(BuildContext context) =>
     (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
 
@@ -2180,8 +2216,10 @@ class _GlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        color: _kGlassTint,
-        border: Border.all(color: _kGlassBorder, width: 1.3),
+        color: _playerIsLive != null ? const Color(0xF0252A36) : _kGlassTint,
+        border: Border.all(
+            color: _playerIsLive != null ? const Color(0x33FFFFFF) : _kGlassBorder,
+            width: 1.3),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
@@ -2220,10 +2258,60 @@ class BlackGlassSurface extends StatelessWidget {
   }
 }
 
-class _GlassDialog extends StatelessWidget {
+class _GlassDialog extends StatefulWidget {
   final Widget? title;
   final List<Widget> children;
   const _GlassDialog({this.title, required this.children});
+
+  @override
+  State<_GlassDialog> createState() => _GlassDialogState();
+}
+
+class _GlassDialogState extends State<_GlassDialog> {
+  bool _more = false; // liste sığmıyor: sağda noktalar gösterilir
+  int _at = 0; // büyük nokta (odaktaki / görünen satır)
+
+  Widget? get title => widget.title;
+  List<Widget> get children => widget.children;
+
+  bool _metrics(ScrollMetrics m, bool scrolled) {
+    final more = m.maxScrollExtent > 1;
+    var at = _at;
+    if (scrolled && more) {
+      at = (m.pixels / m.maxScrollExtent * (children.length - 1))
+          .round()
+          .clamp(0, children.length - 1);
+    }
+    if (more != _more || at != _at) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            _more = more;
+            _at = at;
+          });
+        }
+      });
+    }
+    return false;
+  }
+
+  Widget _dots(double u) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < children.length; i++)
+            Container(
+              margin: EdgeInsets.symmetric(vertical: 4 * u),
+              width: (i == _at ? 11 : 7) * u,
+              height: (i == _at ? 11 : 7) * u,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i == _at
+                    ? const Color(0xFFE6ECF8)
+                    : const Color(0x55FFFFFF),
+              ),
+            ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -2235,9 +2323,11 @@ class _GlassDialog extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      // Menüler ekranın en sağında açılır.
-      alignment: Alignment.centerRight,
-      insetPadding: const EdgeInsets.fromLTRB(40, 24, 12, 24),
+      // Menüler sağda açılır; oynatıcıda ilerleme çubuğunun hemen üstünde.
+      alignment: _playerIsLive != null ? Alignment.bottomRight : Alignment.centerRight,
+      insetPadding: _playerIsLive != null
+          ? EdgeInsets.fromLTRB(40, 12, 52 * u, _menuBottom(context))
+          : const EdgeInsets.fromLTRB(40, 24, 12, 24),
       child: _GlassSurface(
         radius: 24 * u,
         child: IntrinsicWidth(
@@ -2256,13 +2346,48 @@ class _GlassDialog extends StatelessWidget {
                       child: DefaultTextStyle(style: ts, child: title!),
                     ),
                   Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: children,
-                      ),
+                    child: Stack(
+                      children: [
+                        NotificationListener<ScrollMetricsNotification>(
+                          onNotification: (n) => _metrics(n.metrics, false),
+                          child: NotificationListener<ScrollUpdateNotification>(
+                            onNotification: (n) => _metrics(n.metrics, true),
+                            child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                              padding: EdgeInsets.fromLTRB(
+                                  0, 6, _more ? 26 * u : 0, 6),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (int i = 0; i < children.length; i++)
+                                    Focus(
+                                      canRequestFocus: false,
+                                      skipTraversal: true,
+                                      onFocusChange: (f) {
+                                        if (f && mounted) setState(() => _at = i);
+                                      },
+                                      child: children[i],
+                                    ),
+                                ],
+                              ),
+                            )),
+                          ),
+                        ),
+                        if (_more)
+                          Positioned(
+                            right: 8 * u,
+                            top: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: Center(
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown, child: _dots(u)),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],

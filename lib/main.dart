@@ -131,6 +131,7 @@ class IptvApp extends StatelessWidget {
       builder: (context, _, __) => MaterialApp(
       navigatorKey: navKey,
       title: 'Akıncılar IPTV Player',
+      scrollBehavior: const _DotScrollBehavior(),
       debugShowCheckedModeBanner: false,
       showPerformanceOverlay: const bool.fromEnvironment('PERF'),
       builder: (context, child) =>
@@ -260,4 +261,104 @@ class _Splash extends StatelessWidget {
       ),
     );
   }
+}
+// Sığmayan her dikey listede sağ kenarda noktalar (profil avatar ekranındaki gibi).
+class _DotScrollBehavior extends MaterialScrollBehavior {
+  const _DotScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+      BuildContext context, Widget child, ScrollableDetails details) {
+    if (axisDirectionToAxis(details.direction) != Axis.vertical) return child;
+    return _ScrollDots(child: child);
+  }
+}
+
+class _ScrollDots extends StatefulWidget {
+  final Widget child;
+  const _ScrollDots({required this.child});
+  @override
+  State<_ScrollDots> createState() => _ScrollDotsState();
+}
+
+class _ScrollDotsState extends State<_ScrollDots> {
+  // (nokta sayısı, büyük nokta); yalnızca noktalar yeniden çizilir, liste değil.
+  final _v = ValueNotifier<(int, int)>((0, 0));
+
+  @override
+  void dispose() {
+    _v.dispose();
+    super.dispose();
+  }
+
+  bool _set(ScrollMetrics m, int depth) {
+    if (depth != 0 || m.axis != Axis.vertical) return false;
+    var next = (0, 0);
+    if (m.maxScrollExtent > 1 && m.viewportDimension > 80) {
+      final n = ((m.maxScrollExtent / m.viewportDimension).ceil() + 2)
+          .clamp(3, 9)
+          .toInt();
+      final at = (m.pixels / m.maxScrollExtent * (n - 1))
+          .round()
+          .clamp(0, n - 1)
+          .toInt();
+      next = (n, at);
+    }
+    if (next != _v.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _v.value = next;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.passthrough,
+        children: [
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (n) => _set(n.metrics, n.depth),
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) => _set(n.metrics, n.depth),
+              child: widget.child,
+            ),
+          ),
+          Positioned(
+            right: 3,
+            top: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<(int, int)>(
+                valueListenable: _v,
+                builder: (context, v, _) => Center(
+                  widthFactor: 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 8,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (int i = 0; i < v.$1; i++)
+                            Container(
+                              margin: const EdgeInsets.symmetric(vertical: 3),
+                              width: i == v.$2 ? 7 : 4.5,
+                              height: i == v.$2 ? 7 : 4.5,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i == v.$2
+                                    ? const Color(0xFFE6ECF8)
+                                    : const Color(0x66FFFFFF),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
 }

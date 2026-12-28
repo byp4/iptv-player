@@ -1503,7 +1503,9 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
                 controller: _sc,
                 padding: EdgeInsets.fromLTRB(12 * u, 18 * u, 0, 60 * u),
                 child: ConstrainedBox(
@@ -1516,7 +1518,7 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     ],
                   ),
                 ),
-              ),
+              )),
             ),
           ],
         ),

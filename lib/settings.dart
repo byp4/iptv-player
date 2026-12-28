@@ -131,6 +131,18 @@ class _SettingsViewState extends State<SettingsView> {
     'Profiller', 'Hesaplar', 'Portal', 'Oynatıcı', 'Altyazı', 'Arayüz',
     'Dil', 'AI', 'Hakkında',
   ];
+  // _names ile aynı sırada.
+  static const _tabIcons = [
+    Icons.people_alt_outlined, // Profiller
+    Icons.playlist_play, // Hesaplar
+    Icons.dns_outlined, // Portal
+    Icons.play_circle_outline, // Oynatıcı
+    Icons.subtitles_outlined, // Altyazı
+    Icons.dashboard_outlined, // Arayüz
+    Icons.language, // Dil
+    Icons.auto_awesome, // AI
+    Icons.info_outline, // Hakkında
+  ];
 
   void _push(BuildContext c, Widget p) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => p));
@@ -694,13 +706,19 @@ class _SettingsViewState extends State<SettingsView> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 12),
                           child: Center(
-                            child: Text(_names[i],
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: i == _tab
-                                        ? kOnAccent
-                                        : Colors.white)),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(_tabIcons[i],
+                                  size: 19,
+                                  color: i == _tab ? kOnAccent : Colors.white),
+                              const SizedBox(width: 8),
+                              Text(_names[i],
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: i == _tab
+                                          ? kOnAccent
+                                          : Colors.white)),
+                            ]),
                           ),
                         ),
                       )),
