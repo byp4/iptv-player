@@ -984,6 +984,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _Act(Icons.skip_next, 'Sonraki', () => _step(1))
       else
         _Act(Icons.forward_5_rounded, '5 sn ileri', () => _seekBy(5)),
+      if (!_live) _Act(Icons.volume_up_rounded, 'Ses', () => _modal(_audioInner)),
       if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (_live)
         _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),

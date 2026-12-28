@@ -87,6 +87,8 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
           final j = await XtreamApi(a).seriesInfo(c.id);
           final i = j['info'];
           if (i is Map) info = i.cast<String, dynamic>();
+        } else if (a.type == 'm3u' && c.url.startsWith('mseries://')) {
+          info = await _m3uSeriesInfo(a, c);
         }
       } else {
         final ref = _xtreamRef(a, c);

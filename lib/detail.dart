@@ -129,8 +129,8 @@ String _fmtRate(String raw) {
 }
 
 Widget _heading(String t) => Padding(
-      padding: const EdgeInsets.fromLTRB(0, 22, 0, 10),
-      child: Text(t, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+      child: Text(t, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
     );
 
 // Üst görseli (arka plan, yoksa afiş) ekran açılmadan belleğe alır: görsel hazır
@@ -172,7 +172,7 @@ class _DFullBg extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: Color(0xFF0B0B10)),
+        const ColoredBox(color: Color(0xFF050C22)),
         if (ready && img != null)
           Image(
               image: ResizeImage(DiskImage(img), width: 1280),
@@ -188,8 +188,8 @@ class _DFullBg extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
-              colors: [Color(0xEE080810), Color(0x88080810), Color(0x11080810)],
-              stops: [0.0, 0.5, 1.0],
+              colors: [Color(0xF2050C22), Color(0xB3050C22), Color(0x00050C22)],
+              stops: [0.0, 0.35, 0.7],
             ),
           ),
         ),
@@ -199,8 +199,8 @@ class _DFullBg extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x33080810), Color(0x00080810), Color(0xCC080810), Color(0xF2080810)],
-              stops: [0.0, 0.3, 0.7, 1.0],
+              colors: [Color(0x00050C22), Color(0x00050C22), Color(0xCC050C22), Color(0xFF050C22)],
+              stops: [0.0, 0.45, 0.72, 1.0],
             ),
           ),
         ),
@@ -209,145 +209,88 @@ class _DFullBg extends StatelessWidget {
   }
 }
 
-// Üstte boşluk bırakan başlık alanı: geri tuşu + film adı (görsel artık _DFullBg'de).
+// Detay ölçüleri 1526 px genişlikteki tasarıma göre.
+double _du(BuildContext context) {
+  final s = MediaQuery.of(context).size;
+  return s.width > s.height ? (s.width / 1526).clamp(0.5, 1.4).toDouble() : 0.65;
+}
+
+double _dSide(BuildContext context) {
+  final s = MediaQuery.of(context).size;
+  return s.width > s.height ? 62 * _du(context) : 18;
+}
+
+// Listedeki "| TR-EGLNCE |" gibi ekleri başlıktan atar.
+String _dTitle(String raw) {
+  for (final p in raw.split('|')) {
+    if (p.trim().length > 3) return p.trim();
+  }
+  return raw;
+}
+
+// Geri tuşu + büyük başlık (görsel _DFullBg'de).
 class _DHero extends StatelessWidget {
   final Channel item;
-  final Map<String, dynamic> info;
-  final bool ready;
-  const _DHero({required this.item, required this.info, required this.ready});
+  const _DHero({required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final land = size.width > size.height;
-    final heroH = land ? size.height * 0.5 : size.width * 0.9;
+    final u = _du(context);
+    final side = _dSide(context);
+    final s = MediaQuery.of(context).size;
+    final land = s.width > s.height;
     final top = MediaQuery.of(context).padding.top;
-    return SizedBox(
-      height: heroH,
-      child: Stack(
-        fit: StackFit.expand,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(side, top + 38 * u, side, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            left: 12,
-            top: top + 8,
+          Transform.translate(
+            offset: Offset(-20 * u, 0),
             child: IconButton(
               style: IconButton.styleFrom(
-                  backgroundColor: const Color(0x66000000),
-                  minimumSize: const Size(44, 44)),
+                  backgroundColor: const Color(0x66304468),
+                  side: const BorderSide(color: Color(0x33FFFFFF)),
+                  minimumSize: const Size(40, 40)),
               icon: const Icon(Icons.arrow_back),
               onPressed: () => Navigator.pop(context),
             ),
           ),
-          Positioned(
-            left: 18,
-            right: 18,
-            bottom: 12,
-            child: Text(item.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: land ? 30 : 30,
-                    fontWeight: FontWeight.w800,
-                    shadows: const [Shadow(offset: Offset(0, 2), color: Colors.black87)])),
-          ),
+          // Telefonda (dikey) görsel görünsün diye daha fazla boşluk.
+          SizedBox(height: land ? 56 * u : s.width * 0.55),
+          Text(_dTitle(item.name),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: (50 * u).clamp(28.0, 64.0).toDouble(),
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                  shadows: const [Shadow(blurRadius: 8, color: Colors.black87)])),
+          SizedBox(height: 14 * u),
         ],
       ),
     );
   }
 }
 
-
-
-// Detay sayfası açılınca Cinemeta puanını arar; bulunca sayfa yenilenir.
-extension _DetailKick on State {
-  void detailKick(Channel it) {
-    // Detay sayfası açılınca (kullanıcı filme tıkladı) puan çekilir.
-    void refresh() {
-      // ignore: invalid_use_of_protected_member
-      if (mounted) setState(() {});
-    }
-
-    // Yalnızca kullanıcının tıkladığı film için istek atılır; önceki filmlerden
-    // kalan bekleyen istekler bu noktada iptal olur, bunun istekleri sıra beklemez.
-    metaFocus(it);
-
-    // Yalnızca IMDb puanı (listede yoksa).
-    if (it.rating <= 0) ratingFor(it).then((_) => refresh());
-  }
+// Düğmelere odak gelince sayfa en başa döner (kumandada başlık kaybolmasın).
+class _DTopSnap extends StatelessWidget {
+  final Widget child;
+  const _DTopSnap({required this.child});
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (v) {
+          if (!v) return;
+          Scrollable.maybeOf(context)?.position.animateTo(0,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut);
+        },
+        child: child,
+      );
 }
 
-String _itemKey(Channel c) => '${app.active?.id ?? ''}|${c.url}'; // panel/puan önbellek anahtarı
-
-// Sağlayıcı dışı kaynaklar (Wikidata / IMDb) kaldırıldı: tek meta kaynağı Cinemeta (cinemeta.dart).
-
-List<String> _splitTitle(String raw) {
-  var t = raw.split(' • ').first;
-  final ym = RegExp(r'(?<!\d)((?:19|20)\d{2})(?!\d)').allMatches(t).toList();
-  var year = ym.isEmpty ? '' : ym.last.group(1)!;
-  t = t.replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)|\{[^}]*\}'), ' ');
-  t = t.replaceFirst(RegExp(r'^\s*\|?\s*[A-Z]{2,3}\s*\|?\s*[:\-–]\s+'), '');
-  t = t.replaceAll(RegExp(r'\bS\d{1,2}\s?[EB]\d{1,3}\b.*$', caseSensitive: false), ' ');
-  t = t.replaceAll(RegExp(r'\b\d{1,2}\.?\s?(sezon|season)\b.*$', caseSensitive: false), ' ');
-  t = t.replaceAll(
-      RegExp(
-          r'\b(4k|uhd|fhd|hd|1080p|720p|2160p|web-?dl|blu-?ray|bdrip|x26[45]|hevc|dublaj\w*|t[üu]rk[çc]e|altyaz[ıi]l[ıi]|dual|multi)\b',
-          caseSensitive: false),
-      ' ');
-  t = t.replaceAll(RegExp(r'[_\.]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-  final tail = RegExp(r'\s+((?:19|20)\d{2})$').firstMatch(t);
-  if (tail != null && t.length > tail.group(0)!.length) {
-    year = tail.group(1)!;
-    t = t.substring(0, tail.start).trim();
-  }
-  t = t.replaceFirst(RegExp(r'[\s\-–:|]+$'), '');
-  return [t, year];
-}
-
-String _normT(String s) =>
-    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-
-// "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
-Widget _dMeta(String type, String date, String dur, String rating) {
-  final parts = <Widget>[];
-  void add(Widget w) {
-    if (parts.isNotEmpty) {
-      parts.add(const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 9),
-        child: Text('|', style: TextStyle(color: Colors.white24, fontSize: 16)),
-      ));
-    }
-    parts.add(w);
-  }
-
-  const st = TextStyle(fontSize: 15, color: Colors.white70);
-  add(Text(type, style: st));
-  if (date.isNotEmpty) add(Text(date, style: st));
-  if (dur.isNotEmpty) add(Text(dur, style: st));
-  if (rating.isNotEmpty) {
-    add(Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5C518),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('IMDb',
-              style: TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black)),
-          const SizedBox(width: 5),
-          fm.Text(rating,
-              style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
-        ],
-      ),
-    ));
-  }
-  return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
-}
-
-// Açıklama: 3 satır, dokununca tamamı açılır.
 class _DPlot extends StatefulWidget {
   final String text;
   const _DPlot(this.text);
@@ -360,13 +303,17 @@ class _DPlotState extends State<_DPlot> {
   @override
   Widget build(BuildContext context) {
     if (widget.text.isEmpty) return const SizedBox.shrink();
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: () => setState(() => _more = !_more),
-      child: Text(widget.text,
-          maxLines: _more ? 40 : 3,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15, height: 1.4, color: Colors.white)),
+    final u = _du(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: (680 * u).clamp(320.0, 760.0).toDouble()),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _more = !_more),
+        child: Text(widget.text,
+            maxLines: _more ? 40 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, height: 1.35, color: Colors.white)),
+      ),
     );
   }
 }
@@ -401,10 +348,12 @@ class _DChipState extends State<_DChip> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
-        color: p ? Colors.white : const Color(0xFF1C1C22),
-        borderRadius: BorderRadius.circular(18),
+        color: p ? const Color(0xFFE4E8E0) : const Color(0x80344A70),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: _f ? (p ? kAccentOnLight : Colors.white) : Colors.transparent,
+          color: _f
+              ? (p ? kAccentOnLight : Colors.white)
+              : (p ? Colors.transparent : const Color(0x33FFFFFF)),
           width: 2.5,
         ),
       ),
@@ -413,7 +362,7 @@ class _DChipState extends State<_DChip> {
         child: InkWell(
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
           child: Padding(
@@ -674,7 +623,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       rating = ratingCached(it).toStringAsFixed(1);
     }
     return Scaffold(
-        backgroundColor: const Color(0xFF0B0B10),
+        backgroundColor: const Color(0xFF050C22),
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -682,13 +631,15 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                 // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
                 child: RepaintBoundary(
                     child: _DFullBg(item: it, info: _info, ready: _ready))),
-            ListView(
+            ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _DHero(item: it, info: _info, ready: _ready),
+            _DHero(item: it),
             if (_ready)
               Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+              padding: EdgeInsets.fromLTRB(_dSide(context), 0, _dSide(context), 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -707,7 +658,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     listenable: app,
                     builder: (context, _) {
                       final resume = app.resumeOf(it.url) != null;
-                      return _dChips([
+                      return _DTopSnap(child: _dChips([
                         // Kayıt varsa sadece "Devam et" gösterilir (Oynat gereksiz).
                         if (resume)
                           _DChip(
@@ -739,7 +690,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                             icon: Icons.restart_alt,
                             onTap: () => _clearResume(context, url: it.url),
                           ),
-                      ]);
+                      ]));
                     },
                   ),
                   _cast(_ms(_info, ['cast', 'actors']), _ms(_info, ['director'])),
@@ -748,7 +699,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
               ),
             ),
           ],
-        ),
+        )),
           ],
         ),
     );
@@ -797,23 +748,23 @@ class _DSeasonState extends State<_DSeason> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
-        color: widget.selected ? const Color(0xFF34343B) : const Color(0xFF1A1A1F),
-        borderRadius: BorderRadius.circular(16),
+        color: widget.selected ? const Color(0xFF6F8FB8) : const Color(0x80283A5C),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
             color: _f ? Colors.white : Colors.transparent, width: 2.5),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(24),
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
             child: Text(widget.label,
                 style: TextStyle(
-                    fontSize: 16,
-                    color: widget.selected ? Colors.white : Colors.white54)),
+                    fontSize: 14,
+                    color: widget.selected ? Colors.white : Colors.white70)),
           ),
         ),
       ),
@@ -866,12 +817,10 @@ class _EpCardState extends State<_EpCard> {
     final m = widget.meta;
     final logo = widget.ch.logo;
     final num = m.num.padLeft(2, '0');
-    final date = _fmtDate(m.date);
-    final rate = _fmtRate(m.rating);
-    final title = m.title.isNotEmpty ? m.title : 'Bölüm ${m.num}';
+    final title = 'Bölüm ${m.num}';
     return SizedBox(
       width: widget.width,
-      height: widget.width * 0.56,
+      height: widget.width * 0.49,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
@@ -902,54 +851,19 @@ class _EpCardState extends State<_EpCard> {
               ),
               Positioned(
                 left: 10,
-                right: 10,
-                top: 10,
-                child: Row(
-                  children: [
-                    _epPill('S${m.season} · E$num',
-                        border: Colors.white38, color: Colors.white70),
-                    if (date.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                          child: _epPill(date,
-                              bg: const Color(0x66000000),
-                              color: Colors.white70)),
-                    ],
-                    const Spacer(),
-                    if (rate.isNotEmpty)
-                      _epPill(rate,
-                          bg: const Color(0xFF5B3FA0),
-                          icon: Icons.star,
-                          color: Colors.white),
-                  ],
-                ),
+                top: 8,
+                child: _epPill('S${m.season} · E$num',
+                    bg: const Color(0x66000000), border: Colors.white38),
               ),
               Positioned(
                 left: 14,
                 right: 14,
-                bottom: 12,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w600)),
-                    if (m.desc.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(m.desc,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.3,
-                                color: Colors.white70)),
-                      ),
-                  ],
-                ),
+                bottom: 10,
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.w700)),
               ),
               Positioned.fill(
                 child: Material(
@@ -975,6 +889,65 @@ String _normTitle(String s) => s
     .toLowerCase()
     .replaceAll(RegExp(r'\(\d{4}\)'), '')
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+// M3U'da dizinin numarası yok: link Xtream biçimindeyse (…/series/kullanıcı/şifre/…)
+// panelin dizi listesinde ad eşleştirip konu, oyuncu, puan bilgisini alır.
+// Detay sayfası ve giriş ekranı (hero) aynı fonksiyonu kullanır.
+Future<Map<String, dynamic>> _m3uSeriesInfo(Account a, Channel item) async {
+  final eps = app.mSeriesEps[item.url];
+  if (eps == null || eps.isEmpty) return <String, dynamic>{};
+  final m = RegExp(r'^(https?://[^/]+)/series/([^/]+)/([^/]+)/\d+')
+      .firstMatch(eps.first.url.trim());
+  if (m == null) return <String, dynamic>{};
+  final acc = Account(
+    id: a.id,
+    name: a.name,
+    type: 'xtream',
+    server: m.group(1)!,
+    user: Uri.decodeComponent(m.group(2)!),
+    pass: Uri.decodeComponent(m.group(3)!),
+  );
+  final key = '${acc.baseUrl}|${acc.user}';
+  try {
+    final list = await (_xSeriesCache[key] ??= XtreamApi(acc)
+        .json('get_series')
+        .then((j) => j is List ? j : <dynamic>[]));
+    final target = _normTitle(item.name);
+    String? sid;
+    var best = 1 << 30;
+    if (target.isNotEmpty) {
+      for (final e in list) {
+        if (e is! Map) continue;
+        final n = _normTitle('${e['name'] ?? ''}');
+        if (n.isEmpty) continue;
+        int score;
+        if (n == target) {
+          score = 0;
+        } else if (n.length >= 5 &&
+            target.length >= 5 &&
+            (n.contains(target) || target.contains(n))) {
+          score = (n.length - target.length).abs() + 1;
+        } else {
+          continue;
+        }
+        if (score < best) {
+          best = score;
+          sid = '${e['series_id']}';
+        }
+      }
+    }
+    if (sid != null) {
+      final j = await XtreamApi(acc).seriesInfo(sid);
+      final info = j['info'];
+      if (info is Map) return info.cast<String, dynamic>();
+    }
+  } catch (_) {
+    _xSeriesCache.remove(key);
+    rethrow;
+  }
+  return <String, dynamic>{};
+}
+
 
 class SeriesDetailPage extends StatefulWidget {
   final Channel item;
@@ -1044,66 +1017,14 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
     });
   }
 
-  // M3U'da dizinin numarası yok: link Xtream biçimindeyse (…/series/kullanıcı/şifre/…)
-  // panelin dizi listesinde ad eşleştirip konu, oyuncu, puan bilgisini alır.
   Future<void> _loadLocalInfo() async {
     final a = app.active;
     if (a == null || a.type != 'm3u') return;
-    final eps = app.mSeriesEps[widget.item.url];
-    if (eps == null || eps.isEmpty) return;
-    final m = RegExp(r'^(https?://[^/]+)/series/([^/]+)/([^/]+)/\d+')
-        .firstMatch(eps.first.url.trim());
-    if (m == null) return;
-    final acc = Account(
-      id: a.id,
-      name: a.name,
-      type: 'xtream',
-      server: m.group(1)!,
-      user: Uri.decodeComponent(m.group(2)!),
-      pass: Uri.decodeComponent(m.group(3)!),
-    );
     if (mounted) setState(() => _busy = true);
-    final key = '${acc.baseUrl}|${acc.user}';
     try {
-      final list = await (_xSeriesCache[key] ??= XtreamApi(acc)
-          .json('get_series')
-          .then((j) => j is List ? j : <dynamic>[]));
-      final target = _normTitle(widget.item.name);
-      String? sid;
-      var best = 1 << 30;
-      if (target.isNotEmpty) {
-        for (final e in list) {
-          if (e is! Map) continue;
-          final n = _normTitle('${e['name'] ?? ''}');
-          if (n.isEmpty) continue;
-          int score;
-          if (n == target) {
-            score = 0;
-          } else if (n.length >= 5 &&
-              target.length >= 5 &&
-              (n.contains(target) || target.contains(n))) {
-            score = (n.length - target.length).abs() + 1;
-          } else {
-            continue;
-          }
-          if (score < best) {
-            best = score;
-            sid = '${e['series_id']}';
-          }
-        }
-      }
-      if (sid != null) {
-        final j = await XtreamApi(acc).seriesInfo(sid);
-        final info = j['info'];
-        if (mounted && info is Map) {
-          final li = info.cast<String, dynamic>();
-          if (mounted) setState(() => _info = li);
-
-        }
-      }
-    } catch (_) {
-      _xSeriesCache.remove(key);
-    }
+      final info = await _m3uSeriesInfo(a, widget.item);
+      if (mounted && info.isNotEmpty) setState(() => _info = info);
+    } catch (_) {}
     if (mounted) setState(() => _busy = false);
   }
 
@@ -1213,12 +1134,13 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
       ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     final list = _season == null ? <Channel>[] : (_eps[_season] ?? <Channel>[]);
     final size = MediaQuery.of(context).size;
+    // Yatayda yan yana tam üç bölüm.
     final cardW = size.width > size.height
-        ? (size.width * 0.36).clamp(260.0, 420.0).toDouble()
+        ? (size.width - 2 * _dSide(context) - 2 * 23 * _du(context)) / 3
         : size.width * 0.78;
     final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
     return Scaffold(
-        backgroundColor: const Color(0xFF0B0B10),
+        backgroundColor: const Color(0xFF050C22),
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -1226,13 +1148,15 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                 // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
                 child: RepaintBoundary(
                     child: _DFullBg(item: it, info: _info, ready: _ready))),
-            ListView(
+            ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _DHero(item: it, info: _info, ready: _ready),
+            _DHero(item: it),
             if (_ready)
               Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+              padding: EdgeInsets.fromLTRB(_dSide(context), 0, _dSide(context), 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1251,7 +1175,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     listenable: app,
                     builder: (context, _) {
                       final target = _resumeTarget();
-                      return _dChips([
+                      return _DTopSnap(child: _dChips([
                         // Kayıt varsa sadece "Devam et" gösterilir (Başla gereksiz).
                         if (target != null)
                           _DChip(
@@ -1286,7 +1210,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                             icon: Icons.restart_alt,
                             onTap: () => _clearResume(context, series: it.name),
                           ),
-                      ]);
+                      ]));
                     },
                   ),
                   if (_err != null && !_busy)
@@ -1314,14 +1238,14 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                         ],
                       ),
                     ),
-                    _heading('Bölümler'),
+                    const SizedBox(height: 10),
                     SizedBox(
-                      height: cardW * 0.56 + 8,
+                      height: cardW * 0.49 + 8,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         itemCount: list.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        separatorBuilder: (_, __) => SizedBox(width: 23 * _du(context)),
                         itemBuilder: (context, i) => _EpCard(
                           key: ValueKey(list[i].url),
                           ch: list[i],
@@ -1342,7 +1266,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
               ),
             ),
           ],
-        ),
+        )),
           ],
         ),
     );

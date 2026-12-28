@@ -398,9 +398,11 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
           final leftW = (screenW * 0.24).clamp(180.0, 280.0).toDouble();
           final topH = (box.maxHeight * 0.50).clamp(170.0, 340.0).toDouble();
           final gridW = screenW - 32 - pad.left - pad.right;
+          // Izgaranın sağdaki boşluğa taşan kısmı: noktalar ekranın en sağında durur.
+          final edge = 16 + pad.right;
           final grid = Padding(
             padding: const EdgeInsets.only(left: 16),
-            child: _gridPane(items, full: _full),
+            child: _gridPane(items, full: _full, edge: edge),
           );
           if (!_full) _railW = math.max(0.0, screenW - box.maxWidth);
           final dist = leftW + _railW;
@@ -438,7 +440,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
                 left: base + pad.left,
                 top: topH + pad.top,
                 bottom: 8 + pad.bottom,
-                width: gridW + 16,
+                width: gridW + 16 + edge,
                 child: _Slide(anim: _curve, dx: dx, child: grid),
               ),
               // Kategoriler: içerik moduna geçince sola kayarak gizlenir.
@@ -531,6 +533,9 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
             canRequestFocus: false,
             skipTraversal: true,
             onKeyEvent: (node, e) => _catKey(e, rows),
+            child: ScrollConfiguration(
+            // Kategorilerin yanında kaydırma noktaları gösterilmez.
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
             child: ListView.builder(
             controller: _catCtl,
             itemCount: rows.length,
@@ -557,13 +562,15 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
             },
           ),
           ),
+          ),
         ),
       ],
     );
   }
 
   // ---- sağ: afiş ızgarası -----------------------------------------------------------
-  Widget _gridPane(List<Channel> items, {required bool full}) {
+  Widget _gridPane(List<Channel> items,
+      {required bool full, required double edge}) {
     if (items.isEmpty) {
       return Center(
           child: Text(
@@ -574,7 +581,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
     }
     final contMode = _sel == '__cont';
     return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
+      final w = box.maxWidth - edge; // afiş hesabı boşluk hariç
       const gap = 12.0;
       // İçerik modunda bilgi alanı büyük: sütun sayısı, afiş tam sığacak şekilde seçilir.
       // İki modda aynı dizilim: geçişte afişler yeniden boyutlanmaz.
@@ -591,7 +598,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
         controller: _gridCtl,
         addAutomaticKeepAlives: false,
         cacheExtent: 400, // sonraki satırların afişleri önceden yüklensin
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+        padding: EdgeInsets.fromLTRB(4, 4, 4 + edge, 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
           childAspectRatio: aspect,
