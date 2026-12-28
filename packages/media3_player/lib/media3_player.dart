@@ -116,11 +116,20 @@ class Media3Player {
   static Future<void> setAudioDelay(int ms) =>
       _ch.invokeMethod<void>('audioDelay', <String, dynamic>{'ms': ms});
 
-  /// Medya sesi. Ses sabitse (ayarlanamıyorsa) null döner.
-  static Future<Map<dynamic, dynamic>?> volume(
-          {int dir = 0, bool mute = false}) =>
-      _ch.invokeMapMethod<dynamic, dynamic>(
-          'volume', <String, dynamic>{'dir': dir, 'mute': mute});
+  /// Açıkken ses tuşları Android tarafında yakalanır, sistem çubuğu çıkmaz ve
+  /// yeni seviye [onChanged] ile bildirilir. null verilince tuşlar sisteme döner.
+  static Future<void> captureVolume(void Function(int level, int max)? onChanged) {
+    _ch.setMethodCallHandler(onChanged == null
+        ? null
+        : (call) async {
+            if (call.method == 'volumeChanged') {
+              final v = call.arguments as Map;
+              onChanged(v['level'] as int, v['max'] as int);
+            }
+          });
+    return _ch.invokeMethod<void>(
+        'captureVolume', <String, dynamic>{'on': onChanged != null});
+  }
 
   static Future<void> keepAwake(bool on) async {
     await _ch.invokeMethod<void>('keepAwake', <String, dynamic>{'on': on});
