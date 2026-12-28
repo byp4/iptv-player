@@ -1659,6 +1659,8 @@ class _PlayerPageState extends State<PlayerPage> {
         (MediaQuery.of(context).size.width / 1526).clamp(0.5, 1.8).toDouble();
     final meta = _playMetaOf(ch);
     final poster = meta?.poster ?? ch.logo;
+    // Dizide group dizi adıdır (başlıkta zaten yazar).
+    final category = ch.kind == Kind.series ? 'Dizi' : ch.group.trim();
     final title = _vodTitle(ch);
     final sub = _vodSub(ch);
 
@@ -1792,7 +1794,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       acts[i].icon, onBtns && sel == i, acts[i].onTap, u,
                       size: 62, fill: false);
                   return Padding(
-                    padding: EdgeInsets.fromLTRB(52 * u, 0, 52 * u, 8 * u),
+                    padding: EdgeInsets.fromLTRB(52 * u, 0, 52 * u, 34 * u),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       if (!_live) ...[
                         RepaintBoundary(child: _seekBarVod(u)),
@@ -1824,6 +1826,21 @@ class _PlayerPageState extends State<PlayerPage> {
                                   _live ? Icons.skip_next_rounded : Icons.fast_forward_rounded,
                                   onBtns && sel == 3, acts[3].onTap, u),
                             ]),
+                            // Sol: kategori adı.
+                            if (category.isNotEmpty)
+                              Positioned(
+                                left: 24 * u,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: 420 * u),
+                                  child: Text(category,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 22 * u,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white)),
+                                ),
+                              ),
                             Positioned(
                               right: 10 * u,
                               child: Container(
@@ -1850,12 +1867,6 @@ class _PlayerPageState extends State<PlayerPage> {
                             ),
                           ]),
                         ),
-                      ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _toggleUi,
-                        child: Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 40 * u, color: Colors.white60),
                       ),
                     ]),
                   );
