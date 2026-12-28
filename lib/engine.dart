@@ -389,6 +389,7 @@ class Media3Engine implements PEngine {
       'ffmpeg': m['ffmpeg'] ?? '',
       'pstate': m['pstate'] ?? '',
       'ff': m['ff'] ?? '',
+      'panel': m['panel'] ?? '',
     };
   }
 

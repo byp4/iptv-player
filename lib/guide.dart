@@ -865,12 +865,13 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                     style: TextStyle(
                         fontSize: big ? 14 : 12, color: Colors.white60)),
               ],
-              if (head.desc.isNotEmpty)
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.only(top: 5, right: _prev != null ? 56 : 0),
                     child: _FitText(
-                        head.desc,
+                        head.desc.isEmpty
+                            ? tr('Açıklama yok')
+                            : head.desc,
                         TextStyle(
                             fontSize: big ? 14 : 12,
                             color: Colors.white70,

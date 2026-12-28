@@ -466,6 +466,157 @@ class MpvEngine implements PEngine {
   @override
   Future<void> setRate(double r) => _p.setRate(r);
 
+  // ExoPlayer panelindeki 11 satırın aynısı. Okunamayan bilgi "-" görünür.
+  Future<String> _panel() async {
+    final n = _p.platform;
+    if (n is! mk.NativePlayer) return '';
+    Future<String> g(String k) async {
+      try {
+        return await n.getProperty(k);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    double d(String v) => double.tryParse(v) ?? 0;
+    String num3(double v) =>
+        v.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+    String codec(String c) =>
+        const {
+          'h264': 'H.264',
+          'hevc': 'H.265',
+          'av1': 'AV1',
+          'vp9': 'VP9',
+          'mpeg2video': 'MPEG-2',
+          'mpeg4': 'MPEG-4',
+          'aac': 'AAC',
+          'ac3': 'Dolby Digital',
+          'eac3': 'Dolby Digital Plus',
+          'truehd': 'Dolby TrueHD',
+          'dts': 'DTS',
+          'mp3': 'MP3',
+          'mp2': 'MP2',
+          'opus': 'Opus',
+          'flac': 'FLAC',
+        }[c] ??
+        c.toUpperCase();
+
+    // Toplam iz sayısı ve seçili izin sırası.
+    var vt = 0, at = 0, st = 0;
+    final count = int.tryParse(await g('track-list/count')) ?? 0;
+    var vs = 0, as_ = 0;
+    for (var i = 0; i < count; i++) {
+      final type = await g('track-list/$i/type');
+      final sel = await g('track-list/$i/selected') == 'yes';
+      if (type == 'video' && await g('track-list/$i/albumart') != 'yes') {
+        vt++;
+        if (sel) vs = vt;
+      } else if (type == 'audio') {
+        at++;
+        if (sel) as_ = at;
+      } else if (type == 'sub') {
+        st++;
+      }
+    }
+    String lang(String c) =>
+        const {
+          'tur': 'Turkish', 'tr': 'Turkish', 'eng': 'English', 'en': 'English',
+          'ger': 'German', 'deu': 'German', 'de': 'German', 'fre': 'French',
+          'fra': 'French', 'fr': 'French', 'spa': 'Spanish', 'es': 'Spanish',
+          'ita': 'Italian', 'it': 'Italian', 'rus': 'Russian', 'ru': 'Russian',
+          'ara': 'Arabic', 'ar': 'Arabic',
+        }[c] ??
+        (c == 'und' ? '' : c);
+
+    final w = await g('video-params/w'), h = await g('video-params/h');
+    final vc = await g('video-format');
+    var video = '-';
+    if (vc.isNotEmpty) {
+      final fps = d(await g('container-fps'));
+      video = '${codec(vc)}, $w×$h'
+          '${fps > 0 ? ', ${num3(fps)} fps' : ''}, $vs of $vt';
+    }
+
+    final hw = await g('hwdec-current');
+    final vdec = vc.isEmpty
+        ? '-'
+        : (hw.isEmpty || hw == 'no' ? '$vc (software)' : '$hw (hardware)');
+
+    final drop = d(await g('frame-drop-count')).round() +
+        d(await g('decoder-frame-drop-count')).round();
+    final total = d(await g('estimated-frame-number')).round();
+
+    final ac = await g('audio-codec-name');
+    var audio = '-';
+    if (ac.isNotEmpty) {
+      final ch = int.tryParse(await g('audio-params/channel-count')) ?? 0;
+      final sr = d(await g('audio-params/samplerate'));
+      final al = lang(await g('current-tracks/audio/lang'));
+      audio = codec(ac);
+      if (ch > 0) {
+        audio += ', ${ch == 1 ? 'Mono' : ch == 2 ? 'Stereo' : ch == 6 ? '5.1' : ch == 8 ? '7.1' : '$ch ch'}';
+      }
+      if (sr > 0) audio += ', ${num3(sr / 1000)} kHz';
+      if (al.isNotEmpty) audio += ', $al';
+      audio += ', $as_ of $at';
+    }
+
+    final out = await g('audio-out-params/format');
+    final output = out.startsWith('s16')
+        ? 'PCM 16-bit'
+        : out.startsWith('s32')
+            ? 'PCM 32-bit'
+            : out.startsWith('float')
+                ? 'PCM float'
+                : (out.isEmpty ? '-' : out);
+
+    final sid = await g('current-tracks/sub/id');
+    final sl = lang(await g('current-tracks/sub/lang'));
+    final subs = '${sid.isEmpty ? 'Off' : (sl.isEmpty ? 'On' : sl)}, '
+        '$st ${st == 1 ? 'track' : 'tracks'}';
+
+    var display = '-';
+    final views = ui.PlatformDispatcher.instance.views;
+    if (views.isNotEmpty) {
+      final s = views.first.display;
+      display = '${s.size.width.round()}×${s.size.height.round()}, '
+          '${s.refreshRate.toStringAsFixed(2)} Hz';
+    }
+
+    final ff = await g('file-format');
+    var box = ff.contains('matroska')
+        ? 'Matroska'
+        : ff.contains('mpegts')
+            ? 'MPEG-TS'
+            : ff.contains('mp4')
+                ? 'MP4'
+                : ff.contains('hls')
+                    ? 'HLS'
+                    : (ff.isEmpty ? '-' : ff);
+    final size = d(await g('file-size')), dur = d(await g('duration'));
+    var rate = size > 0 && dur > 0 && box != 'HLS'
+        ? size * 8 / dur
+        : d(await g('video-bitrate')) + d(await g('audio-bitrate'));
+    if (rate > 0) box += ', ${(rate / 1e6).toStringAsFixed(1)} Mbps';
+
+    final speed = d(await g('cache-speed')) * 8 / 1e6;
+    final buffer = d(await g('demuxer-cache-duration'));
+
+    return [
+      'Video\t$video',
+      'Video decoder\t$vdec',
+      'Dropped frames\t$drop of $total',
+      'Audio\t$audio',
+      'Audio decoder\t${ac.isEmpty ? '-' : '$ac (software)'}',
+      'Audio output\t$output',
+      'Subtitles\t$subs',
+      'Display\t$display',
+      'Stream\t$box',
+      'Data rate\t${speed.toStringAsFixed(1)} Mbps',
+      'Buffer\t${buffer.round()} s',
+    ].join('\n');
+  }
+
   @override
   Future<Map<String, String>> stats() async {
     final s = _p.state;
@@ -491,6 +642,7 @@ class MpvEngine implements PEngine {
       'ffmpeg': 'true',
       'pstate': s.playing ? 'çalıyor' : 'duraklatıldı',
       'ff': 'true',
+      'panel': await _panel(),
     };
   }
 

@@ -577,10 +577,86 @@ class _PlayerPageState extends State<PlayerPage> {
     return dec.isEmpty || dec == '-' ? base : '$base [$dec]';
   }
 
+  // Panel verisi iki motorda da İngilizce üretilir; arayüz Türkçeyse burada çevrilir.
+  static const _statLabels = {
+    'Video': 'Video',
+    'Video decoder': 'Video çözücü',
+    'Dropped frames': 'Atlanan kare',
+    'Audio': 'Ses',
+    'Audio decoder': 'Ses çözücü',
+    'Audio output': 'Ses çıkışı',
+    'Subtitles': 'Altyazı',
+    'Display': 'Ekran',
+    'Stream': 'Yayın',
+    'Data rate': 'Veri hızı',
+    'Buffer': 'Tampon',
+  };
+
+  static const _statLangs = {
+    'Turkish': 'Türkçe', 'English': 'İngilizce', 'German': 'Almanca',
+    'French': 'Fransızca', 'Spanish': 'İspanyolca', 'Italian': 'İtalyanca',
+    'Russian': 'Rusça', 'Arabic': 'Arapça', 'Japanese': 'Japonca',
+    'Korean': 'Korece', 'Chinese': 'Çince', 'Portuguese': 'Portekizce',
+    'Dutch': 'Felemenkçe', 'Persian': 'Farsça', 'Hindi': 'Hintçe',
+  };
+
+  String _statValue(String key, String v) {
+    if (isEn) return v;
+    if (key == 'Video decoder' || key == 'Audio decoder') {
+      return v
+          .replaceAll('(hardware)', '(donanım)')
+          .replaceAll('(software)', '(yazılım)');
+    }
+    if (key == 'Video' || key == 'Audio' || key == 'Dropped frames') {
+      v = v.replaceAllMapped(
+          RegExp(r'(\d+) of (\d+)'), (m) => '${m[1]} / ${m[2]}');
+    }
+    if (key == 'Audio' || key == 'Subtitles') {
+      v = v.split(', ').map((x) => _statLangs[x] ?? x).join(', ');
+    }
+    if (key == 'Subtitles') {
+      v = v
+          .replaceFirst(RegExp(r'^Off\b'), 'Kapalı')
+          .replaceFirst(RegExp(r'^On\b'), 'Açık')
+          .replaceFirst(RegExp(r'tracks?$'), 'iz');
+    }
+    if (key == 'Buffer') v = v.replaceFirst(RegExp(r' s$'), ' sn');
+    return v;
+  }
+
+  Widget _statsTable(String text) {
+    const label = TextStyle(fontSize: 13, height: 1.35, color: Colors.white60);
+    const value = TextStyle(fontSize: 13, height: 1.35, color: Colors.white);
+    return Table(
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      children: [
+        for (final line in text.split('\n'))
+          TableRow(children: [
+            Padding(
+                padding: const EdgeInsets.only(left: 4, right: 20),
+                child: Text(
+                    isEn
+                        ? line.split('\t').first
+                        : (_statLabels[line.split('\t').first] ??
+                            line.split('\t').first),
+                    style: label)),
+            Text(_statValue(line.split('\t').first, line.split('\t').last),
+                style: value),
+          ]),
+      ],
+    );
+  }
+
   Future<void> _readStats() async {
     if (!mounted || !_stats) return;
     final m = await eng.stats();
     if (m.isEmpty) return;
+    // Media3: hazır tablo. Yedek motorda (mpv) bu veriler yok, eski metin gösterilir.
+    final panel = m['panel'] ?? '';
+    if (panel.isNotEmpty) {
+      setState(() => _statsText = panel);
+      return;
+    }
     String g(String k) => m[k] ?? '-';
     String f(String v, [int d = 1]) {
       final n = double.tryParse(v);
@@ -1957,12 +2033,14 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: const Color(0xAA000000),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(_statsText.isEmpty ? 'Okunuyor…' : _statsText,
-                          style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              fontFamily: 'monospace',
-                              color: Color(0xFF7CFF9B))),
+                      child: _statsText.contains('\t')
+                          ? _statsTable(_statsText)
+                          : Text(_statsText.isEmpty ? 'Okunuyor…' : _statsText,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontFamily: 'monospace',
+                                  color: Color(0xFF7CFF9B))),
                     ),
                   ),
                 ),
