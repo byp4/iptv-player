@@ -1150,6 +1150,11 @@ class AppState extends ChangeNotifier {
     }
     lastProfileId = p.getString('last_profile');
     var mac = p.getString('device_mac');
+    // İlk kurulum (henüz MAC yok): saat kapalı gelsin. Güncellemede ayar değişmez.
+    if ((mac == null || mac.isEmpty) && !_s.containsKey('hide_clock')) {
+      _s['hide_clock'] = '1';
+      await p.setString('s_hide_clock', '1');
+    }
     if (mac == null || mac.isEmpty) {
       mac = genMac();
       await p.setString('device_mac', mac);

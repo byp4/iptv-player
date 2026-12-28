@@ -2200,7 +2200,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                   ),
                 ),
-              // Sağ üst saat: "Saati gizle" ayarı kapalıyken görünür.
+              // Sağ üst saat: "Saati göster" ayarı açıkken görünür.
               Positioned(
                 top: 0,
                 right: 0,
