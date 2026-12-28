@@ -1803,6 +1803,9 @@ class _PlayerPageState extends State<PlayerPage> {
                         tint: const Color(0x33394458),
                         border: const Color(0x1FFFFFFF),
                         child: SizedBox(
+                          // Canlıda ilerleme çubuğu olmadığı için genişlik zorlanır;
+                          // yoksa panel daralıp düğmeler üst üste biner.
+                          width: double.infinity,
                           height: 95 * u,
                           child: Stack(alignment: Alignment.center, children: [
                             Row(mainAxisSize: MainAxisSize.min, children: [
