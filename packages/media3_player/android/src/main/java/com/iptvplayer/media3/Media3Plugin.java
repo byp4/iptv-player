@@ -82,6 +82,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private android.view.SurfaceView underlay;
     private boolean texStale = false; // önceki oturum bitti: sıradaki createTexture taze doku üretir
     private Activity activity;
+    private boolean captureVolume = false;
+    private android.view.Window volumeWindow;
     private MethodChannel channel;
     private EventChannel events;
     private EventChannel.EventSink sink;
@@ -263,6 +265,54 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         killHandler.removeCallbacks(killTask); // hemen yeniden açıldıysa kapatma
         activity = binding.getActivity();
         activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
+    }
+
+    // Ses tuşları Flutter'a ulaşmadan, pencere seviyesinde yakalanır. Böylece odaktan ve
+    // açık menülerden bağımsız çalışır, sistem ses çubuğu da açılmaz.
+    private void hookVolumeKeys() {
+        if (activity == null || activity.getWindow() == volumeWindow) return;
+        final android.view.Window window = activity.getWindow();
+        final android.view.Window.Callback original = window.getCallback();
+        if (original == null) return;
+        window.setCallback((android.view.Window.Callback) java.lang.reflect.Proxy.newProxyInstance(
+                android.view.Window.Callback.class.getClassLoader(),
+                new Class<?>[]{android.view.Window.Callback.class},
+                (proxy, method, args) -> {
+                    if ("dispatchKeyEvent".equals(method.getName())
+                            && onVolumeKey((android.view.KeyEvent) args[0])) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(original, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }));
+        volumeWindow = window;
+    }
+
+    private boolean onVolumeKey(android.view.KeyEvent event) {
+        if (!captureVolume) return false;
+        int code = event.getKeyCode();
+        boolean mute = code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE;
+        if (!mute && code != android.view.KeyEvent.KEYCODE_VOLUME_UP
+                && code != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false;
+        android.media.AudioManager am = (android.media.AudioManager)
+                appContext.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null || am.isVolumeFixed()) return false;
+        // Tuş bırakma da tüketilir; yoksa sistem çubuğu açılabilir.
+        if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+        if (mute && event.getRepeatCount() > 0) return true;
+        int stream = android.media.AudioManager.STREAM_MUSIC;
+        am.adjustStreamVolume(stream, mute ? android.media.AudioManager.ADJUST_TOGGLE_MUTE
+                : code == android.view.KeyEvent.KEYCODE_VOLUME_UP
+                        ? android.media.AudioManager.ADJUST_RAISE
+                        : android.media.AudioManager.ADJUST_LOWER, 0);
+        Map<String, Object> v = new HashMap<>();
+        v.put("level", am.isStreamMute(stream) ? 0 : am.getStreamVolume(stream));
+        v.put("max", am.getStreamMaxVolume(stream));
+        if (channel != null) channel.invokeMethod("volumeChanged", v);
+        return true;
     }
 
     @Override
@@ -470,28 +520,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(null);
                     break;
                 }
-                case "volume": {
-                    // Sistem çubuğu göstermeden (flags = 0) medya sesini ayarlar.
-                    android.media.AudioManager am = (android.media.AudioManager)
-                            appContext.getSystemService(Context.AUDIO_SERVICE);
-                    if (am == null || am.isVolumeFixed()) {
-                        result.success(null);
-                        break;
-                    }
-                    int stream = android.media.AudioManager.STREAM_MUSIC;
-                    Integer dir = call.argument("dir");
-                    Boolean mute = call.argument("mute");
-                    if (mute != null && mute) {
-                        am.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0);
-                    } else if (dir != null && dir != 0) {
-                        am.adjustStreamVolume(stream, dir > 0
-                                ? android.media.AudioManager.ADJUST_RAISE
-                                : android.media.AudioManager.ADJUST_LOWER, 0);
-                    }
-                    java.util.Map<String, Integer> v = new java.util.HashMap<>();
-                    v.put("level", am.isStreamMute(stream) ? 0 : am.getStreamVolume(stream));
-                    v.put("max", am.getStreamMaxVolume(stream));
-                    result.success(v);
+                case "captureVolume": {
+                    Boolean on = call.argument("on");
+                    captureVolume = on != null && on;
+                    if (captureVolume) hookVolumeKeys();
+                    result.success(null);
                     break;
                 }
                 case "keepAwake": {
