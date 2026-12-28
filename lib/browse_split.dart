@@ -169,7 +169,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
       return;
     }
     // Hızlı gezinirken her afişte istek atılmasın.
-    _hoverT = Timer(const Duration(milliseconds: 320), () {
+    _hoverT = Timer(const Duration(milliseconds: 150), () {
       if (mounted) _hover.value = c;
     });
   }
@@ -773,6 +773,9 @@ class _HeroLayer extends StatefulWidget {
 
 class _HeroLayerState extends State<_HeroLayer> {
   CmMeta? _m;
+  // Arka plan görseli: yenisi belli olana kadar öncekisi ekranda kalır.
+  String _bg = '';
+  Timer? _bgT;
   final FocusNode _playNode = FocusNode();
 
   void _focusPlay() {
@@ -791,10 +794,21 @@ class _HeroLayerState extends State<_HeroLayer> {
   void _loadMeta() {
     final it = widget.item;
     _m = cmCached(it);
+    _takeBg(_m);
+    // Yanıt çok gecikirse başka içeriğin görseli ekranda kalmasın.
+    _bgT?.cancel();
+    if (!(_m?.background.startsWith('http') ?? false)) {
+      _bgT = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _bg = '');
+      });
+    }
     // Geç gelen yanıt başka bir afişin üstüne yazılmasın.
     void show(CmMeta m) {
       if (mounted && widget.item.url == it.url) {
-        setState(() => _m = m);
+        setState(() {
+          _m = m;
+          _takeBg(m);
+        });
         cmArrived.value = ''; // aynı adres tekrar gelse de haber verilsin
         cmArrived.value = it.url;
       }
@@ -802,7 +816,21 @@ class _HeroLayerState extends State<_HeroLayer> {
 
     cmFull(it, partial: show).then((m) {
       if (m != null) show(m);
+      // Son sonuçta görsel yoksa eskisi kaldırılır.
+      if (mounted &&
+          widget.item.url == it.url &&
+          !(m?.background.startsWith('http') ?? false)) {
+        _bgT?.cancel();
+        setState(() => _bg = '');
+      }
     });
+  }
+
+  void _takeBg(CmMeta? m) {
+    if (m != null && m.background.startsWith('http')) {
+      _bgT?.cancel();
+      _bg = m.background;
+    }
   }
 
   @override
@@ -814,6 +842,7 @@ class _HeroLayerState extends State<_HeroLayer> {
 
   @override
   void dispose() {
+    _bgT?.cancel();
     _playNode.dispose();
     super.dispose();
   }
@@ -857,9 +886,7 @@ class _HeroLayerState extends State<_HeroLayer> {
     final it = widget.item;
     final m = _m;
     final isSeries = it.kind == Kind.series;
-    final bg = (m != null && m.background.startsWith('http'))
-        ? m.background
-        : '';
+    final bg = _bg;
     final rate = (m != null && m.rating > 0) ? m.rating : ratingCached(it);
     final sp = _splitTitle(it.name);
     final baseTitle = sp[0].isNotEmpty ? sp[0] : it.name;

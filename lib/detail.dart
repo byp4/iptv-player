@@ -381,6 +381,29 @@ Widget _dMeta(String type, String date, String dur, String rating) {
 }
 
 // Açıklama: 3 satır, dokununca tamamı açılır.
+// Odak bu bölüme gelince sayfa, satırın altı kesilmeyecek kadar kayar.
+class _DKeepVisible extends StatelessWidget {
+  final Widget child;
+  const _DKeepVisible({required this.child});
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (v) {
+          if (!v) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            Scrollable.ensureVisible(context,
+                duration: const Duration(milliseconds: 150),
+                alignmentPolicy:
+                    ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          });
+        },
+        // Alttaki boşluk: kart ekran kenarına yapışmasın.
+        child: Padding(padding: const EdgeInsets.only(bottom: 20), child: child),
+      );
+}
+
 class _DPlot extends StatefulWidget {
   final String text;
   const _DPlot(this.text);
@@ -910,7 +933,7 @@ class _EpCardState extends State<_EpCard> {
     final title = 'Bölüm ${m.num}';
     return SizedBox(
       width: widget.width,
-      height: widget.width * 0.49,
+      height: widget.width * 0.56,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
@@ -953,7 +976,7 @@ class _EpCardState extends State<_EpCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontSize: 17, fontWeight: FontWeight.w700)),
+                        fontSize: 13, fontWeight: FontWeight.w700)),
               ),
               Positioned.fill(
                 child: Material(
@@ -1224,10 +1247,10 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
       ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     final list = _season == null ? <Channel>[] : (_eps[_season] ?? <Channel>[]);
     final size = MediaQuery.of(context).size;
-    // Yatayda yan yana tam üç bölüm.
+    // Yatayda yan yana beş bölüm.
     final cardW = size.width > size.height
-        ? (size.width - 2 * _dSide(context) - 2 * 23 * _du(context)) / 3
-        : size.width * 0.78;
+        ? (size.width - 2 * _dSide(context) - 4 * 23 * _du(context)) / 5
+        : size.width * 0.46;
     final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
     return Scaffold(
         backgroundColor: const Color(0xFF050C22),
@@ -1329,8 +1352,9 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    SizedBox(
-                      height: cardW * 0.49 + 8,
+                    _DKeepVisible(
+                      child: SizedBox(
+                      height: cardW * 0.56 + 8,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1348,7 +1372,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                           },
                         ),
                       ),
-                    ),
+                    )),
                   ],
                   _cast(_ms(_info, ['cast']), _ms(_info, ['director'])),
                   _similarSection(context, it),

@@ -144,6 +144,10 @@ final RegExp _tmdbBig =
 final ValueNotifier<String> cmArrived = ValueNotifier<String>('');
 
 // [fallbacks]: ilk adres boşsa ya da açılmazsa sırayla denenir.
+String _posterUrl(String url, int cacheWidth) => cacheWidth <= 400
+    ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/')
+    : url;
+
 Widget posterImg(String? url,
     {int cacheWidth = 240, List<String?> fallbacks = const []}) {
   final ph = Container(
@@ -156,7 +160,7 @@ Widget posterImg(String? url,
       : posterImg(fallbacks.first,
           cacheWidth: cacheWidth, fallbacks: fallbacks.sublist(1));
   if (url == null || url.isEmpty) return next();
-  final u = cacheWidth <= 400 ? url.replaceFirstMapped(_tmdbBig, (m) => '${m[1]}w342/') : url;
+  final u = _posterUrl(url, cacheWidth);
   return _IdlePoster(
       key: ValueKey('$u@$cacheWidth'),
       image: ResizeImage(DiskImage(u), width: cacheWidth), // küçük doku = daha az GPU/bellek
@@ -190,7 +194,7 @@ class _IdlePosterState extends State<_IdlePoster> {
       if (PaintingBinding.instance.imageCache.containsKey(k)) _go = true;
     });
     if (!_go) {
-      _t = Timer(const Duration(milliseconds: 200), () {
+      _t = Timer(const Duration(milliseconds: 80), () {
         if (mounted) setState(() => _go = true);
       });
     }
@@ -285,18 +289,48 @@ class _PosterCardState extends State<PosterCard> {
   }
 
   // Sıra: Cinemeta afişi, listedeki afiş, en son büyük arka plan görseli.
+  // Ekrandaki afiş, yenisi belleğe inmeden değiştirilmez (görsel gidip gelmez).
+  String? _shown;
+  String? _loading;
+
   Widget _art(Channel c) {
     final m = cmCached(c);
     final p = _poster ?? m?.poster;
-    return posterImg(p == null || p.isEmpty ? null : cmPoster(p, 'medium'),
-        cacheWidth: widget.cacheWidth,
-        fallbacks: [c.logo, m?.background]);
+    final want = p == null || p.isEmpty ? c.logo : cmPoster(p, 'medium');
+    if (_shown == null || _shown!.isEmpty) {
+      _shown = want;
+    } else if (want != null && want.isNotEmpty && want != _shown) {
+      _swap(want);
+    }
+    return posterImg(_shown,
+        cacheWidth: widget.cacheWidth, fallbacks: [c.logo, m?.background]);
+  }
+
+  void _swap(String url) {
+    if (_loading == url) return;
+    _loading = url;
+    final item = widget.item.url;
+    var failed = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await precacheImage(
+          ResizeImage(DiskImage(_posterUrl(url, widget.cacheWidth)),
+              width: widget.cacheWidth),
+          context,
+          onError: (_, __) => failed = true);
+      if (!mounted || failed || widget.item.url != item) return;
+      setState(() => _shown = url);
+    });
   }
 
   @override
   void didUpdateWidget(PosterCard old) {
     super.didUpdateWidget(old);
-    if (old.item.url != widget.item.url) _loadMeta();
+    if (old.item.url != widget.item.url) {
+      _shown = null;
+      _loading = null;
+      _loadMeta();
+    }
   }
 
   // Afiş ve puan tek kaynaktan (Cinemeta) gelir. İstek yalnızca ekranda görünen
@@ -309,7 +343,7 @@ class _PosterCardState extends State<PosterCard> {
     if (cmKnown(c) && cmCached(c) != null) return;
     if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
     // Hızlı kaydırmada ekrandan geçen kartlar için istek atılmaz.
-    Future.delayed(const Duration(milliseconds: 350), () {
+    Future.delayed(const Duration(milliseconds: 120), () {
       if (!mounted || widget.item.url != c.url) return;
       cmLite(c, alive: () => mounted && widget.item.url == c.url).then((m) {
         if (!mounted || widget.item.url != c.url) return;
