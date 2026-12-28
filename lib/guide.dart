@@ -868,7 +868,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
               if (head.desc.isNotEmpty)
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(top: 5, bottom: _prev != null ? 48 : 0),
+                    padding: EdgeInsets.only(top: 5, right: _prev != null ? 56 : 0),
                     child: _FitText(
                         head.desc,
                         TextStyle(
