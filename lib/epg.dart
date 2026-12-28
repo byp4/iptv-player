@@ -855,101 +855,9 @@ class EpgService {
     } catch (e) {
       return 'EPG yenilenemedi: $e';
     }
-    // Tanı: indirilen rehber bir kanala bağlanabiliyor mu? (EPG durumu kartında görünür)
-    status = '$status\n${await _diag(url)}';
     return status.startsWith('hata')
         ? 'EPG yenilenemedi: $status'
         : 'EPG yenilendi';
-  }
-
-  // Geçici tanı: zincirin hangi halkasında veri kaybolduğunu gösterir (şifre yazılmaz).
-  static Future<String> _diag(String downloaded) async {
-    try {
-      final live = app.channels.where((c) => c.kind == Kind.live);
-      if (live.isEmpty) return 'tanı: canlı kanal yok';
-      final c = live.firstWhere((x) => normName(x.name) == 'trt1',
-          orElse: () => live.first);
-      final db = AppDb.db;
-      if (db == null) return 'tanı: veritabanı kapalı';
-      final url = manualUrl.isNotEmpty ? manualUrl : _autoXmltvUrl(c);
-      final src = url == null
-          ? const <dynamic>[]
-          : db.select('SELECT gen FROM epg_src WHERE src = ?', [_srcOf(url)]).toList();
-      final gen = src.isEmpty ? 0 : (src.first['gen'] as num).toInt();
-      final n = normName(c.name);
-      final cc = epgCcOfChannel(c);
-      final ids = db.select(
-          'SELECT cid FROM epg_chan WHERE gen = ? AND ckey IN (?, ?)',
-          [gen, '$cc|$n', '|$n']).toList();
-      final now = DateTime.now().millisecondsSinceEpoch;
-      var total = 0, current = 0;
-      for (final r in ids) {
-        final q = db.select(
-            'SELECT COUNT(*) AS t, SUM(st <= ? AND en > ?) AS s '
-            'FROM epg_prog WHERE gen = ? AND cid = ?',
-            [now, now, gen, r['cid']]).first;
-        total += (q['t'] as num?)?.toInt() ?? 0;
-        current += (q['s'] as num?)?.toInt() ?? 0;
-      }
-      var reader = 0;
-      if (gen != 0) {
-        reader = (await _EpgReader.run(
-                ['name', gen, _from, n, cc, isEn ? 'en' : 'tr']))
-            .length;
-      }
-      var short = 'adres uygun değil';
-      final m = _xtUrl.firstMatch(c.url);
-      if (m != null) {
-        try {
-          final l = await _xtreamRaw(m.group(1)!, Uri.decodeComponent(m.group(2)!),
-              Uri.decodeComponent(m.group(3)!), m.group(4)!,
-              strict: true);
-          short = '${l.length} kayıt';
-        } catch (e) {
-          short = 'hata ${e.runtimeType}';
-        }
-        if (_badHosts.contains(m.group(1)!)) short += ' (sunucu engelli)';
-      }
-      // Geçici tanı: panelin ham cevabı (kanal portu ve liste portu ayrı ayrı).
-      if (m != null) {
-        final user = Uri.decodeComponent(m.group(2)!);
-        final pass = Uri.decodeComponent(m.group(3)!);
-        final bases = <String>{m.group(1)!};
-        final a = Uri.tryParse(app.active?.url ?? '');
-        if (a != null && a.host.isNotEmpty) {
-          bases.add('${a.scheme}://${a.host}${a.hasPort ? ':${a.port}' : ''}');
-        }
-        for (final base in bases) {
-          final u =
-              '$base/player_api.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}&action=get_short_epg&stream_id=${m.group(4)}&limit=12';
-          final port = Uri.parse(base).port;
-          try {
-            final res = await withPanelUa(
-                u,
-                (ua) => http.get(Uri.parse(u),
-                    headers: {'User-Agent': ua}).timeout(const Duration(seconds: 15)));
-            var body = utf8
-                .decode(res.bodyBytes, allowMalformed: true)
-                .replaceAll(RegExp(r'\s+'), ' ');
-            if (pass.isNotEmpty) body = body.replaceAll(pass, '***');
-            if (body.length > 150) body = body.substring(0, 150);
-            short +=
-                '\nport $port: HTTP ${res.statusCode} • ${res.bodyBytes.length} bayt • ${body.isEmpty ? '(boş)' : body}';
-          } catch (e) {
-            short += '\nport $port: hata ${e.runtimeType}';
-          }
-        }
-      }
-      final shown = await forChannel(c);
-      final names = db.select(
-          'SELECT ckey FROM epg_chan WHERE gen = ? AND nname LIKE ? LIMIT 4',
-          [gen, '%$n%']).map((r) => r['ckey']).join(', ');
-      return 'kısa EPG: $short\nbenzer adlar: $names\ntanı: ${c.name} [$cc|$n] • adres aynı: ${url == downloaded ? 'evet' : 'hayır'}'
-          ' • kayıt: ${gen != 0 ? 'var' : 'yok'} • eşleşen kanal: ${ids.length}'
-          ' • program: $total (şu an $current) • okuyucu: $reader • ekrana giden: ${shown.length}';
-    } catch (e) {
-      return 'tanı hatası: ${e.runtimeType}';
-    }
   }
 
   static bool headless = false; // WorkManager isolate'ında çalışıyor
@@ -1324,10 +1232,24 @@ class EpgService {
       {bool strict = false}) async {
     final url =
         '$base/player_api.php?username=${Uri.encodeComponent(user)}&password=${Uri.encodeComponent(pass)}&action=get_short_epg&stream_id=$id&limit=12';
-    final res = await withPanelUa(
-        url,
-        (ua) => http.get(Uri.parse(url),
-            headers: {'User-Agent': ua}).timeout(const Duration(seconds: 15)));
+    // Bazı paneller beğenmediği oynatıcı kimliğine boş cevap döner (ör. HTTP 222):
+    // bu durumda sıradaki kimlik denenir.
+    final http.Response res;
+    try {
+      res = await withPanelUa(url, (ua) async {
+        final r = await http.get(Uri.parse(url), headers: {
+          'User-Agent': ua
+        }).timeout(const Duration(seconds: 15));
+        if (r.bodyBytes.isEmpty) {
+          throw http.ClientException('boş cevap ${r.statusCode}');
+        }
+        return r;
+      });
+    } on http.ClientException catch (e) {
+      // Hiçbir kimlik cevap alamadıysa bu sunucu tekrar tekrar yorulmaz.
+      if (e.message.startsWith('boş cevap')) _badHosts.add(base);
+      rethrow;
+    }
     final j = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
     final list = j is Map ? j['epg_listings'] : null;
     if (list is! List) {
@@ -1880,7 +1802,9 @@ class EpgService {
 }
 
 Future<void> epgSourceDialog(BuildContext context) async {
-  final ctrl = TextEditingController(text: EpgService.manualUrl);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final before = EpgService.manualUrl;
+  final ctrl = TextEditingController(text: before);
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => _SetDialog(
@@ -1893,6 +1817,11 @@ Future<void> epgSourceDialog(BuildContext context) async {
         ),
       ),
       actions: [
+        // Üçüncü taraf, isteğe bağlı kaynak: yalnızca adres alanını doldurur.
+        TextButton(
+            onPressed: () => ctrl.text =
+                'https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz',
+            child: const Text('TR1')),
         TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Vazgeç')),
@@ -1905,6 +1834,13 @@ Future<void> epgSourceDialog(BuildContext context) async {
   if (ok == true) {
     await EpgService.setManualUrl(ctrl.text);
     EpgService.reset();
+    // Kaydedince rehber kendiliğinden indirilir; ayrıca "EPG'yi yenile" gerekmez.
+    if (EpgService.manualUrl.isNotEmpty || before.isNotEmpty) {
+      messenger?.showSnackBar(const SnackBar(
+          content: Text('EPG yenileniyor, birkaç dakika sürebilir…')));
+      final r = await EpgService.refreshNow();
+      messenger?.showSnackBar(SnackBar(content: Text(r)));
+    }
   }
 }
 
