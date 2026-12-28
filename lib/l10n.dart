@@ -402,6 +402,8 @@ const Map<String, String> _kEn = {
   "Şimdi": "Now",
   "Bilgi Yok": "No Info",
   "Program bilgisi yok": "No program info",
+  "Açıklama yok": "No description",
+  "Oyuncular": "Cast",
   "Rehber önizlemesi": "Guide preview",
   "Kanala basınca küçük ekranda oynat, tekrar basınca tam ekran": "Press a channel to play it in the small screen, press again for fullscreen",
   "Ara": "Search",

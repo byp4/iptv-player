@@ -118,6 +118,8 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
 
   void _exitFull() {
     if (!_full) return;
+    // Önizleme ilk satırdan görünsün.
+    if (_gridCtl.hasClients) _gridCtl.jumpTo(0);
     setState(() {
       _full = false;
       _selected = null;
@@ -376,54 +378,76 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         }
         final items = _items(cont);
         return LayoutBuilder(builder: (context, box) {
-          final leftW = (box.maxWidth * 0.26).clamp(190.0, 300.0).toDouble();
-
-          // ---- KATEGORİ modu: kategoriler solda, afişler sağda en yukarıdan.
-          if (!_full) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: leftW, child: _catPane(cats, cont, total)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _gridPane(items, full: false)),
-                ],
-              ),
-            );
-          }
-
-          // ---- İÇERİK modu: büyük arka plan + bilgi üstte, afişler altta.
-          // Güvenli alan kapalı: görsel durum çubuğunun altına uzanır, yazılar içeride kalır.
-          final pad = MediaQuery.of(context).padding;
+          // Ölçüler ekrandan alınır: menü kayarken genişlik değişse de ızgara yeniden
+          // dizilmez, yalnızca kayar (zayıf TV'de akıcı geçiş için).
+          final mq = MediaQuery.of(context);
+          final pad = mq.padding;
+          final screenW = mq.size.width;
+          final leftW = (screenW * 0.24).clamp(180.0, 280.0).toDouble();
           final topH = (box.maxHeight * 0.50).clamp(170.0, 340.0).toDouble();
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // Geçiş animasyonu yok; katman kendi içinde yeniden çizilir.
-              RepaintBoundary(
-                child: ValueListenableBuilder<Channel?>(
-                  valueListenable: _hover,
-                  builder: (context, hover, _) {
-                    final shown = _selected ??
-                        hover ??
-                        (items.isNotEmpty ? items.first : null);
-                    if (shown == null) return const SizedBox.shrink();
-                    return _HeroLayer(
-                      item: shown,
-                      locked: _selected != null,
-                      topH: topH,
-                      pad: pad,
-                    );
-                  },
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                    16 + pad.left, topH + pad.top, 16 + pad.right, 8 + pad.bottom),
-                child: _gridPane(items, full: true),
-              ),
-            ],
+          final gridW = screenW - 32 - pad.left - pad.right;
+          final grid = Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: _gridPane(items, full: _full),
+          );
+          return TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: _full ? 1 : 0),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            child: grid,
+            builder: (context, t, grid) {
+              final shift = leftW * (1 - t);
+              return Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  // Üstte odaktaki (kategoride: ilk) filmin görseli ve bilgisi.
+                  RepaintBoundary(
+                    child: ValueListenableBuilder<Channel?>(
+                      valueListenable: _hover,
+                      builder: (context, hover, _) {
+                        final shown = _selected ??
+                            hover ??
+                            (items.isNotEmpty ? items.first : null);
+                        if (shown == null) {
+                          return const ColoredBox(color: Color(0xFF0B0B10));
+                        }
+                        return _HeroLayer(
+                          item: shown,
+                          locked: _selected != null,
+                          showActions: _full,
+                          left: shift,
+                          textW: (screenW - leftW) * 0.68,
+                          topH: topH,
+                          pad: pad,
+                        );
+                      },
+                    ),
+                  ),
+                  Positioned(
+                    left: shift + pad.left,
+                    top: topH + pad.top,
+                    bottom: 8 + pad.bottom,
+                    width: gridW + 16,
+                    child: grid!,
+                  ),
+                  // Kategoriler: içerik moduna geçince sola kayarak gizlenir.
+                  Positioned(
+                    left: 12 + pad.left - (leftW + 12 + pad.left) * t,
+                    top: 6 + pad.top,
+                    bottom: 8 + pad.bottom,
+                    width: leftW - 12,
+                    child: ExcludeFocus(
+                      excluding: _full,
+                      child: Opacity(
+                        opacity: (1 - t).clamp(0.0, 1.0).toDouble(),
+                        child: _catPane(cats, cont, total),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         });
       },
@@ -534,19 +558,18 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       final w = box.maxWidth;
       const gap = 12.0;
       // İçerik modunda bilgi alanı büyük: sütun sayısı, afiş tam sığacak şekilde seçilir.
-      final cols = full
-          ? ((w - 8 + gap) / (math.max(60.0, (box.maxHeight - 8) / 1.5) + gap))
+      // İki modda aynı dizilim: geçişte afişler yeniden boyutlanmaz.
+      final cols = ((w - 8 + gap) / (math.max(60.0, (box.maxHeight - 8) / 1.5) + gap))
               .ceil()
               .clamp(6, 10)
-              .toInt()
-          : math.min(8, math.max(3, (w / 150).floor()));
+              .toInt();
       final cellW = (w - 8 - gap * (cols - 1)) / cols;
       final aspect = cellW / (cellW * 1.5 + 44);
       _cols = cols;
       _rowExtent = cellW * 1.5 + 44 + 12;
       final grid = GridView.builder(
-        key: ValueKey('grid$_sel$full'),
-        controller: full ? _gridCtl : null,
+        key: ValueKey('grid$_sel'),
+        controller: _gridCtl,
         addAutomaticKeepAlives: false,
         cacheExtent: 400, // sonraki satırların afişleri önceden yüklensin
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
@@ -592,7 +615,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
         },
       );
       // Kategori modunda afişler yalnızca önizleme: odak kategori listesinde kalır.
-      return full ? ClipRect(child: grid) : ExcludeFocus(child: grid);
+      return ClipRect(child: ExcludeFocus(excluding: !full, child: grid));
     });
   }
 }
@@ -703,10 +726,16 @@ class _HeroLayer extends StatefulWidget {
   final bool locked;
   final double topH;
   final EdgeInsets pad;
+  final bool showActions;
+  final double left; // kategori menüsünün kapladığı pay
+  final double textW; // sabit: kayarken yazı yeniden sarılmaz
   const _HeroLayer(
       {required this.item,
       required this.locked,
       required this.topH,
+      required this.showActions,
+      required this.left,
+      required this.textW,
       this.pad = EdgeInsets.zero});
   @override
   State<_HeroLayer> createState() => _HeroLayerState();
@@ -847,11 +876,10 @@ class _HeroLayerState extends State<_HeroLayer> {
           alignment: Alignment.topLeft,
           child: SizedBox(
             height: widget.topH + widget.pad.top,
-            child: FractionallySizedBox(
-              widthFactor: 0.92,
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(24 + widget.pad.left, 14 * u + widget.pad.top, 8, 4),
+            width: widget.left + widget.pad.left + widget.textW + 32,
+            child: Padding(
+                padding: EdgeInsets.fromLTRB(24 + widget.pad.left + widget.left,
+                    14 * u + widget.pad.top, 8, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -873,6 +901,16 @@ class _HeroLayerState extends State<_HeroLayer> {
                       _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
                     ),
                     _genreLine(m == null ? '' : m.genres.join(', ')),
+                    if (m != null && m.cast.isNotEmpty)
+                      Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
+                    if (m != null && m.director.isNotEmpty)
+                      Text('${tr('Yönetmen')}: ${m.director.join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
                     // Açıklama kalan yüksekliğe göre: yarım satır kesilmez.
                     Expanded(
                       child: LayoutBuilder(builder: (context, c) {
@@ -900,14 +938,14 @@ class _HeroLayerState extends State<_HeroLayer> {
                       }),
                     ),
                     // Afişin üzerine gelince de görünür; OK'a basınca odak buraya geçer.
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: _actions(context, it, m),
-                    ),
+                    if (widget.showActions)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _actions(context, it, m),
+                      ),
                   ],
                 ),
               ),
-            ),
           ),
         ),
       ],

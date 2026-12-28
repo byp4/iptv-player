@@ -140,12 +140,23 @@ class _ShellState extends State<Shell> {
                             valueListenable: browseFull,
                             builder: (context, full, _) => Row(
                               children: [
-                                if (!(browse && full))
-                                  SideMenu(
-                                    tabs: tabs,
-                                    index: _tab,
-                                    onTap: (i) => _goTab(i, tabs),
+                                // Kayarak gizlenir / geri gelir.
+                                ClipRect(
+                                  child: AnimatedAlign(
+                                    alignment: Alignment.centerRight,
+                                    widthFactor: browse && full ? 0.0 : 1.0,
+                                    duration: const Duration(milliseconds: 280),
+                                    curve: Curves.easeOutCubic,
+                                    child: ExcludeFocus(
+                                      excluding: browse && full,
+                                      child: SideMenu(
+                                        tabs: tabs,
+                                        index: _tab,
+                                        onTap: (i) => _goTab(i, tabs),
+                                      ),
+                                    ),
                                   ),
+                                ),
                                 Expanded(child: content),
                               ],
                             ),
