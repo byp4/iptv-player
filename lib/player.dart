@@ -1537,6 +1537,21 @@ class _PlayerPageState extends State<PlayerPage> {
   List<BoxShadow> _vodGlow(bool sel, double u, {double a = 0.6}) =>
       const []; // neon/gölge yok (kasma yapıyordu)
 
+  // Başlık altındaki rozet (yıl / tür).
+  Widget _metaBadge(String t, double u) => Container(
+        padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 5 * u),
+        decoration: BoxDecoration(
+          color: const Color(0x73000000),
+          borderRadius: BorderRadius.circular(20 * u),
+          border: Border.all(color: const Color(0x59FFFFFF)),
+        ),
+        child: Text(t,
+            style: TextStyle(
+                fontSize: 17 * u,
+                fontWeight: FontWeight.w600,
+                color: Colors.white)),
+      );
+
   // Sağ üstteki bilgi kutuları: şeffaf, parlak "balon" (açık cam, ince parlak kenar).
   Widget _vodPill(String t, double u, {Color? fill, TablerGlyph? icon}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
@@ -1792,7 +1807,7 @@ class _PlayerPageState extends State<PlayerPage> {
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                                 shadows: const [Shadow(blurRadius: 6)])),
-                        if (sub.isNotEmpty)
+                        if (sub.isNotEmpty && _live)
                           Padding(
                             padding: EdgeInsets.only(top: 4 * u),
                             child: Text(sub,
@@ -1802,6 +1817,19 @@ class _PlayerPageState extends State<PlayerPage> {
                                     fontSize: 18 * u,
                                     color: Colors.white60,
                                     shadows: const [Shadow(blurRadius: 4)])),
+                          ),
+                        // Film / dizi: bölüm, yıl ve türler ayrı rozetlerde.
+                        if (sub.isNotEmpty && !_live)
+                          Padding(
+                            padding: EdgeInsets.only(top: 8 * u),
+                            child: Wrap(
+                              spacing: 8 * u,
+                              runSpacing: 8 * u,
+                              children: [
+                                for (final t in sub.split(' • '))
+                                  _metaBadge(t, u),
+                              ],
+                            ),
                           ),
                       ],
                     ),
