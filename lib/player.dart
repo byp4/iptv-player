@@ -209,7 +209,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _playerIsLive = () => _live;
-    _volume(show: false); // ses ayarlanabiliyor mu
+    Media3Player.captureVolume(_showVolume);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     EpgService.playerActive = true;
     _bindEngine();
@@ -275,6 +275,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _volTimer?.cancel();
+    Media3Player.captureVolume(null);
     eng.setAudioDelay(0); // ayar yalnızca bu kanala ait; önizlemelere taşınmasın
     _playerIsLive = null;
     EpgService.playerActive = false;
@@ -1013,47 +1014,24 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   // Uygulamanın kendi ses çubuğu (sistem çubuğu yerine).
-  bool _volOk = false;
   int _vol = 0, _volMax = 1;
   bool _volShown = false;
   Timer? _volTimer;
 
-  Future<void> _volume({int dir = 0, bool mute = false, bool show = true}) async {
-    try {
-      final v = await Media3Player.volume(dir: dir, mute: mute);
-      if (!mounted) return;
-      _volOk = v != null;
-      if (v == null || !show) return;
-      _volTimer?.cancel();
-      _volTimer = Timer(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _volShown = false);
-      });
-      setState(() {
-        _vol = v['level'] as int;
-        _volMax = v['max'] as int;
-        _volShown = true;
-      });
-    } catch (_) {
-      _volOk = false; // tuşlar sisteme kalır
-    }
+  void _showVolume(int level, int max) {
+    if (!mounted) return;
+    _volTimer?.cancel();
+    _volTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _volShown = false);
+    });
+    setState(() {
+      _vol = level;
+      _volMax = max;
+      _volShown = true;
+    });
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    final key = e.logicalKey;
-    final isVol = key == LogicalKeyboardKey.audioVolumeUp ||
-        key == LogicalKeyboardKey.audioVolumeDown ||
-        key == LogicalKeyboardKey.audioVolumeMute;
-    // Tuş bırakma olayı da tüketilir; yoksa sistem çubuğu açılabilir.
-    if (isVol && _volOk) {
-      if (e is! KeyUpEvent) {
-        if (key == LogicalKeyboardKey.audioVolumeMute) {
-          if (e is KeyDownEvent) _volume(mute: true);
-        } else {
-          _volume(dir: key == LogicalKeyboardKey.audioVolumeUp ? 1 : -1);
-        }
-      }
-      return KeyEventResult.handled;
-    }
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final down = e is KeyDownEvent;
