@@ -1832,13 +1832,29 @@ class _PlayerPageState extends State<PlayerPage> {
                                 left: 24 * u,
                                 child: ConstrainedBox(
                                   constraints: BoxConstraints(maxWidth: 420 * u),
-                                  child: Text(category,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 22 * u,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.white)),
+                                  child: Container(
+                                    height: 49 * u,
+                                    padding: EdgeInsets.symmetric(horizontal: 22 * u),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x24FFFFFF),
+                                      borderRadius: BorderRadius.circular(25 * u),
+                                      border: Border.all(color: const Color(0x55FFFFFF)),
+                                    ),
+                                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(Icons.folder_outlined,
+                                          size: 22 * u, color: Colors.white),
+                                      SizedBox(width: 10 * u),
+                                      Flexible(
+                                        child: Text(category,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 19 * u,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white)),
+                                      ),
+                                    ]),
+                                  ),
                                 ),
                               ),
                             Positioned(
