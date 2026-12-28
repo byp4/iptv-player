@@ -25,6 +25,9 @@ part of 'main.dart';
 bool Function()? splitBack;
 
 // Dikey telefon: eski kategori listesi; yatay / TV: yeni bölünmüş ekran.
+// Menü / içerik geçiş süresi (yan menü de aynısını kullanır).
+const kBrowseAnim = Duration(milliseconds: 320);
+
 class SplitBrowseGate extends StatelessWidget {
   final Kind kind;
   const SplitBrowseGate({super.key, required this.kind});
@@ -53,7 +56,13 @@ class SplitBrowseView extends StatefulWidget {
   State<SplitBrowseView> createState() => _SplitBrowseViewState();
 }
 
-class _SplitBrowseViewState extends State<SplitBrowseView> {
+class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProviderStateMixin {
+  // Geçişte yerleşim bir kez kurulur; yalnızca hazır katmanlar kaydırılır (zayıf TV).
+  late final AnimationController _anim =
+      AnimationController(vsync: this, duration: kBrowseAnim);
+  late final Animation<double> _curve =
+      CurvedAnimation(parent: _anim, curve: Curves.easeInOutCubic);
+  double _railW = 0; // yan menünün genişliği
   // Filmler/Diziler: "Son Eklenenler" ile açılır. Canlı TV'de "Tümü" kalır.
   late String _sel = widget.kind == Kind.live ? '__all' : '__new';
   String? _pendingCat;
@@ -96,6 +105,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
     for (final n in _catNodes.values) {
       n.dispose();
     }
+    _anim.dispose();
     super.dispose();
   }
 
@@ -109,6 +119,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       _hover.value = null;
     });
     browseFull.value = true;
+    _anim.forward();
     // Kategori bu çağrıda değiştiyse güncel liste bir sonraki karede hazır olur.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _full) _warm(_cl);
@@ -126,6 +137,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       _hover.value = null;
     });
     browseFull.value = false;
+    _anim.reverse();
     // Menüler geri geldi: odak seçili kategoriye döner.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final t = _catNodes[_sel];
@@ -157,7 +169,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
       return;
     }
     // Hızlı gezinirken her afişte istek atılmasın.
-    _hoverT = Timer(const Duration(milliseconds: 450), () {
+    _hoverT = Timer(const Duration(milliseconds: 320), () {
       if (mounted) _hover.value = c;
     });
   }
@@ -390,64 +402,71 @@ class _SplitBrowseViewState extends State<SplitBrowseView> {
             padding: const EdgeInsets.only(left: 16),
             child: _gridPane(items, full: _full),
           );
-          return TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: _full ? 1 : 0),
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            child: grid,
-            builder: (context, t, grid) {
-              final shift = leftW * (1 - t);
-              return Stack(
-                fit: StackFit.expand,
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  // Üstte odaktaki (kategoride: ilk) filmin görseli ve bilgisi.
-                  RepaintBoundary(
-                    child: ValueListenableBuilder<Channel?>(
-                      valueListenable: _hover,
-                      builder: (context, hover, _) {
-                        final shown = _selected ??
-                            hover ??
-                            (items.isNotEmpty ? items.first : null);
-                        if (shown == null) {
-                          return const SizedBox.expand();
-                        }
-                        return _HeroLayer(
-                          item: shown,
-                          locked: _selected != null,
-                          showActions: _full,
-                          left: shift,
-                          textW: (screenW - leftW) * 0.68,
-                          topH: topH,
-                          pad: pad,
-                        );
-                      },
-                    ),
-                  ),
-                  Positioned(
-                    left: shift + pad.left,
-                    top: topH + pad.top,
-                    bottom: 8 + pad.bottom,
-                    width: gridW + 16,
-                    child: grid!,
-                  ),
-                  // Kategoriler: içerik moduna geçince sola kayarak gizlenir.
-                  Positioned(
-                    left: 12 + pad.left - (leftW + 12 + pad.left) * t,
-                    top: 6 + pad.top,
-                    bottom: 8 + pad.bottom,
-                    width: leftW - 12,
-                    child: ExcludeFocus(
-                      excluding: _full,
-                      child: Opacity(
-                        opacity: (1 - t).clamp(0.0, 1.0).toDouble(),
-                        child: _catPane(cats, cont, total),
+          if (!_full) _railW = math.max(0.0, screenW - box.maxWidth);
+          final dist = leftW + _railW;
+          // Yerleşim son konumdadır; bu değer eski konumdan oraya kaydırır.
+          double dx() => _full ? (1 - _curve.value) * dist : -_curve.value * dist;
+          final base = _full ? 0.0 : leftW;
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              // Üstte odaktaki (kategoride: ilk) filmin görseli ve bilgisi.
+              RepaintBoundary(
+                child: ValueListenableBuilder<Channel?>(
+                  valueListenable: _hover,
+                  builder: (context, hover, _) {
+                    final shown = _selected ??
+                        hover ??
+                        (items.isNotEmpty ? items.first : null);
+                    if (shown == null) return const SizedBox.expand();
+                    return _HeroLayer(
+                      item: shown,
+                      locked: _selected != null,
+                      showActions: _full,
+                      anim: _curve,
+                      dx: dx,
+                      left: base,
+                      textW: (screenW - leftW) * 0.68,
+                      topH: topH,
+                      pad: pad,
+                    );
+                  },
+                ),
+              ),
+              Positioned(
+                left: base + pad.left,
+                top: topH + pad.top,
+                bottom: 8 + pad.bottom,
+                width: gridW + 16,
+                child: _Slide(anim: _curve, dx: dx, child: grid),
+              ),
+              // Kategoriler: içerik moduna geçince sola kayarak gizlenir.
+              Positioned(
+                left: 12 + pad.left,
+                top: 6 + pad.top,
+                bottom: 8 + pad.bottom,
+                width: leftW - 12,
+                child: ExcludeFocus(
+                  excluding: _full,
+                  child: AnimatedBuilder(
+                    animation: _curve,
+                    child: RepaintBoundary(child: _catPane(cats, cont, total)),
+                    builder: (context, child) => Offstage(
+                      offstage: _full && _anim.isCompleted,
+                      child: Transform.translate(
+                        // Girişte menü hemen gizlendiği için railW kadar sağdan başlar.
+                        offset: Offset(
+                            (_full ? _railW : 0) -
+                                (leftW + 12 + pad.left + _railW) * _curve.value,
+                            0),
+                        child: child,
                       ),
                     ),
                   ),
-                ],
-              );
-            },
+                ),
+              ),
+            ],
           );
         });
       },
@@ -727,6 +746,8 @@ class _HeroLayer extends StatefulWidget {
   final double topH;
   final EdgeInsets pad;
   final bool showActions;
+  final Animation<double> anim;
+  final double Function() dx;
   final double left; // kategori menüsünün kapladığı pay
   final double textW; // sabit: kayarken yazı yeniden sarılmaz
   const _HeroLayer(
@@ -734,6 +755,8 @@ class _HeroLayer extends StatefulWidget {
       required this.locked,
       required this.topH,
       required this.showActions,
+      required this.anim,
+      required this.dx,
       required this.left,
       required this.textW,
       this.pad = EdgeInsets.zero});
@@ -871,7 +894,7 @@ class _HeroLayerState extends State<_HeroLayer> {
           ),
         Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(
+          child: _Slide(anim: widget.anim, dx: widget.dx, child: SizedBox(
             height: widget.topH + widget.pad.top,
             width: widget.left + widget.pad.left + widget.textW + 32,
             child: Padding(
@@ -940,7 +963,7 @@ class _HeroLayerState extends State<_HeroLayer> {
                 ),
               ),
           ),
-        ),
+        )),
         // Tüm düğmeler her zaman görünür (dar ekranda birlikte küçülür).
         if (widget.showActions)
           Positioned(
@@ -948,13 +971,32 @@ class _HeroLayerState extends State<_HeroLayer> {
             left: 24 + widget.pad.left + widget.left,
             right: 16 + widget.pad.right,
             height: 60,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: _actions(context, it, m),
+            child: _Slide(
+              anim: widget.anim,
+              dx: widget.dx,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _actions(context, it, m),
+              ),
             ),
           ),
       ],
     );
   }
+}
+
+// Çocuğu yeniden kurmadan / boyamadan yatay kaydırır.
+class _Slide extends StatelessWidget {
+  final Animation<double> anim;
+  final double Function() dx;
+  final Widget child;
+  const _Slide({required this.anim, required this.dx, required this.child});
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: anim,
+        child: RepaintBoundary(child: child),
+        builder: (context, child) =>
+            Transform.translate(offset: Offset(dx(), 0), child: child),
+      );
 }

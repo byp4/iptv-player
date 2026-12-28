@@ -145,7 +145,10 @@ class _ShellState extends State<Shell> {
                                   child: AnimatedAlign(
                                     alignment: Alignment.centerRight,
                                     widthFactor: browse && full ? 0.0 : 1.0,
-                                    duration: const Duration(milliseconds: 280),
+                                    // Her karede tüm sayfayı yeniden dizdirmemek için anında.
+                                    duration: browse
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 280),
                                     curve: Curves.easeOutCubic,
                                     child: ExcludeFocus(
                                       excluding: browse && full,
