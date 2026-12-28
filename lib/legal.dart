@@ -6,6 +6,15 @@ const String kLegalVersion = '2026.12.25-1';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
+  // Açılış ekranı sırasında okunur; böylece logodan sonra boş kare görünmez.
+  static bool? cached;
+  static Future<void> preload() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      cached = p.getString('legal_ok') == kLegalVersion;
+    } catch (_) {}
+  }
+
   final Widget child;
   const LegalGate({super.key, required this.child});
   @override
@@ -13,7 +22,7 @@ class LegalGate extends StatefulWidget {
 }
 
 class _LegalGateState extends State<LegalGate> {
-  bool? _ok;
+  bool? _ok = LegalGate.cached;
   bool _terms = false;
   bool _resp = false;
 

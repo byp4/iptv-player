@@ -171,6 +171,9 @@ class _RootState extends State<Root> {
   bool _timerDone = false;
   bool _bgReady = false;
   bool _bgStarted = false;
+  bool _legalReady = false;
+  bool _forced = false; // bir şey takılırsa en fazla 4 sn sonra yine de aç
+  Timer? _forceTimer;
 
   @override
   void initState() {
@@ -184,6 +187,24 @@ class _RootState extends State<Root> {
       _bgReady = true;
       _leaveSplash();
     });
+    LegalGate.preload().whenComplete(() {
+      _legalReady = true;
+      _leaveSplash();
+    });
+    app.addListener(_leaveSplash);
+    lic.addListener(_leaveSplash);
+    _forceTimer = Timer(const Duration(seconds: 4), () {
+      _forced = true;
+      _leaveSplash();
+    });
+  }
+
+  @override
+  void dispose() {
+    _forceTimer?.cancel();
+    app.removeListener(_leaveSplash);
+    lic.removeListener(_leaveSplash);
+    super.dispose();
   }
 
   @override
@@ -198,7 +219,8 @@ class _RootState extends State<Root> {
           AssetImage(isNeon
               ? 'assets/Gen/neon_bg.webp'
               : 'assets/Gen/glass_bg.webp'),
-          width: 1672),
+          // Ekranda kullanılan genişlikle aynı olmalı, yoksa ikinci kez yüklenir.
+          width: isNeon ? 1672 : 1280),
       context,
       onError: (_, __) {},
     ).whenComplete(() {
@@ -231,16 +253,26 @@ class _RootState extends State<Root> {
   }
 
   void _leaveSplash() {
-    if (mounted && _splash && _timerDone && _bgReady) {
+    final ready = _timerDone && _bgReady && _legalReady && app.ready && lic.loaded;
+    if (mounted && _splash && (ready || _forced)) {
+      _forceTimer?.cancel();
       setState(() => _splash = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return _splash
-        ? const _Splash()
-        : const LegalGate(child: ProfileGate());
+    // Logodan ilk ekrana tek ve yumuşak bir geçiş (zemin siyah kalır).
+    return ColoredBox(
+      color: Colors.black,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        switchInCurve: Curves.easeIn,
+        child: _splash
+            ? const _Splash()
+            : const LegalGate(child: ProfileGate()),
+      ),
+    );
   }
 }
 
