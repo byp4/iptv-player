@@ -73,6 +73,7 @@ import io.flutter.view.TextureRegistry;
 public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     private Context appContext;
+    private volatile long audioDelayUs = 0;
     // Flutter Texture modu (platform view'sız): video doğrudan Flutter'ın dokusuna çizilir.
     private TextureRegistry textures;
     private TextureRegistry.SurfaceTextureEntry texEntry;
@@ -463,6 +464,36 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(m);
                     break;
                 }
+                case "audioDelay": {
+                    Integer ms = call.argument("ms");
+                    audioDelayUs = ms == null ? 0 : ms * 1000L;
+                    result.success(null);
+                    break;
+                }
+                case "volume": {
+                    // Sistem çubuğu göstermeden (flags = 0) medya sesini ayarlar.
+                    android.media.AudioManager am = (android.media.AudioManager)
+                            appContext.getSystemService(Context.AUDIO_SERVICE);
+                    if (am == null || am.isVolumeFixed()) {
+                        result.success(null);
+                        break;
+                    }
+                    int stream = android.media.AudioManager.STREAM_MUSIC;
+                    Integer dir = call.argument("dir");
+                    Boolean mute = call.argument("mute");
+                    if (mute != null && mute) {
+                        am.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0);
+                    } else if (dir != null && dir != 0) {
+                        am.adjustStreamVolume(stream, dir > 0
+                                ? android.media.AudioManager.ADJUST_RAISE
+                                : android.media.AudioManager.ADJUST_LOWER, 0);
+                    }
+                    java.util.Map<String, Integer> v = new java.util.HashMap<>();
+                    v.put("level", am.isStreamMute(stream) ? 0 : am.getStreamVolume(stream));
+                    v.put("max", am.getStreamMaxVolume(stream));
+                    result.success(v);
+                    break;
+                }
                 case "keepAwake": {
                     Boolean on = call.argument("on");
                     keepAwake(on != null && on);
@@ -518,18 +549,27 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                                                Handler handler,
                                                androidx.media3.exoplayer.video.VideoRendererEventListener listener,
                                                long joiningMs, ArrayList<androidx.media3.exoplayer.Renderer> out) {
-                if (!heavy) {
-                    super.buildVideoRenderers(context, extensionRendererMode, selector, fallback,
-                            handler, listener, joiningMs, out);
-                    return;
-                }
+                // Ses gecikmesi için görüntü saati kaydırılır; bu yüzden işleyici her iki modda da bizim.
+                androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory adapters =
+                        new androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(context);
+                // Canlı dışı mod: eşzamansız kuyruk eskisi gibi açık kalsın.
+                if (!heavy) adapters.forceEnableAsynchronous();
                 out.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
                         context,
-                        new androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(context),
+                        adapters,
                         selector, joiningMs, fallback, handler, listener, 50) {
+                    // Pozitif değer: görüntü öne alınır, yani ses geç duyulur. Ses hattına dokunulmaz.
+                    // Tünelleme modunda kareleri donanım eşlediği için etkisi yoktur.
+                    @Override
+                    public void render(long positionUs, long elapsedRealtimeUs)
+                            throws androidx.media3.exoplayer.ExoPlaybackException {
+                        super.render(positionUs + audioDelayUs, elapsedRealtimeUs);
+                    }
+
                     @Override
                     protected boolean shouldDropOutputBuffer(long earlyUs, long elapsedRealtimeUs,
                                                              boolean isLastBuffer) {
+                        if (!heavy) return super.shouldDropOutputBuffer(earlyUs, elapsedRealtimeUs, isLastBuffer);
                         // Tanı: karelerin ortalama erkenlik/gecikmesi (panelde "A/V farkı").
                         lateAvgUs = lateAvgUs * 0.97 + earlyUs * 0.03;
                         // Ses yoksa eşlenecek bir şey yok: geciken kare de gösterilir.
@@ -540,7 +580,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     @Override
                     protected boolean shouldDropBuffersToKeyframe(long earlyUs, long elapsedRealtimeUs,
                                                                   boolean isLastBuffer) {
-                        return hasAudio && super.shouldDropBuffersToKeyframe(earlyUs, elapsedRealtimeUs, isLastBuffer);
+                        return (!heavy || hasAudio) && super.shouldDropBuffersToKeyframe(earlyUs, elapsedRealtimeUs, isLastBuffer);
                     }
 
                     // Gerçek kaynak FPS'i: çözücüye GİREN karelerin zaman damgalarından.
@@ -552,7 +592,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         } catch (Exception e) {
                             throw new RuntimeException(e);
                         }
-                        sampleSourceFps(buffer.timeUs);
+                        if (heavy) sampleSourceFps(buffer.timeUs);
                     }
                 });
             }
@@ -637,6 +677,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         TrackSelectionParameters.Builder tp = player.getTrackSelectionParameters().buildUpon();
         if (!alang.isEmpty()) tp.setPreferredAudioLanguage(alang);
         if (!slang.isEmpty()) tp.setPreferredTextLanguage(slang);
+        // Altyazı dili seçilmemişse altyazı kapalı başlar.
+        tp.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, slang.isEmpty());
         tp.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !videoEnabled);
         // Çözücünün çıkış biçimi (renk aktarımı / standart) her karede değil, biçim değişince okunur.
         player.setVideoFrameMetadataListener(new VideoFrameMetadataListener() {
@@ -1033,6 +1075,13 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         contentBytes = 0;
         rateMbps = 0;
         rateTime = 0;
+        // Yeni film / bölüm / kanal: önceki yayında yapılan altyazı seçimi taşınmaz.
+        if (!url.equals(currentUrl)) {
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, slang.isEmpty())
+                    .build());
+        }
         currentUrl = url;
         hlsTried = url.toLowerCase().contains(".m3u8");
         lastRendered = 0;
