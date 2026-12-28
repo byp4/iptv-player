@@ -1817,11 +1817,6 @@ Future<void> epgSourceDialog(BuildContext context) async {
         ),
       ),
       actions: [
-        // Üçüncü taraf, isteğe bağlı kaynak: yalnızca adres alanını doldurur.
-        TextButton(
-            onPressed: () => ctrl.text =
-                'https://epgshare01.online/epgshare01/epg_ripper_TR1.xml.gz',
-            child: const Text('TR1')),
         TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Vazgeç')),
