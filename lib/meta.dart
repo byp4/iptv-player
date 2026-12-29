@@ -76,6 +76,12 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
   final hit = _panelCache[key];
   if (hit != null) return Future.value(hit);
   return _panelPending.putIfAbsent(key, () async {
+    // Önce disk: aynı film için uygulama yeniden açılınca tekrar istek atılmaz.
+    final saved = await _panelDiskRead(key);
+    if (saved != null) {
+      _panelCache[key] = saved;
+      return saved;
+    }
     // Tıklanan film (high) afiş istekleriyle sıra beklemez, hemen çalışır.
     if (!high) await _panelSem.acquire();
     try {
@@ -96,6 +102,7 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
       }
       if (_panelCache.length > 1500) _panelCache.remove(_panelCache.keys.first);
       _panelCache[key] = info;
+      if (info.isNotEmpty) _panelDiskWrite(key, info); // beklenmez
       return info;
     } finally {
       if (!high) _panelSem.release();
@@ -103,6 +110,85 @@ Future<Map<String, dynamic>> _panelInfo(Channel c,
   }).whenComplete(() {
     _panelPending.remove(key);
   });
+}
+
+// ---- Panel bilgisi disk önbelleği (7 gün) ------------------------------------
+const Duration _panelTtl = Duration(days: 7);
+Future<Directory?>? _panelDirF;
+int _panelTmp = 0;
+
+Future<Directory?> _panelDir() => _panelDirF ??= () async {
+      try {
+        final base = await getApplicationSupportDirectory();
+        final d = Directory('${base.path}/panel_info');
+        await d.create(recursive: true);
+        _panelDiskPrune(d); // beklenmez
+        return d;
+      } catch (_) {
+        return null;
+      }
+    }();
+
+// Süresi geçen kayıtlar oturumda bir kez silinir.
+Future<void> _panelDiskPrune(Directory d) async {
+  try {
+    final limit = DateTime.now().subtract(_panelTtl);
+    await for (final e in d.list()) {
+      if (e is File && (await e.lastModified()).isBefore(limit)) {
+        await e.delete();
+      }
+    }
+  } catch (_) {}
+}
+
+Future<File?> _panelFile(String key) async {
+  final d = await _panelDir();
+  return d == null ? null : File('${d.path}/${md5.convert(utf8.encode(key))}.json');
+}
+
+Future<Map<String, dynamic>?> _panelDiskRead(String key) async {
+  try {
+    final f = await _panelFile(key);
+    if (f == null || !await f.exists()) return null;
+    if (DateTime.now().difference(await f.lastModified()) > _panelTtl) return null;
+    final j = jsonDecode(await f.readAsString());
+    return j is Map && j.isNotEmpty ? j.cast<String, dynamic>() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _panelDiskWrite(String key, Map<String, dynamic> info) async {
+  try {
+    final f = await _panelFile(key);
+    if (f == null) return;
+    final tmp = File('${f.path}.${_panelTmp++}.tmp');
+    await tmp.writeAsString(jsonEncode(info));
+    await tmp.rename(f.path);
+  } catch (_) {}
+}
+
+// ---- Odaklanınca önden yükleme ------------------------------------------------
+// Büyük görsel yalnızca diske iner (belleğe açılmaz; zayıf kutular için).
+void _prefetchHero(String url) {
+  if (url.startsWith('http')) DiskImageCache.prefetch(url);
+}
+
+Future<void> prefetchDetail(Channel c, {required bool Function() alive}) async {
+  if (c.kind == Kind.live || app.active == null) return;
+  try {
+    final info = await _panelInfo(c, high: true);
+    if (!alive()) return;
+    final bd = _ms(info, ['backdrop_path']);
+    _prefetchHero(bd.startsWith('http')
+        ? bd
+        : _ms(info, ['movie_image', 'cover_big', 'cover']));
+    // TMDB/Cinemeta araması birkaç istek yapar: yalnızca odak bir süre kalırsa.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (!alive()) return;
+    final m = await cmFull(c);
+    if (m != null && alive()) _prefetchHero(m.background);
+  } catch (_) {}
 }
 
 double _rateFromInfo(Map<String, dynamic> m) {
@@ -158,7 +244,10 @@ Future<Map<String, dynamic>> withExtraInfo(
     Channel c, Map<String, dynamic> info) async {
   if (c.kind == Kind.live) return info;
   final m = await cmFull(c);
-  if (m == null) return info;
+  return m == null ? info : _mergeMeta(info, m);
+}
+
+Map<String, dynamic> _mergeMeta(Map<String, dynamic> info, CmMeta m) {
   final out = <String, dynamic>{...info};
   var changed = false;
   void put(String key, String v, {bool force = false}) {

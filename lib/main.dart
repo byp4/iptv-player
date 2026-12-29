@@ -24,7 +24,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 import 'package:android_id/android_id.dart';
 import 'package:android_intent_plus/android_intent.dart';
-import 'package:crypto/crypto.dart' show sha256;
+import 'package:crypto/crypto.dart' show md5, sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide TextField, Text;
 import 'package:flutter/material.dart' as fm show TextField, Text;

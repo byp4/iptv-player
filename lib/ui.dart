@@ -270,6 +270,7 @@ class _PosterCardState extends State<PosterCard> {
   int _rtries = 0; // Cinemeta aramasını yeniden deneme sayacı
   double _rate = 0; // Cinemeta IMDb puanı
   String? _poster; // Cinemeta afişi (yoksa listedeki afiş)
+  Timer? _preT; // odak 300 ms kalırsa detay önden yüklenir
 
   @override
   void initState() {
@@ -280,6 +281,7 @@ class _PosterCardState extends State<PosterCard> {
 
   @override
   void dispose() {
+    _preT?.cancel();
     cmArrived.removeListener(_onArrived);
     super.dispose();
   }
@@ -378,7 +380,15 @@ class _PosterCardState extends State<PosterCard> {
         autofocus: widget.autofocus,
         onFocusChange: (v) {
           setState(() => _f = v);
-          if (v) widget.onFocus?.call();
+          _preT?.cancel();
+          if (v) {
+            widget.onFocus?.call();
+            final c = widget.item;
+            _preT = Timer(const Duration(milliseconds: 300), () {
+              prefetchDetail(c,
+                  alive: () => mounted && _f && widget.item.url == c.url);
+            });
+          }
         },
         onTap: widget.onTap,
         child: Column(

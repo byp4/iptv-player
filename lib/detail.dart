@@ -142,35 +142,17 @@ Widget _heading(String t) => Padding(
       child: Text(t, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
     );
 
-// Üst görseli (arka plan, yoksa afiş) ekran açılmadan belleğe alır: görsel hazır
-// olunca tek seferde, atlama olmadan gösterilir.
-Future<void> _preloadHero(
-    BuildContext context, Map<String, dynamic> info, Channel item) async {
-  try {
-    final bd = _ms(info, ['backdrop_path']);
-    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
-    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
-    final ImageProvider? p = bd.startsWith('http')
-        ? ResizeImage(DiskImage(bd), width: 1280)
-        : (poster != null && poster.startsWith('http')
-            ? ResizeImage(DiskImage(poster), width: 1280)
-            : null);
-    if (p == null || !context.mounted) return;
-    await precacheImage(p, context, onError: (_, __) {})
-        .timeout(const Duration(seconds: 3));
-  } catch (_) {}
-}
-
 // Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
 // üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
-// [ready] false iken sade koyu zemin; bilgi gelince görsel tek seferde çizilir.
+// Büyük görsel inene kadar listede yüklenmiş afiş geçici arka plan olur.
 // Görsel + iki renk geçişi bir kez tek resme işlenir. Böylece her karede tam ekran
 // üç katman yerine tek, saydam olmayan resim çizilir (TV kutularında akıcılık).
 class _DFullBg extends StatefulWidget {
   final Channel item;
   final Map<String, dynamic> info;
-  final bool ready;
-  const _DFullBg({required this.item, required this.info, required this.ready});
+  final bool loading; // panel bilgisi henüz bekleniyor
+  const _DFullBg(
+      {required this.item, required this.info, required this.loading});
   @override
   State<_DFullBg> createState() => _DFullBgState();
 }
@@ -181,6 +163,36 @@ class _DFullBgState extends State<_DFullBg> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   RawImage? _baked;
+  bool _final = false; // ekrandaki resim asıl görsel mi
+  bool _tmpAsked = false;
+  ImageStream? _tmpStream;
+  ImageStreamListener? _tmpListener;
+
+  // Geçici arka plan: kartın gösterdiği afiş (aynı önbellek anahtarı, yeni indirme yok).
+  void _loadTemp(Size screen) {
+    final m = cmCached(widget.item);
+    final p = m != null && m.poster.isNotEmpty
+        ? cmPoster(m.poster, 'medium')
+        : widget.item.logo;
+    if (p == null || !p.startsWith('http')) return;
+    final h = (1280 * screen.height / screen.width).round();
+    final stream = ResizeImage(DiskImage(_posterUrl(p, 240)), width: 240)
+        .resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener((info, _) {
+      _stopTemp();
+      _bake(info, null, 1280, h);
+    }, onError: (_, __) => _stopTemp());
+    _tmpStream = stream;
+    _tmpListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _stopTemp() {
+    final l = _tmpListener;
+    if (l != null) _tmpStream?.removeListener(l);
+    _tmpStream = null;
+    _tmpListener = null;
+  }
 
   @override
   void didChangeDependencies() {
@@ -197,6 +209,8 @@ class _DFullBgState extends State<_DFullBg> {
   String? _url() {
     final bd = _ms(widget.info, ['backdrop_path']);
     if (bd.startsWith('http')) return bd;
+    // Bilgi beklenirken liste afişi asıl görsel sayılmaz (soluk geçici afiş kalır).
+    if (widget.loading && widget.info.isEmpty) return null;
     final pImg = _ms(widget.info, ['movie_image', 'cover_big', 'cover']);
     final String? poster = pImg.startsWith('http') ? pImg : widget.item.logo;
     return poster != null && poster.startsWith('http') ? poster : null;
@@ -205,7 +219,12 @@ class _DFullBgState extends State<_DFullBg> {
   void _load() {
     final url = _url();
     final screen = MediaQuery.sizeOf(context);
-    if (!widget.ready || url == null || screen.isEmpty) return;
+    if (screen.isEmpty) return;
+    if (!_tmpAsked) {
+      _tmpAsked = true;
+      _loadTemp(screen);
+    }
+    if (url == null) return;
     final w = 1280, h = (1280 * screen.height / screen.width).round();
     final key = '$url|$h';
     if (key == _key) return;
@@ -222,7 +241,8 @@ class _DFullBgState extends State<_DFullBg> {
     stream.addListener(listener);
   }
 
-  Future<void> _bake(ImageInfo info, String key, int w, int h) async {
+  // [key] null: geçici afiş.
+  Future<void> _bake(ImageInfo info, String? key, int w, int h) async {
     final rect = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
@@ -234,6 +254,10 @@ class _DFullBgState extends State<_DFullBg> {
         fit: BoxFit.cover,
         alignment: Alignment.topCenter,
         filterQuality: FilterQuality.medium);
+    // Geçici afiş soluk çizilir (dikey görsel büyütülünce bulanık görünür).
+    if (key == null) {
+      canvas.drawRect(rect, Paint()..color = const Color(0x99050C22));
+    }
     // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
     canvas.drawRect(
         rect,
@@ -258,11 +282,12 @@ class _DFullBgState extends State<_DFullBg> {
     final image = await picture.toImage(w, h);
     picture.dispose();
     info.dispose();
-    if (!mounted || key != _key) {
+    if (!mounted || (key == null ? _final : key != _key)) {
       image.dispose();
       return;
     }
     final old = _baked?.image;
+    if (key != null) _final = true;
     setState(() => _baked =
         RawImage(image: image, fit: BoxFit.cover, alignment: Alignment.topCenter));
     // Eski resim ekrandan kalktıktan sonra bırakılır.
@@ -281,6 +306,7 @@ class _DFullBgState extends State<_DFullBg> {
   @override
   void dispose() {
     _stop();
+    _stopTemp();
     _baked?.image?.dispose();
     super.dispose();
   }
@@ -779,19 +805,19 @@ class MovieDetailPage extends StatefulWidget {
 class _MovieDetailPageState extends State<MovieDetailPage> {
   Map<String, dynamic> _info = {};
   bool _busy = false;
-  // Bilgi + üst görsel hazır olana kadar sade zemin; sonra her şey bir kerede belirir.
-  bool _ready = false;
-  Timer? _readyT;
-
-  void _markReady() {
-    if (!mounted || _ready) return;
-    setState(() => _ready = true);
+  // Önden yüklenmiş bilgi varsa ilk karede gösterilir.
+  void _seed() {
+    final c = widget.item;
+    var m = _panelCache[_itemKey(c)] ?? <String, dynamic>{};
+    final full = _cmFullCache['${_metaKey(c)}|${isEn ? 'en' : 'tr'}'];
+    if (full != null) m = _mergeMeta(m, full);
+    _info = m;
   }
 
   @override
   void initState() {
     super.initState();
-    _readyT = Timer(const Duration(milliseconds: 1500), _markReady); // sunucu yavaşsa takılma
+    _seed();
     _fetch();
     detailKick(widget.item);
   }
@@ -799,7 +825,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
   @override
   void dispose() {
     metaUnfocus(widget.item);
-    _readyT?.cancel();
     super.dispose();
   }
 
@@ -809,7 +834,6 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     // (…/movie/kullanıcı/şifre/ID.mp4) kimlik ve giriş bilgisi linkten alınır.
     final ref = a == null ? null : _xtreamRef(a, widget.item);
     if (ref == null) {
-      _markReady();
       _extra();
       return;
     }
@@ -817,12 +841,10 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
     try {
       // Puan araması da aynı paneli kullanır: tek ortak istek (ikinci kez atılmaz).
       final i = await _panelInfo(widget.item, high: true);
-      if (mounted) setState(() => _info = i);
-      if (mounted) await _preloadHero(context, _info, widget.item);
-
+      // Dolu bilgiyi boş yanıtla ezme.
+      if (mounted && i.isNotEmpty) setState(() => _info = {..._info, ...i});
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
-    _markReady();
     _extra();
   }
 
@@ -848,21 +870,24 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
             Positioned.fill(
                 // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
                 child: RepaintBoundary(
-                    child: _DFullBg(item: it, info: _info, ready: _ready))),
+                    child: _DFullBg(item: it, info: _info, loading: _busy))),
             ScrollConfiguration(
               behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
               child: ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it),
-            if (_ready)
-              Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(_dSide(context), 0, _dSide(context), 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
-                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  // Açıklama gelene kadar yeri ayrılır: düğmeler zıplamasın.
+                  if (_busy && _ms(_info, ['plot', 'description']).isEmpty)
+                    SizedBox(height: 80 * _du(context))
+                  else
+                    _DPlot(_ms(_info, ['plot', 'description'])),
                   const SizedBox(height: 4),
                   _dMeta(
                     'Film',
@@ -1181,18 +1206,19 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   String? _season;
   bool _busy = false;
   String? _err;
-  bool _ready = false;
-  Timer? _readyT;
-
-  void _markReady() {
-    if (!mounted || _ready) return;
-    setState(() => _ready = true);
+  // Önden yüklenmiş bilgi varsa ilk karede gösterilir.
+  void _seed() {
+    final c = widget.item;
+    var m = _panelCache[_itemKey(c)] ?? <String, dynamic>{};
+    final full = _cmFullCache['${_metaKey(c)}|${isEn ? 'en' : 'tr'}'];
+    if (full != null) m = _mergeMeta(m, full);
+    _info = m;
   }
 
   @override
   void initState() {
     super.initState();
-    _readyT = Timer(const Duration(milliseconds: 1500), _markReady);
+    _seed();
     _fetch();
     detailKick(widget.item);
   }
@@ -1200,7 +1226,6 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   @override
   void dispose() {
     metaUnfocus(widget.item);
-    _readyT?.cancel();
     super.dispose();
   }
 
@@ -1249,9 +1274,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
   Future<void> _fetch() async {
     try {
       await _fetchInner();
-      if (mounted) await _preloadHero(context, _info, widget.item);
     } catch (_) {}
-    _markReady();
+    if (!mounted) return;
     withExtraInfo(widget.item, _info).then((m) {
       if (mounted && !identical(m, _info)) setState(() => _info = m);
     });
@@ -1365,21 +1389,24 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
             Positioned.fill(
                 // Görsel + geçişler kaydırma/odak değişiminde yeniden çizilmesin.
                 child: RepaintBoundary(
-                    child: _DFullBg(item: it, info: _info, ready: _ready))),
+                    child: _DFullBg(item: it, info: _info, loading: _busy))),
             ScrollConfiguration(
               behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
               child: ListView(
           padding: EdgeInsets.zero,
           children: [
             _DHero(item: it),
-            if (_ready)
-              Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(_dSide(context), 0, _dSide(context), 40),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Konu, hemen altında tarih / süre / IMDb satırı, sonra tür.
-                  _DPlot(_ms(_info, ['plot', 'description'])),
+                  // Açıklama gelene kadar yeri ayrılır: düğmeler zıplamasın.
+                  if (_busy && _ms(_info, ['plot', 'description']).isEmpty)
+                    SizedBox(height: 80 * _du(context))
+                  else
+                    _DPlot(_ms(_info, ['plot', 'description'])),
                   const SizedBox(height: 4),
                   _dMeta(
                     'Dizi',
