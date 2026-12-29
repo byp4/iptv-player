@@ -302,12 +302,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         String base = "https://" + appContext.getPackageName();
         String html = "<!DOCTYPE html><html><head><meta name='referrer' content='strict-origin-when-cross-origin'>"
                 + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000}"
-                + "#t{position:fixed;inset:0;background:#000 center/cover;display:none;pointer-events:none}</style></head><body>"
+                + "#t{position:fixed;inset:0;background:#000;display:block;pointer-events:none}"
+                // Yükleniyor halkası.
+                + "#t:after{content:'';position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-33px 0 0 -33px;"
+                + "border:5px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:r .9s linear infinite}"
+                + "@keyframes r{to{transform:rotate(360deg)}}</style></head><body>"
                 + "<div id='p'></div><div id='t'></div><script>var p,ready=false,cur=null;"
                 + "var t=document.getElementById('t');"
                 + "function fail(){location.href='app://error'}"
-                // Video gelene kadar kapak resmi görünür (siyah ekran yerine).
-                + "function load(id){cur=id;t.style.backgroundImage='url(https://i.ytimg.com/vi/'+id+'/hqdefault.jpg)';"
+                // Video gelene kadar siyah zemin üzerinde dönen yükleniyor halkası.
+                + "function load(id){cur=id;"
                 + "t.style.display='block';if(ready)p.loadVideoById(id)}"
                 + "function stop(){cur=null;t.style.display='none';if(ready)p.stopVideo()}"
                 + "function onYouTubeIframeAPIReady(){p=new YT.Player('p',{"
