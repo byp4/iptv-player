@@ -611,11 +611,43 @@ Widget _dChips(List<Widget> chips) => RepaintBoundary(
       ),
     ));
 
-Widget _trailerChip(Map<String, dynamic> info, Channel it) => _DChip(
-      label: 'Fragman',
-      icon: Icons.movie_creation_outlined,
-      onTap: () => openTrailer(_ms(info, ['youtube_trailer']), it.name),
+Widget _trailerChip(Map<String, dynamic> info, Channel it) => _TrailerWarm(
+      child: _DChip(
+        label: 'Fragman',
+        icon: Icons.movie_creation_outlined,
+        onTap: () => openTrailer(_ms(info, ['youtube_trailer']), it.name),
+      ),
     );
+
+// Fragman düğmesi ekrana gelince oynatıcı arkada hazırlanır.
+class _TrailerWarm extends StatefulWidget {
+  final Widget child;
+  const _TrailerWarm({required this.child});
+  @override
+  State<_TrailerWarm> createState() => _TrailerWarmState();
+}
+
+class _TrailerWarmState extends State<_TrailerWarm> {
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(const Duration(milliseconds: 800), () async {
+      try {
+        await Media3Player.warmTrailer();
+      } catch (_) {}
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 Widget _genreLine(String genre) => genre.isEmpty
     ? const SizedBox.shrink()
