@@ -741,11 +741,7 @@ class _LiveGuideViewState extends State<LiveGuideView> {
                             stream: pl!.bufferingStream,
                             initialData: pl.buffering,
                             builder: (context, s) => (s.data ?? false)
-                                ? const SizedBox(
-                                    width: 26,
-                                    height: 26,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2.5))
+                                ? const LoadingBars(height: 26)
                                 : const SizedBox.shrink(),
                           ),
                         ),

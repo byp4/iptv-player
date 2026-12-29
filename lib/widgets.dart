@@ -1042,3 +1042,55 @@ class AccBadge extends StatelessWidget {
     );
   }
 }
+
+// Yükleniyor: dalgalanan beş çubuk (fragman penceresindekiyle aynı).
+class LoadingBars extends StatefulWidget {
+  final double height;
+  const LoadingBars({super.key, this.height = 44});
+  @override
+  State<LoadingBars> createState() => _LoadingBarsState();
+}
+
+class _LoadingBarsState extends State<LoadingBars>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(seconds: 1))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          size: Size(widget.height * 1.43, widget.height),
+          painter: _BarsPainter(_c),
+        ),
+      );
+}
+
+class _BarsPainter extends CustomPainter {
+  final Animation<double> t;
+  _BarsPainter(this.t) : super(repaint: t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width / 9; // 5 çubuk + 4 boşluk
+    final paint = Paint()..color = Colors.white;
+    for (var i = 0; i < 5; i++) {
+      final phase = (t.value - i * 0.1) % 1.0;
+      final h = size.height * (0.675 - 0.325 * math.cos(2 * math.pi * phase));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(i * 2 * w, (size.height - h) / 2, w, h),
+              Radius.circular(w / 2)),
+          paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarsPainter old) => old.t != t;
+}

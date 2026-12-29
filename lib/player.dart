@@ -2107,7 +2107,9 @@ class _PlayerPageState extends State<PlayerPage> {
                       stream: eng.bufferingStream,
                       initialData: eng.buffering,
                       builder: (context, s) => (s.data ?? false)
-                          ? const CircularProgressIndicator()
+                          ? (_live
+                              ? const LoadingBars()
+                              : const CircularProgressIndicator())
                           : const SizedBox.shrink(),
                     ),
                   ),
