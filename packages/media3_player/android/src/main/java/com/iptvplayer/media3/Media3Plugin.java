@@ -268,28 +268,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     }
 
     private android.app.Dialog trailerDialog;
+    private android.webkit.WebView trailerWeb; // hazır bekleyen oynatıcı
+    private boolean trailerFailed;
 
-    // Fragmanı uygulama içinde, resmi YouTube gömülü oynatıcısıyla açılır pencerede gösterir.
-    // Açılamazsa false döner; Dart tarafı o zaman YouTube'a yönlendirir.
-    private void showTrailer(String id, final MethodChannel.Result result) {
-        if (trailerDialog != null) {
-            result.success(true);
-            return;
-        }
-        if (activity == null || id == null || !id.matches("[A-Za-z0-9_-]{11}")) {
-            result.success(false);
-            return;
-        }
+    // Oynatıcı sayfası önceden yüklenir; basınca yalnızca video istenir.
+    private android.webkit.WebView trailerView() {
+        if (trailerWeb != null || activity == null) return trailerWeb;
         final android.webkit.WebView web;
         try {
             web = new android.webkit.WebView(activity);
         } catch (Exception e) { // cihazda WebView yok / devre dışı
-            result.success(false);
-            return;
+            return null;
         }
-        final android.app.Dialog dialog = new android.app.Dialog(activity);
-        final boolean[] failed = {false};
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         web.setBackgroundColor(0xFF000000);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -301,12 +291,77 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     android.webkit.WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 if ("app".equals(request.getUrl().getScheme())) {
-                    failed[0] = true;
-                    dialog.dismiss();
+                    trailerFailed = true;
+                    if (trailerDialog != null) trailerDialog.dismiss();
+                    else destroyTrailer();
                 }
                 return true; // pencere başka sayfaya gitmesin
             }
         });
+        // Gömülü oynatıcı bir yönlendiren (Referer) ister; paket adı temel adres olarak verilir.
+        String base = "https://" + appContext.getPackageName();
+        String html = "<!DOCTYPE html><html><head><meta name='referrer' content='strict-origin-when-cross-origin'>"
+                + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000}"
+                + "#t{position:fixed;inset:0;background:#000 center/cover;display:none;pointer-events:none}</style></head><body>"
+                + "<div id='p'></div><div id='t'></div><script>var p,ready=false,cur=null;"
+                + "var t=document.getElementById('t');"
+                + "function fail(){location.href='app://error'}"
+                // Video gelene kadar kapak resmi görünür (siyah ekran yerine).
+                + "function load(id){cur=id;t.style.backgroundImage='url(https://i.ytimg.com/vi/'+id+'/hqdefault.jpg)';"
+                + "t.style.display='block';if(ready)p.loadVideoById(id)}"
+                + "function stop(){cur=null;t.style.display='none';if(ready)p.stopVideo()}"
+                + "function onYouTubeIframeAPIReady(){p=new YT.Player('p',{"
+                + "playerVars:{autoplay:1,playsinline:1,rel:0,origin:'" + base + "'},"
+                + "events:{onReady:function(){ready=true;if(cur)p.loadVideoById(cur)},"
+                + "onStateChange:function(e){if(e.data==1||e.data==2)t.style.display='none'},"
+                + "onError:function(){if(cur)fail()}}})}"
+                + "function k(s){if(!ready||!cur)return;"
+                + "if(s==0){p.getPlayerState()==1?p.pauseVideo():p.playVideo()}"
+                + "else p.seekTo(p.getCurrentTime()+s,true)}"
+                + "</script><script src='https://www.youtube.com/iframe_api' onerror='fail()'></script></body></html>";
+        web.loadDataWithBaseURL(base, html, "text/html", "utf-8", null);
+        trailerWeb = web;
+        return web;
+    }
+
+    // Sayfa henüz yüklenmediyse kısa aralıklarla yeniden dener. Oynatıcı hazır değilse
+    // sayfa isteği saklar ve hazır olunca işler.
+    private void askTrailer(final android.webkit.WebView web, final android.app.Dialog dialog,
+            final String id, final int tries) {
+        if (web != trailerWeb || trailerDialog != dialog) return;
+        web.evaluateJavascript(
+                "typeof load=='function'?(cur=='" + id + "'||load('" + id + "'),true):false",
+                value -> {
+                    if (!"true".equals(value) && tries < 40) {
+                        main.postDelayed(() -> askTrailer(web, dialog, id, tries + 1), 250);
+                    }
+                });
+    }
+
+    private void destroyTrailer() {
+        if (trailerDialog != null) trailerDialog.dismiss();
+        if (trailerWeb != null) {
+            trailerWeb.destroy();
+            trailerWeb = null;
+        }
+    }
+
+    // Fragmanı uygulama içinde, resmi YouTube gömülü oynatıcısıyla açılır pencerede gösterir.
+    // Açılamazsa false döner; Dart tarafı o zaman YouTube'a yönlendirir.
+    private void showTrailer(String id, final MethodChannel.Result result) {
+        if (trailerDialog != null) {
+            result.success(true);
+            return;
+        }
+        final android.webkit.WebView web =
+                id != null && id.matches("[A-Za-z0-9_-]{11}") ? trailerView() : null;
+        if (web == null) {
+            result.success(false);
+            return;
+        }
+        trailerFailed = false;
+        final android.app.Dialog dialog = new android.app.Dialog(activity);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         android.util.DisplayMetrics m = activity.getResources().getDisplayMetrics();
         int w = (int) (m.widthPixels * 0.82f);
         int h = w * 9 / 16;
@@ -329,42 +384,32 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             }
             return true;
         });
+        // Uygulama arka plana geçerse ses devam etmesin.
+        final android.view.ViewTreeObserver.OnWindowFocusChangeListener focus = has -> {
+            if (has) web.onResume();
+            else web.onPause();
+        };
         dialog.setOnDismissListener(d -> {
             trailerDialog = null;
-            web.destroy();
-            result.success(!failed[0]);
-        });
-        // Uygulama arka plana geçerse ses devam etmesin.
-        web.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            private final android.view.ViewTreeObserver.OnWindowFocusChangeListener focus = has -> {
-                if (has) web.onResume();
-                else web.onPause();
-            };
-            @Override
-            public void onViewAttachedToWindow(View v) {
-                v.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+            if (web.getViewTreeObserver().isAlive()) {
+                web.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);
             }
-            @Override
-            public void onViewDetachedFromWindow(View v) {
-                v.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);
+            // Oynatıcı sonraki fragman için saklanır; yalnızca video durdurulur.
+            ViewGroup parent = (ViewGroup) web.getParent();
+            if (parent != null) parent.removeView(web);
+            if (trailerFailed) {
+                destroyTrailer();
+            } else if (web == trailerWeb) {
+                web.onResume();
+                web.evaluateJavascript("stop()", null);
             }
+            result.success(!trailerFailed);
         });
-        // Gömülü oynatıcı bir yönlendiren (Referer) ister; paket adı temel adres olarak verilir.
-        String base = "https://" + appContext.getPackageName();
-        String html = "<!DOCTYPE html><html><head><meta name='referrer' content='strict-origin-when-cross-origin'>"
-                + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000}</style></head><body>"
-                + "<div id='p'></div><script>var p;"
-                + "function fail(){location.href='app://error'}"
-                + "function onYouTubeIframeAPIReady(){p=new YT.Player('p',{videoId:'" + id + "',"
-                + "playerVars:{autoplay:1,playsinline:1,rel:0,origin:'" + base + "'},"
-                + "events:{onError:fail}})}"
-                + "function k(s){if(!p||!p.getPlayerState)return;"
-                + "if(s==0){p.getPlayerState()==1?p.pauseVideo():p.playVideo()}"
-                + "else p.seekTo(p.getCurrentTime()+s,true)}"
-                + "</script><script src='https://www.youtube.com/iframe_api' onerror='fail()'></script></body></html>";
-        web.loadDataWithBaseURL(base, html, "text/html", "utf-8", null);
         trailerDialog = dialog;
         dialog.show();
+        web.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+        web.requestFocus();
+        askTrailer(web, dialog, id, 0);
     }
 
     // Ses tuşları Flutter'a ulaşmadan, pencere seviyesinde yakalanır. Böylece odaktan ve
@@ -417,6 +462,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     @Override
     public void onDetachedFromActivityForConfigChanges() {
+        destroyTrailer();
         activity = null;
     }
 
@@ -428,6 +474,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     @Override
     public void onDetachedFromActivity() {
+        destroyTrailer();
         // Uygulamadan geri tuşuyla çıkış: oynatıcı ve çözücü tamamen bırakılır.
         if (activity != null) activity.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
         main.removeCallbacks(releaseCodecTask);
@@ -478,6 +525,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         try {
             switch (call.method) {
                 case "open": {
+                    destroyTrailer(); // oynatma sırasında bellek boş kalsın
                     videoEnabled = true; // yeni oynatma: video her zaman açık başlar
                     String url = call.argument("url");
                     Map<String, String> headers = call.argument("headers");
@@ -617,6 +665,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 case "audioDelay": {
                     Integer ms = call.argument("ms");
                     audioDelayUs = ms == null ? 0 : ms * 1000L;
+                    result.success(null);
+                    break;
+                }
+                case "warmTrailer": {
+                    trailerView();
                     result.success(null);
                     break;
                 }
