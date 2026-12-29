@@ -131,6 +131,11 @@ class Media3Player {
         'captureVolume', <String, dynamic>{'on': onChanged != null});
   }
 
+  /// Fragmanı uygulama içi pencerede oynatır. Pencere kapanınca döner;
+  /// false ise oynatılamamıştır.
+  static Future<bool> trailer(String id) async =>
+      await _ch.invokeMethod<bool>('trailer', <String, dynamic>{'id': id}) ?? false;
+
   static Future<void> keepAwake(bool on) async {
     await _ch.invokeMethod<void>('keepAwake', <String, dynamic>{'on': on});
   }
