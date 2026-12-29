@@ -302,17 +302,18 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         String base = "https://" + appContext.getPackageName();
         String html = "<!DOCTYPE html><html><head><meta name='referrer' content='strict-origin-when-cross-origin'>"
                 + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000}"
-                + "#t{position:fixed;inset:0;background:#000;display:block;pointer-events:none}"
-                // Yükleniyor halkası.
-                + "#t:after{content:'';position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-33px 0 0 -33px;"
-                + "border:5px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:r .9s linear infinite}"
-                + "@keyframes r{to{transform:rotate(360deg)}}</style></head><body>"
-                + "<div id='p'></div><div id='t'></div><script>var p,ready=false,cur=null;"
+                + "#t{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;pointer-events:none}"
+                // Yükleniyor çubukları.
+                + "#t i{width:7px;height:44px;margin:0 3.5px;border-radius:3px;background:#fff;animation:b 1s ease-in-out infinite}"
+                + "#t i:nth-child(2){animation-delay:.1s}#t i:nth-child(3){animation-delay:.2s}"
+                + "#t i:nth-child(4){animation-delay:.3s}#t i:nth-child(5){animation-delay:.4s}"
+                + "@keyframes b{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}</style></head><body>"
+                + "<div id='p'></div><div id='t'><i></i><i></i><i></i><i></i><i></i></div><script>var p,ready=false,cur=null;"
                 + "var t=document.getElementById('t');"
                 + "function fail(){location.href='app://error'}"
-                // Video gelene kadar siyah zemin üzerinde dönen yükleniyor halkası.
+                // Video gelene kadar siyah zemin üzerinde hareketli yükleniyor çubukları.
                 + "function load(id){cur=id;"
-                + "t.style.display='block';if(ready)p.loadVideoById(id)}"
+                + "t.style.display='flex';if(ready)p.loadVideoById(id)}"
                 + "function stop(){cur=null;t.style.display='none';if(ready)p.stopVideo()}"
                 + "function onYouTubeIframeAPIReady(){p=new YT.Player('p',{"
                 + "playerVars:{autoplay:1,playsinline:1,rel:0,origin:'" + base + "'},"
