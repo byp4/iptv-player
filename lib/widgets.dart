@@ -868,7 +868,7 @@ class _GemPainter extends CustomPainter {
   bool shouldRepaint(_GemPainter old) => old.color != color;
 }
 
-// Seçici bir kategori satırında 2 sn kalınca, adı kesikse satır sağa doğru açılıp
+// Seçici bir kategori satırına gelince, adı kesikse satır hemen sağa doğru açılıp
 // tam adı gösterir. Liste kaymaz; odak ayrılınca hemen kapanır.
 class CatExpand extends StatefulWidget {
   final bool focused;
@@ -893,14 +893,12 @@ class CatExpand extends StatefulWidget {
 class _CatExpandState extends State<CatExpand> {
   final LayerLink _link = LayerLink();
   final OverlayPortalController _portal = OverlayPortalController();
-  Timer? _t;
   Size _size = Size.zero;
 
   @override
   void didUpdateWidget(CatExpand old) {
     super.didUpdateWidget(old);
     if (old.focused == widget.focused && old.label == widget.label) return;
-    _t?.cancel();
     // Çizim sırasında katman değiştirilemez: kare bitince kapat.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _portal.isShowing) _portal.hide();
@@ -908,8 +906,11 @@ class _CatExpandState extends State<CatExpand> {
     if (widget.focused) {
       // Odak kaydırması yalnızca iç kutuyu hizalıyor, üst/alt çerçeve birkaç piksel
       // kesiliyordu. Satırın tamamını (çerçevesiyle) görünür yap.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _showWhole());
-      _t = Timer(const Duration(seconds: 2), _open);
+      // Tam ad beklemeden açılır (kapatma geri çağrısından sonra çalışır).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showWhole();
+        _open();
+      });
     }
   }
 
@@ -941,12 +942,6 @@ class _CatExpandState extends State<CatExpand> {
     setState(() => _size = size);
     _portal.show();
     WidgetsBinding.instance.scheduleFrame();
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
   }
 
   @override
