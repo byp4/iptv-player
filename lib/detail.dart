@@ -164,58 +164,130 @@ Future<void> _preloadHero(
 // Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
 // üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
 // [ready] false iken sade koyu zemin; bilgi gelince görsel tek seferde çizilir.
-class _DFullBg extends StatelessWidget {
+// Görsel + iki renk geçişi bir kez tek resme işlenir. Böylece her karede tam ekran
+// üç katman yerine tek, saydam olmayan resim çizilir (TV kutularında akıcılık).
+class _DFullBg extends StatefulWidget {
   final Channel item;
   final Map<String, dynamic> info;
   final bool ready;
   const _DFullBg({required this.item, required this.info, required this.ready});
+  @override
+  State<_DFullBg> createState() => _DFullBgState();
+}
+
+class _DFullBgState extends State<_DFullBg> {
+  static const _base = Color(0xFF050C22);
+  String? _key; // işlenen (ya da işlenmekte olan) adres + boyut
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  RawImage? _baked;
 
   @override
-  Widget build(BuildContext context) {
-    final bd = _ms(info, ['backdrop_path']);
-    final pImg = _ms(info, ['movie_image', 'cover_big', 'cover']);
-    final String? poster = pImg.startsWith('http') ? pImg : item.logo;
-    final String? img = bd.startsWith('http')
-        ? bd
-        : (poster != null && poster.startsWith('http') ? poster : null);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const ColoredBox(color: Color(0xFF050C22)),
-        if (ready && img != null)
-          Image(
-              image: ResizeImage(DiskImage(img), width: 1280),
-              key: ValueKey('bg$img'),
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              filterQuality: FilterQuality.low,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const SizedBox.expand()),
-        // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [Color(0xF2050C22), Color(0xB3050C22), Color(0x00050C22)],
-              stops: [0.0, 0.35, 0.7],
-            ),
-          ),
-        ),
-        // Yukarıdan aşağı: alttaki içerikler (oyuncular, bölümler) okunsun.
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00050C22), Color(0x00050C22), Color(0xCC050C22), Color(0xFF050C22)],
-              stops: [0.0, 0.45, 0.72, 1.0],
-            ),
-          ),
-        ),
-      ],
-    );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load();
   }
+
+  @override
+  void didUpdateWidget(_DFullBg old) {
+    super.didUpdateWidget(old);
+    _load();
+  }
+
+  String? _url() {
+    final bd = _ms(widget.info, ['backdrop_path']);
+    if (bd.startsWith('http')) return bd;
+    final pImg = _ms(widget.info, ['movie_image', 'cover_big', 'cover']);
+    final String? poster = pImg.startsWith('http') ? pImg : widget.item.logo;
+    return poster != null && poster.startsWith('http') ? poster : null;
+  }
+
+  void _load() {
+    final url = _url();
+    final screen = MediaQuery.sizeOf(context);
+    if (!widget.ready || url == null || screen.isEmpty) return;
+    final w = 1280, h = (1280 * screen.height / screen.width).round();
+    final key = '$url|$h';
+    if (key == _key) return;
+    _key = key;
+    _stop();
+    final stream = ResizeImage(DiskImage(url), width: 1280)
+        .resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener((info, _) {
+      _stop();
+      _bake(info, key, w, h);
+    }, onError: (_, __) => _stop());
+    _stream = stream;
+    _listener = listener;
+    stream.addListener(listener);
+  }
+
+  Future<void> _bake(ImageInfo info, String key, int w, int h) async {
+    final rect = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    canvas.drawRect(rect, Paint()..color = _base);
+    paintImage(
+        canvas: canvas,
+        rect: rect,
+        image: info.image,
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        filterQuality: FilterQuality.medium);
+    // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
+    canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xF2050C22), Color(0xB3050C22), Color(0x00050C22)],
+            stops: [0.0, 0.35, 0.7],
+          ).createShader(rect));
+    // Yukarıdan aşağı: alttaki içerikler (oyuncular, bölümler) okunsun.
+    canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00050C22), Color(0x00050C22), Color(0xCC050C22), _base],
+            stops: [0.0, 0.45, 0.72, 1.0],
+          ).createShader(rect));
+    final picture = rec.endRecording();
+    final image = await picture.toImage(w, h);
+    picture.dispose();
+    info.dispose();
+    if (!mounted || key != _key) {
+      image.dispose();
+      return;
+    }
+    final old = _baked?.image;
+    setState(() => _baked =
+        RawImage(image: image, fit: BoxFit.cover, alignment: Alignment.topCenter));
+    // Eski resim ekrandan kalktıktan sonra bırakılır.
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  void _stop() {
+    final l = _listener;
+    if (l != null) _stream?.removeListener(l);
+    _stream = null;
+    _listener = null;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    _baked?.image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _baked ?? const ColoredBox(color: _base);
 }
 
 // Detay ölçüleri 1526 px genişlikteki tasarıma göre.
@@ -457,8 +529,7 @@ class _DChipState extends State<_DChip> {
   @override
   Widget build(BuildContext context) {
     final p = widget.primary;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+    return Container(
       decoration: BoxDecoration(
         color: p ? const Color(0xFFE4E8E0) : const Color(0x80344A70),
         borderRadius: BorderRadius.circular(14),
@@ -526,7 +597,8 @@ Widget _dRow(List<Widget> chips) => Row(
       ],
     );
 
-Widget _dChips(List<Widget> chips) => SingleChildScrollView(
+Widget _dChips(List<Widget> chips) => RepaintBoundary(
+        child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -537,7 +609,7 @@ Widget _dChips(List<Widget> chips) => SingleChildScrollView(
           ],
         ],
       ),
-    );
+    ));
 
 Widget _trailerChip(Map<String, dynamic> info, Channel it) => _DChip(
       label: 'Fragman',
@@ -563,7 +635,8 @@ Widget _cast(String cast, String director) {
       [n, ''],
   ];
   if (names.isEmpty) return const SizedBox.shrink();
-  return Column(
+  return RepaintBoundary(
+      child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _heading('Oyuncular'),
@@ -596,7 +669,7 @@ Widget _cast(String cast, String director) {
         ),
       ),
     ],
-  );
+  ));
 }
 
 // Benzer içerikler: aynı kategoriden, bu içeriğe göre sabit sıralı seçim.
@@ -611,7 +684,8 @@ Widget _similarSection(BuildContext context, Channel it) {
     out.add(c);
   }
   if (out.isEmpty) return const SizedBox.shrink();
-  return Column(
+  return RepaintBoundary(
+      child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _heading('Benzer İçerikler'),
@@ -632,7 +706,7 @@ Widget _similarSection(BuildContext context, Channel it) {
         ),
       ),
     ],
-  );
+  ));
 }
 
 // ------------------------------------------------------------------- FİLM
