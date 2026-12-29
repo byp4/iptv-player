@@ -131,6 +131,9 @@ class Media3Player {
         'captureVolume', <String, dynamic>{'on': onChanged != null});
   }
 
+  /// Fragman oynatıcısını önceden hazırlar (basınca daha çabuk açılsın).
+  static Future<void> warmTrailer() => _ch.invokeMethod<void>('warmTrailer');
+
   /// Fragmanı uygulama içi pencerede oynatır. Pencere kapanınca döner;
   /// false ise oynatılamamıştır.
   static Future<bool> trailer(String id) async =>
