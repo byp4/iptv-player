@@ -404,29 +404,19 @@ class _DKeepVisible extends StatelessWidget {
       );
 }
 
-class _DPlot extends StatefulWidget {
+// Konu her zaman tam gösterilir. Geniş ekranda satırlar uzun tutulur ki
+// düğmeler fazla aşağı itilmesin.
+class _DPlot extends StatelessWidget {
   final String text;
   const _DPlot(this.text);
   @override
-  State<_DPlot> createState() => _DPlotState();
-}
-
-class _DPlotState extends State<_DPlot> {
-  bool _more = false;
-  @override
   Widget build(BuildContext context) {
-    if (widget.text.isEmpty) return const SizedBox.shrink();
+    if (text.isEmpty) return const SizedBox.shrink();
     final u = _du(context);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: (680 * u).clamp(320.0, 760.0).toDouble()),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => setState(() => _more = !_more),
-        child: Text(widget.text,
-            maxLines: _more ? 40 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15, height: 1.35, color: Colors.white)),
-      ),
+      constraints: BoxConstraints(maxWidth: (900 * u).clamp(320.0, 960.0).toDouble()),
+      child: Text(text,
+          style: const TextStyle(fontSize: 15, height: 1.35, color: Colors.white)),
     );
   }
 }
