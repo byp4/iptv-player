@@ -65,6 +65,15 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  bool _artBehindStatus(BuildContext context) {
+    final tabs = _tabs();
+    if (app.loading || _tab >= tabs.length) return false;
+    final id = tabs[_tab].id;
+    final size = MediaQuery.sizeOf(context);
+    final side = isWide(size.width) || size.width > size.height;
+    return side && (id == 'movie' || id == 'series');
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -101,7 +110,9 @@ class _ShellState extends State<Shell> {
               ValueListenableBuilder<bool>(
             valueListenable: browseFull,
             builder: (context, edge, child) => SafeArea(
-                top: !edge,
+                // Film/Dizi (geniş ekran): görsel durum çubuğunun arkasına da uzanır;
+                // saat ve pil simgeleri görselin üstünde kalır.
+                top: !edge && !_artBehindStatus(context),
                 left: !edge,
                 right: !edge,
                 bottom: !edge,
@@ -152,10 +163,16 @@ class _ShellState extends State<Shell> {
                                     curve: Curves.easeOutCubic,
                                     child: ExcludeFocus(
                                       excluding: browse && full,
-                                      child: SideMenu(
-                                        tabs: tabs,
-                                        index: _tab,
-                                        onTap: (i) => _goTab(i, tabs),
+                                      // Menü durum çubuğunun altında kalsın.
+                                      child: SafeArea(
+                                        left: false,
+                                        right: false,
+                                        bottom: false,
+                                        child: SideMenu(
+                                          tabs: tabs,
+                                          index: _tab,
+                                          onTap: (i) => _goTab(i, tabs),
+                                        ),
                                       ),
                                     ),
                                   ),
