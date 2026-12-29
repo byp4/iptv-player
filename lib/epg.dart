@@ -867,22 +867,28 @@ class EpgService {
   static int _fails = 0;
   static bool _autoBusy = false;
 
+  static DateTime? _startedAt;
+
   static void startAuto() {
-    _auto ??= Timer.periodic(const Duration(minutes: 1), (_) => ensureFresh());
+    if (_auto != null) return;
+    _startedAt = DateTime.now();
+    _auto = Timer.periodic(const Duration(minutes: 1), (_) => ensureFresh());
+    // Açılışta ekran otursun, sonra hemen bak.
+    Timer(const Duration(seconds: 10), ensureFresh);
   }
 
-  // Veritabanındaki rehberde önümüzdeki 3 saat için program var mı?
-  static bool _hasAhead() {
-    final db = AppDb.db;
-    if (db == null) return true;
-    try {
-      return db.select('SELECT 1 FROM epg_prog WHERE gen = ? AND en > ? LIMIT 1', [
-        _gen,
-        DateTime.now().millisecondsSinceEpoch + 3 * 3600 * 1000
-      ]).isNotEmpty;
-    } catch (_) {
-      return true;
-    }
+  // Rehber durumu. empty: süren ya da gelecek hiç program yok. low: kanalların
+  // yarıdan azında 3 saat sonrası için program var. Sayım arka plan isolate'ında.
+  static Future<({bool empty, bool low})> _coverage() async {
+    const unknown = (empty: false, low: false);
+    if (AppDb.db == null || _gen == 0) return unknown;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final r = await _EpgReader.run(['cover', _gen, now, now + 3 * 3600 * 1000]);
+    if (r.isEmpty) return unknown;
+    final total = (r.first[0] as num).toInt();
+    final current = (r.first[1] as num?)?.toInt() ?? 0;
+    final ahead = (r.first[2] as num?)?.toInt() ?? 0;
+    return (empty: current == 0, low: ahead * 2 < total);
   }
 
   static Future<void> ensureFresh() async {
@@ -911,13 +917,26 @@ class EpgService {
         if (u.isEmpty || age < _autoStaleHours * 3600000) return;
         url = u;
       }
+      var urgent = !have;
       if (have) {
         final age = DateTime.now().difference(_xmltvAt!).inHours;
-        // Kaynak kısa rehber veriyorsa sürekli indirmesin: en az 1 saat arayla.
-        if (age < _autoStaleHours && (age < 1 || _hasAhead())) return;
+        final c = await _coverage();
+        urgent = c.empty;
+        // Kaynak kısa rehber veriyorsa sürekli indirmesin diye yaş sınırları.
+        final due = (c.empty && age >= 1) ||
+            (c.low && age >= 3) ||
+            age >= _autoStaleHours;
+        if (!due) return;
+        // Ekranda hâlâ program varken açılışın ilk 5 dakikasında indirme yapılmaz.
+        if (!c.empty &&
+            _startedAt != null &&
+            DateTime.now().difference(_startedAt!).inMinutes < 5) {
+          return;
+        }
+        // İzlerken yalnızca rehber bitmişse / azalmışsa indirilir.
+        if (playerActive && !c.empty && !c.low) return;
       }
-      // İzlerken yalnızca hiç rehber yoksa indirilir (yayın takılmasın).
-      if (playerActive && have && _hasAhead()) return;
+      if (!urgent && _interrupted(const Duration(hours: 2))) return;
       if (_interrupted(const Duration(minutes: 30))) return;
       _lastTry = DateTime.now();
       _fails++; // başarılı olursa sıfırlanır
@@ -2120,6 +2139,14 @@ void _epgReaderMain(List<Object> args) {
 List<List<Object?>> _epgRead(sq.Database db, List q) {
   final gen = q[1] as int;
   final from = q[2] as int;
+  if (q[0] == 'cover') {
+    // [kanal sayısı, şu an/sonrası programı olan, 3 saat sonrası programı olan]
+    final rs = db.select(
+        'SELECT COUNT(*), SUM(m > ?), SUM(m > ?) FROM '
+        '(SELECT MAX(en) AS m FROM epg_prog WHERE gen = ? GROUP BY cid)',
+        [from, q[3], gen]);
+    return [for (final r in rs.rows) List<Object?>.of(r)];
+  }
   if (q[0] == 'cid') {
     final rs = db.select(
         'SELECT title, st, en, descr FROM epg_prog '
