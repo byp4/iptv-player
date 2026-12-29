@@ -120,6 +120,7 @@ class _BgEpgGuard with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _foreground();
       _sync();
+      EpgService.ensureFresh(); // uygulamaya dönünce rehber eksik / eskiyse tamamla
     } else if (state == AppLifecycleState.paused) {
       _beat?.cancel();
       if (AppDb.path.isNotEmpty) {

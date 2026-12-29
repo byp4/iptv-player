@@ -860,6 +860,75 @@ class EpgService {
         : 'EPG yenilendi';
   }
 
+  // ---- Kendiliğinden güncelleme: rehber eksik, eski ya da bitmek üzereyse indirir.
+  // İndirme başarısız olursa artan aralıklarla yeniden dener; elle yenileme gerekmez.
+  static Timer? _auto;
+  static DateTime? _lastTry;
+  static int _fails = 0;
+  static bool _autoBusy = false;
+
+  static void startAuto() {
+    _auto ??= Timer.periodic(const Duration(minutes: 1), (_) => ensureFresh());
+  }
+
+  // Veritabanındaki rehberde önümüzdeki 3 saat için program var mı?
+  static bool _hasAhead() {
+    final db = AppDb.db;
+    if (db == null) return true;
+    try {
+      return db.select('SELECT 1 FROM epg_prog WHERE gen = ? AND en > ? LIMIT 1', [
+        _gen,
+        DateTime.now().millisecondsSinceEpoch + 3 * 3600 * 1000
+      ]).isNotEmpty;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> ensureFresh() async {
+    if (_autoBusy || headless || _importing || _bgBusy || !AppDb.ok) return;
+    final a = app.active;
+    if (a == null || app.loading || app.softLoading) return;
+    _check();
+    final wait = const [2, 5, 15, 30][math.min(_fails, 3)];
+    if (_lastTry != null &&
+        DateTime.now().difference(_lastTry!).inMinutes < wait) {
+      return;
+    }
+    _autoBusy = true;
+    try {
+      if (a.type == 'stalker' && !playerActive) {
+        await prepareStalker(maxAgeHours: _autoStaleHours);
+      }
+      var url = _pickUrl() ?? app.s('epg_last2_${a.id}').trim();
+      if (url.isEmpty) return;
+      var have = _attach(url);
+      // Kendi kopyası yoksa ortak rehber kullanılıyor olabilir: o eskidiyse tazele.
+      if (!have && url != manualUrl && _coveredByShared() == true) {
+        final g = _sharedGuides().first;
+        final u = app.s('epgsrc_${g.src}');
+        final age = DateTime.now().millisecondsSinceEpoch - g.ts;
+        if (u.isEmpty || age < _autoStaleHours * 3600000) return;
+        url = u;
+      }
+      if (have) {
+        final age = DateTime.now().difference(_xmltvAt!).inHours;
+        // Kaynak kısa rehber veriyorsa sürekli indirmesin: en az 1 saat arayla.
+        if (age < _autoStaleHours && (age < 1 || _hasAhead())) return;
+      }
+      // İzlerken yalnızca hiç rehber yoksa indirilir (yayın takılmasın).
+      if (playerActive && have && _hasAhead()) return;
+      if (_interrupted(const Duration(minutes: 30))) return;
+      _lastTry = DateTime.now();
+      _fails++; // başarılı olursa sıfırlanır
+      await _downloadXmltv(url);
+      if (status.startsWith('hazır')) _fails = 0;
+    } catch (_) {
+    } finally {
+      _autoBusy = false;
+    }
+  }
+
   static bool headless = false; // WorkManager isolate'ında çalışıyor
 
   /// Uygulama kapalıyken: XMLTV (M3U / Xtream / elle adres) ve Stalker toplu rehberi.
@@ -1711,6 +1780,7 @@ class EpgService {
 
   /// Liste ilk açılışta hemen sonra rehberi hazırlar (veritabanından bağlar ya da indirir).
   static Future<void> warmUp() async {
+    startAuto();
     // Liste indirilirken / veritabanına yazılırken ağır EPG işini bekletir (takılmayı önler).
     if ((app.loading || app.softLoading) && _warmTries++ < 120) {
       status = 'liste hazırlanıyor, EPG bekliyor…';
