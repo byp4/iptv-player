@@ -6,7 +6,16 @@ Future<void> openUrl(String url) async {
   } catch (_) {}
 }
 
-Future<void> openTrailer(String code, String title) {
+Future<void> openTrailer(String code, String title) async {
+  // YouTube kimliği varsa uygulama içinde aç; olmazsa aşağıdaki yönlendirme.
+  final id = RegExp(r'(?:^|v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})(?:$|[?&#/])')
+      .firstMatch(code.trim())
+      ?.group(1);
+  if (id != null) {
+    try {
+      if (await Media3Player.trailer(id)) return;
+    } catch (_) {}
+  }
   if (code.isEmpty) {
     return openUrl(
         'https://www.youtube.com/results?search_query=${Uri.encodeQueryComponent('$title fragman')}');
