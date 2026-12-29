@@ -267,6 +267,106 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
     }
 
+    private android.app.Dialog trailerDialog;
+
+    // Fragmanı uygulama içinde, resmi YouTube gömülü oynatıcısıyla açılır pencerede gösterir.
+    // Açılamazsa false döner; Dart tarafı o zaman YouTube'a yönlendirir.
+    private void showTrailer(String id, final MethodChannel.Result result) {
+        if (trailerDialog != null) {
+            result.success(true);
+            return;
+        }
+        if (activity == null || id == null || !id.matches("[A-Za-z0-9_-]{11}")) {
+            result.success(false);
+            return;
+        }
+        final android.webkit.WebView web;
+        try {
+            web = new android.webkit.WebView(activity);
+        } catch (Exception e) { // cihazda WebView yok / devre dışı
+            result.success(false);
+            return;
+        }
+        final android.app.Dialog dialog = new android.app.Dialog(activity);
+        final boolean[] failed = {false};
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        web.setBackgroundColor(0xFF000000);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.setWebChromeClient(new android.webkit.WebChromeClient());
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView view,
+                    android.webkit.WebResourceRequest request) {
+                if (!request.isForMainFrame()) return false;
+                if ("app".equals(request.getUrl().getScheme())) {
+                    failed[0] = true;
+                    dialog.dismiss();
+                }
+                return true; // pencere başka sayfaya gitmesin
+            }
+        });
+        android.util.DisplayMetrics m = activity.getResources().getDisplayMetrics();
+        int w = (int) (m.widthPixels * 0.82f);
+        int h = w * 9 / 16;
+        if (h > m.heightPixels * 0.85f) {
+            h = (int) (m.heightPixels * 0.85f);
+            w = h * 16 / 9;
+        }
+        dialog.setContentView(web, new ViewGroup.LayoutParams(w, h));
+        // Kumanda: Tamam = oynat/duraklat, sol/sağ = 10 sn geri/ileri, Geri = kapat.
+        dialog.setOnKeyListener((d, code, event) -> {
+            final String js;
+            if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                    || code == android.view.KeyEvent.KEYCODE_ENTER
+                    || code == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) js = "k(0)";
+            else if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT) js = "k(-10)";
+            else if (code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) js = "k(10)";
+            else return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                web.evaluateJavascript(js, null);
+            }
+            return true;
+        });
+        dialog.setOnDismissListener(d -> {
+            trailerDialog = null;
+            web.destroy();
+            result.success(!failed[0]);
+        });
+        // Uygulama arka plana geçerse ses devam etmesin.
+        web.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            private final android.view.ViewTreeObserver.OnWindowFocusChangeListener focus = has -> {
+                if (has) web.onResume();
+                else web.onPause();
+            };
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+            }
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);
+            }
+        });
+        // Gömülü oynatıcı bir yönlendiren (Referer) ister; paket adı temel adres olarak verilir.
+        String base = "https://" + appContext.getPackageName();
+        String html = "<!DOCTYPE html><html><head><meta name='referrer' content='strict-origin-when-cross-origin'>"
+                + "<style>html,body,#p{margin:0;width:100%;height:100%;background:#000}</style></head><body>"
+                + "<div id='p'></div><script>var p;"
+                + "function fail(){location.href='app://error'}"
+                + "function onYouTubeIframeAPIReady(){p=new YT.Player('p',{videoId:'" + id + "',"
+                + "playerVars:{autoplay:1,playsinline:1,rel:0,origin:'" + base + "'},"
+                + "events:{onError:fail}})}"
+                + "function k(s){if(!p||!p.getPlayerState)return;"
+                + "if(s==0){p.getPlayerState()==1?p.pauseVideo():p.playVideo()}"
+                + "else p.seekTo(p.getCurrentTime()+s,true)}"
+                + "</script><script src='https://www.youtube.com/iframe_api' onerror='fail()'></script></body></html>";
+        web.loadDataWithBaseURL(base, html, "text/html", "utf-8", null);
+        trailerDialog = dialog;
+        dialog.show();
+    }
+
     // Ses tuşları Flutter'a ulaşmadan, pencere seviyesinde yakalanır. Böylece odaktan ve
     // açık menülerden bağımsız çalışır, sistem ses çubuğu da açılmaz.
     private void hookVolumeKeys() {
@@ -518,6 +618,11 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     Integer ms = call.argument("ms");
                     audioDelayUs = ms == null ? 0 : ms * 1000L;
                     result.success(null);
+                    break;
+                }
+                case "trailer": {
+                    String id = call.argument("id");
+                    showTrailer(id, result);
                     break;
                 }
                 case "captureVolume": {
