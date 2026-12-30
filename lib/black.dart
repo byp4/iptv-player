@@ -38,31 +38,47 @@ class BlackBackdrop extends StatelessWidget {
   final Widget child;
   const BlackBackdrop({super.key, required this.child});
   @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: Colors.black,
-        child: CustomPaint(painter: _SwooshPainter(), child: child),
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          const RepaintBoundary(
+            child: ColoredBox(
+              color: Colors.black,
+              child: Image(
+                image: AssetImage('assets/Gen/black_bg.webp'),
+                fit: BoxFit.cover,
+                alignment: Alignment.topLeft,
+                gaplessPlayback: true,
+              ),
+            ),
+          ),
+          child,
+        ],
       );
 }
 
-class _SwooshPainter extends CustomPainter {
+/// Tasarım görselinden alınan kenar ışıması; [w], [h] kartın o görseldeki ölçüsü.
+/// Çocuğun 16 görsel pikseli dışına taşarak çizilir.
+class _Rim extends StatelessWidget {
+  final String name;
+  final double w, h;
+  const _Rim(this.name, this.w, this.h);
   @override
-  void paint(Canvas c, Size s) {
-    final w = s.width, h = s.height;
-    final path = Path()
-      ..moveTo(w * .12, h * .26)
-      ..cubicTo(w * .30, h * .21, w * .34, h * .10, w * .43, 0);
-    for (final l in const [(18.0, 0x187B2CFF), (7.0, 0x337B2CFF), (1.5, 0xAA7B2CFF)]) {
-      c.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = l.$1
-            ..color = Color(l.$2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SwooshPainter old) => false;
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final dx = c.maxWidth * 16 / w, dy = c.maxHeight * 16 / h;
+        return Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: -dx,
+            top: -dy,
+            right: -dx,
+            bottom: -dy,
+            child: IgnorePointer(
+              child: Image.asset('assets/Gen/black_${name}_rim.webp',
+                  fit: BoxFit.fill, gaplessPlayback: true),
+            ),
+          ),
+        ]);
+      });
 }
 
 /// Ana ekran kartı (tasarım ölçüleriyle çizilir, karta oranlı sığdırılır).
@@ -176,27 +192,117 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
   @override
   Widget build(BuildContext context) {
     _watchLang(context);
-    final r = BorderRadius.circular(34);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: kBlackCard,
-        borderRadius: r,
-        border: Border.all(
-            color: _f ? kBlackGlow : kBlackLine, width: _f ? 3 : 1.2),
-        boxShadow: _f
-            ? const [BoxShadow(color: Color(0x887B2CFF), blurRadius: 22)]
-            : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: r,
-          autofocus: widget.autofocus,
-          onFocusChange: (v) => setState(() => _f = v),
-          onTap: widget.onTap,
-          child: Center(child: FittedBox(child: _body())),
-        ),
-      ),
-    );
+    final live = widget.id == 'live';
+    final movie = widget.id == 'movie';
+    final double w = live ? 559 : 853;
+    final double h = live ? 632 : (movie ? 308 : 286);
+    return LayoutBuilder(builder: (context, box) {
+      final radius = box.maxWidth * 46 / w;
+      final r = BorderRadius.circular(radius);
+      return Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: kBlackCard, borderRadius: r),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: r,
+                focusColor: Colors.transparent,
+                autofocus: widget.autofocus,
+                onFocusChange: (v) => setState(() => _f = v),
+                onTap: widget.onTap,
+                child: Center(child: FittedBox(child: _body())),
+              ),
+            ),
+          ),
+          // Canlı TV'nin ışıması görselde zaten var; odak dışında sade çizgi kalır.
+          if (live && _f)
+            _Rim('live', w, h)
+          else if (!live && !_f)
+            _Rim(widget.id, w, h)
+          else
+            IgnorePointer(
+              child: CustomPaint(painter: _EdgeGlowPainter(_f, radius)),
+            ),
+        ],
+      );
+    });
   }
+}
+
+class _EdgeGlowPainter extends CustomPainter {
+  final bool on;
+  final double radius;
+  _EdgeGlowPainter(this.on, this.radius);
+  @override
+  void paint(Canvas c, Size s) {
+    final rect = Offset.zero & s;
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    Paint line(double w) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w;
+    // Cam kenarı: ince, saydam çizgi ve köşede hafif yansıma. Kalın ışık yok.
+    RadialGradient light(Alignment at, double radius, Color color) =>
+        RadialGradient(
+            center: at,
+            radius: radius,
+            colors: [color, color.withOpacity(0)]);
+    c.drawRRect(
+        rr,
+        line(1)
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x40FFFFFF), Color(0x14FFFFFF)],
+          ).createShader(rect));
+    if (!on) return;
+    // köşeden içeri yayılan çok soluk mor yansıma
+    c.drawRRect(
+        rr,
+        Paint()
+          ..shader = light(Alignment.bottomLeft, .75, const Color(0x2E7B2CFF))
+              .createShader(rect));
+    final rim = const RadialGradient(
+      center: Alignment.bottomLeft,
+      radius: 1.1,
+      colors: [Color(0xFFC79BFF), Color(0xD99A55FF), Color(0x007B2CFF)],
+      stops: [0, .5, 1],
+    ).createShader(rect);
+    c.drawRRect(
+        rr,
+        line(3)
+          ..shader = rim
+          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 5));
+    c.drawRRect(rr, line(1.6)..shader = rim);
+    // sol üstte ince parlama
+    c.drawRRect(
+        rr,
+        line(1.4)
+          ..shader = light(Alignment.topLeft, .7, const Color(0xCCE6DCFF))
+              .createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_EdgeGlowPainter old) => old.on != on;
+}
+
+class _RailPainter extends CustomPainter {
+  final double u;
+  _RailPainter(this.u);
+  @override
+  void paint(Canvas c, Size s) {
+    final rr = RRect.fromLTRBR(
+        2 * u, 34 * u, s.width - 2 * u, s.height + 4 * u, Radius.circular(18 * u));
+    c.drawRRect(rr, Paint()..color = kBlackCard);
+    c.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = kBlackLine);
+  }
+
+  @override
+  bool shouldRepaint(_RailPainter old) => old.u != u;
 }

@@ -833,17 +833,13 @@ class SideMenu extends StatelessWidget {
               border: Border(right: BorderSide(color: Color(0x1F6D7CFF))),
             )
           : null,
-      // Siyah temada menü yuvarlak köşeli bir ray içinde durur.
-      foregroundDecoration: isBlack
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(22 * u),
-              border: Border.all(color: kBlackLine))
-          : null,
       // Center tüm yüksekliği kaplar: ayırıcı çizgi ekranın en üstünden en altına iner.
       child: Center(
         child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(4 * u, 8 * u, 4 * u, 8 * u),
-        child: Column(
+        child: CustomPaint(
+          painter: isBlack ? _RailPainter(u) : null,
+          child: Column(
           children: [
             for (int i = 0; i < tabs.length; i++)
               _SideItem(
@@ -853,7 +849,7 @@ class SideMenu extends StatelessWidget {
                 onTap: () => onTap(i),
               ),
           ],
-        ),
+        )),
       ),
       ),
     );
@@ -881,13 +877,11 @@ class _SideItemState extends State<_SideItem> {
     final u = widget.u;
     return Padding(
       padding: EdgeInsets.only(bottom: 4 * u),
-      child: AnimatedContainer(
+      child: Stack(clipBehavior: Clip.none, children: [
+        AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
-          boxShadow: isBlack && widget.selected
-              ? const [BoxShadow(color: Color(0x887B2CFF), blurRadius: 12)]
-              : null,
           color: widget.selected
               ? isBlack
                   ? const Color(0xFF0C0718)
@@ -896,9 +890,7 @@ class _SideItemState extends State<_SideItem> {
           border: Border.all(
               color: _f
                   ? (isBlack ? Colors.white : kAccent)
-                  : isBlack && widget.selected
-                      ? kAccent
-                      : Colors.transparent,
+                  : Colors.transparent,
               width: 2),
         ),
         child: Material(
@@ -913,7 +905,12 @@ class _SideItemState extends State<_SideItem> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.tab.icon,
+                  Icon(
+                      isBlack && widget.selected &&
+                              (widget.tab.icon == Icons.home_outlined ||
+                                  widget.tab.icon == Icons.home)
+                          ? Icons.home_rounded
+                          : widget.tab.icon,
                       size: 26 * u, color: const Color(0xFFE6E6EA)),
                   if (widget.selected) ...[
                     SizedBox(height: 4 * u),
@@ -933,6 +930,9 @@ class _SideItemState extends State<_SideItem> {
           ),
         ),
       ),
+        if (isBlack && widget.selected)
+          const Positioned.fill(child: _Rim('sel', 141, 133)),
+      ]),
     );
   }
 }
