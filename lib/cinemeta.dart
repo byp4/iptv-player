@@ -176,7 +176,8 @@ Future<void> _cmLoad() async {
   _cmLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    final j = jsonDecode(p.getString('cinemeta_cache_v1') ?? '{}');
+    p.remove('cinemeta_cache_v1'); // yanlış eşleşmeler içeren eski kayıtlar
+    final j = jsonDecode(p.getString('cinemeta_cache_v2') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         if (v is! Map) return;
@@ -225,7 +226,7 @@ void _cmSave() {
             'g': x.value!.genres.join('|'),
           }
       });
-      await p.setString('cinemeta_cache_v1', enc);
+      await p.setString('cinemeta_cache_v2', enc);
     } catch (_) {}
   });
 }
@@ -310,7 +311,8 @@ Future<CmMeta?> _cmFind(Channel c) async {
 
   add(_ms(info, ['o_name', 'original_name', 'originalname']));
   add(title);
-  add(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+  // Kısaltılmış ad yalnızca yıl biliniyorsa: yoksa "Batman: ..." -> "Batman" (1989) eşleşir.
+  if (yr > 0) add(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
   add(_cmFold(title));
   for (final n in names.take(3)) {
     final r = await _cmSearch(type, n, yr);
@@ -412,7 +414,7 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
 
     add(_ms(panel, ['o_name', 'original_name', 'originalname']));
     add(sp[0]);
-    add(sp[0].split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+    if (yr > 0) add(sp[0].split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
     for (final n in names.take(3)) {
       final q = <String, String>{'query': n};
       if (yr > 0) q[isTv ? 'first_air_date_year' : 'year'] = '$yr';
