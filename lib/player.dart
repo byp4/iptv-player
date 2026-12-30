@@ -1348,16 +1348,6 @@ class _PlayerPageState extends State<PlayerPage> {
                   if (ctx.mounted) setSt(() {});
                 },
               ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Kapat'),
-                ),
-              ),
-            ),
           ],
         ),
       ),
