@@ -294,7 +294,7 @@ class _RailPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     final rr = RRect.fromLTRBR(
-        2 * u, 34 * u, s.width - 2 * u, s.height + 4 * u, Radius.circular(18 * u));
+        2 * u, -4 * u, s.width - 2 * u, s.height + 4 * u, Radius.circular(18 * u));
     c.drawRRect(rr, Paint()..color = kBlackCard);
     c.drawRRect(
         rr,

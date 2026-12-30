@@ -990,11 +990,11 @@ class _PlayerPageState extends State<PlayerPage> {
         _Act(Icons.skip_next, 'Sonraki', () => _step(1))
       else
         _Act(Icons.forward_5_rounded, '5 sn ileri', () => _seekBy(5)),
-      _Act(Icons.volume_up_rounded, 'Ses', () => _modal(_audioInner)),
-      _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
+      if (!_live) _Act(Icons.volume_up_rounded, 'Ses', () => _modal(_audioInner)),
+      if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (_live)
         _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
-      _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
+      if (!_live) _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
       if (_live)
         _Act(fav ? Icons.favorite : Icons.favorite_border, 'Favori', () {
         app.toggleFav(ch.url);
@@ -1442,6 +1442,12 @@ class _PlayerPageState extends State<PlayerPage> {
                 _liveBufInner),
           _PItem(Icons.speed, 'Oynatma bilgisi', _stats ? 'Açık' : 'Kapalı',
               _toggleStats),
+          if (_live) ...[
+            _PItem(Icons.audiotrack, 'Ses / dublaj', null, _audioInner),
+            _PItem(Icons.subtitles, 'Altyazı', null, _subInner),
+            _PItem(Icons.aspect_ratio, 'Pencere ölçeği',
+                kAspectOpts[aspectOf(_cur)], _aspectInner),
+          ],
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           if (_live)
             _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,

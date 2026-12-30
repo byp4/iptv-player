@@ -154,26 +154,26 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _row(IconData icon, String title,
       {String? sub, Widget? trailing, Widget? leading, required VoidCallback onTap}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 6),
       child: FocusCard(
         onTap: onTap,
-        radius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        radius: 12,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            leading ?? Icon(icon, color: isNeon ? kNeonLilac : Colors.white70),
+            leading ?? Icon(icon, size: 20, color: isNeon ? kNeonLilac : Colors.white70),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 16)),
+                  Text(title, style: const TextStyle(fontSize: 14)),
                   if (sub != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(sub,
                           style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 11,
                               color: isNeon ? kNeonMuted : Colors.white54)),
                     ),
                 ],
@@ -189,7 +189,7 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _pill(String t) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 170),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: isNeon ? const Color(0x335B5BFF) : kSoft,
         borderRadius: BorderRadius.circular(20),
@@ -199,7 +199,7 @@ class _SettingsViewState extends State<SettingsView> {
       child: Text(t,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }
 
@@ -692,7 +692,7 @@ class _SettingsViewState extends State<SettingsView> {
             // Başlık yok: sekme menüsü en yukarıda dursun.
             const SizedBox(height: 4),
             SizedBox(
-              height: 70,
+              height: 52,
               child: ListView(
                 controller: _tabScroll,
                 scrollDirection: Axis.horizontal,
@@ -711,16 +711,16 @@ class _SettingsViewState extends State<SettingsView> {
                         onTap: () => setState(() => _tab = i),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
+                              horizontal: 14, vertical: 7),
                           child: Center(
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               Icon(_tabIcons[i],
-                                  size: 19,
+                                  size: 16,
                                   color: i == _tab ? kOnAccent : Colors.white),
                               const SizedBox(width: 8),
                               Text(_names[i],
                                   style: TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: i == _tab
                                           ? kOnAccent
@@ -736,7 +736,7 @@ class _SettingsViewState extends State<SettingsView> {
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
+                  constraints: const BoxConstraints(maxWidth: 760),
                   child: Focus(
                     canRequestFocus: false,
                     skipTraversal: true,
