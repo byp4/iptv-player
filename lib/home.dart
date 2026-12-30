@@ -886,14 +886,13 @@ class _SideItemState extends State<_SideItem> {
     final u = widget.u;
     return Padding(
       padding: EdgeInsets.only(bottom: 4 * u),
-      child: Stack(clipBehavior: Clip.none, children: [
-        AnimatedContainer(
+      child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
           color: widget.selected
               ? isBlack
-                  ? const Color(0xFF0C0718)
+                  ? const Color(0x26FFFFFF)
                   : (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
               : null,
           border: Border.all(
@@ -939,9 +938,6 @@ class _SideItemState extends State<_SideItem> {
           ),
         ),
       ),
-        if (isBlack && widget.selected)
-          const Positioned.fill(child: _Rim('sel', 141, 133)),
-      ]),
     );
   }
 }
