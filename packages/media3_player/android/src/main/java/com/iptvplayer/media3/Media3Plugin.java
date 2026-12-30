@@ -806,15 +806,13 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
-                // MPEG-4 Part 2 (XviD/DivX, "mp4v-es"): Amlogic donanım çözücüsü görüntü vermiyor/takılıyor.
-                // Yazılım çözücü (OMX.google / c2.android) öne alınır; SD videoda işlemciye yük olmaz.
-                // Yazılım çözücü açılamazsa çözücü yedeği donanıma geçer.
+                // Video her zaman donanım çözücüyle açılır (varsayılan sıra); açılamazsa çözücü yedeği devreye girer.
+                // Yalnızca AAC ses yazılım çözücüye öncelik verir.
                 .setMediaCodecSelector((mimeType, requiresSecure, requiresTunneling) -> {
                     List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
                             .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
                     // AAC de yazılımla çözülür (işlemciye yük olmaz, kutudan kutuya aynı davranır).
-                    boolean preferSoft = MimeTypes.VIDEO_MP4V.equals(mimeType)
-                            || MimeTypes.AUDIO_AAC.equals(mimeType);
+                    boolean preferSoft = MimeTypes.AUDIO_AAC.equals(mimeType);
                     if (!preferSoft || all.size() < 2) return all;
                     List<MediaCodecInfo> out = new ArrayList<>();
                     for (MediaCodecInfo i : all) if (i.softwareOnly) out.add(i);
