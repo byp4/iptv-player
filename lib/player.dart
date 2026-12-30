@@ -1190,11 +1190,18 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _subInner() async {
     final tracks = eng.subtitleTracks;
     final cur = eng.subSel;
-    final t = await showDialog<ETrack>(
+    final t = await showDialog<Object>(
       context: context,
       builder: (ctx) => _GlassDialog(
         title: const Text('Altyazı'),
         children: [
+          ListTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Altyazı ayarları'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pop(ctx, 'style'),
+          ),
+          const Divider(color: Color(0x33FFFFFF)),
           for (final x in tracks)
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
@@ -1212,7 +1219,40 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     );
-    if (t != null) await eng.setSubtitle(t);
+    if (t is ETrack) await eng.setSubtitle(t);
+    if (t == 'style') await _subStyleInner();
+  }
+
+  // Altyazı görünüm ayarları. Seçimden sonra liste yeniden açılır; Geri ile çıkılır.
+  Future<void> _subStyleInner() async {
+    const items = [
+      (Icons.text_fields, 'Altyazı boyutu', 'sub_size', kSubSizeOpts, 'medium'),
+      (Icons.palette, 'Altyazı rengi', 'sub_color', kSubColorOpts, 'white'),
+      (Icons.format_bold, 'Altyazı stili', 'sub_style', kSubStyleOpts, 'box'),
+      (Icons.vertical_align_bottom, 'Altyazı konumu', 'sub_pos', kSubPosOpts, 'low'),
+      (Icons.blur_on, 'Stilize kontur', 'sub_outline', kOnOff, 'on'),
+    ];
+    while (mounted) {
+      final i = await showDialog<int>(
+        context: context,
+        builder: (ctx) => _GlassDialog(
+          title: const Text('Altyazı ayarları'),
+          children: [
+            for (var n = 0; n < items.length; n++)
+              ListTile(
+                autofocus: n == 0,
+                leading: Icon(items[n].$1),
+                title: Text(items[n].$2),
+                subtitle: Text(items[n].$4[app.s(items[n].$3, items[n].$5)] ?? ''),
+                onTap: () => Navigator.pop(ctx, n),
+              ),
+          ],
+        ),
+      );
+      if (i == null || !mounted) return;
+      final it = items[i];
+      await chooseOption(context, it.$2, it.$3, it.$4, it.$5, glass: true);
+    }
   }
 
   int _delayOf(Channel c) =>
