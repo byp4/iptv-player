@@ -305,17 +305,19 @@ class LoadingView extends StatelessWidget {
           _card(Kind.movie),
         ];
         return Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF05060F), Color(0xFF0A0716)],
+                colors: isBlack
+                    ? const [Colors.black, Colors.black]
+                    : const [Color(0xFF05060F), Color(0xFF0A0716)],
               ),
             ),
             child: Stack(
               children: [
                 // Sağ üstten mor ışıltı
-                const Positioned.fill(
+                Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: RadialGradient(
