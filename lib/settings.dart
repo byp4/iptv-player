@@ -37,13 +37,17 @@ const kUaOpts = {
   'exo': 'ExoPlayer'
 };
 
-LinearGradient get _gSel => isNeon
+LinearGradient get _gSel => isBlack
+    ? kBlackGrad
+    : isNeon
     ? const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [Color(0xFF8B5CFF), Color(0xFF3B6BFF)])
     : LinearGradient(colors: [kAccent, kAccent]);
-LinearGradient get _gUnsel => isNeon
+LinearGradient get _gUnsel => isBlack
+    ? const LinearGradient(colors: [kBlackCard, kBlackCard])
+    : isNeon
     ? kNeonGlass
     : const LinearGradient(colors: [kCard, kCard]);
 
@@ -520,12 +524,10 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 5:
         return [
-          _row(Icons.auto_awesome_mosaic_outlined, 'Arayüz stili',
-              sub: isNeon
-                  ? 'Neon • dokununca Klasik olur'
-                  : 'Klasik (varsayılan) • dokununca Neon olur',
-              trailing: _pill(isNeon ? 'Neon' : 'Klasik'),
-              onTap: () => setUiStyle(!isNeon)),
+          _row(Icons.auto_awesome_mosaic_outlined, 'Temalar',
+              sub: 'Uygulamanın görünümünü seç',
+              trailing: _pill(curTheme.name),
+              onTap: () => showThemePicker(context)),
           _choice(context, Icons.devices, 'Arayüz modu',
               'TV, tablet veya telefon düzenini zorla', 'device', kDeviceOpts,
               'auto'),

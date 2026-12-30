@@ -16,6 +16,7 @@ class GlassBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     // Zemin hazır görsel (assets/Gen/glass_bg.webp): çalışma anında gradyan/shader
     // hesabı yok, tek doku çizimi. Neon zemini ile aynı yöntem.
+    if (isBlack) return BlackBackdrop(child: child);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -229,12 +230,22 @@ class _GlassPillState extends State<GlassPill> {
   bool _f = false;
   @override
   Widget build(BuildContext context) {
+    final plain = isBlack && widget.fill == const Color(0xFF263247);
+    final premium = isBlack && widget.fill == const Color(0xFF22A559);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: widget.fill,
+        color: plain ? kBlackCard : widget.fill,
+        gradient: premium ? kBlackGrad : null,
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
-            color: _f ? Colors.white : widget.border, width: _f ? 3 : 1.2),
+            color: _f
+                ? Colors.white
+                : plain
+                    ? kBlackLine
+                    : premium
+                        ? kBlackGlow
+                        : widget.border,
+            width: _f ? 3 : 1.2),
       ),
       child: Material(
         color: Colors.transparent,

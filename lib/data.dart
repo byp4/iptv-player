@@ -20,6 +20,7 @@ class AppTheme {
 
 const kThemes = <AppTheme>[
   AppTheme('neon', 'Neon', Color(0xFF8E7CFF), 245, 0.55),
+  AppTheme('black', 'Siyah', Color(0xFF7B2CFF), 265, 0.45),
   AppTheme('glass', 'Klasik', Color(0xFF9DB7DE), 215, 0.30),
 ];
 
@@ -45,19 +46,18 @@ Color get kAccentOnLight =>
 
 /// Vurgunun koyu, düşük doygun hâli (seçili satır / rozet zemini).
 Color get kSoft => _tint(0.20);
-Color get kSheet => _tint(0.08);
+Color get kSheet => isBlack ? const Color(0xFF09090D) : _tint(0.08);
 
 Future<void> loadSavedTheme() async {
   try {
     final sp = await SharedPreferences.getInstance();
     final id = sp.getString('ui_theme') ?? 'glass';
     // Eski "standart" renk temaları kaldırıldı: neon dışındaki her kayıt klasik temaya gider.
-    _curTheme = id == 'neon' ? kThemes.first : kThemes.last;
+    _curTheme =
+        kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.last);
   } catch (_) {}
 }
 
-/// Arayüz stili: Neon <-> Klasik.
-Future<void> setUiStyle(bool neon) => setTheme(neon ? 'neon' : 'glass');
 
 void _rebuildAll() {
   void visit(Element e) {

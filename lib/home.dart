@@ -822,6 +822,7 @@ class SideMenu extends StatelessWidget {
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
     return Container(
       width: 72 * u,
+      margin: isBlack ? EdgeInsets.fromLTRB(6 * u, 10 * u, 0, 10 * u) : null,
       decoration: isNeon
           ? const BoxDecoration(
               gradient: LinearGradient(
@@ -831,6 +832,12 @@ class SideMenu extends StatelessWidget {
               ),
               border: Border(right: BorderSide(color: Color(0x1F6D7CFF))),
             )
+          : null,
+      // Siyah temada menü yuvarlak köşeli bir ray içinde durur.
+      foregroundDecoration: isBlack
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(22 * u),
+              border: Border.all(color: kBlackLine))
           : null,
       // Center tüm yüksekliği kaplar: ayırıcı çizgi ekranın en üstünden en altına iner.
       child: Center(
@@ -878,11 +885,21 @@ class _SideItemState extends State<_SideItem> {
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
+          boxShadow: isBlack && widget.selected
+              ? const [BoxShadow(color: Color(0x887B2CFF), blurRadius: 12)]
+              : null,
           color: widget.selected
-              ? (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
+              ? isBlack
+                  ? const Color(0xFF0C0718)
+                  : (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
               : null,
           border: Border.all(
-              color: _f ? kAccent : Colors.transparent, width: 2),
+              color: _f
+                  ? (isBlack ? Colors.white : kAccent)
+                  : isBlack && widget.selected
+                      ? kAccent
+                      : Colors.transparent,
+              width: 2),
         ),
         child: Material(
           color: Colors.transparent,
@@ -957,7 +974,10 @@ class _HomeViewState extends State<HomeView> {
         : (id == 'movie' ? Kind.movie : Kind.series);
     final locked = _locked(id);
     final VoidCallback open = locked ? _lockedMsg : () => widget.go(id);
-    final Widget tile = !isNeon
+    final Widget tile = isBlack
+        ? BlackHomeTile(
+            id: id, count: app.count(k), autofocus: af, onTap: open)
+        : !isNeon
         ? GlassHomeTile(
             id: id,
             u: u,

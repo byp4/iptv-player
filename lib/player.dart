@@ -1974,8 +1974,8 @@ class _PlayerPageState extends State<PlayerPage> {
                       ],
                       _glass(
                         r: 48 * u,
-                        tint: const Color(0x33394458),
-                        border: const Color(0x1FFFFFFF),
+                        tint: isBlack ? const Color(0xB3000000) : const Color(0x33394458),
+                        border: isBlack ? const Color(0x667B2CFF) : const Color(0x1FFFFFFF),
                         child: SizedBox(
                           // Canlıda ilerleme çubuğu olmadığı için genişlik zorlanır;
                           // yoksa panel daralıp düğmeler üst üste biner.
@@ -2399,7 +2399,9 @@ class _GlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        color: _playerIsLive != null ? const Color(0xF0252A36) : _kGlassTint,
+        color: isBlack
+            ? const Color(0xF608080B)
+            : _playerIsLive != null ? const Color(0xF0252A36) : _kGlassTint,
         border: Border.all(
             color: _playerIsLive != null ? const Color(0x33FFFFFF) : _kGlassBorder,
             width: 1.3),
