@@ -290,8 +290,7 @@ class _PosterCardState extends State<PosterCard> {
     if (mounted && cmArrived.value == widget.item.url) setState(() {});
   }
 
-  // Sıra: listedeki afiş; yoksa (ya da açılmazsa) Cinemeta afişi, en son arka plan.
-  // Listede afiş varsa sonradan değiştirilmez: tek indirme, görsel zıplamaz.
+  // Sıra: Cinemeta afişi, listedeki afiş, en son büyük arka plan görseli.
   // Ekrandaki afiş, yenisi belleğe inmeden değiştirilmez (görsel gidip gelmez).
   String? _shown;
   String? _loading;
@@ -299,16 +298,14 @@ class _PosterCardState extends State<PosterCard> {
   Widget _art(Channel c) {
     final m = cmCached(c);
     final p = _poster ?? m?.poster;
-    final cine = p == null || p.isEmpty ? null : cmPoster(p, 'medium');
-    final logo = c.logo;
-    final want = logo != null && logo.isNotEmpty ? logo : cine;
+    final want = p == null || p.isEmpty ? c.logo : cmPoster(p, 'medium');
     if (_shown == null || _shown!.isEmpty) {
       _shown = want;
     } else if (want != null && want.isNotEmpty && want != _shown) {
       _swap(want);
     }
     return posterImg(_shown,
-        cacheWidth: widget.cacheWidth, fallbacks: [cine, m?.background]);
+        cacheWidth: widget.cacheWidth, fallbacks: [c.logo, m?.background]);
   }
 
   void _swap(String url) {

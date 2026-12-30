@@ -818,43 +818,24 @@ class _HeroLayerState extends State<_HeroLayer> {
     if (widget.locked) _focusPlay();
   }
 
-  // Büyük görsel tek kaynaktan: panelde varsa o, yoksa son (kesin) sonuç.
-  // Ara sonuçların görseli kullanılmaz; böylece aynı filmde görsel iki kez değişmez.
-  String _panelBg = '';
-
-  String _panelBackdrop(Map<String, dynamic> p) =>
-      _panelAsMeta(p)?.background ?? '';
-
   void _loadMeta() {
     final it = widget.item;
     _m = cmCached(it);
-    _panelBg = _panelBackdrop(_panelCache[_itemKey(it)] ?? <String, dynamic>{});
-    final done = _cmFullCache['${_metaKey(it)}|${isEn ? 'en' : 'tr'}'];
-    final ready = _panelBg.isNotEmpty ? _panelBg : (done?.background ?? '');
-    // Görsel çok gecikirse başka içeriğin görseli ekranda kalmasın.
+    _takeBg(_m);
+    // Yanıt çok gecikirse başka içeriğin görseli ekranda kalmasın.
     _bgT?.cancel();
-    if (ready.startsWith('http')) {
-      _bg = ready;
-    } else {
+    if (!(_m?.background.startsWith('http') ?? false)) {
       _bgT = Timer(const Duration(milliseconds: 1500), () {
         if (mounted) setState(() => _bg = '');
       });
     }
-    bool same() => mounted && widget.item.url == it.url;
-
-    if (_panelBg.isEmpty) {
-      _panelInfo(it, high: true).then((p) {
-        final b = _panelBackdrop(p);
-        if (!same() || b.isEmpty) return;
-        _bgT?.cancel();
-        setState(() => _bg = _panelBg = b);
-      }, onError: (_) {});
-    }
-
     // Geç gelen yanıt başka bir afişin üstüne yazılmasın.
     void show(CmMeta m) {
-      if (same()) {
-        setState(() => _m = m);
+      if (mounted && widget.item.url == it.url) {
+        setState(() {
+          _m = m;
+          _takeBg(m);
+        });
         cmArrived.value = ''; // aynı adres tekrar gelse de haber verilsin
         cmArrived.value = it.url;
       }
@@ -862,11 +843,21 @@ class _HeroLayerState extends State<_HeroLayer> {
 
     cmFull(it, partial: show).then((m) {
       if (m != null) show(m);
-      if (!same() || _panelBg.isNotEmpty) return;
-      _bgT?.cancel();
-      final b = m?.background ?? '';
-      setState(() => _bg = b.startsWith('http') ? b : '');
+      // Son sonuçta görsel yoksa eskisi kaldırılır.
+      if (mounted &&
+          widget.item.url == it.url &&
+          !(m?.background.startsWith('http') ?? false)) {
+        _bgT?.cancel();
+        setState(() => _bg = '');
+      }
     });
+  }
+
+  void _takeBg(CmMeta? m) {
+    if (m != null && m.background.startsWith('http')) {
+      _bgT?.cancel();
+      _bg = m.background;
+    }
   }
 
   @override
@@ -929,23 +920,39 @@ class _HeroLayerState extends State<_HeroLayer> {
     final year = (m != null && m.year.isNotEmpty) ? m.year : sp[1];
     final title = year.isEmpty ? baseTitle : '$baseTitle ($year)';
     final panel = _panelCache[_itemKey(it)] ?? <String, dynamic>{};
-    final plot = (m != null && m.desc.isNotEmpty)
+    final plot = trOnly((m != null && m.desc.isNotEmpty)
         ? m.desc
-        : _ms(panel, ['plot', 'description']);
+        : _ms(panel, ['plot', 'description']));
     final u = (MediaQuery.of(context).size.width / 960).clamp(0.85, 1.5).toDouble();
 
     return Stack(
       fit: StackFit.expand,
       children: [
         // Zemin saydam (tema arka planı görünür); görsel yalnızca üst sağda (tam ekran katman yok).
-        // Her zaman ağaçta kalır: eski görselden yenisine yumuşak geçilebilsin.
-        Positioned(
-          top: 0,
-          right: 0,
-          height: widget.topH + widget.pad.top,
-          width: MediaQuery.of(context).size.width * 0.5,
-          child: RepaintBoundary(child: _HeroBg(url: bg)),
-        ),
+        if (bg.isNotEmpty)
+          Positioned(
+            top: 0,
+            right: 0,
+            height: widget.topH + widget.pad.top,
+            width: MediaQuery.of(context).size.width * 0.5,
+            // Görsel sola ve aşağı doğru saydamlaşır: siyah perde yok.
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                colors: [Color(0x00000000), Color(0xFF000000)],
+              ).createShader(r),
+              child: Image(
+                  image: ResizeImage(
+                      DiskImage(bg.replaceFirstMapped(
+                          RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
+                          (m) => '${m[1]}w780/')),
+                      width: 640),
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.low,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => const SizedBox()),
+            ),
+          ),
         Align(
           alignment: Alignment.topLeft,
           child: _Slide(anim: widget.anim, dx: widget.dx, child: SizedBox(
@@ -970,11 +977,11 @@ class _HeroLayerState extends State<_HeroLayer> {
                     SizedBox(height: 4 * u),
                     _dMeta(
                       isSeries ? 'Dizi' : 'Film',
-                      '',
+                      year,
                       _fmtDur(m?.runtimeMinutes ?? ''),
                       _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
+                      m == null ? '' : m.genres.join(', '),
                     ),
-                    _genreLine(m == null ? '' : m.genres.join(', ')),
                     if (m != null && m.cast.isNotEmpty)
                       Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
                           maxLines: 1,
@@ -1053,107 +1060,4 @@ class _Slide extends StatelessWidget {
         builder: (context, child) =>
             Transform.translate(offset: Offset(dx(), 0), child: child),
       );
-}
-
-// Büyük görsel: yenisi belleğe indikten SONRA eskisinin üstünde yavaşça belirir.
-// Zayıf TV için: tek maske, Image.opacity (ek katman yok), en çok iki görsel.
-class _HeroBg extends StatefulWidget {
-  final String url; // boş: görsel yumuşakça kaybolur
-  const _HeroBg({required this.url});
-  @override
-  State<_HeroBg> createState() => _HeroBgState();
-}
-
-class _HeroBgState extends State<_HeroBg> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 350));
-  late final Animation<double> _fade =
-      CurvedAnimation(parent: _c, curve: Curves.easeInOut);
-  String _cur = '';
-  String _prev = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addStatusListener((s) {
-      if (!mounted) return;
-      if (s == AnimationStatus.completed && _prev.isNotEmpty) {
-        setState(() => _prev = ''); // alttaki eski görsel artık çizilmez
-      } else if (s == AnimationStatus.dismissed && _cur.isNotEmpty) {
-        setState(() => _cur = '');
-      }
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void didUpdateWidget(covariant _HeroBg old) {
-    super.didUpdateWidget(old);
-    if (widget.url != old.url) _load();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  ImageProvider _provider(String url) => ResizeImage(
-      DiskImage(url.replaceFirstMapped(
-          RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
-          (m) => '${m[1]}w780/')),
-      width: 640);
-
-  Future<void> _load() async {
-    if (!mounted) return;
-    final want = widget.url;
-    var failed = want.isEmpty;
-    if (!failed) {
-      await precacheImage(_provider(want), context,
-          onError: (_, __) => failed = true);
-      // Bu arada başka filme geçildiyse eski yanıt yok sayılır.
-      if (!mounted || widget.url != want) return;
-    }
-    if (failed) {
-      if (_cur.isEmpty) return;
-      setState(() => _prev = '');
-      _c.reverse();
-    } else if (want == _cur) {
-      _c.forward();
-    } else {
-      setState(() {
-        _prev = _cur;
-        _cur = want;
-      });
-      _c.forward(from: 0);
-    }
-  }
-
-  Widget _img(String url, Animation<double>? opacity) => Image(
-      key: ValueKey(url),
-      image: _provider(url),
-      fit: BoxFit.cover,
-      filterQuality: FilterQuality.low,
-      gaplessPlayback: true,
-      opacity: opacity,
-      errorBuilder: (_, __, ___) => const SizedBox());
-
-  @override
-  Widget build(BuildContext context) {
-    if (_cur.isEmpty) return const SizedBox();
-    // Görsel sola doğru saydamlaşır: siyah perde yok.
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (r) => const LinearGradient(
-        colors: [Color(0x00000000), Color(0xFF000000)],
-      ).createShader(r),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_prev.isNotEmpty) _img(_prev, null),
-          _img(_cur, _fade),
-        ],
-      ),
-    );
-  }
 }

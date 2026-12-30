@@ -901,7 +901,7 @@ class AppState extends ChangeNotifier {
   Future<void> setS(String k, String v) async {
     _s[k] = v;
     if (k == 'lang') langTick.value++;
-    if (k.startsWith('cat_sort') || k == 'hide_global') _invalidate();
+    if (k.startsWith('cat') || k == 'hide_global') _invalidate();
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setString('s_$k', v);
@@ -995,18 +995,68 @@ class AppState extends ChangeNotifier {
   Future<void> saveCatOrder(
       String accountId, Kind k, Iterable<String> names) async {
     if (names.isEmpty) return; // istek boş döndüyse eski sıra korunur
-    await setS('catord_${accountId}_${k.name}', jsonEncode(names.toList()));
+    final key = 'catord_${accountId}_${k.name}';
+    final v = jsonEncode([for (final n in names) n.trim()]);
+    if (s(key) != v) await setS(key, v);
+  }
+
+  // M3U linkiyle eklenen Xtream hesapları ve önbellekten açılışlar için: yalnızca
+  // kategori listeleri istenir (küçük istek), liste yeniden indirilmez.
+  Future<void> syncCatOrder(Account a) async {
+    if (a.type == 'stalker') return;
+    final url = a.xtreamApiUrl;
+    Uri u;
+    if (url != null) {
+      u = Uri.parse(url);
+    } else {
+      // Dosya ya da kısa link: bilgiler yayın adresinden alınır
+      // (http://sunucu/movie/kullanıcı/şifre/123.mp4).
+      final re = RegExp(r'^(https?://[^/]+)/(?:live|movie|series)/([^/]+)/([^/]+)/[^/]+$');
+      RegExpMatch? m;
+      for (final c in channels) {
+        m = re.firstMatch(c.url);
+        if (m != null) break;
+      }
+      if (m == null) return; // Xtream sunucusu değil: dosyadaki sıra kullanılır
+      u = Uri.parse(m.group(1)!).replace(queryParameters: {
+        'username': Uri.decodeComponent(m.group(2)!),
+        'password': Uri.decodeComponent(m.group(3)!),
+      });
+    }
+    final api = XtreamApi(Account(
+        id: a.id,
+        name: a.name,
+        type: 'xtream',
+        server: a.type == 'xtream' ? a.server : u.origin,
+        user: u.queryParameters['username'] ?? '',
+        pass: u.queryParameters['password'] ?? ''));
+    const actions = {
+      Kind.live: 'get_live_categories',
+      Kind.movie: 'get_vod_categories',
+      Kind.series: 'get_series_categories',
+    };
+    for (final e in actions.entries) {
+      try {
+        final j = await api.json(e.value);
+        if (j is! List) continue;
+        await saveCatOrder(a.id, e.key, [
+          for (final c in j)
+            if (c is Map) '${c['category_name']}'
+        ]);
+      } catch (_) {} // alınamazsa eski sıra kalır
+    }
   }
 
   // Sırası bilinmeyen kategoriler (ör. M3U) listedeki sırayla sona eklenir.
   List<String> _providerOrder(Kind k, Iterable<String> present) {
-    final rest = present.toSet();
+    // Baştaki/sondaki boşluk farkı eşleşmeyi bozmasın.
+    final rest = <String, String>{for (final n in present) n.trim(): n};
     final raw = s('catord_${activeId}_${k.name}');
-    if (raw.isEmpty) return rest.toList();
+    if (raw.isEmpty) return present.toList();
     return [
       for (final n in (jsonDecode(raw) as List).cast<String>())
-        if (rest.remove(n)) n,
-      ...rest,
+        if (rest.containsKey(n)) rest.remove(n)!,
+      ...rest.values,
     ];
   }
 
@@ -1840,6 +1890,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadInfo(Account a) async {
+    unawaited(syncCatOrder(a));
     if (a.type == 'stalker') {
       try {
         final cur = StalkerProxy.client;

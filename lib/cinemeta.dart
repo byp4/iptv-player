@@ -176,8 +176,7 @@ Future<void> _cmLoad() async {
   _cmLoaded = true;
   try {
     final p = await SharedPreferences.getInstance();
-    p.remove('cinemeta_cache_v1'); // yanlış eşleşmeler içeren eski kayıtlar
-    final j = jsonDecode(p.getString('cinemeta_cache_v2') ?? '{}');
+    final j = jsonDecode(p.getString('cinemeta_cache_v1') ?? '{}');
     if (j is Map) {
       j.forEach((k, v) {
         if (v is! Map) return;
@@ -226,7 +225,7 @@ void _cmSave() {
             'g': x.value!.genres.join('|'),
           }
       });
-      await p.setString('cinemeta_cache_v2', enc);
+      await p.setString('cinemeta_cache_v1', enc);
     } catch (_) {}
   });
 }
@@ -289,7 +288,7 @@ Future<CmMeta?> _cmSearch(String type, String q, int yr) async {
 
 Future<CmMeta?> _cmFind(Channel c) async {
   final sp = _splitTitle(c.name);
-  final title = sp[0];
+  final title = _noTags(sp[0]);
   final yr = int.tryParse(sp[1]) ?? 0;
   final type = _cmType(c);
   final info = _panelCache[_itemKey(c)] ?? <String, dynamic>{};
@@ -311,8 +310,7 @@ Future<CmMeta?> _cmFind(Channel c) async {
 
   add(_ms(info, ['o_name', 'original_name', 'originalname']));
   add(title);
-  // Kısaltılmış ad yalnızca yıl biliniyorsa: yoksa "Batman: ..." -> "Batman" (1989) eşleşir.
-  if (yr > 0) add(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+  add(title.split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
   add(_cmFold(title));
   for (final n in names.take(3)) {
     final r = await _cmSearch(type, n, yr);
@@ -413,8 +411,8 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
     }
 
     add(_ms(panel, ['o_name', 'original_name', 'originalname']));
-    add(sp[0]);
-    if (yr > 0) add(sp[0].split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
+    add(_noTags(sp[0]));
+    add(_noTags(sp[0]).split(RegExp(r'\s*[:–]\s*|\s+-\s+')).first);
     for (final n in names.take(3)) {
       final q = <String, String>{'query': n};
       if (yr > 0) q[isTv ? 'first_air_date_year' : 'year'] = '$yr';
@@ -605,9 +603,36 @@ Future<CmMeta?> cmFull(Channel c, {void Function(CmMeta)? partial}) async {
         director: out.director, trailer: out.trailer, full: true,
       );
     }
+    if (!isEn && out != null) {
+      final d = (tm?.desc.isNotEmpty ?? false) ? tm!.desc : trOnly(pm?.desc ?? '');
+      out = CmMeta(
+        id: out.id, name: out.name, year: out.year, poster: out.poster,
+        background: out.background, rating: out.rating, desc: d,
+        runtime: out.runtime, genres: out.genres, cast: out.cast,
+        director: out.director, trailer: out.trailer, full: true,
+      );
+    }
     if (out != null) _cmFullCache[key] = out;
     return out ?? cm;
   }).whenComplete(() {
     _cmFullPending.remove(key);
   });
 }
+
+// ---- Açıklama dili ------------------------------------------------------------
+// Açıklama TMDB'den (tr-TR) gelir. Arayüz Türkçeyken İngilizce metin gösterilmez.
+bool _looksEnglish(String s) {
+  int n(String words) =>
+      RegExp('\\b($words)\\b', caseSensitive: false).allMatches(s).length;
+  final en = n('the|and|of|his|her|their|with|who|is|are|when|from|after|into');
+  final tr = n('bir|ve|için|ile|bu|olan|olarak|sonra');
+  return en > 0 && en > tr;
+}
+
+String trOnly(String s) => !isEn && _looksEnglish(s) ? '' : s;
+
+// Addaki "ALTYZL", "SUB" gibi etiketler aramayı bozar.
+String _noTags(String s) => s
+    .replaceAll(RegExp(r'\b(ALTYZL|ALTYAZILI|TR[- ]?SUB|SUB|TR[- ]?DUBLAJ|DUBLAJ)\b'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

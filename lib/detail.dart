@@ -447,44 +447,39 @@ String _normT(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
 // "Film | 10 Tem 2025 | 1h 35m | [IMDb 5,9]"
-Widget _dMeta(String type, String date, String dur, String rating) {
-  final parts = <Widget>[];
-  void add(Widget w) {
-    if (parts.isNotEmpty) {
-      parts.add(const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 9),
-        child: Text('|', style: TextStyle(color: Colors.white24, fontSize: 16)),
-      ));
-    }
-    parts.add(w);
-  }
-
-  const st = TextStyle(fontSize: 15, color: Colors.white70);
-  add(Text(type, style: st));
-  if (date.isNotEmpty) add(Text(date, style: st));
-  if (dur.isNotEmpty) add(Text(dur, style: st));
-  if (rating.isNotEmpty) {
-    add(Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+// Bilgiler rozet olarak: IMDb puanı, tür (Film/Dizi), tarih, süre ve film türleri.
+Widget _dBadge(Widget child, {bool imdb = false}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5C518),
-        borderRadius: BorderRadius.circular(6),
+        color: imdb ? const Color(0xFFF5C518) : const Color(0x24FFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: imdb ? const Color(0xFFF5C518) : const Color(0x59FFFFFF)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('IMDb',
-              style: TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black)),
-          const SizedBox(width: 5),
-          fm.Text(rating,
+      child: child,
+    );
+
+Widget _dMeta(String type, String date, String dur, String rating,
+    [String genre = '']) {
+  const st = TextStyle(
+      fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white);
+  return Wrap(spacing: 8, runSpacing: 6, children: [
+    if (rating.isNotEmpty)
+      _dBadge(
+          fm.Text('IMDb $rating',
               style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
-        ],
-      ),
-    ));
-  }
-  return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.black)),
+          imdb: true),
+    for (final v in [
+      type,
+      date,
+      dur,
+      ...genre.split(',').map((e) => e.trim()).take(3)
+    ])
+      if (v.isNotEmpty) _dBadge(Text(v, style: st)),
+  ]);
 }
 
 // Açıklama: 3 satır, dokununca tamamı açılır.
@@ -514,10 +509,11 @@ class _DKeepVisible extends StatelessWidget {
 // Konu her zaman tam gösterilir. Geniş ekranda satırlar uzun tutulur ki
 // düğmeler fazla aşağı itilmesin.
 class _DPlot extends StatelessWidget {
-  final String text;
-  const _DPlot(this.text);
+  final String raw;
+  const _DPlot(this.raw);
   @override
   Widget build(BuildContext context) {
+    final text = trOnly(raw); // Türkçe arayüzde İngilizce açıklama gösterilmez
     if (text.isEmpty) return const SizedBox.shrink();
     final u = _du(context);
     return ConstrainedBox(
@@ -674,16 +670,6 @@ class _TrailerWarmState extends State<_TrailerWarm> {
   @override
   Widget build(BuildContext context) => widget.child;
 }
-
-Widget _genreLine(String genre) => genre.isEmpty
-    ? const SizedBox.shrink()
-    : Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(genre,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: Colors.white54)),
-      );
 
 // Oyuncular (fotoğraflar Wikipedia'dan; yoksa kişi simgesi)
 Widget _cast(String cast, String director) {
@@ -894,8 +880,8 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
                     _fmtDate(_ms(_info, ['releasedate', 'release_date', 'year'])),
                     _fmtDur(_ms(_info, ['duration', 'episode_run_time'])),
                     _fmtRate(rating),
+                    _ms(_info, ['genre']),
                   ),
-                  _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   ListenableBuilder(
                     listenable: app,
@@ -1413,8 +1399,8 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
                     _fmtDate(_ms(_info, ['releaseDate', 'releasedate', 'release_date'])),
                     _fmtDur(_ms(_info, ['episode_run_time', 'duration'])),
                     _fmtRate(rating),
+                    _ms(_info, ['genre']),
                   ),
-                  _genreLine(_ms(_info, ['genre'])),
                   const SizedBox(height: 14),
                   ListenableBuilder(
                     listenable: app,
