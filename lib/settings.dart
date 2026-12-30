@@ -698,7 +698,9 @@ class _SettingsViewState extends State<SettingsView> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-            fontSize: 13, fontWeight: FontWeight.w600, color: color));
+            fontSize: side ? 17 : 13,
+            fontWeight: FontWeight.w600,
+            color: color));
     return Builder(
         builder: (tc) => FocusTile(
               focusNode: _tabNode(i),
@@ -708,33 +710,36 @@ class _SettingsViewState extends State<SettingsView> {
               onTap: () => setState(() => _tab = i),
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                    horizontal: 14, vertical: side ? 8 : 7),
+                    horizontal: 14, vertical: side ? 0 : 7),
                 child: Row(
                     mainAxisSize: side ? MainAxisSize.max : MainAxisSize.min,
                     children: [
-                      Icon(_tabIcons[i], size: 16, color: color),
-                      const SizedBox(width: 8),
+                      Icon(_tabIcons[i], size: side ? 22 : 16, color: color),
+                      SizedBox(width: side ? 12 : 8),
                       if (side) Expanded(child: label) else label,
                     ]),
               ),
             ));
   }
 
-  Widget _tabList({required bool side}) {
+  // [itemH]: sol menüde düğme yüksekliği (menü ekranı yukarıdan aşağı doldursun).
+  Widget _tabList({required bool side, double? itemH}) {
     return ListView(
       controller: _tabScroll,
       scrollDirection: side ? Axis.vertical : Axis.horizontal,
       // Boşluk: odaktaki sekmenin büyümesi/çerçevesi kesilmesin.
       padding: side
-          ? const EdgeInsets.fromLTRB(14, 8, 8, 16)
+          ? const EdgeInsets.fromLTRB(14, 8, 8, 8)
           : const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       children: [
         for (int i = 0; i < _names.length; i++)
           Padding(
             padding: side
-                ? const EdgeInsets.only(bottom: 4)
+                ? const EdgeInsets.only(bottom: 6)
                 : const EdgeInsets.only(right: 8),
-            child: _tabButton(i, side: side),
+            child: side
+                ? SizedBox(height: itemH, child: _tabButton(i, side: true))
+                : _tabButton(i, side: false),
           ),
       ],
     );
@@ -768,7 +773,15 @@ class _SettingsViewState extends State<SettingsView> {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 180, child: _tabList(side: true)),
+                SizedBox(
+                  width: 220,
+                  // 16: üst/alt boşluk, 6: düğme arası. Çok kısa ekranda kaydırılır.
+                  child: _tabList(
+                      side: true,
+                      itemH: ((box.maxHeight - 16) / _names.length - 6)
+                          .clamp(40.0, 84.0)
+                          .toDouble()),
+                ),
                 Expanded(child: _contentList(context, side: true)),
               ],
             );

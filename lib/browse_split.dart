@@ -929,7 +929,7 @@ class _HeroLayerState extends State<_HeroLayer> {
       fit: StackFit.expand,
       children: [
         // Zemin saydam (tema arka planı görünür); görsel yalnızca üst sağda (tam ekran katman yok).
-        if (bg.isNotEmpty)
+        // Boş adreste de durur: eski görsel yumuşakça silinsin.
           Positioned(
             top: 0,
             right: 0,
@@ -941,16 +941,10 @@ class _HeroLayerState extends State<_HeroLayer> {
               shaderCallback: (r) => const LinearGradient(
                 colors: [Color(0x00000000), Color(0xFF000000)],
               ).createShader(r),
-              child: Image(
-                  image: ResizeImage(
-                      DiskImage(bg.replaceFirstMapped(
-                          RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
-                          (m) => '${m[1]}w780/')),
-                      width: 640),
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.low,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const SizedBox()),
+              child: _SoftImage(
+                  url: bg.replaceFirstMapped(
+                      RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
+                      (m) => '${m[1]}w780/')),
             ),
           ),
         Align(
@@ -1045,6 +1039,88 @@ class _HeroLayerState extends State<_HeroLayer> {
       ],
     );
   }
+}
+
+// Yeni görsel yüklenene kadar eskisi kalır, sonra yumuşak geçişle değişir.
+class _SoftImage extends StatefulWidget {
+  final String url;
+  const _SoftImage({required this.url});
+  @override
+  State<_SoftImage> createState() => _SoftImageState();
+}
+
+class _SoftImageState extends State<_SoftImage> {
+  String _shown = '';
+  ImageProvider? _img;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_SoftImage old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _load();
+  }
+
+  void _stop() {
+    final l = _listener;
+    if (l != null) _stream?.removeListener(l);
+    _listener = null;
+  }
+
+  void _load() {
+    _stop();
+    final url = widget.url;
+    if (url.isEmpty) {
+      _shown = '';
+      _img = null;
+      return;
+    }
+    final img = ResizeImage(DiskImage(url), width: 640);
+    final stream = img.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((_, sync) {
+      _shown = url;
+      _img = img;
+      if (!sync && mounted) setState(() {});
+    }, onError: (_, __) {
+      _shown = '';
+      _img = null;
+      if (mounted) setState(() {});
+    });
+    _stream = stream;
+    _listener = listener;
+    stream.addListener(listener);
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 700),
+        switchInCurve: Curves.easeInOut,
+        switchOutCurve: Curves.easeInOut,
+        layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.expand,
+            children: [...previous, if (current != null) current]),
+        child: _img == null
+            ? const SizedBox.shrink()
+            : Image(
+                key: ValueKey(_shown),
+                image: _img!,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.low,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox()),
+      );
 }
 
 // Çocuğu yeniden kurmadan / boyamadan yatay kaydırır.
