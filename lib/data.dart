@@ -983,10 +983,32 @@ class AppState extends ChangeNotifier {
 
   List<CatInfo> categories(Kind k) => _memo('cats_${k.name}', () {
         final m = _groups(k);
-        final names =
-            sortStrings(m.keys.toList(), s('cat_sort_${k.name}', 'default'));
+        final mode = s('cat_sort_${k.name}', 'default');
+        final names = mode == 'default'
+            ? _providerOrder(k, m.keys)
+            : sortStrings(m.keys.toList(), mode);
         return [for (final n in names) CatInfo(n, m[n]!.length)];
       });
+
+  // Sağlayıcının kategori sırası, hesap ve tür başına saklanır; önbellekten
+  // açılışta da aynı sıra kullanılır.
+  Future<void> saveCatOrder(
+      String accountId, Kind k, Iterable<String> names) async {
+    if (names.isEmpty) return; // istek boş döndüyse eski sıra korunur
+    await setS('catord_${accountId}_${k.name}', jsonEncode(names.toList()));
+  }
+
+  // Sırası bilinmeyen kategoriler (ör. M3U) listedeki sırayla sona eklenir.
+  List<String> _providerOrder(Kind k, Iterable<String> present) {
+    final rest = present.toSet();
+    final raw = s('catord_${activeId}_${k.name}');
+    if (raw.isEmpty) return rest.toList();
+    return [
+      for (final n in (jsonDecode(raw) as List).cast<String>())
+        if (rest.remove(n)) n,
+      ...rest,
+    ];
+  }
 
   List<Channel> inGroup(Kind k, String? g) =>
       g == null ? itemsOf(k) : (_groups(k)[g] ?? <Channel>[]);

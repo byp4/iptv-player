@@ -514,6 +514,8 @@ class StalkerClient {
         }
       }
     } catch (_) {}
+    final id = app.activeId;
+    if (id != null) await app.saveCatOrder(id, Kind.live, genres.values);
     final out = <Channel>[];
     for (final e in data) {
       if (e is! Map) continue;

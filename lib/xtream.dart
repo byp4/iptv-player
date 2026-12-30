@@ -183,12 +183,14 @@ class XtreamApi {
         ? 'get_live_streams'
         : (k == Kind.movie ? 'get_vod_streams' : 'get_series');
     final cj = await json(catAction);
+    // Ekleme sırası korunur: sağlayıcının kategori sırası (TiviMate gibi).
     final cats = <String, String>{};
     if (cj is List) {
       for (final e in cj) {
         if (e is Map) cats['${e['category_id']}'] = '${e['category_name']}';
       }
     }
+    await app.saveCatOrder(a.id, k, cats.values);
     step(0.2);
     final bytes = await raw(listAction);
     step(0.65);
