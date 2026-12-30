@@ -1178,15 +1178,6 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // ----------------------------------------------------------------- menüler
 
-  String _label(String id, String? title, String? lang, String prefix) {
-    if (id == 'auto') return 'Otomatik';
-    if (id == 'no') return 'Kapalı';
-    final parts = <String>[];
-    if (title != null && title.isNotEmpty) parts.add(title);
-    if (lang != null && lang.isNotEmpty) parts.add(lang);
-    return parts.isEmpty ? '$prefix $id' : parts.join(' • ');
-  }
-
   Future<void> _subInner() async {
     Widget style(BuildContext ctx, IconData icon, String title, String key,
         Map<String, String> opts, String def) {
@@ -1209,7 +1200,8 @@ class _PlayerPageState extends State<PlayerPage> {
         children: [
           for (final x in tracks)
             ListTile(
-              title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
+              leading: _trackFlag(x.id, x.title, x.language),
+              title: Text(_trackName(x, tracks, 'Altyazı')),
               trailing: x.id == cur?.id
                   ? Icon(Icons.check, color: kAccent)
                   : null,
@@ -1289,7 +1281,8 @@ class _PlayerPageState extends State<PlayerPage> {
         children: [
           for (final x in tracks)
             ListTile(
-              title: Text(_label(x.id, x.title, x.language, 'Ses')),
+              leading: _trackFlag(x.id, x.title, x.language),
+              title: Text(_trackName(x, tracks, 'Ses')),
               trailing: x.id == cur?.id
                   ? Icon(Icons.check, color: kAccent)
                   : null,
@@ -2579,4 +2572,184 @@ class _GlassDialogState extends State<_GlassDialog> {
       ),
     );
   }
+}
+
+// ------------------------------------------------------------ PARÇA BAYRAKLARI
+
+// Dil kodu (ISO 639-1 / 639-2) veya parça adındaki dil sözcüğü -> ülke kodu.
+// Her satır: ülke kodu, ardından o bayrağı alan kodlar ve adlar.
+const _kFlagLangs = <String, String>{
+  'TR': 'tr tur turkish türkçe turkce',
+  'GB': 'en eng english ingilizce',
+  'DE': 'de deu ger german deutsch almanca',
+  'FR': 'fr fra fre french français francais fransızca',
+  'ES': 'es spa spanish español espanol ispanyolca',
+  'IT': 'it ita italian italiano italyanca',
+  'RU': 'ru rus russian русский rusça',
+  'SA': 'ar ara arabic العربية arapça',
+  'JP': 'ja jpn japanese japonca',
+  'KR': 'ko kor korean korece',
+  'CN': 'zh zho chi chinese mandarin çince',
+  'PT': 'pt por portuguese português portekizce',
+  'NL': 'nl nld dut dutch nederlands felemenkçe',
+  'IR': 'fa fas per persian farsi farsça',
+  'IN': 'hi hin hindi hintçe ta tam tamil te tel telugu',
+  'PL': 'pl pol polish polski lehçe',
+  'SE': 'sv swe swedish svenska isveççe',
+  'NO': 'no nor nb nob norwegian norsk norveççe',
+  'DK': 'da dan danish dansk danca',
+  'FI': 'fi fin finnish suomi fince',
+  'GR': 'el ell gre greek yunanca',
+  'BG': 'bg bul bulgarian bulgarca',
+  'RO': 'ro ron rum romanian română romence',
+  'HU': 'hu hun hungarian magyar macarca',
+  'CZ': 'cs ces cze czech çekçe',
+  'SK': 'sk slk slo slovak slovakça',
+  'SI': 'sl slv slovenian slovence',
+  'HR': 'hr hrv croatian hırvatça',
+  'RS': 'sr srp serbian sırpça',
+  'BA': 'bs bos bosnian boşnakça',
+  'AL': 'sq sqi alb albanian arnavutça',
+  'MK': 'mk mkd mac macedonian makedonca',
+  'UA': 'uk ukr ukrainian ukraynaca',
+  'IL': 'he heb iw hebrew ibranice',
+  'AZ': 'az aze azerbaijani azerice',
+  'GE': 'ka kat geo georgian gürcüce',
+  'AM': 'hy hye arm armenian ermenice',
+  'KZ': 'kk kaz kazakh kazakça',
+  'UZ': 'uz uzb uzbek özbekçe',
+  'PK': 'ur urd urdu urduca',
+  'TH': 'th tha thai tayca',
+  'VN': 'vi vie vietnamese vietnamca',
+  'ID': 'id ind indonesian endonezce',
+  'MY': 'ms msa may malay malayca',
+  'EE': 'et est estonian estonca',
+  'LV': 'lv lav latvian letonca',
+  'LT': 'lt lit lithuanian litvanca',
+  'IS': 'is isl ice icelandic izlandaca',
+};
+
+/// Parçanın dili (_kFlagLangs anahtarı); anlaşılamazsa null.
+String? _trackLang(String? title, String? lang) {
+  String? find(String word) {
+    for (final e in _kFlagLangs.entries) {
+      if (e.value.split(' ').contains(word)) return e.key;
+    }
+    return null;
+  }
+
+  final byCode =
+      find((lang ?? '').trim().toLowerCase().split(RegExp('[-_]')).first);
+  if (byCode != null) return byCode;
+  // Dil kodu yoksa parça adına bak; kısa kodlar ("it", "is") burada sayılmaz.
+  for (final w in (title ?? '')
+      .replaceAll('İ', 'i')
+      .toLowerCase()
+      .split(RegExp(r'[\s\-_.,;:()\[\]/|•]+'))) {
+    if (w.length > 3) {
+      final c = find(w);
+      if (c != null) return c;
+    }
+  }
+  return null;
+}
+
+/// Bayrağın ülke kodu: bölge belirtilmişse (pt-BR, en-US) o ülke.
+String? _trackCountry(String? title, String? lang) {
+  final code = (lang ?? '').trim().split(RegExp('[-_]'));
+  if (code.length > 1 && RegExp(r'^[a-zA-Z]{2}$').hasMatch(code.last)) {
+    return code.last.toUpperCase();
+  }
+  return _trackLang(title, lang);
+}
+
+// Menüde görünen dil adları: Türkçe|İngilizce arayüz.
+const _kLangNames = <String, String>{
+  'TR': 'Türkçe|Turkish', 'GB': 'İngilizce|English', 'DE': 'Almanca|German',
+  'FR': 'Fransızca|French', 'ES': 'İspanyolca|Spanish',
+  'IT': 'İtalyanca|Italian', 'RU': 'Rusça|Russian', 'SA': 'Arapça|Arabic',
+  'JP': 'Japonca|Japanese', 'KR': 'Korece|Korean', 'CN': 'Çince|Chinese',
+  'PT': 'Portekizce|Portuguese', 'NL': 'Felemenkçe|Dutch',
+  'IR': 'Farsça|Persian', 'IN': 'Hintçe|Indian', 'PL': 'Lehçe|Polish',
+  'SE': 'İsveççe|Swedish', 'NO': 'Norveççe|Norwegian', 'DK': 'Danca|Danish',
+  'FI': 'Fince|Finnish', 'GR': 'Yunanca|Greek', 'BG': 'Bulgarca|Bulgarian',
+  'RO': 'Romence|Romanian', 'HU': 'Macarca|Hungarian', 'CZ': 'Çekçe|Czech',
+  'SK': 'Slovakça|Slovak', 'SI': 'Slovence|Slovenian',
+  'HR': 'Hırvatça|Croatian', 'RS': 'Sırpça|Serbian', 'BA': 'Boşnakça|Bosnian',
+  'AL': 'Arnavutça|Albanian', 'MK': 'Makedonca|Macedonian',
+  'UA': 'Ukraynaca|Ukrainian', 'IL': 'İbranice|Hebrew',
+  'AZ': 'Azerice|Azerbaijani', 'GE': 'Gürcüce|Georgian',
+  'AM': 'Ermenice|Armenian', 'KZ': 'Kazakça|Kazakh', 'UZ': 'Özbekçe|Uzbek',
+  'PK': 'Urduca|Urdu', 'TH': 'Tayca|Thai', 'VN': 'Vietnamca|Vietnamese',
+  'ID': 'Endonezce|Indonesian', 'MY': 'Malayca|Malay',
+  'EE': 'Estonca|Estonian', 'LV': 'Letonca|Latvian',
+  'LT': 'Litvanca|Lithuanian', 'IS': 'İzlandaca|Icelandic',
+};
+
+// Hintçe ile aynı bayrağı paylaşan diller kendi adıyla yazılır.
+const _kIndianNames = <String, String>{
+  'ta': 'Tamilce|Tamil', 'tam': 'Tamilce|Tamil',
+  'te': 'Teluguca|Telugu', 'tel': 'Teluguca|Telugu',
+};
+
+/// Menü satırı. Dosyadaki parça adı HİÇ gösterilmez (site adı / reklam
+/// içerebilir); yalnızca dil, kanal, kbps ve altyazı türü yazılır.
+String _trackText(ETrack t, String prefix, int no) {
+  if (t.id == 'auto') return 'Otomatik';
+  if (t.id == 'no') return 'Kapalı';
+  final title = t.title ?? '';
+  final low = title.toLowerCase();
+  final key = _trackLang(t.title, t.language);
+  final code = (t.language ?? '').toLowerCase();
+  final names = _kIndianNames[code] ?? _kLangNames[key];
+  final parts = <String>[
+    names == null ? '$prefix $no' : names.split('|')[isEn ? 1 : 0]
+  ];
+  if (prefix == 'Ses') {
+    final ch = RegExp(r'\b([1-8])\s?ch\b').firstMatch(low)?.group(1);
+    final layout = RegExp(r'(?<![\d.])[257]\.[01](?![\d.])').firstMatch(low);
+    if (ch != null) {
+      parts.add(const {'1': 'Mono', '2': '2.0', '6': '5.1', '8': '7.1'}[ch] ??
+          '${ch}ch');
+    } else if (layout != null) {
+      parts.add(layout.group(0)!);
+    }
+    final rate = RegExp(r'(\d{2,5})\s?kb(?:ps|/s)').firstMatch(low)?.group(1);
+    if (rate != null) parts.add('$rate kbps');
+  } else {
+    if (low.contains('forced') || low.contains('zorunlu')) {
+      parts.add(isEn ? 'Forced' : 'Zorunlu');
+    }
+    if (RegExp(r'\bsdh\b').hasMatch(low)) parts.add('SDH');
+  }
+  return parts.join(' • ');
+}
+
+/// Aynı görünen satırlar (ör. iki Türkçe altyazı) numarayla ayrılır.
+String _trackName(ETrack t, List<ETrack> all, String prefix) {
+  final real = all.where((x) => x.id != 'no' && x.id != 'auto').toList();
+  final no = real.indexWhere((x) => x.id == t.id) + 1;
+  final text = _trackText(t, prefix, no);
+  final same = [
+    for (int i = 0; i < real.length; i++)
+      if (_trackText(real[i], prefix, i + 1) == text) real[i].id
+  ];
+  return same.length > 1 ? '$text (${same.indexOf(t.id) + 1})' : text;
+}
+
+/// Ses / altyazı satırının solundaki bayrak.
+Widget _trackFlag(String id, String? title, String? lang) {
+  final c = id == 'no' || id == 'auto' ? null : _trackCountry(title, lang);
+  return SizedBox(
+    width: 32,
+    child: Center(
+      child: c == null
+          ? Icon(id == 'no' ? Icons.block : Icons.language,
+              size: 24, color: Colors.white70)
+          // Ülke kodundaki iki harf, bayrak emojisine çevrilir.
+          : Text(
+              String.fromCharCodes(c.codeUnits.map((u) => 0x1F1E6 + u - 65)),
+              style: const TextStyle(fontSize: 24, height: 1.2)),
+    ),
+  );
 }
