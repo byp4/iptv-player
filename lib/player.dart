@@ -990,8 +990,8 @@ class _PlayerPageState extends State<PlayerPage> {
         _Act(Icons.skip_next, 'Sonraki', () => _step(1))
       else
         _Act(Icons.forward_5_rounded, '5 sn ileri', () => _seekBy(5)),
-      if (!_live) _Act(Icons.volume_up_rounded, 'Ses', () => _modal(_audioInner)),
-      if (!_live) _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
+      _Act(Icons.volume_up_rounded, 'Ses', () => _modal(_audioInner)),
+      _Act(Icons.subtitles, 'Altyazı', () => _modal(_subInner)),
       if (_live)
         _Act(Icons.event_note, 'EPG', () => _modal(() => showEpgSheet(context, ch))),
       _Act(Icons.aspect_ratio, 'Ekran', () => _modal(_aspectInner)),
@@ -1188,6 +1188,18 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _subInner() async {
+    Widget style(BuildContext ctx, IconData icon, String title, String key,
+        Map<String, String> opts, String def) {
+      return ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(opts[app.s(key, def)] ?? ''),
+        onTap: () => Navigator.pop(
+            ctx,
+            () => chooseOption(context, title, key, opts, def, glass: true)),
+      );
+    }
+
     final tracks = eng.subtitleTracks;
     final cur = eng.subSel;
     final t = await showDialog<Object>(
@@ -1195,13 +1207,6 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (ctx) => _GlassDialog(
         title: const Text('Altyazı'),
         children: [
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: const Text('Altyazı ayarları'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.pop(ctx, 'style'),
-          ),
-          const Divider(color: Color(0x33FFFFFF)),
           for (final x in tracks)
             ListTile(
               title: Text(_label(x.id, x.title, x.language, 'Altyazı')),
@@ -1216,43 +1221,22 @@ class _PlayerPageState extends State<PlayerPage> {
               child: Text('Bu yayında altyazı parçası bulunamadı.',
                   style: TextStyle(color: Colors.white54)),
             ),
+          const Divider(color: Color(0x33FFFFFF)),
+          style(ctx, Icons.text_fields, 'Altyazı boyutu', 'sub_size',
+              kSubSizeOpts, 'medium'),
+          style(ctx, Icons.palette, 'Altyazı rengi', 'sub_color',
+              kSubColorOpts, 'white'),
+          style(ctx, Icons.format_bold, 'Altyazı stili', 'sub_style',
+              kSubStyleOpts, 'box'),
+          style(ctx, Icons.vertical_align_bottom, 'Altyazı konumu', 'sub_pos',
+              kSubPosOpts, 'low'),
+          style(ctx, Icons.blur_on, 'Stilize kontur', 'sub_outline', kOnOff,
+              'on'),
         ],
       ),
     );
     if (t is ETrack) await eng.setSubtitle(t);
-    if (t == 'style') await _subStyleInner();
-  }
-
-  // Altyazı görünüm ayarları. Seçimden sonra liste yeniden açılır; Geri ile çıkılır.
-  Future<void> _subStyleInner() async {
-    const items = [
-      (Icons.text_fields, 'Altyazı boyutu', 'sub_size', kSubSizeOpts, 'medium'),
-      (Icons.palette, 'Altyazı rengi', 'sub_color', kSubColorOpts, 'white'),
-      (Icons.format_bold, 'Altyazı stili', 'sub_style', kSubStyleOpts, 'box'),
-      (Icons.vertical_align_bottom, 'Altyazı konumu', 'sub_pos', kSubPosOpts, 'low'),
-      (Icons.blur_on, 'Stilize kontur', 'sub_outline', kOnOff, 'on'),
-    ];
-    while (mounted) {
-      final i = await showDialog<int>(
-        context: context,
-        builder: (ctx) => _GlassDialog(
-          title: const Text('Altyazı ayarları'),
-          children: [
-            for (var n = 0; n < items.length; n++)
-              ListTile(
-                autofocus: n == 0,
-                leading: Icon(items[n].$1),
-                title: Text(items[n].$2),
-                subtitle: Text(items[n].$4[app.s(items[n].$3, items[n].$5)] ?? ''),
-                onTap: () => Navigator.pop(ctx, n),
-              ),
-          ],
-        ),
-      );
-      if (i == null || !mounted) return;
-      final it = items[i];
-      await chooseOption(context, it.$2, it.$3, it.$4, it.$5, glass: true);
-    }
+    if (t is Future<void> Function()) await t();
   }
 
   int _delayOf(Channel c) =>
@@ -1450,13 +1434,6 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _settings() => _modal(() async {
         final items = <_PItem>[
-          _PItem(Icons.aspect_ratio, 'Ekran modu', kAspectOpts[aspectOf(_cur)],
-              _aspectInner),
-          // Film/dizide Altyazı ve Ses zaten alt çubukta var; canlıda burada kalır.
-          if (_live) ...[
-            _PItem(Icons.subtitles, 'Altyazı seç', null, _subInner),
-          ],
-          _PItem(Icons.audiotrack, 'Ses / dublaj seç', null, _audioInner),
           if (!_live)
             _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
@@ -1465,36 +1442,6 @@ class _PlayerPageState extends State<PlayerPage> {
                 _liveBufInner),
           _PItem(Icons.speed, 'Oynatma bilgisi', _stats ? 'Açık' : 'Kapalı',
               _toggleStats),
-          _PItem(
-              Icons.text_fields,
-              'Altyazı boyutu',
-              kSubSizeOpts[app.s('sub_size', 'medium')],
-              () => chooseOption(context, 'Altyazı boyutu', 'sub_size',
-                  kSubSizeOpts, 'medium', glass: true)),
-          _PItem(
-              Icons.palette,
-              'Altyazı rengi',
-              kSubColorOpts[app.s('sub_color', 'white')],
-              () => chooseOption(context, 'Altyazı rengi', 'sub_color',
-                  kSubColorOpts, 'white', glass: true)),
-          _PItem(
-              Icons.format_bold,
-              'Altyazı stili',
-              kSubStyleOpts[app.s('sub_style', 'box')],
-              () => chooseOption(context, 'Altyazı stili', 'sub_style',
-                  kSubStyleOpts, 'box', glass: true)),
-          _PItem(
-              Icons.vertical_align_bottom,
-              'Altyazı konumu',
-              kSubPosOpts[app.s('sub_pos', 'low')],
-              () => chooseOption(context, 'Altyazı konumu', 'sub_pos',
-                  kSubPosOpts, 'low', glass: true)),
-          _PItem(
-              Icons.blur_on,
-              'Stilize kontur',
-              kOnOff[app.s('sub_outline', 'on')],
-              () => chooseOption(context, 'Stilize kontur', 'sub_outline',
-                  kOnOff, 'on', glass: true)),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           if (_live)
             _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,
