@@ -382,6 +382,15 @@ class _SettingsViewState extends State<SettingsView> {
           _row(Icons.family_restroom, 'Ebeveyn kontrolü',
               sub: app.pin.isEmpty ? 'Kapalı' : 'PIN ile korunuyor',
               onTap: () => _push(context, const ParentalPage())),
+          for (final e in [
+            [Kind.live, 'Geçmiş kanalları temizle'],
+            [Kind.movie, 'Geçmiş filmleri temizle'],
+            [Kind.series, 'Geçmiş dizileri temizle'],
+          ])
+            _row(Icons.history, e[1] as String,
+                onTap: () => _confirm(context, e[1] as String,
+                    'Bu işlem geri alınamaz.',
+                    () => app.clearRecent(e[0] as Kind))),
         ];
       case 2:
         return [
@@ -472,15 +481,6 @@ class _SettingsViewState extends State<SettingsView> {
           ])
             _choice(context, Icons.sort_by_alpha, e[1], 'Sıralama düzeni', e[0],
                 kSortOpts, 'default'),
-          for (final e in [
-            [Kind.live, 'Geçmiş kanalları temizle'],
-            [Kind.movie, 'Geçmiş filmleri temizle'],
-            [Kind.series, 'Geçmiş dizileri temizle'],
-          ])
-            _row(Icons.history, e[1] as String,
-                onTap: () => _confirm(context, e[1] as String,
-                    'Bu işlem geri alınamaz.',
-                    () => app.clearRecent(e[0] as Kind))),
         ];
       case 3:
         return [

@@ -294,7 +294,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 
   // ---- Cam tasarım (düz dolgu + ince kenarlık; blur/gölge/ışıma yok) ----
-  static const _kAcc = Color(0xFF9DB7DE);
+  // Renkler seçili temadan gelir (Klasik / Siyah / Neon).
+  Color get _kAcc => kAccent;
+  Gradient get _kPanel => isNeon
+      ? kNeonGlass
+      : LinearGradient(colors: [kSheet, kSheet]);
   static const _kTxt = Color(0xFFE3E8F1);
   static const _kSub = Color(0xFFB4BFD0);
 
@@ -322,8 +326,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       onTap: onTap,
       radius: 24,
       autofocus: autofocus,
-      fill: primary ? const Color(0xFF3B5B8F) : const Color(0xFF2A364B),
-      border: primary ? const Color(0x66FFFFFF) : const Color(0x4DFFFFFF),
+      fill: primary ? kSoft : kSheet,
+      border: primary ? kAccent : kAccent.withOpacity(0.4),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -355,18 +359,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               width: 62,
               height: 62,
               padding: const EdgeInsets.all(2.5),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF56C8F5), Color(0xFF8A6BFF)],
-                ),
+                color: kAccent,
               ),
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF1B2640),
+                  color: kSoft,
                 ),
                 child: const Icon(Icons.save_alt_rounded,
                     color: Colors.white, size: 30),
@@ -396,16 +396,13 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                             horizontal: 11, vertical: 4),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(20),
-                          gradient: LinearGradient(
-                              colors: isBlack
-                                  ? const [Colors.white, Colors.white]
-                                  : const [Color(0xFFE05CC8), Color(0xFF6C7BFF)]),
+                          color: kAccent,
                         ),
                         child: Text('YENİ',
                             style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: isBlack ? Colors.black : Colors.white)),
+                                color: kOnAccent)),
                       ),
                       _chip('Sürüm ${widget.name}', const Color(0x26FFFFFF),
                           _kTxt,
@@ -420,10 +417,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (notes.isNotEmpty) ...[
           const SizedBox(height: 22),
           Row(
-            children: const [
+            children: [
               Icon(Icons.auto_awesome, size: 17, color: _kAcc),
-              SizedBox(width: 8),
-              Text('Yenilikler',
+              const SizedBox(width: 8),
+              const Text('Yenilikler',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -456,12 +453,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget _bar(double? v) {
     const r = BorderRadius.all(Radius.circular(6));
     if (v == null) {
-      return const ClipRRect(
+      return ClipRRect(
         borderRadius: r,
         child: LinearProgressIndicator(
             minHeight: 12,
-            backgroundColor: Color(0x33FFFFFF),
-            color: Color(0xFF3DD6E8)),
+            backgroundColor: const Color(0x33FFFFFF),
+            color: kAccent),
       );
     }
     return Container(
@@ -472,11 +469,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         child: FractionallySizedBox(
           widthFactor: v.clamp(0.0, 1.0),
           heightFactor: 1.0,
-          child: const DecoratedBox(
+          child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: r,
-              gradient: LinearGradient(
-                  colors: [Color(0xFF4F7CFF), Color(0xFF3DD6E8), Color(0xFF7CF5C8)]),
+              color: kAccent,
             ),
           ),
         ),
@@ -690,13 +686,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           constraints: const BoxConstraints(maxWidth: 820),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF222B45), Color(0xFF1A2038), Color(0xFF2A2350)],
-              ),
+              gradient: _kPanel,
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: const Color(0x40FFFFFF), width: 1.2),
+              border: Border.all(color: kAccent.withOpacity(0.45), width: 1.2),
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(26, 24, 26, 18),
