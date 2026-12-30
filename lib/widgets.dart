@@ -40,7 +40,7 @@ class _FocusCardState extends State<FocusCard> {
       duration: const Duration(milliseconds: 150),
       decoration: BoxDecoration(
         color: isBlack
-            ? (_f ? const Color(0xFF170D2E) : kBlackCard)
+            ? (_f ? const Color(0xFF1C1C1C) : kBlackCard)
             : isNeon
             ? (_f ? const Color(0xFF1B2170) : const Color(0xFF10143F))
             : (_f ? const Color(0xFF24242D) : const Color(0xFF14141A)),

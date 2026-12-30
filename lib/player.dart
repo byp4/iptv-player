@@ -1971,7 +1971,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       _glass(
                         r: 48 * u,
                         tint: isBlack ? const Color(0xB3000000) : const Color(0x33394458),
-                        border: isBlack ? const Color(0x667B2CFF) : const Color(0x1FFFFFFF),
+                        border: isBlack ? const Color(0x66FFFFFF) : const Color(0x1FFFFFFF),
                         child: SizedBox(
                           // Canlıda ilerleme çubuğu olmadığı için genişlik zorlanır;
                           // yoksa panel daralıp düğmeler üst üste biner.

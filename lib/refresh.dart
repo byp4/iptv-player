@@ -6,7 +6,8 @@ class LoadingView extends StatelessWidget {
   const LoadingView({super.key});
 
   static const Color _teal = Color(0xFF2DD4C8);
-  static const Color _purple = Color(0xFFA855F7);
+  static Color get _purple =>
+      isBlack ? Colors.white : const Color(0xFFA855F7);
   static const Color _sky = Color(0xFF60A5FA);
 
   static Color _colorOf(Kind k) => k == Kind.live
@@ -52,9 +53,11 @@ class LoadingView extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                gradient: const LinearGradient(colors: [_teal, _purple]),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x66A855F7), blurRadius: 14),
+                gradient: LinearGradient(colors: [isBlack ? Colors.white54 : _teal, _purple]),
+                boxShadow: [
+                  BoxShadow(
+                      color: Color(isBlack ? 0x66FFFFFF : 0x66A855F7),
+                      blurRadius: 14),
                 ],
               ),
             ),
@@ -318,7 +321,10 @@ class LoadingView extends StatelessWidget {
                       gradient: RadialGradient(
                         center: Alignment(0.9, -1.1),
                         radius: 1.0,
-                        colors: [Color(0x40A855F7), Color(0x00A855F7)],
+                        colors: [
+                          Color(isBlack ? 0x22FFFFFF : 0x40A855F7),
+                          const Color(0x00FFFFFF)
+                        ],
                       ),
                     ),
                   ),

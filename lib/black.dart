@@ -1,15 +1,15 @@
 part of 'main.dart';
 
-// SİYAH TEMA: saf siyah zemin, mor ışımalı kenarlar.
+// SİYAH TEMA: saf siyah zemin, beyaz ışımalı kenarlar.
 bool get isBlack => curTheme.id == 'black';
 
 const kBlackCard = Color(0xFF08080B);
 const kBlackLine = Color(0x26FFFFFF);
-const kBlackGlow = Color(0xFF8B45FF);
+const kBlackGlow = Color(0xFFFFFFFF);
 const kBlackGrad = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF8A14E0), Color(0xFF3A10B8)],
+  colors: [Color(0xFFFFFFFF), Color(0xFFD6D6D6)],
 );
 
 Future<void> showThemePicker(BuildContext context) async {
@@ -105,7 +105,9 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
                     color: first && i == 0 ? kBlackGlow : kBlackLine),
               ),
               child: Text(list[i],
-                  style: const TextStyle(fontSize: 16, color: Colors.white)),
+                  style: TextStyle(
+                      fontSize: 16,
+                      color: first && i == 0 ? Colors.black : Colors.white)),
             ),
         ],
       );
@@ -270,16 +272,16 @@ class _EdgeGlowPainter extends CustomPainter {
             colors: [Color(0x40FFFFFF), Color(0x14FFFFFF)],
           ).createShader(rect));
     if (!on) return;
-    // köşeden içeri yayılan çok soluk mor yansıma
+    // köşeden içeri yayılan çok soluk beyaz yansıma
     c.drawRRect(
         rr,
         Paint()
-          ..shader = light(Alignment.bottomLeft, .75, const Color(0x2E7B2CFF))
+          ..shader = light(Alignment.bottomLeft, .75, const Color(0x1FFFFFFF))
               .createShader(rect));
     final rim = const RadialGradient(
       center: Alignment.bottomLeft,
       radius: 1.1,
-      colors: [Color(0xFFC79BFF), Color(0xD99A55FF), Color(0x007B2CFF)],
+      colors: [Color(0xFFFFFFFF), Color(0xD9CCCCCC), Color(0x00FFFFFF)],
       stops: [0, .5, 1],
     ).createShader(rect);
     c.drawRRect(
@@ -292,7 +294,7 @@ class _EdgeGlowPainter extends CustomPainter {
     c.drawRRect(
         rr,
         line(1.4)
-          ..shader = light(Alignment.topLeft, .7, const Color(0xCCE6DCFF))
+          ..shader = light(Alignment.topLeft, .7, const Color(0xCCFFFFFF))
               .createShader(rect));
   }
 

@@ -20,7 +20,7 @@ class AppTheme {
 
 const kThemes = <AppTheme>[
   AppTheme('neon', 'Neon', Color(0xFF8E7CFF), 245, 0.55),
-  AppTheme('black', 'Siyah', Color(0xFF7B2CFF), 265, 0.45),
+  AppTheme('black', 'Siyah', Color(0xFFFFFFFF), 0, 0),
   AppTheme('glass', 'Klasik', Color(0xFF9DB7DE), 215, 0.30),
 ];
 

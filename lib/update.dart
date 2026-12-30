@@ -396,14 +396,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                             horizontal: 11, vertical: 4),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(20),
-                          gradient: const LinearGradient(
-                              colors: [Color(0xFFE05CC8), Color(0xFF6C7BFF)]),
+                          gradient: LinearGradient(
+                              colors: isBlack
+                                  ? const [Colors.white, Colors.white]
+                                  : const [Color(0xFFE05CC8), Color(0xFF6C7BFF)]),
                         ),
-                        child: const Text('YENİ',
+                        child: Text('YENİ',
                             style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white)),
+                                color: isBlack ? Colors.black : Colors.white)),
                       ),
                       _chip('Sürüm ${widget.name}', const Color(0x26FFFFFF),
                           _kTxt,

@@ -568,10 +568,12 @@ class _SettingsViewState extends State<SettingsView> {
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0x668E5BFF), Color(0x66FF5BC8), Color(0x663FC8FF)],
+                      colors: isBlack
+                          ? const [Color(0x33FFFFFF), Color(0x11FFFFFF)]
+                          : const [Color(0x668E5BFF), Color(0x66FF5BC8), Color(0x663FC8FF)],
                     ),
                     border: Border.all(color: const Color(0x55FFFFFF)),
                   ),

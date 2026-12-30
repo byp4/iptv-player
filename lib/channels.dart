@@ -1,47 +1,5 @@
 part of 'main.dart';
 
-class ChannelsPage extends StatelessWidget {
-  final String title;
-  final String special; // 'fav' veya 'recent'
-  const ChannelsPage({super.key, required this.title, this.special = 'fav'});
-
-  @override
-  Widget build(BuildContext context) {
-    return Bg(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: transparentBar(title),
-        body: ListenableBuilder(
-          listenable: app,
-          builder: (context, _) {
-            List<Channel> l;
-            if (special == 'fav') {
-              l = app.channels.where((c) => app.isFav(c.url)).toList();
-            } else {
-              final idx = {
-                for (int i = 0; i < app.recent.length; i++) app.recent[i]: i
-              };
-              l = app.channels.where((c) => idx.containsKey(c.url)).toList();
-              l.sort((a, b) => idx[a.url]!.compareTo(idx[b.url]!));
-            }
-            if (l.isEmpty) {
-              return Center(
-                child: Text(
-                  special == 'fav' ? 'Henüz favori yok' : 'Henüz izlenen yok',
-                  style: const TextStyle(color: Colors.white54),
-                ),
-              );
-            }
-            return ListView.builder(
-              itemCount: l.length,
-              itemBuilder: (context, i) => itemTile(context, l, i),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});

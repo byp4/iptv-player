@@ -116,25 +116,6 @@ Widget appLogo(double size) {
   );
 }
 
-class ProBadge extends StatelessWidget {
-  const ProBadge({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF22A559),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Text('PREMIUM',
-          style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-              letterSpacing: 1.5)),
-    );
-  }
-}
 
 // TMDB afişleri çoğu panelde "original" boyutta gelir (1-3 MB). Izgara için w342 yeter.
 final RegExp _tmdbBig =
@@ -493,14 +474,17 @@ class GlassTvIcon extends StatelessWidget {
 }
 
 class _GlassTvPainter extends CustomPainter {
-  static const _cyan = Color(0xFF4FC3FF);
-  static const _blue = Color(0xFF1668E8);
-  static const _violet = Color(0xFF7A2BF0);
+  static Color get _cyan =>
+      isBlack ? Colors.white : const Color(0xFF4FC3FF);
+  static Color get _blue =>
+      isBlack ? const Color(0xFFBDBDBD) : const Color(0xFF1668E8);
+  static Color get _violet =>
+      isBlack ? Colors.white : const Color(0xFF7A2BF0);
 
   @override
   void paint(Canvas canvas, Size s) {
     final w = s.width, h = s.height;
-    final edge = const LinearGradient(colors: [_cyan, _blue, _violet])
+    final edge = LinearGradient(colors: [_cyan, _blue, _violet])
         .createShader(Rect.fromLTWH(w * 0.26, 0, w * 0.50, h));
 
     // Eğik yörünge halkası (TV'nin arkasında).
@@ -511,8 +495,10 @@ class _GlassTvPainter extends CustomPainter {
         Rect.fromCenter(center: Offset.zero, width: w * 0.98, height: h * 0.52);
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..shader = const LinearGradient(
-              colors: [Color(0x662F7BFF), Color(0x222F7BFF), Color(0xCC8A2BFF)])
+      ..shader = LinearGradient(
+              colors: isBlack
+                  ? const [Color(0x66FFFFFF), Color(0x22FFFFFF), Color(0xCCFFFFFF)]
+                  : const [Color(0x662F7BFF), Color(0x222F7BFF), Color(0xCC8A2BFF)])
           .createShader(orbit);
     canvas.drawOval(
         orbit,

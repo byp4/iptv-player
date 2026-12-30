@@ -234,8 +234,9 @@ class _GlassPillState extends State<GlassPill> {
     final premium = isBlack && widget.fill == const Color(0xFF22A559);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: plain ? kBlackCard : widget.fill,
-        gradient: premium ? kBlackGrad : null,
+        color: plain
+            ? kBlackCard
+            : premium ? const Color(0xFF1C1C1C) : widget.fill,
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
             color: _f
