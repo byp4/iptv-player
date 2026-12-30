@@ -196,7 +196,7 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
     final movie = widget.id == 'movie';
     final double w = live ? 559 : 853;
     final double h = live ? 632 : (movie ? 308 : 286);
-    return LayoutBuilder(builder: (context, box) {
+    final card = LayoutBuilder(builder: (context, box) {
       final radius = box.maxWidth * 46 / w;
       final r = BorderRadius.circular(radius);
       return Stack(
@@ -213,13 +213,30 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
                 autofocus: widget.autofocus,
                 onFocusChange: (v) => setState(() => _f = v),
                 onTap: widget.onTap,
-                child: Center(child: FittedBox(child: _body())),
+                child: Padding(
+                  // Canlı TV içeriği çerçevenin içinde kalsın.
+                  padding: EdgeInsets.all(live ? box.maxWidth * .03 : 0),
+                  child: Center(child: FittedBox(child: _body())),
+                ),
               ),
             ),
           ),
           // Canlı TV'nin ışıması görselde zaten var; odak dışında sade çizgi kalır.
-          if (live && _f)
-            _Rim('live', w, h)
+          if (live)
+            // Hazır çerçeve: 591x664 görsel, çizgisi kenardan 5 piksel içeride.
+            Positioned(
+              left: -box.maxWidth * 5 / 581,
+              right: -box.maxWidth * 5 / 581,
+              top: -box.maxHeight * 5 / 655,
+              bottom: -box.maxHeight * 5 / 655,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: _f ? 1 : .45,
+                  child: Image.asset('assets/Gen/black_live_rim.webp',
+                      fit: BoxFit.fill, gaplessPlayback: true),
+                ),
+              ),
+            )
           else if (!live && !_f)
             _Rim(widget.id, w, h)
           else
@@ -229,6 +246,15 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
         ],
       );
     });
+    if (!live) return card;
+    // Çerçevenin en boy oranı korunur; kutu alanın %94'ü kadar.
+    return Center(
+      child: FractionallySizedBox(
+        widthFactor: .94,
+        heightFactor: .94,
+        child: Center(child: AspectRatio(aspectRatio: 581 / 655, child: card)),
+      ),
+    );
   }
 }
 
