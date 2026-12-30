@@ -434,31 +434,7 @@ class Media3Engine implements PEngine {
             child: IgnorePointer(
               child: ValueListenableBuilder<String>(
                 valueListenable: _cue,
-                builder: (context, t, _) {
-                  if (t.isEmpty) return const SizedBox.shrink();
-                  return Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: const Color(0x99000000),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          child: fm.Text(t,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  height: 1.25)),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                builder: (context, t, _) => SubtitleText(t),
               ),
             ),
           ),

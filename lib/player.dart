@@ -1437,6 +1437,24 @@ class _PlayerPageState extends State<PlayerPage> {
               kSubColorOpts[app.s('sub_color', 'white')],
               () => chooseOption(context, 'Altyazı rengi', 'sub_color',
                   kSubColorOpts, 'white', glass: true)),
+          _PItem(
+              Icons.format_bold,
+              'Altyazı stili',
+              kSubStyleOpts[app.s('sub_style', 'box')],
+              () => chooseOption(context, 'Altyazı stili', 'sub_style',
+                  kSubStyleOpts, 'box', glass: true)),
+          _PItem(
+              Icons.vertical_align_bottom,
+              'Altyazı konumu',
+              kSubPosOpts[app.s('sub_pos', 'low')],
+              () => chooseOption(context, 'Altyazı konumu', 'sub_pos',
+                  kSubPosOpts, 'low', glass: true)),
+          _PItem(
+              Icons.blur_on,
+              'Stilize kontur',
+              kOnOff[app.s('sub_outline', 'on')],
+              () => chooseOption(context, 'Stilize kontur', 'sub_outline',
+                  kOnOff, 'on', glass: true)),
           _PItem(Icons.open_in_new, 'Harici oynatıcıda aç', null, _externalInner),
           if (_live)
             _PItem(Icons.link, 'EPG kaynağı (XMLTV)', null,

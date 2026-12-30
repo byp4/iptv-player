@@ -671,7 +671,7 @@ class MpvEngine implements PEngine {
     // media_kit'in Video bileşeni aspectRatio null'a dönünce eski oranı koruyordu
     // ("Normal" seçilince bir önceki ölçek kalıyordu). Oran artık ona verilmiyor:
     // kutu boyutunu burada hesaplıyoruz. Ağaç yapısı her modda aynı kalır.
-    return LayoutBuilder(
+    final video = LayoutBuilder(
       builder: (context, c) {
         var w = c.maxWidth, h = c.maxHeight;
         if (ratio != null) {
@@ -692,11 +692,33 @@ class MpvEngine implements PEngine {
                 controller: _c,
                 fit: ratio != null ? BoxFit.fill : fit,
                 controls: mkv.NoVideoControls,
+                // Altyazıyı ayarlara uyan ortak katman çizer (aşağıda).
+                subtitleViewConfiguration:
+                    const mkv.SubtitleViewConfiguration(visible: false),
               ),
             ),
           ),
         );
       },
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        video,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: StreamBuilder<List<String>>(
+              key: ObjectKey(this),
+              stream: _p.stream.subtitle,
+              initialData: _p.state.subtitle,
+              builder: (context, s) => SubtitleText([
+                for (final l in s.data ?? const <String>[])
+                  if (l.trim().isNotEmpty) l.trim()
+              ].join('\n')),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

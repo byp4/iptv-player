@@ -1134,3 +1134,75 @@ class ParentalPage extends StatelessWidget {
     );
   }
 }
+
+// ---- Altyazı çizimi (iki oynatıcı motoru da bunu kullanır) ----------------------
+// Ayar değişince anında yenilenir. Yalnızca metin altyazıları biçimlendirilebilir.
+class SubtitleText extends StatelessWidget {
+  final String text;
+  const SubtitleText(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) {
+          if (text.isEmpty) return const SizedBox.shrink();
+          return LayoutBuilder(builder: (context, box) {
+            final size = const {
+                  'small': 16.0,
+                  'medium': 22.0,
+                  'large': 30.0,
+                  'xlarge': 40.0
+                }[app.s('sub_size', 'medium')] ??
+                22.0;
+            final color = const {
+                  'white': Colors.white,
+                  'yellow': Color(0xFFFFEB3B),
+                  'green': Color(0xFF69F0AE),
+                  'cyan': Color(0xFF18FFFF)
+                }[app.s('sub_color', 'white')] ??
+                Colors.white;
+            final style = app.s('sub_style', 'box');
+            final outline = app.s('sub_outline', 'on') == 'on';
+            // Küçük önizleme penceresinde yazı da küçülür.
+            final k = (box.maxHeight / 540).clamp(0.5, 2.0).toDouble();
+            final bottom =
+                app.s('sub_pos', 'low') == 'high' ? box.maxHeight * 0.20 : 28 * k;
+            return Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(24 * k, 0, 24 * k, bottom),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: style == 'box'
+                        ? const Color(0x99000000)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    child: Text(text,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: color,
+                            fontSize: size * k,
+                            height: 1.25,
+                            fontWeight: style == 'bold'
+                                ? FontWeight.w800
+                                : FontWeight.w500,
+                            shadows: outline
+                                ? const [
+                                    Shadow(offset: Offset(-1.5, -1.5)),
+                                    Shadow(offset: Offset(1.5, -1.5)),
+                                    Shadow(offset: Offset(-1.5, 1.5)),
+                                    Shadow(offset: Offset(1.5, 1.5)),
+                                  ]
+                                : null)),
+                  ),
+                ),
+              ),
+            );
+          });
+        },
+      );
+}
