@@ -1417,12 +1417,6 @@ class _PBoxState extends State<_PBox> {
             end: Alignment.bottomCenter),
         border: Border.all(
             color: _f ? Colors.white : widget.border, width: _f ? 3 : 1.6),
-        boxShadow: widget.glow || _f
-            ? [
-                BoxShadow(
-                    color: widget.border.withOpacity(0.45), blurRadius: 14)
-              ]
-            : null,
       ),
       child: Material(
         color: Colors.transparent,

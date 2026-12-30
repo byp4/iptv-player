@@ -142,6 +142,17 @@ Widget _heading(String t) => Padding(
       child: Text(t, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
     );
 
+// Detay ekranı renkleri temaya göre.
+Color get kDetailBase => isBlack
+    ? Colors.black
+    : isNeon ? kNeonSpace : const Color(0xFF050C22);
+Color get kDetailChip => isBlack
+    ? const Color(0xCC161616)
+    : isNeon ? const Color(0x80362A72) : const Color(0x80344A70);
+Color get kDetailSel => isBlack
+    ? const Color(0xFF6E6E6E)
+    : isNeon ? const Color(0xFF7C6CFF) : const Color(0xFF6F8FB8);
+
 // Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
 // üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
 // Büyük görsel inene kadar listede yüklenmiş afiş geçici arka plan olur.
@@ -158,7 +169,7 @@ class _DFullBg extends StatefulWidget {
 }
 
 class _DFullBgState extends State<_DFullBg> {
-  static const _base = Color(0xFF050C22);
+  static Color get _base => kDetailBase;
   String? _key; // işlenen (ya da işlenmekte olan) adres + boyut
   ImageStream? _stream;
   ImageStreamListener? _listener;
@@ -256,26 +267,26 @@ class _DFullBgState extends State<_DFullBg> {
         filterQuality: FilterQuality.medium);
     // Geçici afiş soluk çizilir (dikey görsel büyütülünce bulanık görünür).
     if (key == null) {
-      canvas.drawRect(rect, Paint()..color = const Color(0x99050C22));
+      canvas.drawRect(rect, Paint()..color = _base.withAlpha(0x99));
     }
     // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
     canvas.drawRect(
         rect,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: [Color(0xF2050C22), Color(0xB3050C22), Color(0x00050C22)],
+            colors: [_base.withAlpha(0xF2), _base.withAlpha(0xB3), _base.withAlpha(0x00)],
             stops: [0.0, 0.35, 0.7],
           ).createShader(rect));
     // Yukarıdan aşağı: alttaki içerikler (oyuncular, bölümler) okunsun.
     canvas.drawRect(
         rect,
         Paint()
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x00050C22), Color(0x00050C22), Color(0xCC050C22), _base],
+            colors: [_base.withAlpha(0x00), _base.withAlpha(0x00), _base.withAlpha(0xCC), _base],
             stops: [0.0, 0.45, 0.72, 1.0],
           ).createShader(rect));
     final picture = rec.endRecording();
@@ -313,7 +324,7 @@ class _DFullBgState extends State<_DFullBg> {
 
   @override
   Widget build(BuildContext context) =>
-      _baked ?? const ColoredBox(color: _base);
+      _baked ?? ColoredBox(color: _base);
 }
 
 // Detay ölçüleri 1526 px genişlikteki tasarıma göre.
@@ -356,7 +367,7 @@ class _DHero extends StatelessWidget {
             offset: Offset(-20 * u, 0),
             child: IconButton(
               style: IconButton.styleFrom(
-                  backgroundColor: const Color(0x66304468),
+                  backgroundColor: kDetailChip,
                   side: const BorderSide(color: Color(0x33FFFFFF)),
                   minimumSize: const Size(40, 40)),
               icon: const Icon(Icons.arrow_back),
@@ -553,7 +564,9 @@ class _DChipState extends State<_DChip> {
     final p = widget.primary;
     return Container(
       decoration: BoxDecoration(
-        color: p ? const Color(0xFFE4E8E0) : const Color(0x80344A70),
+        color: p
+            ? (isBlack ? Colors.white : const Color(0xFFE4E8E0))
+            : kDetailChip,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: _f
@@ -849,7 +862,7 @@ class _MovieDetailPageState extends State<MovieDetailPage> {
       rating = ratingCached(it).toStringAsFixed(1);
     }
     return Scaffold(
-        backgroundColor: const Color(0xFF050C22),
+        backgroundColor: kDetailBase,
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -977,7 +990,7 @@ class _DSeasonState extends State<_DSeason> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: BoxDecoration(
-        color: widget.selected ? const Color(0xFF6F8FB8) : const Color(0x80283A5C),
+        color: widget.selected ? kDetailSel : kDetailChip,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
             color: _f ? Colors.white : Colors.transparent, width: 2.5),
@@ -1368,7 +1381,7 @@ class _SeriesDetailPageState extends State<SeriesDetailPage> {
         : size.width * 0.46;
     final firstNum = list.isEmpty ? '1' : (_meta[list.first.url]?.num ?? '1');
     return Scaffold(
-        backgroundColor: const Color(0xFF050C22),
+        backgroundColor: kDetailBase,
         body: Stack(
           fit: StackFit.expand,
           children: [

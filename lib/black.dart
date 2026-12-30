@@ -98,8 +98,7 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
               padding:
                   const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
               decoration: BoxDecoration(
-                gradient: first && i == 0 ? kBlackGrad : null,
-                color: const Color(0x12FFFFFF),
+                color: first && i == 0 ? Colors.white : const Color(0x12FFFFFF),
                 borderRadius: BorderRadius.circular(30),
                 border: Border.all(
                     color: first && i == 0 ? kBlackGlow : kBlackLine),
@@ -234,15 +233,8 @@ class _BlackHomeTileState extends State<BlackHomeTile> {
         ],
       );
     });
-    if (!live) return card;
-    // Çerçevenin en boy oranı korunur; kutu alanın %94'ü kadar.
-    return Center(
-      child: FractionallySizedBox(
-        widthFactor: .94,
-        heightFactor: .94,
-        child: Center(child: AspectRatio(aspectRatio: 581 / 655, child: card)),
-      ),
-    );
+    // Canlı TV de kendi alanını tam doldurur: üstü Filmler, altı Diziler ile hizalı.
+    return card;
   }
 }
 

@@ -231,21 +231,16 @@ class _GlassPillState extends State<GlassPill> {
   @override
   Widget build(BuildContext context) {
     final plain = isBlack && widget.fill == const Color(0xFF263247);
-    final premium = isBlack && widget.fill == const Color(0xFF22A559);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: plain
-            ? kBlackCard
-            : premium ? const Color(0xFF1C1C1C) : widget.fill,
+        color: plain ? kBlackCard : widget.fill,
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
             color: _f
                 ? Colors.white
                 : plain
                     ? kBlackLine
-                    : premium
-                        ? kBlackGlow
-                        : widget.border,
+                    : widget.border,
             width: _f ? 3 : 1.2),
       ),
       child: Material(
