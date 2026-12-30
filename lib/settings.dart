@@ -91,10 +91,11 @@ class _SettingsViewState extends State<SettingsView> {
     super.dispose();
   }
 
-  // İçerikte en üst satırdayken YUKARI: seçili sekmeye geç. Üstünde başka öğe varsa
-  // varsayılan gezinme çalışır.
-  KeyEventResult _contentKey(FocusNode wrapper, KeyEvent e) {
-    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) {
+  // İçerikten menüye dönüş (sol menüde SOL, üst menüde YUKARI): seçili sekmeye geç.
+  KeyEventResult _contentKey(FocusNode wrapper, KeyEvent e, bool side) {
+    final key =
+        side ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowUp;
+    if (e is KeyUpEvent || e.logicalKey != key) {
       return KeyEventResult.ignored;
     }
     final f = FocusManager.instance.primaryFocus;
@@ -103,7 +104,13 @@ class _SettingsViewState extends State<SettingsView> {
       final r = f.rect;
       for (final n in wrapper.traversalDescendants) {
         if (identical(n, f) || !n.canRequestFocus) continue;
-        if (n.rect.bottom <= r.top + 4) return KeyEventResult.ignored; // üstte öğe var
+        // O yönde başka öğe varsa varsayılan gezinme çalışsın.
+        final o = n.rect;
+        if (side
+            ? o.right <= r.left + 4 && o.top < r.bottom && o.bottom > r.top
+            : o.bottom <= r.top + 4) {
+          return KeyEventResult.ignored;
+        }
       }
     } catch (_) {
       return KeyEventResult.ignored;
@@ -682,75 +689,96 @@ class _SettingsViewState extends State<SettingsView> {
     }
   }
 
+  // Sekme düğmesi: geniş ekranda sol menüde, dar ekranda üstte kullanılır.
+  Widget _tabButton(int i, {required bool side}) {
+    final color = i == _tab ? kOnAccent : Colors.white;
+    final label = Text(_names[i],
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w600, color: color));
+    return Builder(
+        builder: (tc) => FocusTile(
+              focusNode: _tabNode(i),
+              gradient: i == _tab ? _gSel : _gUnsel,
+              radius: side ? 12 : 26,
+              onFocus: () => _tabFocused(tc, i),
+              onTap: () => setState(() => _tab = i),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: 14, vertical: side ? 8 : 7),
+                child: Row(
+                    mainAxisSize: side ? MainAxisSize.max : MainAxisSize.min,
+                    children: [
+                      Icon(_tabIcons[i], size: 16, color: color),
+                      const SizedBox(width: 8),
+                      if (side) Expanded(child: label) else label,
+                    ]),
+              ),
+            ));
+  }
+
+  Widget _tabList({required bool side}) {
+    return ListView(
+      controller: _tabScroll,
+      scrollDirection: side ? Axis.vertical : Axis.horizontal,
+      // Boşluk: odaktaki sekmenin büyümesi/çerçevesi kesilmesin.
+      padding: side
+          ? const EdgeInsets.fromLTRB(14, 8, 8, 16)
+          : const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      children: [
+        for (int i = 0; i < _names.length; i++)
+          Padding(
+            padding: side
+                ? const EdgeInsets.only(bottom: 4)
+                : const EdgeInsets.only(right: 8),
+            child: _tabButton(i, side: side),
+          ),
+      ],
+    );
+  }
+
+  Widget _contentList(BuildContext context, {required bool side}) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (n, e) => _contentKey(n, e, side),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: _content(context),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        return Column(
-          children: [
-            // Başlık yok: sekme menüsü en yukarıda dursun.
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 52,
-              child: ListView(
-                controller: _tabScroll,
-                scrollDirection: Axis.horizontal,
-                // Dikey boşluk: odaktaki sekmenin büyümesi/çerçevesi kesilmesin.
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                children: [
-                  for (int i = 0; i < _names.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Builder(builder: (tc) => FocusTile(
-                        focusNode: _tabNode(i),
-                        gradient: i == _tab ? _gSel : _gUnsel,
-                        radius: 26,
-                        onFocus: () => _tabFocused(tc, i),
-                        onTap: () => setState(() => _tab = i),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 7),
-                          child: Center(
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(_tabIcons[i],
-                                  size: 16,
-                                  color: i == _tab ? kOnAccent : Colors.white),
-                              const SizedBox(width: 8),
-                              Text(_names[i],
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: i == _tab
-                                          ? kOnAccent
-                                          : Colors.white)),
-                            ]),
-                          ),
-                        ),
-                      )),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    onKeyEvent: _contentKey,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      children: _content(context),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
+        return LayoutBuilder(builder: (context, box) {
+          // TV ve yatay ekranda menü solda; dikey telefonda üstte kalır.
+          if (box.maxWidth >= 640) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 180, child: _tabList(side: true)),
+                Expanded(child: _contentList(context, side: true)),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              const SizedBox(height: 4),
+              SizedBox(height: 52, child: _tabList(side: false)),
+              Expanded(child: _contentList(context, side: false)),
+            ],
+          );
+        });
       },
     );
   }
