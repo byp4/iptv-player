@@ -105,15 +105,6 @@ class _ShellState extends State<Shell> {
                 IgnorePointer(
                   child: RawImage(image: homeBg, fit: BoxFit.cover),
                 )
-              else if (_tab == 0 && isBlack)
-                const IgnorePointer(
-                  child: Image(
-                    image: AssetImage('assets/Gen/black_bg.webp'),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topLeft,
-                    gaplessPlayback: true,
-                  ),
-                )
               else
                 const SizedBox.shrink(),
               ValueListenableBuilder<bool>(
@@ -831,7 +822,6 @@ class SideMenu extends StatelessWidget {
     final u = (MediaQuery.of(context).size.width / 900).clamp(0.8, 1.6).toDouble();
     return Container(
       width: 72 * u,
-      margin: isBlack ? EdgeInsets.fromLTRB(6 * u, 10 * u, 0, 10 * u) : null,
       decoration: isNeon
           ? const BoxDecoration(
               gradient: LinearGradient(
@@ -846,9 +836,7 @@ class SideMenu extends StatelessWidget {
       child: Center(
         child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(4 * u, 8 * u, 4 * u, 8 * u),
-        child: CustomPaint(
-          painter: isBlack ? _RailPainter(u) : null,
-          child: Column(
+        child: Column(
           children: [
             for (int i = 0; i < tabs.length; i++)
               _SideItem(
@@ -858,7 +846,7 @@ class SideMenu extends StatelessWidget {
                 onTap: () => onTap(i),
               ),
           ],
-        )),
+        ),
       ),
       ),
     );
@@ -886,21 +874,15 @@ class _SideItemState extends State<_SideItem> {
     final u = widget.u;
     return Padding(
       padding: EdgeInsets.only(bottom: 4 * u),
-      child: Stack(clipBehavior: Clip.none, children: [
-        AnimatedContainer(
+      child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16 * u),
           color: widget.selected
-              ? isBlack
-                  ? const Color(0xFF0C0718)
-                  : (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
+              ? (isNeon ? const Color(0x223B82F6) : const Color(0x26FFFFFF))
               : null,
           border: Border.all(
-              color: _f
-                  ? (isBlack ? Colors.white : kAccent)
-                  : Colors.transparent,
-              width: 2),
+              color: _f ? kAccent : Colors.transparent, width: 2),
         ),
         child: Material(
           color: Colors.transparent,
@@ -914,12 +896,7 @@ class _SideItemState extends State<_SideItem> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                      isBlack && widget.selected &&
-                              (widget.tab.icon == Icons.home_outlined ||
-                                  widget.tab.icon == Icons.home)
-                          ? Icons.home_rounded
-                          : widget.tab.icon,
+                  Icon(widget.tab.icon,
                       size: 26 * u, color: const Color(0xFFE6E6EA)),
                   if (widget.selected) ...[
                     SizedBox(height: 4 * u),
@@ -939,9 +916,6 @@ class _SideItemState extends State<_SideItem> {
           ),
         ),
       ),
-        if (isBlack && widget.selected)
-          const Positioned.fill(child: _Rim('sel', 141, 133)),
-      ]),
     );
   }
 }
@@ -983,10 +957,7 @@ class _HomeViewState extends State<HomeView> {
         : (id == 'movie' ? Kind.movie : Kind.series);
     final locked = _locked(id);
     final VoidCallback open = locked ? _lockedMsg : () => widget.go(id);
-    final Widget tile = isBlack
-        ? BlackHomeTile(
-            id: id, count: app.count(k), autofocus: af, onTap: open)
-        : !isNeon
+    final Widget tile = !isNeon
         ? GlassHomeTile(
             id: id,
             u: u,
