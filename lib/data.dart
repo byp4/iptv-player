@@ -81,16 +81,6 @@ Future<void> setTheme(String id) async {
 const kBorder = Color(0x22FFFFFF);
 const kFocus = Color(0x33FFFFFF);
 
-const gLive = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFF00D0A8), Color(0xFF0A8FD6)],
-);
-const gMovie = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFFFF6B6B), Color(0xFFFF9966)],
-);
 const gSeries = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,

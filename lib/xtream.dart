@@ -40,12 +40,6 @@ String? _userUa() {
   return null;
 }
 
-/// Uzun indirmelerde (tek deneme) kullanılacak başlık: hatırlanan ya da ilk aday.
-Map<String, String> panelHeaders(String url) {
-  final host = Uri.tryParse(url)?.host ?? '';
-  return {'User-Agent': _panelUaOk[host] ?? _userUa() ?? _kPanelUas.first};
-}
-
 bool _isConnDrop(Object e) {
   if (e is TimeoutException) return false;
   final s = e.toString().toLowerCase();

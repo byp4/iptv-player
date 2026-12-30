@@ -381,30 +381,6 @@ class _AiSheetState extends State<AiSheet> {
     return _gen(sys, q);
   }
 
-  // Aday film adları için IMDB puanlarını Gemini'den ister: dizin -> puan.
-  Future<Map<int, double>> _imdbRatings(List<Channel> items) async {
-    final sb = StringBuffer();
-    for (int i = 0; i < items.length; i++) {
-      sb.writeln('$i: ${items[i].name}');
-    }
-    const sys =
-        'Sen bir film veritabanı yardımcısısın. Numaralı film/dizi adlarının IMDB puanını (0-10, bir ondalık) ver. '
-        'Ad sonundaki yıl, kalite, dil ve kategori etiketlerini (HD, 4K, TR, DUBLAJ vb.) yok say. '
-        'Emin değilsen puanı 0 yaz, uydurma. Yalnızca JSON döndür: {"r":[{"i":0,"imdb":7.8}]}';
-    final r = await _gen(sys, sb.toString(), temp: 0.0);
-    final out = <int, double>{};
-    final l = r['r'];
-    if (l is List) {
-      for (final e in l) {
-        if (e is! Map) continue;
-        final i = int.tryParse('${e['i']}');
-        final v = double.tryParse('${e['imdb']}');
-        if (i != null && v != null && v > 0 && v <= 10) out[i] = v;
-      }
-    }
-    return out;
-  }
-
   // ---- Öneri oturumu: tür başına sıralı liste ve kaldığı yer
   final Map<String, List<Channel>> _recPool = {};
   final Map<String, Map<String, double>> _recRate = {};

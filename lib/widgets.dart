@@ -660,68 +660,6 @@ Future<void> openChannel(BuildContext context, List<Channel> list, int i) async 
   );
 }
 
-void showAccountSheet(BuildContext context) {
-  showModalBottomSheet(
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: ListenableBuilder(
-        listenable: app,
-        builder: (_, __) => ListView(
-          shrinkWrap: true,
-          children: [
-            for (final a in app.accounts)
-              ListTile(
-                leading: Icon(
-                  a.id == app.activeId
-                      ? Icons.check_circle
-                      : Icons.circle_outlined,
-                  color: a.id == app.activeId ? kAccent : null,
-                ),
-                title: Text(a.name),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Align(
-                      alignment: Alignment.centerLeft, child: AccBadge(a.type)),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  app.switchTo(a);
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_2),
-              title: const Text('QR ile liste yükle'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const QrUploadPage()));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Oynatma listesi ekle'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AccountEditPage()));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.manage_accounts),
-              title: const Text('Oynatma listesini yönet'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AccountsPage()));
-              },
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// Ayarlar pencereleri: oynatıcı menüleriyle aynı cam panel, ekranın sağında.
 class _SetDialog extends StatelessWidget {
   final Widget? title;

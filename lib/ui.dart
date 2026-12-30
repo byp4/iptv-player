@@ -97,25 +97,6 @@ final Expando<String> _foldGroup = Expando<String>();
 String foldedName(Channel c) => _foldName[c] ??= foldTr(c.name);
 String foldedGroup(Channel c) => _foldGroup[c] ??= foldTr(groupOf(c));
 
-Widget appLogo(double size) {
-  return ClipRRect(
-    borderRadius: BorderRadius.circular(size * 0.24),
-    child: Image.asset(
-      'assets/gen/logo.png',
-      width: size,
-      height: size,
-      cacheWidth: (size * 3).round(),
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        width: size,
-        height: size,
-        color: const Color(0xFF1B1B25),
-        child: const Icon(Icons.live_tv, color: Color(0xFFFFC107)),
-      ),
-    ),
-  );
-}
-
 
 // TMDB afişleri çoğu panelde "original" boyutta gelir (1-3 MB). Izgara için w342 yeter.
 final RegExp _tmdbBig =
