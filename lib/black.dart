@@ -34,27 +34,13 @@ Future<void> showThemePicker(BuildContext context) async {
   if (id != null) await setTheme(id);
 }
 
+// Düz siyah zemin; arka plan görseli yalnızca ana sayfada çizilir (home.dart).
 class BlackBackdrop extends StatelessWidget {
   final Widget child;
   const BlackBackdrop({super.key, required this.child});
   @override
-  Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
-        children: [
-          const RepaintBoundary(
-            child: ColoredBox(
-              color: Colors.black,
-              child: Image(
-                image: AssetImage('assets/Gen/black_bg.webp'),
-                fit: BoxFit.cover,
-                alignment: Alignment.topLeft,
-                gaplessPlayback: true,
-              ),
-            ),
-          ),
-          child,
-        ],
-      );
+  Widget build(BuildContext context) =>
+      ColoredBox(color: Colors.black, child: child);
 }
 
 /// Tasarım görselinden alınan kenar ışıması; [w], [h] kartın o görseldeki ölçüsü.

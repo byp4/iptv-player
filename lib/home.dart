@@ -105,6 +105,15 @@ class _ShellState extends State<Shell> {
                 IgnorePointer(
                   child: RawImage(image: homeBg, fit: BoxFit.cover),
                 )
+              else if (_tab == 0 && isBlack)
+                const IgnorePointer(
+                  child: Image(
+                    image: AssetImage('assets/Gen/black_bg.webp'),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topLeft,
+                    gaplessPlayback: true,
+                  ),
+                )
               else
                 const SizedBox.shrink(),
               ValueListenableBuilder<bool>(
