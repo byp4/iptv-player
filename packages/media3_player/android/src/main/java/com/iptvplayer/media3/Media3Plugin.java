@@ -1461,8 +1461,28 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     // Film/dizide: video izi var, oynatma hazır ve çalıyor ama 4 sn'dir tek kare bile çizilmedi
     // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez).
+    // Görüntüsü bir kez sağlıklı oynamış adres: sonradaki duraklama (sarma, yavaş sunucu)
+    // "görüntü çözülemiyor" sayılmaz.
+    private String shownUrl = null;
+    private long problemRendered = 0;
+
     private void checkVideo() {
-        if (player == null || liveMode || videoProblemSent || !videoSeen) return;
+        if (player == null || liveMode || !videoSeen) return;
+        if (videoProblemSent) { // uyarıdan sonra görüntü geldiyse uyarıyı kaldır
+            DecoderCounters c = player.getVideoDecoderCounters();
+            if (c == null) return;
+            c.ensureUpdated();
+            if (c.renderedOutputBufferCount < problemRendered) problemRendered = 0;
+            if (c.renderedOutputBufferCount - problemRendered >= 24) {
+                videoProblemSent = false;
+                shownUrl = currentUrl;
+                Map<String, Object> ok = new HashMap<>();
+                ok.put("t", "videoOk");
+                emit(ok);
+            }
+            return;
+        }
+        if (currentUrl != null && currentUrl.equals(shownUrl)) return;
         long now = SystemClock.uptimeMillis();
         boolean playing = player.getPlayWhenReady();
         boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
@@ -1494,6 +1514,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 sendVideoProblem();
                 return;
             }
+            shownUrl = currentUrl;
             // Sağlıklı: pencereyi kaydır (sonradan donarsa da yakalanır).
             readySince = now;
             readyRendered = rendered;
@@ -1503,7 +1524,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (!firstFrame && videoInitAt != 0) {
             if (!playing) {
                 videoInitAt = now;
-            } else if (now - videoInitAt >= 5000) {
+            } else if (now - videoInitAt >= 5000 && player.getTotalBufferedDuration() >= 2000) {
+                // Veri yoksa sorun çözücüde değil, sunucuda: tampon varken karar verilir.
                 sendVideoProblem();
             }
         }
@@ -1522,6 +1544,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     private void sendVideoProblem() {
         videoProblemSent = true;
+        DecoderCounters c = player == null ? null : player.getVideoDecoderCounters();
+        problemRendered = c == null ? 0 : c.renderedOutputBufferCount;
         Map<String, Object> m = new HashMap<>();
         m.put("t", "videoProblem");
         m.put("mime", videoMime);
