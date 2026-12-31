@@ -232,6 +232,9 @@ class _PosterCardState extends State<PosterCard> {
   int _rtries = 0; // Cinemeta aramasını yeniden deneme sayacı
   double _rate = 0; // Cinemeta IMDb puanı
   String? _poster; // Cinemeta afişi (yoksa listedeki afiş)
+  bool _logoBad = false; // listedeki afiş açılmadı: Cinemeta'dan aranır
+  bool get _hasLogo =>
+      !_logoBad && (widget.item.logo ?? '').startsWith('http');
   Timer? _preT; // odak 300 ms kalırsa detay önden yüklenir
 
   @override
@@ -260,7 +263,9 @@ class _PosterCardState extends State<PosterCard> {
   Widget _art(Channel c) {
     final m = cmCached(c);
     final p = _poster ?? m?.poster;
-    final want = p == null || p.isEmpty ? c.logo : cmPoster(p, 'medium');
+    // Listede afiş varsa o kullanılır; yalnızca yoksa / açılmazsa Cinemeta afişi.
+    final want =
+        _hasLogo || p == null || p.isEmpty ? c.logo : cmPoster(p, 'medium');
     if (_shown == null || _shown!.isEmpty) {
       _shown = want;
     } else if (want != null && want.isNotEmpty && want != _shown) {
@@ -293,8 +298,27 @@ class _PosterCardState extends State<PosterCard> {
     if (old.item.url != widget.item.url) {
       _shown = null;
       _loading = null;
+      _logoBad = false;
       _loadMeta();
     }
+  }
+
+  void _checkLogo(Channel c) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || widget.item.url != c.url) return;
+      var failed = false;
+      await precacheImage(
+          ResizeImage(DiskImage(_posterUrl(c.logo!, widget.cacheWidth)),
+              width: widget.cacheWidth),
+          context,
+          onError: (_, __) => failed = true);
+      if (!failed || !mounted || widget.item.url != c.url) return;
+      setState(() {
+        _logoBad = true;
+        _shown = null;
+      });
+      _loadMeta();
+    });
   }
 
   // Afiş ve puan tek kaynaktan (Cinemeta) gelir. İstek yalnızca ekranda görünen
@@ -304,6 +328,10 @@ class _PosterCardState extends State<PosterCard> {
     _rate = ratingCached(c);
     _poster = cmPosterCached(c);
     if (c.kind == Kind.live || !widget.fetchMeta) return;
+    if (_hasLogo) {
+      _checkLogo(c);
+      return;
+    }
     if (cmKnown(c) && cmCached(c) != null) return;
     if (cmKnown(c)) return; // Cinemeta'da yok: listedeki afiş kullanılır
     // Hızlı kaydırmada ekrandan geçen kartlar için istek atılmaz.

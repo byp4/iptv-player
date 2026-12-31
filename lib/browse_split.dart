@@ -68,6 +68,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
   String? _pendingCat;
   Timer? _catT;
   Timer? _hoverT;
+  Timer? _nextT; // sıradaki filmlerin açıklaması önden alınır
   // Ayrı bildirici: afiş değişince ızgara değil, yalnızca üstteki bilgi alanı yenilenir.
   final ValueNotifier<Channel?> _hover = ValueNotifier<Channel?>(null);
   Channel? _selected;
@@ -98,6 +99,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
   void dispose() {
     _catT?.cancel();
     _hoverT?.cancel();
+    _nextT?.cancel();
     if (splitBack == _onBack) splitBack = null;
     Future.microtask(() => browseFull.value = false);
     _gridFirst.dispose();
@@ -221,12 +223,14 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
-  // Kategoriye odak gelince 300 ms beklemeyle seçilir (TiviMate gibi): hızlı gezinirken
+  // Kategoriye odak gelince 600 ms beklemeyle seçilir (TiviMate gibi): hızlı gezinirken
   // aradaki kategorilerin ızgarası hiç kurulmaz; ızgara ad + gri kutularla anında gelir,
   // afişler sonradan yüklenir.
   void _selectCat(String key, {bool immediate = false}) {
     _catT?.cancel();
-    _setHover(null);
+    // Gezinirken son durulan kategorinin bilgisi ve afişleri ekranda kalır;
+    // yenisi ancak durunca gelir (_applySel).
+    _hoverT?.cancel();
     if (_selected != null) setState(() => _selected = null);
     if (key == _sel) {
       _pendingCat = null;
@@ -237,7 +241,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
       _applySel(key);
       return;
     }
-    _catT = Timer(const Duration(milliseconds: 300), () {
+    _catT = Timer(const Duration(milliseconds: 600), () {
       final p = _pendingCat;
       if (p != null) _applySel(p);
     });
@@ -611,7 +615,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
       // İki modda aynı dizilim: geçişte afişler yeniden boyutlanmaz.
       final cols = ((w - 8 + gap) / (math.max(60.0, (box.maxHeight - 8) / 1.5) + gap))
               .ceil()
-              .clamp(6, 10)
+              .clamp(7, 10)
               .toInt();
       final cellW = (w - 8 - gap * (cols - 1)) / cols;
       final aspect = cellW / (cellW * 1.5 + 44);
@@ -643,6 +647,12 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
             onFocus: () {
               _pos.value = i;
               _onItemFocus(c);
+              _nextT?.cancel();
+              _nextT = Timer(const Duration(milliseconds: 600), () {
+                for (var j = i + 1; j <= i + 2 && j < items.length; j++) {
+                  if (items[j].kind != Kind.live) cmFull(items[j]);
+                }
+              });
               _snapRow(i);
             },
             onTap: () {
