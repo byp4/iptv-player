@@ -258,15 +258,19 @@ class _PlayerPageState extends State<PlayerPage> {
       if (c && _live) _scheduleRetry();
       // Film/bölüm sonuna geldi: kaldığı yer kaydını sil.
       // Sarmanın hemen ardından gelen sahte "bitti" kaydı silmesin.
-      final falseEnd = _seekAt != null &&
-          DateTime.now().difference(_seekAt!) < const Duration(seconds: 10) &&
-          _seekTarget < eng.duration - const Duration(seconds: 30);
-      if (c && !_live && _progArmed && !falseEnd) {
+      if (c && !_live && _progArmed && !_falseEnd) {
         _progArmed = false;
         app.clearProgress(_cur.url);
       }
     }));
   }
+
+  // Sarmadan sonraki 45 sn içinde sona düşmek gerçek "bitti" sayılmaz
+  // (yeniden bağlanma denemeleri bu kadar sürebilir).
+  bool get _falseEnd =>
+      _seekAt != null &&
+      DateTime.now().difference(_seekAt!) < const Duration(seconds: 45) &&
+      _seekTarget < eng.duration - const Duration(seconds: 60);
 
   // Tek motor Media3 olduğu için yedek yok: çözülemeyen biçim ekranda açıkça bildirilir.
   void _onMediaProblem(String p) {
@@ -754,6 +758,8 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       final d = eng.duration;
       if (d <= Duration.zero || eng.currentUrl != _cur.url) return;
+      // Sahte sonda kayıtlı konum silinmesin.
+      if (_falseEnd && eng.position >= d * 0.95) return;
       app.saveProgress(_cur, eng.position, d);
     } catch (_) {}
   }

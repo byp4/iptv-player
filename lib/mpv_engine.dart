@@ -18,6 +18,8 @@ class HybridEngine implements PEngine {
   bool _disposed = false;
   int _session = 0;
   Duration? _pendingSeek;
+  StreamSubscription<Duration>? _proof; // MPV gerçekten oynatınca kayıt yazılır
+  bool _played = false; // Media3 bu filmi en az bir süre oynattı mı
   Future<void> _queue = Future<void>.value();
 
   final _pos = StreamController<Duration>.broadcast();
@@ -42,7 +44,7 @@ class HybridEngine implements PEngine {
     final m = <String, bool>{};
     try {
       final p = await SharedPreferences.getInstance();
-      for (final e in p.getStringList('mpv_memo_v1') ?? const <String>[]) {
+      for (final e in p.getStringList('mpv_memo_v2') ?? const <String>[]) {
         if (e.length < 3 || e[1] != '|') continue;
         m[e.substring(2)] = e[0] == '1';
       }
@@ -59,7 +61,7 @@ class HybridEngine implements PEngine {
     }
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setStringList('mpv_memo_v1',
+      await p.setStringList('mpv_memo_v2',
           [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
     } catch (_) {}
   }
@@ -74,7 +76,12 @@ class HybridEngine implements PEngine {
   void _wire() {
     final e = _e;
     _links.addAll([
-      e.positionStream.listen(_pos.add),
+      e.positionStream.listen((p) {
+        if (e.playing && !e.buffering && p > const Duration(seconds: 10)) {
+          _played = true;
+        }
+        _pos.add(p);
+      }),
       e.durationStream.listen(_dur.add),
       e.playingStream.listen(_play.add),
       e.bufferingStream.listen(_buf.add),
@@ -82,7 +89,10 @@ class HybridEngine implements PEngine {
       e.errorStream.listen((m) {
         // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası. Ağ hataları geçiş yaptırmaz.
         final c = e.lastErrorCode;
-        if (e is Media3Engine && c >= 3000 && c < 6000) {
+        // Film oynadıktan sonra gelen 3xxx (kapsayıcı) hatası çoğunlukla sarmada
+        // sunucunun bozuk cevabıdır: motor değiştirme, aynı motorla yeniden denensin.
+        final seekGlitch = _played && c >= 3000 && c < 4000;
+        if (e is Media3Engine && c >= 3000 && c < 6000 && !seekGlitch) {
           _fallback(_live ? m : ''); // canlıda hata metni kaybolmasın
         } else {
           _err.add(m);
@@ -142,20 +152,35 @@ class HybridEngine implements PEngine {
       final mpv = MpvEngine(softwareVideo: sw);
       await _replace(mpv);
       _mpvSw = sw;
-      if (!_live) _remember(_url!, sw); // bir sonraki açılışta doğrudan MPV
       final seek = _pendingSeek ?? at;
       _pendingSeek = null;
       await mpv.open(_url!, _headers, live: _live);
       if (!_live && seek > Duration.zero) await mpv.seek(seek);
+      if (!_live) _rememberWhenPlaying(mpv, _url!, sw, seek);
     }).catchError((Object e) {
       if (!_disposed) _err.add('MPV: $e');
     }).whenComplete(() => _switching = false);
+  }
+
+  // MPV hedeften en az 5 sn ilerlemeden "bu film MPV ile açılsın" denmez.
+  void _rememberWhenPlaying(MpvEngine mpv, String url, bool sw, Duration from) {
+    _proof?.cancel();
+    _proof = mpv.positionStream.listen((p) {
+      final d = mpv.duration;
+      if (d <= Duration.zero ||
+          p < from + const Duration(seconds: 5) ||
+          p > d - const Duration(seconds: 30)) return;
+      _proof?.cancel();
+      _remember(url, sw);
+    });
   }
 
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
     _session++;
+    _proof?.cancel();
+    _played = false;
     _url = url;
     _headers = headers;
     _live = live;
@@ -264,6 +289,7 @@ class HybridEngine implements PEngine {
   @override
   Future<void> dispose() {
     _disposed = true;
+    _proof?.cancel();
     return _serial(() async {
       for (final s in _links) {
         await s.cancel();
@@ -404,13 +430,20 @@ class MpvEngine implements PEngine {
     final url = _url;
     await _p.seek(d);
     if (_live || url == null) return;
-    for (var i = 0; i < 8; i++) {
+    var tries = 0;
+    for (var i = 0; i < 24; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       if (no != _seekNo || url != _url) return;
       final dur = _p.state.duration;
-      if (dur <= Duration.zero || d >= dur - const Duration(seconds: 30)) return;
+      if (dur <= Duration.zero) continue; // yeniden açılırken süre henüz yok
+      if (d >= dur - const Duration(seconds: 30)) return;
       if (_p.state.completed ||
           _p.state.position >= dur - const Duration(seconds: 3)) {
+        if (tries >= 3) return;
+        tries++;
+        // Sunucu eski bağlantıyı kapatsın diye giderek uzayan bekleme.
+        await Future<void>.delayed(Duration(milliseconds: 1500 * tries));
+        if (no != _seekNo || url != _url) return;
         await _p.open(mk.Media(url,
             start: d,
             httpHeaders: {
@@ -418,7 +451,7 @@ class MpvEngine implements PEngine {
                   'Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
               ..._hdrs,
             }));
-        return;
+        i = 0;
       }
     }
   }
