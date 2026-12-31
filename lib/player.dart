@@ -304,7 +304,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _watchdog?.cancel();
     _selN.dispose();
     _statsTimer?.cancel();
-    if (_ftOn) WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     for (final s in _subs) {
       s.cancel();
     }
@@ -538,49 +537,15 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _statsTimer;
   String _statsText = '';
 
-  // Arayüz kare süreleri (teşhis): saniyedeki kare sayısı, build / raster süresi.
-  bool _ftOn = false;
-  int _ftN = 0, _ftBuildUs = 0, _ftRasterUs = 0, _ftMaxUs = 0, _ftJank = 0;
-  void _onTimings(List<dynamic> t) {
-    for (final x in t) {
-      _ftN++;
-      _ftBuildUs += (x.buildDuration.inMicroseconds as int);
-      _ftRasterUs += (x.rasterDuration.inMicroseconds as int);
-      final tot = (x.totalSpan.inMicroseconds as int);
-      if (tot > _ftMaxUs) _ftMaxUs = tot;
-      if (tot > 20000) _ftJank++; // 20 ms üstü = takılan kare
-    }
-  }
-
   Future<void> _toggleStats() async {
     _stats = !_stats;
     _statsTimer?.cancel();
     if (_stats) {
-      if (!_ftOn) {
-        _ftOn = true;
-        WidgetsBinding.instance.addTimingsCallback(_onTimings);
-      }
       _statsTimer = Timer.periodic(
           const Duration(seconds: 1), (_) => _readStats());
       _readStats();
-    } else if (_ftOn) {
-      _ftOn = false;
-      WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     }
     if (mounted) setState(() {});
-  }
-
-  String _audioLine(Map<String, String> m) {
-    final un = m['aunsup'] ?? '';
-    if (un.isNotEmpty) return 'ÇÖZÜLEMEDİ ($un)';
-    final c = m['acodec'] ?? '';
-    final ch = int.tryParse(m['ach'] ?? '') ?? 0;
-    final sr = int.tryParse(m['asr'] ?? '') ?? 0;
-    if (c.isEmpty && ch == 0) return 'yok';
-    final dec = m['adec'] ?? '';
-    final base =
-        '${c.isEmpty ? '?' : c}${ch > 0 ? ' ${ch}ch' : ''}${sr > 0 ? ' ${(sr / 1000).toStringAsFixed(sr % 1000 == 0 ? 0 : 1)}kHz' : ''}';
-    return dec.isEmpty || dec == '-' ? base : '$base [$dec]';
   }
 
   // Panel verisi iki motorda da İngilizce üretilir; arayüz Türkçeyse burada çevrilir.
@@ -656,44 +621,11 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _readStats() async {
     if (!mounted || !_stats) return;
     final m = await eng.stats();
-    if (m.isEmpty) return;
-    // Media3: hazır tablo. Yedek motorda (mpv) bu veriler yok, eski metin gösterilir.
+    // Tablo verisi o an yoksa (ör. motor değişirken) son tablo ekranda kalır.
     final panel = m['panel'] ?? '';
-    if (panel.isNotEmpty) {
+    if (panel.isNotEmpty && mounted && _stats) {
       setState(() => _statsText = panel);
-      return;
     }
-    String g(String k) => m[k] ?? '-';
-    String f(String v, [int d = 1]) {
-      final n = double.tryParse(v);
-      return n == null ? v : n.toStringAsFixed(d);
-    }
-
-    const head = 'Motor: Media3 (ExoPlayer)';
-    final t = '$head • FFmpeg: ${m['ffmpeg'] == 'true' ? 'VAR' : 'yok'}\n'
-        'Çözücü: ${g('decoder')}  (${g('vo')})\n'
-        'Kodek: ${g('codec')}\n'
-        'Çözünürlük: ${g('w')}x${g('h')}\n'
-        'HDR: ${m['hdr'] == '1' ? 'EVET' : 'hayır'}  ${m['hdrinfo'] ?? ''}\n'
-        'Kare/sn: ${f(g('fps'))} / kaynak ${f(g('srcfps'))}\n'
-        'Ses: ${_audioLine(m)}\n'
-        'Atlanan: ekran ${g('dropped')}  çözücü ${g('ddropped')}  geciken ${g('delayed')}\n'
-        'A/V farkı: ${f(g('avsync'), 2)} sn   Tampon: ${f(g('buffer'))} sn\n'
-        'Durum: ${g('pstate')} • ilk kare: ${g('ff')}'
-        '${(m['vunsup'] ?? '').isNotEmpty ? '\nGörüntü: ÇÖZÜLEMEDİ (${m['vunsup']})' : ''}';
-    final n = _ftN;
-    final ui = n == 0
-        ? 'kare yok'
-        : '$n kare/sn • build ${(_ftBuildUs / n / 1000).toStringAsFixed(1)} ms'
-            ' • raster ${(_ftRasterUs / n / 1000).toStringAsFixed(1)} ms'
-            ' • en uzun ${(_ftMaxUs / 1000).toStringAsFixed(0)} ms'
-            ' • takılan $_ftJank';
-    _ftN = 0;
-    _ftBuildUs = 0;
-    _ftRasterUs = 0;
-    _ftMaxUs = 0;
-    _ftJank = 0;
-    if (mounted && _stats) setState(() => _statsText = '$t\nArayüz: $ui');
   }
 
   Future<void> _applyProps() async {
@@ -2185,14 +2117,11 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: const Color(0xAA000000),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: _statsText.contains('\t')
-                          ? _statsTable(_statsText)
-                          : Text(_statsText.isEmpty ? 'Okunuyor…' : _statsText,
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  height: 1.35,
-                                  fontFamily: 'monospace',
-                                  color: Color(0xFF7CFF9B))),
+                      child: _statsText.isEmpty
+                          ? const Text('Okunuyor…',
+                              style: TextStyle(
+                                  fontSize: 13, color: Colors.white60))
+                          : _statsTable(_statsText),
                     ),
                   ),
                 ),
