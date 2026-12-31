@@ -33,6 +33,33 @@ class HybridEngine implements PEngine {
   Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
   StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
+  static const int _openLimit = 20; // ExoPlayer'ın ilk açılış süresi (sn)
+  Timer? _deadline;
+  String? _trialFailed;
+  bool _trial = false; // bu filmde MPV deneniyor: yeniden açılışta MPV'de kalınır
+
+  void _stopDeadline() {
+    _deadline?.cancel();
+    _deadline = null;
+  }
+
+  // Film 20 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
+  // MPV de 25 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
+  void _armDeadline(String url) {
+    if (_deadline != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
+    var waited = 0;
+    _deadline = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_disposed || _url != url || _isOpened || _onMpv) {
+        t.cancel();
+        return;
+      }
+      if (_Foreground._hidden) return;
+      if (++waited < _openLimit) return;
+      t.cancel();
+      _fallback('');
+      _watchMpv(url);
+    });
+  }
 
   // Ayarlardaki seçim: 'auto' | 'exo' | 'mpv' (yalnızca film/dizi).
   String get _mode => _live ? 'auto' : app.s('player_engine', 'auto');
@@ -129,6 +156,8 @@ class HybridEngine implements PEngine {
     _serial(() async {
       if (_disposed || _url != url || !_onMpv || _isOpened) return;
       await _forget(url);
+      _trial = false;
+      _trialFailed = url; // bir daha süre tutulmaz, ExoPlayer'da beklenir
       final at = _lastSeek ?? Duration.zero;
       await _replace(Media3Engine());
       await _e.open(url, _headers, live: false);
@@ -236,6 +265,7 @@ class HybridEngine implements PEngine {
       return;
     }
     _switching = true;
+    _trial = true;
     final session = _session;
     _serial(() async {
       if (_disposed || session != _session || _onMpv) return;
@@ -244,7 +274,9 @@ class HybridEngine implements PEngine {
       final mpv = MpvEngine(softwareVideo: _swVideo(sw));
       await _replace(mpv);
       _mpvSw = _swVideo(sw);
-      final seek = _pendingSeek ?? at;
+      // Film hiç yüklenmediyse konum 0'dır: istenen (kaldığın) yer kullanılır.
+      final seek =
+          _pendingSeek ?? (at > Duration.zero ? at : _lastSeek ?? Duration.zero);
       _pendingSeek = null;
       await mpv.open(_url!, _headers, live: _live);
       if (!_live && seek > Duration.zero) await mpv.seek(seek);
@@ -277,6 +309,8 @@ class HybridEngine implements PEngine {
     if (!same) {
       _ran = Duration.zero;
       _stopWatch();
+      _stopDeadline();
+      _trial = false;
       _lastSeek = null;
     }
     _url = url;
@@ -293,7 +327,8 @@ class HybridEngine implements PEngine {
       _lastMode = mode;
       final memo =
           live || mode == 'exo' ? null : (await _loadMemo())[url];
-      final bool? needed = keep
+      final trial = same && _trial && _onMpv && mode == 'auto';
+      final bool? needed = keep || trial
           ? (_onMpv ? (memo ?? _mpvSw) : null)
           : memo ?? (mode == 'mpv' ? false : null);
       if (needed != null) {
@@ -307,6 +342,12 @@ class HybridEngine implements PEngine {
       }
       await _e.open(url, headers, live: live);
       if (mode == 'auto' && memo != null) _watchMpv(url);
+      if (!live && mode == 'auto' && !_onMpv &&
+          !_trial &&
+          !_isOpened &&
+          _trialFailed != url) {
+        _armDeadline(url);
+      }
     });
   }
 
@@ -366,10 +407,15 @@ class HybridEngine implements PEngine {
   @override
   Future<void> stop() {
     _stopWatch();
+    _stopDeadline();
     return _e.stop();
   }
   @override
-  Future<void> playOrPause() => _e.playOrPause();
+  Future<void> playOrPause() {
+    _stopDeadline();
+    return _e.playOrPause();
+  }
+
   @override
   Future<void> setRate(double r) => _e.setRate(r);
   int _delayMs = 0;
@@ -404,6 +450,7 @@ class HybridEngine implements PEngine {
     _disposed = true;
     _proof?.cancel();
     _stopWatch();
+    _stopDeadline();
     return _serial(() async {
       for (final s in _links) {
         await s.cancel();
