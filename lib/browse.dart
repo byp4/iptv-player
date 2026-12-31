@@ -55,54 +55,53 @@ Future<void> showSortSheet(BuildContext context, Kind kind) {
     'za': Icons.sort_by_alpha,
   };
   final cur = app.s('sort_${kind.name}', 'default');
-  return showModalBottomSheet<void>(
+  // Küçük pencere: sağ üstte, sıralama simgesinin yakınında açılır.
+  return showDialog<void>(
     context: context,
-    backgroundColor: const Color(0xFF14141A),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                const Text('Sırala',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                const Spacer(),
-                IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx)),
-              ],
-            ),
-            for (final e in opts.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: FocusCard(
-                  radius: 24,
-                  onTap: () {
-                    app.setS('sort_${kind.name}', e.key);
-                    Navigator.pop(ctx);
-                  },
-                  child: Row(
-                    children: [
-                      Icon(icons[e.key] ?? Icons.sort,
-                          color: e.key == cur ? kAccent : null),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(e.value,
-                            style: TextStyle(
-                                fontSize: 19,
-                                color: e.key == cur
-                                    ? kAccent
-                                    : Colors.white)),
-                      ),
-                      if (e.key == cur)
-                        Icon(Icons.check, color: kAccent),
-                    ],
+    barrierColor: const Color(0x66000000),
+    builder: (ctx) => Dialog(
+      alignment: Alignment.topRight,
+      insetPadding: const EdgeInsets.only(top: 56, right: 16, left: 16, bottom: 16),
+      backgroundColor: const Color(0xFF14141A),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: 240,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final e in opts.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: FocusCard(
+                    radius: 14,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    autofocus: e.key == cur,
+                    onTap: () {
+                      app.setS('sort_${kind.name}', e.key);
+                      Navigator.pop(ctx);
+                    },
+                    child: Row(
+                      children: [
+                        Icon(icons[e.key] ?? Icons.sort,
+                            size: 18, color: e.key == cur ? kAccent : null),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(e.value,
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  color:
+                                      e.key == cur ? kAccent : Colors.white)),
+                        ),
+                        if (e.key == cur)
+                          Icon(Icons.check, size: 18, color: kAccent),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
