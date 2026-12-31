@@ -1447,14 +1447,6 @@ class _PlayerPageState extends State<PlayerPage> {
           if (!_live)
             _PItem(Icons.play_circle_outline, 'Oynatıcı motoru',
                 kEngineOpts[app.s('player_engine', 'auto')], _engineInner),
-          if (_cur.kind == Kind.series)
-            _PItem(
-                app.b('auto_next')
-                    ? Icons.check_box
-                    : Icons.check_box_outline_blank,
-                'Sonraki bölüm',
-                app.b('auto_next') ? 'Otomatik: Açık' : 'Otomatik: Kapalı',
-                () async => app.setB('auto_next', !app.b('auto_next'))),
           _PItem(Icons.movie_outlined, 'Video çözücü',
               kDecOpts[app.s('vdec', 'auto')], _videoDecInner),
           _PItem(Icons.graphic_eq, 'Ses çözücü',
@@ -1480,6 +1472,23 @@ class _PlayerPageState extends State<PlayerPage> {
           builder: (ctx) => _GlassDialog(
             title: const Text('Oynatıcı ayarları'),
             children: [
+              // En üstte; basınca menü kapanmaz, yalnızca tik değişir.
+              if (_cur.kind == Kind.series)
+                StatefulBuilder(builder: (_, setTile) {
+                  final on = app.b('auto_next');
+                  return ListTile(
+                    leading: Icon(on
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank),
+                    title: const Text('Sonraki bölüm'),
+                    subtitle: Text(on ? 'Otomatik: Açık' : 'Otomatik: Kapalı'),
+                    onTap: () async {
+                      final done = app.setB('auto_next', !on);
+                      setTile(() {});
+                      await done;
+                    },
+                  );
+                }),
               for (final it in items)
                 ListTile(
                   leading: Icon(it.icon),
