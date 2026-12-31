@@ -563,7 +563,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 }
                 case "seek": {
                     Number ms = call.argument("ms");
-                    if (player != null && ms != null) player.seekTo(ms.longValue());
+                    if (player != null && ms != null) seekSafe(ms.longValue());
                     result.success(null);
                     break;
                 }
@@ -1083,6 +1083,23 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         player.prepare();
         // Canlı yayında eski konuma atlanmaz: doğrudan canlı noktadan başlanır (bekleme olmaz).
         if (liveMode) player.seekToDefaultPosition(); else player.seekTo(pos);
+        player.setPlayWhenReady(play);
+    }
+
+    // VP9 film/dizi: çözücü sarmadan sonra takılabiliyor. Sararken yayın yerinde yenilenir
+    // (kapat-aç gibi): çözücü bırakılır ve hedef konumda yeniden hazırlanır.
+    private void seekSafe(long ms) {
+        Format vf = player.getVideoFormat();
+        if (liveMode || vf == null || !MimeTypes.VIDEO_VP9.equals(vf.sampleMimeType)
+                || player.getPlaybackState() == Player.STATE_IDLE) {
+            player.seekTo(ms);
+            return;
+        }
+        boolean play = player.getPlayWhenReady();
+        lastOutFmt = null;
+        player.stop();
+        player.seekTo(ms);
+        player.prepare();
         player.setPlayWhenReady(play);
     }
 
