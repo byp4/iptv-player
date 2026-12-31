@@ -33,11 +33,11 @@ class HybridEngine implements PEngine {
   Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
   StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
-  static const int _openLimit = 20; // ExoPlayer'ın ilk açılış süresi (sn)
+  static const int _openLimit = 12; // ExoPlayer'ın ilk açılış süresi (sn)
   Timer? _deadline;
   String? _trialFailed;
   String _problem = ''; // ExoPlayer'ın bildirdiği ses/görüntü sorunu
-  bool get _waiting => _deadline?.isActive ?? false; // 20 sn henüz dolmadı
+  bool get _waiting => _deadline?.isActive ?? false; // süre henüz dolmadı
   bool _trial = false; // bu filmde MPV deneniyor: yeniden açılışta MPV'de kalınır
 
   void _stopDeadline() {
@@ -45,7 +45,7 @@ class HybridEngine implements PEngine {
     _deadline = null;
   }
 
-  // Film 20 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
+  // Film 12 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
   // MPV de 15 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
   void _armDeadline(String url) {
     if (_deadline != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
@@ -212,12 +212,13 @@ class HybridEngine implements PEngine {
         }
       }),
       e.audioFailStream.listen((p) {
-        // Filmde hemen geçiş yok: sorun not edilir, 20 sn dolunca karar verilir.
+        // Filmde hemen geçiş yok: sorun not edilir, süre dolunca karar verilir.
         if (e is Media3Engine) _problem = p;
         if (p.isNotEmpty && e is Media3Engine && _live && _mode != 'exo' &&
             (p.startsWith('video:') || !_isOpened)) {
           _fallback(p);
-        } else {
+        } else if (p.isEmpty || !(e is Media3Engine && !_live && _waiting)) {
+          // MPV'ye geçilecekse ekrana uyarı yazılmaz.
           _fail.add(p);
         }
       }),
@@ -234,6 +235,7 @@ class HybridEngine implements PEngine {
     await old.dispose();
     await next.setAudioDelay(_delayMs);
     _active.value = next;
+    _fail.add(''); // önceki oynatıcının kırmızı uyarısını sil
     _wire();
   }
 
@@ -497,7 +499,8 @@ class MpvEngine implements PEngine {
         final s = _wantSeek;
         if (d > Duration.zero && s != null) {
           _wantSeek = null;
-          _seekChecked(s);
+          // Açılışta verilen konumsa ikinci kez sarılmaz (tutmazsa oynatıcı ekranı sarar).
+          if (s != _startAt) _seekChecked(s);
         }
       }),
       _p.stream.error.listen((m) {
@@ -533,6 +536,7 @@ class MpvEngine implements PEngine {
   String? _url;
   bool _live = false;
   Duration? _wantSeek;
+  Duration? _startAt; // film bu konumdan açıldı (kaldığın yer)
   String _lastError = '';
 
   @override
@@ -562,7 +566,10 @@ class MpvEngine implements PEngine {
       // Altyazı dili seçilmemişse altyazı kapalı başlar.
       await n.setProperty('sid', app.s('slang').isEmpty ? 'no' : 'auto');
     }
-    await _p.open(mk.Media(url, httpHeaders: {
+    // Sarma isteği dosya yüklenmeden gelirse MPV kaçırıyor: kaldığın yer açılışa verilir.
+    final saved = live ? null : app.resumeOf(url);
+    _startAt = saved != null && saved > const Duration(seconds: 5) ? saved : null;
+    await _p.open(mk.Media(url, start: _startAt, httpHeaders: {
       'User-Agent':
           'Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
       ...headers,
@@ -589,12 +596,20 @@ class MpvEngine implements PEngine {
     await _p.seek(d);
     if (_live || url == null) return;
     var tries = 0;
+    var reached = false; // hedefe bir kez varıldı mı
+    var again = 0;
     for (var i = 0; i < 24; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       if (no != _seekNo || url != _url) return;
       final dur = _p.state.duration;
       if (dur <= Duration.zero) continue; // yeniden açılırken süre henüz yok
       if (d >= dur - const Duration(seconds: 30)) return;
+      // Sarma tutmadıysa (film başta oynuyorsa) birkaç kez yeniden denenir.
+      if (_p.state.position >= d - const Duration(seconds: 10)) reached = true;
+      if (!reached && i % 4 == 3 && !_p.state.buffering && again < 3) {
+        again++;
+        await _p.seek(d);
+      }
       if (_p.state.completed ||
           _p.state.position >= dur - const Duration(seconds: 3)) {
         if (tries >= 3) return;
