@@ -512,8 +512,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
                       _cornerBtn(
                           Icons.search,
                           'Ara',
-                          () => _push(ItemsPage(
-                              kind: widget.kind, searchFirst: true))),
+                          () => showDialog<void>(
+                              context: context,
+                              barrierColor: Colors.black26,
+                              builder: (_) => _SearchPanel(widget.kind))),
                     ],
                   ),
                 ),
@@ -1216,4 +1218,142 @@ class _Slide extends StatelessWidget {
         builder: (context, child) =>
             Transform.translate(offset: Offset(dx(), 0), child: child),
       );
+}
+
+// Büyütece basınca sağ üstte açılan arama paneli: giriş kutusu + yatay sonuçlar.
+class _SearchPanel extends StatefulWidget {
+  final Kind kind;
+  const _SearchPanel(this.kind);
+  @override
+  State<_SearchPanel> createState() => _SearchPanelState();
+}
+
+class _SearchPanelState extends State<_SearchPanel> {
+  final _scroll = ScrollController();
+  late final List<Channel> _all =
+      app.sortedGroup(widget.kind, null, 'default');
+  late List<Channel> _res = app.newest(widget.kind).take(30).toList();
+
+  void _search(String v) {
+    final q = foldTr(v.trim());
+    setState(() => _res = (q.isEmpty
+            ? app.newest(widget.kind)
+            : _all.where((c) => foldedName(c).contains(q)))
+        .take(30)
+        .toList());
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  OutlineInputBorder _line(Color c) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide(color: c, width: 2.5));
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final w = math.min(560.0, size.width - 32);
+    const cardW = 90.0;
+    return Dialog(
+      alignment: Alignment.topRight,
+      insetPadding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
+      backgroundColor: const Color(0xF2222742),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: Color(0x66A9AEF5))),
+      child: SizedBox(
+        width: w,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                autofocus: true,
+                onChanged: _search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, size: 28),
+                  hintText:
+                      widget.kind == Kind.series ? 'Dizi ara...' : 'Film ara...',
+                  filled: true,
+                  fillColor: const Color(0x33FFFFFF),
+                  enabledBorder: _line(const Color(0x99C9CCFF)),
+                  focusedBorder: _line(const Color(0xFFD5D7FF)),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text('Sonuçlar',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: cardW * 1.5 + 44,
+                child: Stack(
+                  children: [
+                    ListView.separated(
+                      controller: _scroll,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _res.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) {
+                        final it = _res[i];
+                        final sp = _splitTitle(it.name);
+                        return SizedBox(
+                          width: cardW,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                height: cardW * 1.5,
+                                child: PosterCard(
+                                  key: ValueKey(it.url + it.name),
+                                  item: it,
+                                  showTitle: false,
+                                  onTap: () => openItem(context, [it], 0),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(sp[0].isNotEmpty ? sp[0] : it.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold)),
+                              Text(sp[1],
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.white60)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    if (_res.length * (cardW + 10) > w - 32)
+                      Positioned(
+                        right: 0,
+                        top: cardW * 0.75 - 20,
+                        child: IconButton(
+                          icon: const Icon(Icons.chevron_right),
+                          style: IconButton.styleFrom(
+                              backgroundColor: const Color(0xE6343A5E)),
+                          onPressed: () => _scroll.animateTo(
+                              math.min(_scroll.offset + 3 * (cardW + 10),
+                                  _scroll.position.maxScrollExtent),
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
