@@ -221,6 +221,7 @@ class Media3Engine implements PEngine {
           if (x['sel'] == true) ssel = t;
         }
         final pr = '${m['audioProblem'] ?? ''}';
+        if (pr.isEmpty && _audioProb.isNotEmpty) _failC.add('');
         _audioProb = pr;
         if (pr.isNotEmpty && !_audioFailSent) {
           _audioFailSent = true;
@@ -230,6 +231,9 @@ class Media3Engine implements PEngine {
         _audioSel = asel;
         _subs = s;
         _subSel = ssel ?? const ETrack('no');
+        break;
+      case 'videoOk': // görüntü geldi: boş değer uyarıyı kaldırır
+        _failC.add('');
         break;
       case 'videoProblem':
         // Video izi var ama görüntü gelmiyor: 'video:' önekiyle haber ver.

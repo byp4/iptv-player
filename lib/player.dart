@@ -275,6 +275,10 @@ class _PlayerPageState extends State<PlayerPage> {
   // Tek motor Media3 olduğu için yedek yok: çözülemeyen biçim ekranda açıkça bildirilir.
   void _onMediaProblem(String p) {
     if (!mounted) return;
+    if (p.isEmpty) {
+      if (_mediaProblem != null) setState(() => _mediaProblem = null);
+      return;
+    }
     final video = p.startsWith('video:');
     final mime = video ? p.substring(6).split('|').first : p;
     setState(() => _mediaProblem = video

@@ -196,9 +196,18 @@ class HybridEngine implements PEngine {
         }
       }),
       e.audioFailStream.listen((p) {
-        if (e is Media3Engine && _mode != 'exo' && !_isOpened) {
+        if (p.isEmpty) {
+          _fail.add(p); // sorun geçti
+          return;
+        }
+        // 'video:' yalnızca görüntü hiç gelmediyse bildirilir (native taraf denetler).
+        final video = p.startsWith('video:');
+        if (e is Media3Engine && _mode != 'exo' && (video || !_isOpened)) {
           _fallback(p);
-        } else if (_isOpened && _adecTry == null && app.s('adec', 'auto') == 'auto') {
+        } else if (!video &&
+            _isOpened &&
+            _adecTry == null &&
+            app.s('adec', 'auto') == 'auto') {
           _retryAudio(); // aynı motor, yazılım ses çözücü
         } else {
           _fail.add(p);
