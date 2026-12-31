@@ -890,7 +890,7 @@ class _HeroLayerState extends State<_HeroLayer> {
       listenable: app,
       builder: (context, _) {
         final resume = !isSeries && app.resumeOf(it.url) != null;
-        return _dRow([
+        return _chipKeys(_dRow([
           _DChip(
             label: isSeries ? 'Bölümler' : (resume ? 'Devam et' : 'Oynat'),
             icon: isSeries
@@ -913,7 +913,7 @@ class _HeroLayerState extends State<_HeroLayer> {
             icon: Icons.info_outline,
             onTap: () => openItem(context, [it], 0),
           ),
-        ]);
+        ]));
       },
     );
   }

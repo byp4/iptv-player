@@ -622,6 +622,27 @@ void _clearResume(BuildContext context, {String? url, String? series}) {
       .showSnackBar(const SnackBar(content: Text('Kaldığın yer silindi')));
 }
 
+// Kumandada sol/sağ yalnızca düğme sırasının içinde gezer: odak afişlere kaçmaz.
+Widget _chipKeys(Widget row) => Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, e) {
+        final right = e.logicalKey == LogicalKeyboardKey.arrowRight;
+        final left = e.logicalKey == LogicalKeyboardKey.arrowLeft;
+        if ((!right && !left) || e is KeyUpEvent) return KeyEventResult.ignored;
+        final chips = node.descendants
+            .where((n) => n.canRequestFocus && !n.skipTraversal)
+            .toList()
+          ..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+        final i = chips.indexWhere((n) => n.hasPrimaryFocus);
+        if (i < 0) return KeyEventResult.ignored;
+        final j = i + (right ? 1 : -1);
+        if (j >= 0 && j < chips.length) chips[j].requestFocus();
+        return KeyEventResult.handled;
+      },
+      child: row,
+    );
+
 Widget _dRow(List<Widget> chips) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [

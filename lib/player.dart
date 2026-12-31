@@ -464,10 +464,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _vodFails = 0;
       return;
     }
-    // Sarmadan hemen sonraki takılmada 20 sn yerine 8 sn beklenir.
-    final sought = _seekAt != null &&
-        DateTime.now().difference(_seekAt!) < const Duration(seconds: 30);
-    if (++_vodStill >= (sought ? 4 : _vodStuckTicks)) {
+    if (++_vodStill >= _vodStuckTicks) {
       _vodStill = 0;
       _vodRecover();
     }

@@ -963,7 +963,42 @@ class _HomeViewState extends State<HomeView> {
           Colors.black.withOpacity(0.45), BlendMode.srcATop),
       child: w);
 
+  // Kumandada Canlı TV'den sağa basınca her zaman Filmler'e geçilir.
+  final FocusNode _movieBox =
+      FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    _movieBox.dispose();
+    super.dispose();
+  }
+
   Widget _tile(String id, double u,
+      {bool big = false, bool af = false, bool wide = false}) {
+    final w = _tileBody(id, u, big: big, af: af, wide: wide);
+    if (id == 'movie') return Focus(focusNode: _movieBox, child: w);
+    if (id != 'live') return w;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent ||
+            e.logicalKey != LogicalKeyboardKey.arrowRight) {
+          return KeyEventResult.ignored;
+        }
+        for (final n in _movieBox.descendants) {
+          if (n.canRequestFocus && !n.skipTraversal) {
+            n.requestFocus();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: w,
+    );
+  }
+
+  Widget _tileBody(String id, double u,
       {bool big = false, bool af = false, bool wide = false}) {
     final Kind k = id == 'live'
         ? Kind.live
