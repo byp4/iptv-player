@@ -699,12 +699,15 @@ Widget _cast(String cast, String director) {
       _heading('Oyuncular'),
       SizedBox(
         height: 140,
-        child: ListView(
+        // Sığan kadar tam kart: kenarda yarım oyuncu resmi kalmaz.
+        child: LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth / math.max(1, (box.maxWidth / 104).floor());
+          return ListView(
           scrollDirection: Axis.horizontal,
           children: [
             for (final n in names)
               SizedBox(
-                width: 104,
+                width: w,
                 child: Column(
                   children: [
                     _CastAvatar(n[0]),
@@ -723,7 +726,8 @@ Widget _cast(String cast, String director) {
                 ),
               ),
           ],
-        ),
+        );
+        }),
       ),
     ],
   ));

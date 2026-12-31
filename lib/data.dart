@@ -1061,9 +1061,11 @@ class AppState extends ChangeNotifier {
     return _memo('srt_${k.name}_${sort}_${g == null ? '' : '=$g'}', () {
       final l = inGroup(k, g);
       if (sort == 'rating') {
-        return [...l]..sort((a, b) => b.rating.compareTo(a.rating));
+        return [...l]..sort((a, b) => ratingCached(b).compareTo(ratingCached(a)));
       }
       if (sort == 'new') {
+        // Liste tarih vermiyorsa sondakiler en yeni sayılır.
+        if (!l.any((c) => c.added > 0)) return l.reversed.toList();
         return [...l]..sort((a, b) => b.added.compareTo(a.added));
       }
       return sortChannels(l, sort);

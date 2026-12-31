@@ -261,6 +261,12 @@ class _PlayerPageState extends State<PlayerPage> {
       if (c && !_live && _progArmed && !_falseEnd) {
         _progArmed = false;
         app.clearProgress(_cur.url);
+        // Ayar açıksa aynı sezonun sıradaki bölümüne geç (sezon sonunda durur).
+        if (app.b('auto_next') &&
+            _cur.kind == Kind.series &&
+            _index + 1 < widget.channels.length) {
+          _step(1);
+        }
       }
     }));
   }

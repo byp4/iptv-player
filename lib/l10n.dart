@@ -549,6 +549,8 @@ const Map<String, String> _kEn = {
   "Yayın, Film & Dizi ara": "Search channels, movies & series",
   "Son İzlenenler": "Recently Watched",
   "Son Eklenenler": "Recently Added",
+  "Sonraki bölümü otomatik oynat": "Autoplay next episode",
+  "Dizide bölüm bitince sezonun sıradaki bölümüne geçer": "Continues with the next episode of the season",
   "Son izlenenler": "Recently watched",
   "Listeyi Yenile": "Refresh List",
   "Tam ekran (uzat)": "Fill screen (stretch)",

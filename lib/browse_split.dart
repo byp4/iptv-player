@@ -344,7 +344,7 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
     } else if (_sel == '__new') {
       final n = app.newest(widget.kind);
       l = sort == 'rating'
-          ? ([...n]..sort((a, b) => b.rating.compareTo(a.rating)))
+          ? ([...n]..sort((a, b) => ratingCached(b).compareTo(ratingCached(a))))
           : n;
     } else {
       l = app.sortedGroup(widget.kind, _sel == '__all' ? null : _sel, sort);
@@ -680,7 +680,13 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
         controller: _gridCtl,
         addAutomaticKeepAlives: false,
         cacheExtent: 400, // sonraki satırların afişleri önceden yüklensin
-        padding: EdgeInsets.fromLTRB(4, 4, 4 + edge, 16),
+        padding: EdgeInsets.fromLTRB(
+            4,
+            4,
+            4 + edge,
+            full && items.length > cols
+                ? math.max(16.0, box.maxHeight - _rowExtent + 8)
+                : 16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
           childAspectRatio: aspect,
@@ -1049,18 +1055,8 @@ class _HeroLayerState extends State<_HeroLayer> {
                       _fmtRate(rate > 0 ? rate.toStringAsFixed(1) : ''),
                       m == null ? '' : m.genres.join(', '),
                     ),
-                    if (m != null && m.cast.isNotEmpty)
-                      Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
-                    if (m != null && m.director.isNotEmpty)
-                      Text('${tr('Yönetmen')}: ${m.director.join(', ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
                     // Açıklama kalan yüksekliğe göre: yarım satır kesilmez.
-                    Expanded(
+                    Flexible(
                       child: LayoutBuilder(builder: (context, c) {
                         final fs = 12.5 * u;
                         final line =
@@ -1085,6 +1081,17 @@ class _HeroLayerState extends State<_HeroLayer> {
                         );
                       }),
                     ),
+                    SizedBox(height: 4 * u),
+                    if (m != null && m.cast.isNotEmpty)
+                      Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
+                    if (m != null && m.director.isNotEmpty)
+                      Text('${tr('Yönetmen')}: ${m.director.join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
                     // Düğmelere altta yer ayrılır.
                     if (widget.showActions) const SizedBox(height: 64),
                   ],

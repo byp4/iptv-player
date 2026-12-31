@@ -588,7 +588,7 @@ class _ItemsPageState extends State<ItemsPage> {
     } else if (widget.special == 'new') {
       // Son Eklenenler: sıra zaten en yeniden eskiye, kullanıcı sıralaması uygulanmaz.
     } else if (sort == 'rating') {
-      l = [...l]..sort((a, b) => b.rating.compareTo(a.rating));
+      l = [...l]..sort((a, b) => ratingCached(b).compareTo(ratingCached(a)));
     } else if (sort == 'new') {
       l = [...l]..sort((a, b) => b.added.compareTo(a.added));
     } else if (sort == 'az' || sort == 'za') {

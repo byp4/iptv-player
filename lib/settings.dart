@@ -498,6 +498,12 @@ class _SettingsViewState extends State<SettingsView> {
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),
           _switchRow(
+              Icons.skip_next,
+              'Sonraki bölümü otomatik oynat',
+              'Dizide bölüm bitince sezonun sıradaki bölümüne geçer',
+              app.b('auto_next'),
+              () => app.setB('auto_next', !app.b('auto_next'))),
+          _switchRow(
               Icons.smart_display_outlined,
               'Rehber önizlemesi',
               'Kanala basınca küçük ekranda oynat, tekrar basınca tam ekran',
