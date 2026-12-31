@@ -20,6 +20,12 @@ class HybridEngine implements PEngine {
   Duration? _pendingSeek;
   StreamSubscription<Duration>? _proof; // MPV gerçekten oynatınca kayıt yazılır
   bool _played = false; // Media3 bu filmi en az bir süre oynattı mı
+  Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
+  StreamSubscription<Duration>? _watchPos;
+  Duration? _lastSeek;
+
+  // Ayarlardaki seçim: 'auto' | 'exo' | 'mpv' (yalnızca film/dizi).
+  String get _mode => _live ? 'auto' : app.s('player_engine', 'auto');
   Future<void> _queue = Future<void>.value();
 
   final _pos = StreamController<Duration>.broadcast();
@@ -66,6 +72,68 @@ class HybridEngine implements PEngine {
     } catch (_) {}
   }
 
+  static Future<void> _forget(String url) async {
+    final m = await _loadMemo();
+    if (m.remove(url) == null) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList('mpv_memo_v2',
+          [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
+    } catch (_) {}
+  }
+
+  void _stopWatch() {
+    _watch?.cancel();
+    _watch = null;
+    _watchPos?.cancel();
+    _watchPos = null;
+  }
+
+  // Kayıtlı film MPV'de 25 sn içinde 3 sn bile oynamazsa kayıt silinir,
+  // ExoPlayer'a dönülür.
+  void _watchMpv(String url) {
+    if (_watch != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
+    Duration? last;
+    var played = Duration.zero;
+    var waited = 0;
+    _watchPos = _pos.stream.listen((p) {
+      final prev = last;
+      last = p;
+      if (prev == null) return;
+      final step = p - prev;
+      // Sarma sıçramaları sayılmaz, yalnızca akan oynatma sayılır.
+      if (step > Duration.zero && step < const Duration(seconds: 2)) {
+        played += step;
+        if (played >= const Duration(seconds: 3)) _stopWatch();
+      }
+    });
+    _watch = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_Foreground._hidden) return;
+      if (++waited < 25) return;
+      _stopWatch();
+      _backToExo(url);
+    });
+  }
+
+  void _backToExo(String url) {
+    _serial(() async {
+      if (_disposed || _url != url || !_onMpv) return;
+      await _forget(url);
+      final at = _lastSeek ?? Duration.zero;
+      await _replace(Media3Engine());
+      await _e.open(url, _headers, live: false);
+      if (at > Duration.zero) await _e.seek(at);
+    }).catchError((Object e) {
+      if (!_disposed) _err.add('$e');
+    });
+  }
+
+  // Kullanıcı görüntü çözücüsü seçtiyse o, "Otomatik" ise filmin gerektirdiği.
+  static bool _swVideo(bool needed) {
+    final v = app.s('vdec', 'auto');
+    return v == 'sw' || (v != 'hw' && needed);
+  }
+
   // Motor değiştirme/açma işlemleri sırayla yapılır.
   Future<void> _serial(Future<void> Function() job) {
     final f = _queue.then((_) => job());
@@ -92,14 +160,18 @@ class HybridEngine implements PEngine {
         // Film oynadıktan sonra gelen 3xxx (kapsayıcı) hatası çoğunlukla sarmada
         // sunucunun bozuk cevabıdır: motor değiştirme, aynı motorla yeniden denensin.
         final seekGlitch = _played && c >= 3000 && c < 4000;
-        if (e is Media3Engine && c >= 3000 && c < 6000 && !seekGlitch) {
+        if (e is Media3Engine &&
+            _mode != 'exo' &&
+            c >= 3000 &&
+            c < 6000 &&
+            !seekGlitch) {
           _fallback(_live ? m : ''); // canlıda hata metni kaybolmasın
         } else {
           _err.add(m);
         }
       }),
       e.audioFailStream.listen((p) {
-        if (e is Media3Engine) {
+        if (e is Media3Engine && _mode != 'exo') {
           _fallback(p);
         } else {
           _fail.add(p);
@@ -149,9 +221,9 @@ class HybridEngine implements PEngine {
       if (_disposed || session != _session || _onMpv) return;
       final at = _live ? Duration.zero : _e.position;
       final sw = problem.startsWith('video:mp4v');
-      final mpv = MpvEngine(softwareVideo: sw);
+      final mpv = MpvEngine(softwareVideo: _swVideo(sw));
       await _replace(mpv);
-      _mpvSw = sw;
+      _mpvSw = _swVideo(sw);
       final seek = _pendingSeek ?? at;
       _pendingSeek = null;
       await mpv.open(_url!, _headers, live: _live);
@@ -181,28 +253,39 @@ class HybridEngine implements PEngine {
     _session++;
     _proof?.cancel();
     _played = false;
+    if (url != _url) {
+      _stopWatch();
+      _lastSeek = null;
+    }
     _url = url;
     _headers = headers;
     _live = live;
     _pendingSeek = null;
     _liveRetry = 0;
     return _serial(() async {
-      // Daha önce MPV'ye geçmiş film doğrudan MPV ile açılır; diğerleri önce ExoPlayer ile denenir.
-      final memo = live ? null : (await _loadMemo())[url];
-      if (memo != null) {
-        if (!(_onMpv && _mpvSw == memo)) {
-          await _replace(MpvEngine(softwareVideo: memo));
-          _mpvSw = memo;
+      // Otomatik: daha önce MPV'de oynamış film doğrudan MPV ile, diğerleri ExoPlayer ile.
+      // Elle seçimde kayda bakılmaksızın seçilen oynatıcı açılır.
+      final mode = _mode;
+      final memo =
+          live || mode == 'exo' ? null : (await _loadMemo())[url];
+      final bool? needed = memo ?? (mode == 'mpv' ? false : null);
+      if (needed != null) {
+        final mpvSw = _swVideo(needed);
+        if (!(_onMpv && _mpvSw == mpvSw)) {
+          await _replace(MpvEngine(softwareVideo: mpvSw));
+          _mpvSw = mpvSw;
         }
       } else if (_onMpv) {
         await _replace(Media3Engine());
       }
       await _e.open(url, headers, live: live);
+      if (mode == 'auto' && memo != null) _watchMpv(url);
     });
   }
 
   @override
   Future<void> seek(Duration d) {
+    _lastSeek = d;
     if (_switching) {
       _pendingSeek = d;
       return Future<void>.value();
@@ -254,7 +337,10 @@ class HybridEngine implements PEngine {
   @override
   set hdrHint(bool v) => _e.hdrHint = v;
   @override
-  Future<void> stop() => _e.stop();
+  Future<void> stop() {
+    _stopWatch();
+    return _e.stop();
+  }
   @override
   Future<void> playOrPause() => _e.playOrPause();
   @override
@@ -290,6 +376,7 @@ class HybridEngine implements PEngine {
   Future<void> dispose() {
     _disposed = true;
     _proof?.cancel();
+    _stopWatch();
     return _serial(() async {
       for (final s in _links) {
         await s.cancel();

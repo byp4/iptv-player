@@ -567,12 +567,12 @@ class _DChipState extends State<_DChip> {
         color: p
             ? (isBlack ? Colors.white : const Color(0xFFE4E8E0))
             : kDetailChip,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _f
               ? (p ? kAccentOnLight : Colors.white)
               : (p ? Colors.transparent : const Color(0x33FFFFFF)),
-          width: 2.5,
+          width: 2,
         ),
       ),
       child: Material(
@@ -580,21 +580,21 @@ class _DChipState extends State<_DChip> {
         child: InkWell(
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           onFocusChange: (v) => setState(() => _f = v),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(widget.icon,
-                    size: 22,
+                    size: 19,
                     color: p ? Colors.black : (widget.iconColor ?? Colors.white)),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Text(widget.label,
                     style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                         color: p ? Colors.black : Colors.white)),
               ],
@@ -647,7 +647,7 @@ Widget _dRow(List<Widget> chips) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (int i = 0; i < chips.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
+          if (i > 0) const SizedBox(width: 8),
           chips[i],
         ],
       ],
@@ -660,7 +660,7 @@ Widget _dChips(List<Widget> chips) => RepaintBoundary(
       child: Row(
         children: [
           for (int i = 0; i < chips.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
+            if (i > 0) const SizedBox(width: 8),
             chips[i],
           ],
         ],

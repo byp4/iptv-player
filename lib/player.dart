@@ -868,6 +868,16 @@ class _PlayerPageState extends State<PlayerPage> {
         if (mounted && start != null && start > const Duration(seconds: 5)) {
           await eng.seek(start);
         }
+        // Konumla yeniden açılışta da kaldığın yer kaydedilmeye devam etsin.
+        if (at != null && at > const Duration(seconds: 5)) {
+          Future.delayed(const Duration(seconds: 10), () {
+            if (mounted &&
+                _cur == c &&
+                eng.position >= const Duration(seconds: 15)) {
+              _progArmed = true;
+            }
+          });
+        }
       } catch (e) {
         // Media3 başlatılamadı: hata gösterilir, yeniden deneme planlanır.
         if (mounted) setState(() => _err = '$e');
@@ -1426,6 +1436,38 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  Future<void> _engineInner() =>
+      _pickPlayback('Oynatıcı motoru', 'player_engine', kEngineOpts);
+  Future<void> _videoDecInner() =>
+      _pickPlayback('Video çözücü', 'vdec', kDecOpts);
+  Future<void> _audioDecInner() =>
+      _pickPlayback('Ses çözücü', 'adec', kDecOpts);
+
+  // Seçim değişince yayın kaldığı yerden yeniden açılır.
+  Future<void> _pickPlayback(
+      String title, String key, Map<String, String> opts) async {
+    final cur = app.s(key, 'auto');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => _GlassDialog(
+        title: Text(title),
+        children: [
+          for (final e in opts.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing:
+                  e.key == cur ? Icon(Icons.check, color: kAccent) : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (v == null || v == cur) return;
+    _saveProgress();
+    await app.setS(key, v);
+    if (mounted) await _open(_cur);
+  }
+
   Future<void> _externalInner() async {
     final ext = app.s('ext_player', 'internal');
     await launchExternal(_cur.url, ext == 'internal' ? 'chooser' : ext);
@@ -1436,6 +1478,13 @@ class _PlayerPageState extends State<PlayerPage> {
           if (!_live)
             _PItem(Icons.speed, 'Oynatma hızı', '${eng.rate}x',
                 _speedInner),
+          if (!_live)
+            _PItem(Icons.play_circle_outline, 'Oynatıcı motoru',
+                kEngineOpts[app.s('player_engine', 'auto')], _engineInner),
+          _PItem(Icons.movie_outlined, 'Video çözücü',
+              kDecOpts[app.s('vdec', 'auto')], _videoDecInner),
+          _PItem(Icons.graphic_eq, 'Ses çözücü',
+              kDecOpts[app.s('adec', 'auto')], _audioDecInner),
           if (_live)
             _PItem(Icons.hourglass_bottom, 'Canlı yayın tamponu', _liveBufName(),
                 _liveBufInner),

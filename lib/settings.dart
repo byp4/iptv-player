@@ -30,6 +30,10 @@ const kBufOpts = {
   '128': '128 MB',
   '256': '256 MB',
 };
+const kEngineOpts = {'auto': 'Otomatik', 'exo': 'ExoPlayer', 'mpv': 'MPV'};
+
+const kDecOpts = {'auto': 'Otomatik', 'hw': 'Donanım', 'sw': 'Yazılım'};
+
 const kUaOpts = {
   'default': 'Varsayılan',
   'vlc': 'VLC',
@@ -484,6 +488,12 @@ class _SettingsViewState extends State<SettingsView> {
         ];
       case 3:
         return [
+          _choice(context, Icons.play_circle_outline, 'Oynatıcı motoru',
+              'Film ve dizide kullanılır', 'player_engine', kEngineOpts, 'auto'),
+          _choice(context, Icons.movie_outlined, 'Video çözücü',
+              'Görüntü bozuksa dene', 'vdec', kDecOpts, 'auto'),
+          _choice(context, Icons.graphic_eq, 'Ses çözücü',
+              'MPV sesi her zaman yazılımla çözer', 'adec', kDecOpts, 'auto'),
           _choice(context, Icons.open_in_new, 'Harici oynatıcı',
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),
