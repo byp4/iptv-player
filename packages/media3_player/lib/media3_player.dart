@@ -26,6 +26,8 @@ class Media3Player {
     String audioLang = '',
     String subLang = '',
     int liveStartMs = 1500,
+    String videoDecoder = 'auto',
+    String audioDecoder = 'auto',
   }) async {
     _videoOff = 0; // yeni oynatma: native taraf da videoyu açık başlatır
     await _ch.invokeMethod<void>('open', <String, dynamic>{
@@ -36,6 +38,8 @@ class Media3Player {
       'audioLang': audioLang,
       'subLang': subLang,
       'liveStartMs': liveStartMs,
+      'videoDecoder': videoDecoder,
+      'audioDecoder': audioDecoder,
     });
   }
 
