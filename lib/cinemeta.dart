@@ -52,6 +52,7 @@ class CmMeta {
   final List<String> director;
   final String trailer; // YouTube kimliği
   final bool full;
+  final bool turkish; // özgün dili Türkçe (yerli yapım)
   const CmMeta({
     this.id = '',
     this.name = '',
@@ -66,6 +67,7 @@ class CmMeta {
     this.director = const [],
     this.trailer = '',
     this.full = false,
+    this.turkish = false,
   });
 
   // Süre metninden yalnızca dakika sayısı ("136 min" -> "136").
@@ -89,6 +91,7 @@ class CmMeta {
         director: director.isNotEmpty ? director : b.director,
         trailer: trailer.isNotEmpty ? trailer : b.trailer,
         full: full || b.full,
+        turkish: turkish || b.turkish,
       );
 }
 
@@ -158,6 +161,8 @@ CmMeta _cmParse(Map m, {required bool full}) {
     director: l(m['director']).take(3).toList(),
     trailer: trailer,
     full: full,
+    turkish: RegExp(r'^\s*(turkey|türkiye)', caseSensitive: false)
+        .hasMatch(s(m['country'])),
   );
 }
 
@@ -506,6 +511,7 @@ Future<CmMeta?> _tmdbFind(Channel c, CmMeta? base,
     background: bp.isEmpty ? '' : 'https://image.tmdb.org/t/p/w1280$bp',
     rating: (votes >= 20 && va > 0 && va < 10) ? va : 0,
     desc: s(d['overview']),
+    turkish: s(d['original_language']) == 'tr',
     runtime: rt,
     genres: genres,
     cast: cast,
@@ -601,6 +607,7 @@ Future<CmMeta?> cmFull(Channel c, {void Function(CmMeta)? partial}) async {
         background: out.background, rating: cm.rating, desc: out.desc,
         runtime: out.runtime, genres: out.genres, cast: out.cast,
         director: out.director, trailer: out.trailer, full: true,
+        turkish: out.turkish,
       );
     }
     if (!isEn && out != null) {
@@ -610,6 +617,7 @@ Future<CmMeta?> cmFull(Channel c, {void Function(CmMeta)? partial}) async {
         background: out.background, rating: out.rating, desc: d,
         runtime: out.runtime, genres: out.genres, cast: out.cast,
         director: out.director, trailer: out.trailer, full: true,
+        turkish: out.turkish,
       );
     }
     if (out != null) _cmFullCache[key] = out;

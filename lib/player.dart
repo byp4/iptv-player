@@ -1241,6 +1241,22 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _audioInner() async {
     final tracks = eng.audioTracks;
     final cur = eng.audioSel;
+    // Bazı dosyalarda Türkçe ses yanlışlıkla "İngilizce" etiketli. Yerli yapımda
+    // tek ses parçası varsa menüde Türkçe yazılır.
+    var trFix = false;
+    if (!_live && tracks.where((x) => x.id != 'no' && x.id != 'auto').length == 1) {
+      try {
+        final m = await cmFull(_cur).timeout(const Duration(seconds: 2));
+        trFix = m?.turkish ?? false;
+      } catch (_) {}
+      if (!mounted) return;
+    }
+    String label(ETrack x) {
+      final text = _trackName(x, tracks, 'Ses');
+      if (!trFix || x.id == 'auto' || x.id == 'no') return text;
+      final rest = text.indexOf(' • ');
+      return '${isEn ? 'Turkish' : 'Türkçe'}${rest < 0 ? '' : text.substring(rest)}';
+    }
     final t = await showDialog<ETrack>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1249,8 +1265,10 @@ class _PlayerPageState extends State<PlayerPage> {
         children: [
           for (final x in tracks)
             ListTile(
-              leading: _trackFlag(x.id, x.title, x.language),
-              title: Text(_trackName(x, tracks, 'Ses')),
+              leading: trFix
+                  ? _trackFlag(x.id, null, 'tr')
+                  : _trackFlag(x.id, x.title, x.language),
+              title: Text(label(x)),
               trailing: x.id == cur?.id
                   ? Icon(Icons.check, color: kAccent)
                   : null,
