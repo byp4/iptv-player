@@ -33,9 +33,11 @@ class HybridEngine implements PEngine {
   Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
   StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
-  static const int _openLimit = 10; // ExoPlayer'ın ilk açılış süresi (sn)
+  static const int _openLimit = 20; // ExoPlayer'ın ilk açılış süresi (sn)
   Timer? _deadline;
   String? _trialFailed;
+  String _problem = ''; // ExoPlayer'ın bildirdiği ses/görüntü sorunu
+  bool get _waiting => _deadline?.isActive ?? false; // 20 sn henüz dolmadı
   bool _trial = false; // bu filmde MPV deneniyor: yeniden açılışta MPV'de kalınır
 
   void _stopDeadline() {
@@ -43,20 +45,21 @@ class HybridEngine implements PEngine {
     _deadline = null;
   }
 
-  // Film 10 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
+  // Film 20 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
   // MPV de 15 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
   void _armDeadline(String url) {
     if (_deadline != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
     var waited = 0;
     _deadline = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_disposed || _url != url || _isOpened || _onMpv) {
+      if (_disposed || _url != url || _onMpv) {
         t.cancel();
         return;
       }
       if (_Foreground._hidden) return;
       if (++waited < _openLimit) return;
       t.cancel();
-      _fallback(''); // MPV'de kalınır: yavaş açılsa da yarıda kesilmez
+      // Ses/görüntü sorunu bildirildiyse konum ilerlese de başarılı sayılmaz.
+      if (!_isOpened || _problem.isNotEmpty) _fallback(_problem);
     });
   }
 
@@ -86,7 +89,7 @@ class HybridEngine implements PEngine {
     final m = <String, bool>{};
     try {
       final p = await SharedPreferences.getInstance();
-      for (final e in p.getStringList('mpv_memo_v2') ?? const <String>[]) {
+      for (final e in p.getStringList('mpv_memo_v3') ?? const <String>[]) {
         if (e.length < 3 || e[1] != '|') continue;
         m[e.substring(2)] = e[0] == '1';
       }
@@ -103,7 +106,7 @@ class HybridEngine implements PEngine {
     }
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setStringList('mpv_memo_v2',
+      await p.setStringList('mpv_memo_v3',
           [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
     } catch (_) {}
   }
@@ -113,7 +116,7 @@ class HybridEngine implements PEngine {
     if (m.remove(url) == null) return;
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setStringList('mpv_memo_v2',
+      await p.setStringList('mpv_memo_v3',
           [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
     } catch (_) {}
   }
@@ -199,27 +202,20 @@ class HybridEngine implements PEngine {
       e.bufferingStream.listen(_buf.add),
       e.completedStream.listen(_done.add),
       e.errorStream.listen((m) {
-        // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası. Ağ hataları geçiş yaptırmaz.
+        // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası.
         final c = e.lastErrorCode;
-        // MPV'ye yalnızca film hiç açılamadıysa geçilir.
-        if (e is Media3Engine &&
-            _mode != 'exo' &&
-            !_isOpened &&
-            c >= 3000 &&
-            c < 6000) {
-          _fallback(_live ? m : ''); // canlıda hata metni kaybolmasın
-        } else {
-          _err.add(m);
+        final format = e is Media3Engine && c >= 3000 && c < 6000;
+        if (format && _live && _mode != 'exo' && !_isOpened) {
+          _fallback(m); // canlıda MPV yok: Media3 yeniden açılır
+        } else if (!(format && !_live && _waiting)) {
+          _err.add(m); // filmde süre dolana kadar geçiş yapılmaz, hata gösterilmez
         }
       }),
       e.audioFailStream.listen((p) {
-        if (p.isEmpty) {
-          _fail.add(p); // sorun geçti
-          return;
-        }
-        // 'video:' yalnızca görüntü hiç gelmediyse bildirilir (native taraf denetler).
-        final video = p.startsWith('video:');
-        if (e is Media3Engine && _mode != 'exo' && (video || !_isOpened)) {
+        // Filmde hemen geçiş yok: sorun not edilir, 20 sn dolunca karar verilir.
+        if (e is Media3Engine) _problem = p;
+        if (p.isNotEmpty && e is Media3Engine && _live && _mode != 'exo' &&
+            (p.startsWith('video:') || !_isOpened)) {
           _fallback(p);
         } else {
           _fail.add(p);
@@ -310,6 +306,7 @@ class HybridEngine implements PEngine {
       _stopWatch();
       _stopDeadline();
       _trial = false;
+      _problem = '';
       _lastSeek = null;
       _proof?.cancel(); // aynı film yeniden açılırsa MPV kaydı yine yazılabilsin
     }

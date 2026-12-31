@@ -153,11 +153,8 @@ Color get kDetailSel => isBlack
     ? const Color(0xFF6E6E6E)
     : isNeon ? const Color(0xFF7C6CFF) : const Color(0xFF6F8FB8);
 
-// Tam ekran arka plan: filmin büyük görseli (arka plan; yoksa afiş) tüm ekranı kaplar,
-// üstüne okunabilirlik için soldan ve alttan koyu geçiş biner. Sayfa kaysa da sabit kalır.
-// Büyük görsel inene kadar listede yüklenmiş afiş geçici arka plan olur.
-// Görsel + iki renk geçişi bir kez tek resme işlenir. Böylece her karede tam ekran
-// üç katman yerine tek, saydam olmayan resim çizilir (TV kutularında akıcılık).
+// Arka plan: filmin büyük görseli (yoksa afiş) yalnızca sağ üst alana çizilir;
+// görsel + geçişler bir kez tek resme işlenir (TV kutularında akıcılık).
 class _DFullBg extends StatefulWidget {
   final Channel item;
   final Map<String, dynamic> info;
@@ -174,37 +171,6 @@ class _DFullBgState extends State<_DFullBg> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   RawImage? _baked;
-  bool _final = false; // ekrandaki resim asıl görsel mi
-  bool _tmpAsked = false;
-  ImageStream? _tmpStream;
-  ImageStreamListener? _tmpListener;
-
-  // Geçici arka plan: kartın gösterdiği afiş (aynı önbellek anahtarı, yeni indirme yok).
-  void _loadTemp(Size screen) {
-    final m = cmCached(widget.item);
-    final p = m != null && m.poster.isNotEmpty
-        ? cmPoster(m.poster, 'medium')
-        : widget.item.logo;
-    if (p == null || !p.startsWith('http')) return;
-    final h = (1280 * screen.height / screen.width).round();
-    final stream = ResizeImage(DiskImage(_posterUrl(p, 240)), width: 240)
-        .resolve(createLocalImageConfiguration(context));
-    final listener = ImageStreamListener((info, _) {
-      _stopTemp();
-      _bake(info, null, 1280, h);
-    }, onError: (_, __) => _stopTemp());
-    _tmpStream = stream;
-    _tmpListener = listener;
-    stream.addListener(listener);
-  }
-
-  void _stopTemp() {
-    final l = _tmpListener;
-    if (l != null) _tmpStream?.removeListener(l);
-    _tmpStream = null;
-    _tmpListener = null;
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -218,6 +184,13 @@ class _DFullBgState extends State<_DFullBg> {
   }
 
   String? _url() {
+    // Kategori ekranının üstünde görünen görselin aynısı (bellekte hazır).
+    final cm = cmCached(widget.item)?.background ?? '';
+    if (cm.startsWith('http')) {
+      return cm.replaceFirstMapped(
+          RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
+          (m) => '${m[1]}w780/');
+    }
     final bd = _ms(widget.info, ['backdrop_path']);
     if (bd.startsWith('http')) return bd;
     // Bilgi beklenirken liste afişi asıl görsel sayılmaz (soluk geçici afiş kalır).
@@ -231,17 +204,16 @@ class _DFullBgState extends State<_DFullBg> {
     final url = _url();
     final screen = MediaQuery.sizeOf(context);
     if (screen.isEmpty) return;
-    if (!_tmpAsked) {
-      _tmpAsked = true;
-      _loadTemp(screen);
-    }
     if (url == null) return;
-    final w = 1280, h = (1280 * screen.height / screen.width).round();
+    // Kategori ekranındaki görselle aynı alan ve aynı çözme genişliği.
+    final box = _box(context);
+    final w = 640;
+    final h = (w * box.height / box.width).round();
     final key = '$url|$h';
     if (key == _key) return;
     _key = key;
     _stop();
-    final stream = ResizeImage(DiskImage(url), width: 1280)
+    final stream = ResizeImage(DiskImage(url), width: w)
         .resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener((info, _) {
       _stop();
@@ -252,8 +224,7 @@ class _DFullBgState extends State<_DFullBg> {
     stream.addListener(listener);
   }
 
-  // [key] null: geçici afiş.
-  Future<void> _bake(ImageInfo info, String? key, int w, int h) async {
+  Future<void> _bake(ImageInfo info, String key, int w, int h) async {
     final rect = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
@@ -263,44 +234,24 @@ class _DFullBgState extends State<_DFullBg> {
         rect: rect,
         image: info.image,
         fit: BoxFit.cover,
-        alignment: Alignment.topCenter,
-        filterQuality: FilterQuality.medium);
-    // Geçici afiş soluk çizilir (dikey görsel büyütülünce bulanık görünür).
-    if (key == null) {
-      canvas.drawRect(rect, Paint()..color = _base.withAlpha(0x99));
-    }
-    // Soldan sağa: yazılar okunsun, görsel sağda açık kalsın.
+        filterQuality: FilterQuality.low);
+    // Kategori ekranındaki gibi: yalnızca sola doğru zemine karışır.
     canvas.drawRect(
         rect,
         Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [_base.withAlpha(0xF2), _base.withAlpha(0xB3), _base.withAlpha(0x00)],
-            stops: [0.0, 0.35, 0.7],
-          ).createShader(rect));
-    // Yukarıdan aşağı: alttaki içerikler (oyuncular, bölümler) okunsun.
-    canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_base.withAlpha(0x00), _base.withAlpha(0x00), _base.withAlpha(0xCC), _base],
-            stops: [0.0, 0.45, 0.72, 1.0],
-          ).createShader(rect));
+          ..shader = LinearGradient(colors: [_base, _base.withAlpha(0x00)])
+              .createShader(rect));
     final picture = rec.endRecording();
     final image = await picture.toImage(w, h);
     picture.dispose();
     info.dispose();
-    if (!mounted || (key == null ? _final : key != _key)) {
+    if (!mounted || key != _key) {
       image.dispose();
       return;
     }
     final old = _baked?.image;
-    if (key != null) _final = true;
     setState(() => _baked =
-        RawImage(image: image, fit: BoxFit.cover, alignment: Alignment.topCenter));
+        RawImage(image: image, fit: BoxFit.cover));
     // Eski resim ekrandan kalktıktan sonra bırakılır.
     if (old != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -317,14 +268,33 @@ class _DFullBgState extends State<_DFullBg> {
   @override
   void dispose() {
     _stop();
-    _stopTemp();
     _baked?.image?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _baked ?? ColoredBox(color: _base);
+  Widget build(BuildContext context) {
+    final box = _box(context);
+    return ColoredBox(
+      color: _base,
+      child: _baked == null
+          ? null
+          : Align(
+              alignment: Alignment.topRight,
+              child: SizedBox(
+                  width: box.width, height: box.height, child: _baked)),
+    );
+  }
+
+  // browse_split.dart içindeki üst görselle aynı ölçü: genişliğin yarısı,
+  // yüksekliğin yarısı (170–340) + üst boşluk. Dikey ekranda tam genişlik.
+  static Size _box(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final s = mq.size;
+    final land = s.width > s.height;
+    final top = ((s.height - mq.padding.vertical) * 0.50).clamp(170.0, 340.0);
+    return Size(land ? s.width * 0.5 : s.width, top + mq.padding.top);
+  }
 }
 
 // Detay ölçüleri 1526 px genişlikteki tasarıma göre.
