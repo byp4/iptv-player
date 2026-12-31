@@ -187,6 +187,8 @@ class _PlayerPageState extends State<PlayerPage> {
   // Film/dizi bekçisi: yükleme ya da sarma sonrası hiç ilerlemeyen oynatmayı kurtarır.
   static const int _vodStuckTicks = 10; // 10 x 2 sn = 20 sn (yavaş sunucuya sabır)
   int _vodStill = 0;
+  DateTime? _seekAt; // son elle sarma zamanı
+  Duration _seekTarget = Duration.zero;
   int _vodFails = 0;
   Duration _vodPos = Duration.zero;
   // Yayından okunan gerçek bilgiler (boşsa rozet gösterilmez).
@@ -255,7 +257,11 @@ class _PlayerPageState extends State<PlayerPage> {
     _subs.add(eng.completedStream.listen((c) {
       if (c && _live) _scheduleRetry();
       // Film/bölüm sonuna geldi: kaldığı yer kaydını sil.
-      if (c && !_live && _progArmed) {
+      // Sarmanın hemen ardından gelen sahte "bitti" kaydı silmesin.
+      final falseEnd = _seekAt != null &&
+          DateTime.now().difference(_seekAt!) < const Duration(seconds: 10) &&
+          _seekTarget < eng.duration - const Duration(seconds: 30);
+      if (c && !_live && _progArmed && !falseEnd) {
         _progArmed = false;
         app.clearProgress(_cur.url);
       }
@@ -458,7 +464,10 @@ class _PlayerPageState extends State<PlayerPage> {
       _vodFails = 0;
       return;
     }
-    if (++_vodStill >= _vodStuckTicks) {
+    // Sarmadan hemen sonraki takılmada 20 sn yerine 8 sn beklenir.
+    final sought = _seekAt != null &&
+        DateTime.now().difference(_seekAt!) < const Duration(seconds: 30);
+    if (++_vodStill >= (sought ? 4 : _vodStuckTicks)) {
       _vodStill = 0;
       _vodRecover();
     }
@@ -474,12 +483,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_vodFails < 2) {
         _vodFails++;
         final pos = _scrubTo ?? eng.position;
-        await _open(_cur);
-        if (pos > const Duration(seconds: 5)) {
-          Future.delayed(const Duration(milliseconds: 1500), () {
-            if (mounted) eng.seek(pos);
-          });
-        }
+        await _open(_cur, at: pos);
       }
     } finally {
       _wdBusy = false;
@@ -504,12 +508,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: 2 + _retries), () async {
       if (!mounted) return;
-      await _open(_cur);
-      if (!_live && pos > const Duration(seconds: 5)) {
-        Future.delayed(const Duration(milliseconds: 1500), () {
-          if (mounted) eng.seek(pos);
-        });
-      }
+      await _open(_cur, at: pos);
     });
   }
 
@@ -780,7 +779,12 @@ class _PlayerPageState extends State<PlayerPage> {
     if (dur <= Duration.zero) return;
     if (saved != null && saved < dur - const Duration(seconds: 30)) {
       try {
-        await eng.seek(saved);
+        // Açılışta zaten sarıldıysa ikinci kez sarma (yeniden yükleme yapar).
+        final p = eng.position;
+        if (p < saved - const Duration(seconds: 3) ||
+            p > saved + const Duration(minutes: 1)) {
+          await eng.seek(saved);
+        }
       } catch (_) {}
       if (!mounted || _cur != c) return;
       setState(() => _resumeFrom = saved);
@@ -823,7 +827,7 @@ class _PlayerPageState extends State<PlayerPage> {
     a.removeStatusListener(l);
   }
 
-  Future<void> _open(Channel c, {bool reopen = true, bool first = false}) async {
+  Future<void> _open(Channel c, {bool reopen = true, bool first = false, Duration? at}) async {
     PlayerPage.lastUrl = c.url;
     _progArmed = false;
     _staleDur = eng.duration;
@@ -856,6 +860,11 @@ class _PlayerPageState extends State<PlayerPage> {
     if (reopen) {
       try {
         await eng.open(c.url, _hdr() ?? const <String, String>{}, live: _live);
+        // Kalınan yere hemen sar: film önce baştan yüklenip sonra atlamasın.
+        final start = _live ? null : (at ?? app.resumeOf(c.url));
+        if (mounted && start != null && start > const Duration(seconds: 5)) {
+          await eng.seek(start);
+        }
       } catch (e) {
         // Media3 başlatılamadı: hata gösterilir, yeniden deneme planlanır.
         if (mounted) setState(() => _err = '$e');
@@ -866,7 +875,9 @@ class _PlayerPageState extends State<PlayerPage> {
     // addRecent tüm uygulamayı (arkadaki ekranlar dahil) yeniden çizdirir: açılış anında
     // saniyelik takılma yapıyordu. Oynatma oturduktan sonra yap.
     Future.delayed(const Duration(seconds: 6), () => app.addRecent(c.url));
-    if (!_live && reopen) _resumeFlow(c);
+    if (!_live && reopen && (at == null || at <= const Duration(seconds: 5))) {
+      _resumeFlow(c);
+    }
     if (!_live) _ensureVodMeta(c);
     // EPG sorgusu ana isolate'ta senkron SQLite okuması yapar: kod çözücü ilk kareleri
     // üretirken çalışıp kasmasın diye başlangıçtan biraz sonra.
@@ -961,6 +972,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _scrubTimer?.cancel();
     final t = _scrubTo;
     if (t == null) return;
+    _seekAt = DateTime.now();
+    _seekTarget = t;
     eng.seek(t);
     // Sarma tamamlanana kadar çubuk hedefte kalsın, geri sıçramasın.
     _holdTimer?.cancel();

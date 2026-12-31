@@ -313,7 +313,7 @@ class MpvEngine implements PEngine {
         final s = _wantSeek;
         if (d > Duration.zero && s != null) {
           _wantSeek = null;
-          _p.seek(s);
+          _seekChecked(s);
         }
       }),
       _p.stream.error.listen((m) {
@@ -359,11 +359,20 @@ class MpvEngine implements PEngine {
     _hdrs = headers;
     _live = live;
     _wantSeek = null;
+    _lastError = '';
     // Kilit: arka plandayken MPV başlatılmaz, uygulamaya dönülünce açılır.
     await _Foreground.wait();
     if (_url != url) return; // beklerken durduruldu ya da başka yayın istendi
     final n = _p.platform;
     if (n is mk.NativePlayer) {
+      // Sarmada sunucu bağlantıyı reddeder ya da keserse (ör. eski bağlantı
+      // henüz kapanmadıysa) "film bitti" demek yerine yeniden bağlan.
+      await n.setProperty(
+          'stream-lavf-o',
+          live
+              ? ''
+              : 'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,'
+                  'reconnect_on_http_error=%7%4xx,5xx,reconnect_delay_max=5');
       if (app.s('alang').isNotEmpty) await n.setProperty('alang', app.s('alang'));
       if (app.s('slang').isNotEmpty) await n.setProperty('slang', app.s('slang'));
       // Altyazı dili seçilmemişse altyazı kapalı başlar.
@@ -382,7 +391,35 @@ class MpvEngine implements PEngine {
     if (_p.state.duration == Duration.zero) {
       _wantSeek = d;
     } else {
-      await _p.seek(d);
+      await _seekChecked(d);
+    }
+  }
+
+  int _seekNo = 0;
+
+  // Sarma sonrası MPV yanlışlıkla "film bitti"ye düşerse dosyayı hedeften
+  // bir kez yeniden açar.
+  Future<void> _seekChecked(Duration d) async {
+    final no = ++_seekNo;
+    final url = _url;
+    await _p.seek(d);
+    if (_live || url == null) return;
+    for (var i = 0; i < 8; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (no != _seekNo || url != _url) return;
+      final dur = _p.state.duration;
+      if (dur <= Duration.zero || d >= dur - const Duration(seconds: 30)) return;
+      if (_p.state.completed ||
+          _p.state.position >= dur - const Duration(seconds: 3)) {
+        await _p.open(mk.Media(url,
+            start: d,
+            httpHeaders: {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+              ..._hdrs,
+            }));
+        return;
+      }
     }
   }
 
@@ -630,6 +667,8 @@ class MpvEngine implements PEngine {
       'Stream\t$box',
       'Data rate\t${speed.toStringAsFixed(1)} Mbps',
       'Buffer\t${buffer.round()} s',
+      'Sarma desteği\t${await g('seekable') == 'yes' && await g('partially-seekable') != 'yes' ? 'Var' : 'Yok / kısmi'}',
+      'Son hata\t${_lastError.isEmpty ? '-' : _lastError.replaceAll(RegExp(r'https?://\S+'), '[adres]')}',
     ].join('\n');
   }
 
