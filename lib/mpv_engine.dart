@@ -19,7 +19,26 @@ class HybridEngine implements PEngine {
   int _session = 0;
   Duration? _pendingSeek;
   StreamSubscription<Duration>? _proof; // MPV gerçekten oynatınca kayıt yazılır
-  bool _played = false; // Media3 bu filmi en az bir süre oynattı mı
+  // Bu oturumda açılıp en az 3 sn oynayan filmler: bunlarda motor değiştirilmez.
+  static final Set<String> _opened = <String>{};
+  Duration _ran = Duration.zero; // akan oynatma süresi
+  Duration? _lastPos;
+  String _lastMode = 'auto';
+  bool _hadError = false;
+  bool _codecError = false;
+  int _errorReopens = 0;
+
+  bool get _isOpened => !_live && _opened.contains(_url);
+
+  static void clearDecoderTry() {
+    _vdecTry = null;
+    _adecTry = null;
+  }
+
+  // Sorun çıkınca geçici donanım/yazılım değişikliği (kullanıcının ayarı değişmez).
+  static String? _vdecTry, _adecTry;
+  static String get vdec => _vdecTry ?? app.s('vdec', 'auto');
+  static String get adec => _adecTry ?? app.s('adec', 'auto');
   Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
   StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
@@ -117,7 +136,7 @@ class HybridEngine implements PEngine {
 
   void _backToExo(String url) {
     _serial(() async {
-      if (_disposed || _url != url || !_onMpv) return;
+      if (_disposed || _url != url || !_onMpv || _isOpened) return;
       await _forget(url);
       final at = _lastSeek ?? Duration.zero;
       await _replace(Media3Engine());
@@ -130,7 +149,7 @@ class HybridEngine implements PEngine {
 
   // Kullanıcı görüntü çözücüsü seçtiyse o, "Otomatik" ise filmin gerektirdiği.
   static bool _swVideo(bool needed) {
-    final v = app.s('vdec', 'auto');
+    final v = vdec;
     return v == 'sw' || (v != 'hw' && needed);
   }
 
@@ -145,8 +164,14 @@ class HybridEngine implements PEngine {
     final e = _e;
     _links.addAll([
       e.positionStream.listen((p) {
-        if (e.playing && !e.buffering && p > const Duration(seconds: 10)) {
-          _played = true;
+        final prev = _lastPos;
+        _lastPos = p;
+        if (prev != null && e.playing && !e.buffering && _url != null) {
+          final step = p - prev; // sarma sıçramaları sayılmaz
+          if (step > Duration.zero && step < const Duration(seconds: 2)) {
+            _ran += step;
+            if (_ran >= const Duration(seconds: 3)) _opened.add(_url!);
+          }
         }
         _pos.add(p);
       }),
@@ -157,27 +182,43 @@ class HybridEngine implements PEngine {
       e.errorStream.listen((m) {
         // 3000-5999: kapsayıcı / çözücü / ses çıkışı hatası. Ağ hataları geçiş yaptırmaz.
         final c = e.lastErrorCode;
-        // Film oynadıktan sonra gelen 3xxx (kapsayıcı) hatası çoğunlukla sarmada
-        // sunucunun bozuk cevabıdır: motor değiştirme, aynı motorla yeniden denensin.
-        final seekGlitch = _played && c >= 3000 && c < 4000;
+        // MPV'ye yalnızca film hiç açılamadıysa geçilir.
         if (e is Media3Engine &&
             _mode != 'exo' &&
+            !_isOpened &&
             c >= 3000 &&
-            c < 6000 &&
-            !seekGlitch) {
+            c < 6000) {
           _fallback(_live ? m : ''); // canlıda hata metni kaybolmasın
         } else {
+          _hadError = true;
+          if (c >= 4000 && c < 5000) _codecError = true;
           _err.add(m);
         }
       }),
       e.audioFailStream.listen((p) {
-        if (e is Media3Engine && _mode != 'exo') {
+        if (e is Media3Engine && _mode != 'exo' && !_isOpened) {
           _fallback(p);
+        } else if (_isOpened && _adecTry == null && app.s('adec', 'auto') == 'auto') {
+          _retryAudio(); // aynı motor, yazılım ses çözücü
         } else {
           _fail.add(p);
         }
       }),
     ]);
+  }
+
+  void _retryAudio() {
+    final url = _url;
+    if (url == null) return;
+    _adecTry = 'sw';
+    final at = _e.position;
+    _serial(() async {
+      if (_disposed || _url != url) return;
+      await _e.open(url, _headers, live: false);
+      if (at > Duration.zero) await _e.seek(at);
+    }).catchError((Object e) {
+      if (!_disposed) _err.add('$e');
+    });
   }
 
   Future<void> _replace(PEngine next) async {
@@ -252,8 +293,15 @@ class HybridEngine implements PEngine {
       {required bool live}) {
     _session++;
     _proof?.cancel();
-    _played = false;
-    if (url != _url) {
+    final same = url == _url;
+    _lastPos = null;
+    if (!same) {
+      _ran = Duration.zero;
+      _hadError = false;
+      _codecError = false;
+      _errorReopens = 0;
+      _vdecTry = null;
+      _adecTry = null;
       _stopWatch();
       _lastSeek = null;
     }
@@ -266,9 +314,26 @@ class HybridEngine implements PEngine {
       // Otomatik: daha önce MPV'de oynamış film doğrudan MPV ile, diğerleri ExoPlayer ile.
       // Elle seçimde kayda bakılmaksızın seçilen oynatıcı açılır.
       final mode = _mode;
+      // Açılmış film hata sonrası yeniden açılıyorsa: çözücü hatasında hemen,
+      // diğer hatalarda ikinci denemede donanım <-> yazılım değiştirilir (bir kez).
+      if (same && _hadError && _isOpened) {
+        _errorReopens++;
+        if (_vdecTry == null &&
+            app.s('vdec', 'auto') == 'auto' &&
+            (_codecError || _errorReopens >= 2)) {
+          _vdecTry = _onMpv && _mpvSw ? 'hw' : 'sw';
+        }
+      }
+      _hadError = false;
+      _codecError = false;
+      // Açılmış filmde, kullanıcı ayarı değiştirmedikçe motor aynı kalır.
+      final keep = same && _isOpened && mode == _lastMode;
+      _lastMode = mode;
       final memo =
           live || mode == 'exo' ? null : (await _loadMemo())[url];
-      final bool? needed = memo ?? (mode == 'mpv' ? false : null);
+      final bool? needed = keep
+          ? (_onMpv ? (memo ?? _mpvSw) : null)
+          : memo ?? (mode == 'mpv' ? false : null);
       if (needed != null) {
         final mpvSw = _swVideo(needed);
         if (!(_onMpv && _mpvSw == mpvSw)) {

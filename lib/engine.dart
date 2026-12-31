@@ -313,8 +313,8 @@ class Media3Engine implements PEngine {
         ? n.clamp(16, 96).toInt()
         : (live ? (perf ? 48 : 32) : (perf ? 96 : 64));
     return Media3Player.open(
-      videoDecoder: app.s('vdec', 'auto'),
-      audioDecoder: app.s('adec', 'auto'),
+      videoDecoder: HybridEngine.vdec,
+      audioDecoder: HybridEngine.adec,
       url: url,
       headers: headers,
       live: live,

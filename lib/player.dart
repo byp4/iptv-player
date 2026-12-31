@@ -1397,6 +1397,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (v == null || v == cur) return;
     _saveProgress();
     await app.setS(key, v);
+    HybridEngine.clearDecoderTry();
     if (mounted) await _open(_cur);
   }
 
