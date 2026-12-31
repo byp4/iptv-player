@@ -858,6 +858,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         msf.setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(6));
 
         mediaFactory = msf;
+        audioDecoder = "-"; // yalnızca yeni oynatıcıda: yeniden kullanılan çözücü tekrar bildirmez
         player = new ExoPlayer.Builder(appContext, rf)
                 .setMediaSourceFactory(msf)
                 .setLoadControl(lc)
@@ -1265,7 +1266,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         dropped = 0;
         hasAudio = false;
         audioProblem = "";
-        audioDecoder = "-";
         contentBytes = 0;
         rateMbps = 0;
         rateTime = 0;
