@@ -45,23 +45,32 @@ Widget itemTile(BuildContext context, List<Channel> list, int i) {
   );
 }
 
-Future<void> showSortSheet(BuildContext context, Kind kind) {
-  final opts = kind == Kind.live ? kSortOpts : kItemSortOpts;
+// [anchor] verilirse kategori sıralaması olarak o düğmenin hemen altında açılır.
+Future<void> showSortSheet(BuildContext context, Kind kind,
+    {BuildContext? anchor}) {
+  final opts =
+      anchor != null || kind == Kind.live ? kSortOpts : kItemSortOpts;
+  final key = '${anchor != null ? 'cat_sort' : 'sort'}_${kind.name}';
+  final box = anchor?.findRenderObject() as RenderBox?;
+  final at = box?.localToGlobal(Offset(0, box.size.height + 4));
   const icons = <String, IconData>{
     'default': Icons.star_border,
     'rating': Icons.workspace_premium_outlined,
     'new': Icons.schedule,
-    'az': Icons.sort_by_alpha,
-    'za': Icons.sort_by_alpha,
+    'az': Icons.south,
+    'za': Icons.north,
   };
-  final cur = app.s('sort_${kind.name}', 'default');
+  final cur = app.s(key, 'default');
   // Küçük pencere: sağ üstte, sıralama simgesinin yakınında açılır.
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0x66000000),
+    useSafeArea: at == null,
     builder: (ctx) => Dialog(
-      alignment: Alignment.topRight,
-      insetPadding: const EdgeInsets.only(top: 56, right: 16, left: 16, bottom: 16),
+      alignment: at != null ? Alignment.topLeft : Alignment.topRight,
+      insetPadding: at != null
+          ? EdgeInsets.only(left: at.dx, top: at.dy, right: 16, bottom: 16)
+          : const EdgeInsets.only(top: 56, right: 16, left: 16, bottom: 16),
       backgroundColor: const Color(0xFF14141A),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SizedBox(
@@ -79,7 +88,7 @@ Future<void> showSortSheet(BuildContext context, Kind kind) {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     autofocus: e.key == cur,
                     onTap: () {
-                      app.setS('sort_${kind.name}', e.key);
+                      app.setS(key, e.key);
                       Navigator.pop(ctx);
                     },
                     child: Row(

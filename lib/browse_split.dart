@@ -557,11 +557,12 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
         if (kind != Kind.live)
           Row(
             children: [
-              IconButton(
-                tooltip: 'Kategorileri sırala',
-                icon: const Icon(Icons.format_list_numbered, size: 22),
-                onPressed: () => chooseOption(context, 'Kategori sıralaması',
-                    'cat_sort_${kind.name}', kSortOpts, 'default'),
+              Builder(
+                builder: (btn) => IconButton(
+                  tooltip: 'Kategorileri sırala',
+                  icon: const Icon(Icons.format_list_numbered, size: 22),
+                  onPressed: () => showSortSheet(context, kind, anchor: btn),
+                ),
               ),
               const SizedBox(width: 6),
               IconButton(
