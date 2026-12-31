@@ -850,7 +850,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build()
                 : new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(20000, 60000, 2000, 5000)
+                        .setBufferDurationsMs(20000, 60000, 1000, 5000)
                         .setTargetBufferBytes(maxBytes)
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build();
