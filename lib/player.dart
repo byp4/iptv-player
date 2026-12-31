@@ -453,6 +453,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _vodTick() {
+    // Açılmış filmde görüntü gecikirse yalnızca beklenir, yeniden açılmaz.
+    final h = eng;
+    if (h is HybridEngine && h.opened) return;
     final life = WidgetsBinding.instance.lifecycleState;
     if (!eng.playing ||
         _scrubTo != null ||
@@ -1401,7 +1404,6 @@ class _PlayerPageState extends State<PlayerPage> {
     if (v == null || v == cur) return;
     _saveProgress();
     await app.setS(key, v);
-    HybridEngine.clearDecoderTry();
     if (mounted) await _open(_cur);
   }
 
