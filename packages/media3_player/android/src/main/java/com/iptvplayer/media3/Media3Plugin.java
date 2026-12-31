@@ -1463,7 +1463,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     // (cihazın donanım çözücüsü bu videoyu açamıyor; ses gelir, görüntü gelmez).
     // Görüntüsü bir kez sağlıklı oynamış adres: sonradaki duraklama (sarma, yavaş sunucu)
     // "görüntü çözülemiyor" sayılmaz.
-    private String shownUrl = null;
+    private final java.util.Set<String> shownUrls = new java.util.HashSet<>();
     private long problemRendered = 0;
 
     private void checkVideo() {
@@ -1475,14 +1475,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             if (c.renderedOutputBufferCount < problemRendered) problemRendered = 0;
             if (c.renderedOutputBufferCount - problemRendered >= 24) {
                 videoProblemSent = false;
-                shownUrl = currentUrl;
+                shownUrls.add(currentUrl);
                 Map<String, Object> ok = new HashMap<>();
                 ok.put("t", "videoOk");
                 emit(ok);
             }
             return;
         }
-        if (currentUrl != null && currentUrl.equals(shownUrl)) return;
+        if (shownUrls.contains(currentUrl)) return;
         long now = SystemClock.uptimeMillis();
         boolean playing = player.getPlayWhenReady();
         boolean ready = player.getPlaybackState() == Player.STATE_READY && playing;
@@ -1514,7 +1514,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 sendVideoProblem();
                 return;
             }
-            shownUrl = currentUrl;
+            shownUrls.add(currentUrl);
             // Sağlıklı: pencereyi kaydır (sonradan donarsa da yakalanır).
             readySince = now;
             readyRendered = rendered;
