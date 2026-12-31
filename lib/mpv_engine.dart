@@ -33,7 +33,7 @@ class HybridEngine implements PEngine {
   Timer? _watch; // kayıtla açılan MPV gerçekten oynatıyor mu
   StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
-  static const int _openLimit = 20; // ExoPlayer'ın ilk açılış süresi (sn)
+  static const int _openLimit = 10; // ExoPlayer'ın ilk açılış süresi (sn)
   Timer? _deadline;
   String? _trialFailed;
   bool _trial = false; // bu filmde MPV deneniyor: yeniden açılışta MPV'de kalınır
@@ -43,8 +43,8 @@ class HybridEngine implements PEngine {
     _deadline = null;
   }
 
-  // Film 20 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
-  // MPV de 25 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
+  // Film 10 sn içinde hiç oynamadıysa, hata beklenmeden MPV denenir.
+  // MPV de 15 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
   void _armDeadline(String url) {
     if (_deadline != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
     var waited = 0;
@@ -125,7 +125,7 @@ class HybridEngine implements PEngine {
     _watchPos = null;
   }
 
-  // Kayıtlı film MPV'de 25 sn içinde 3 sn bile oynamazsa kayıt silinir,
+  // Kayıtlı film MPV'de 15 sn içinde 3 sn bile oynamazsa kayıt silinir,
   // ExoPlayer'a dönülür.
   void _watchMpv(String url) {
     if (_watch != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
@@ -145,7 +145,7 @@ class HybridEngine implements PEngine {
     });
     _watch = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_Foreground._hidden) return;
-      if (++waited < 25) return;
+      if (++waited < 15) return;
       _stopWatch();
       _backToExo(url);
     });
