@@ -56,8 +56,7 @@ class HybridEngine implements PEngine {
       if (_Foreground._hidden) return;
       if (++waited < _openLimit) return;
       t.cancel();
-      _fallback('');
-      _watchMpv(url);
+      _fallback(''); // MPV'de kalınır: yavaş açılsa da yarıda kesilmez
     });
   }
 
@@ -265,10 +264,11 @@ class HybridEngine implements PEngine {
       return;
     }
     _switching = true;
-    _trial = true;
-    final session = _session;
+    final url = _url;
     _serial(() async {
-      if (_disposed || session != _session || _onMpv) return;
+      // Aynı film yeniden açılsa da geçiş iptal olmaz; yalnızca başka film iptal eder.
+      if (_disposed || url != _url || _onMpv) return;
+      _trial = true;
       final at = _live ? Duration.zero : _e.position;
       final sw = problem.startsWith('video:mp4v');
       final mpv = MpvEngine(softwareVideo: _swVideo(sw));
@@ -303,7 +303,6 @@ class HybridEngine implements PEngine {
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) {
     _session++;
-    _proof?.cancel();
     final same = url == _url;
     _lastPos = null;
     if (!same) {
@@ -312,6 +311,7 @@ class HybridEngine implements PEngine {
       _stopDeadline();
       _trial = false;
       _lastSeek = null;
+      _proof?.cancel(); // aynı film yeniden açılırsa MPV kaydı yine yazılabilsin
     }
     _url = url;
     _headers = headers;

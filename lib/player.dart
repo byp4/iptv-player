@@ -455,7 +455,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void _vodTick() {
     // Açılmış filmde görüntü gecikirse yalnızca beklenir, yeniden açılmaz.
     final h = eng;
-    if (h is HybridEngine && h.opened) return;
+    // Otomatik modda ilk açılışın süresini motor tutar; burada yeniden açmak
+    // MPV'ye geçişi iptal ediyordu.
+    if (h is HybridEngine &&
+        (h.opened || app.s('player_engine', 'auto') == 'auto')) return;
     final life = WidgetsBinding.instance.lifecycleState;
     if (!eng.playing ||
         _scrubTo != null ||
