@@ -235,12 +235,21 @@ class _DFullBgState extends State<_DFullBg> {
         image: info.image,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.low);
-    // Kategori ekranındaki gibi: yalnızca sola doğru zemine karışır.
+    // Kategori ekranındaki gibi: sola ve alta doğru zemine karışır.
     canvas.drawRect(
         rect,
         Paint()
           ..shader = LinearGradient(colors: [_base, _base.withAlpha(0x00)])
               .createShader(rect));
+    canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_base.withAlpha(0x00), _base.withAlpha(0x00), _base],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(rect));
     final picture = rec.endRecording();
     final image = await picture.toImage(w, h);
     picture.dispose();

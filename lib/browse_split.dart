@@ -342,7 +342,10 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
     if (_sel == '__cont') {
       l = cont;
     } else if (_sel == '__new') {
-      l = app.newest(widget.kind);
+      final n = app.newest(widget.kind);
+      l = sort == 'rating'
+          ? ([...n]..sort((a, b) => b.rating.compareTo(a.rating)))
+          : n;
     } else {
       l = app.sortedGroup(widget.kind, _sel == '__all' ? null : _sel, sort);
     }
@@ -496,12 +499,44 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
                   ),
                 ),
               ),
+              // Sağ üst köşe (film/dizi): afiş sıralama ve arama.
+              if (widget.kind != Kind.live)
+                Positioned(
+                  top: 6 + pad.top,
+                  right: 16 + pad.right,
+                  child: Row(
+                    children: [
+                      _cornerBtn(Icons.sort, 'Afişleri sırala',
+                          () => showSortSheet(context, widget.kind)),
+                      const SizedBox(width: 8),
+                      _cornerBtn(
+                          Icons.search,
+                          'Ara',
+                          () => _push(ItemsPage(
+                              kind: widget.kind, searchFirst: true))),
+                    ],
+                  ),
+                ),
             ],
           );
         });
       },
     );
   }
+
+  // Görselin üstünde de okunsun diye koyu zeminli, odakta çerçeveli simge.
+  Widget _cornerBtn(IconData icon, String tip, VoidCallback onTap) => IconButton(
+        tooltip: tip,
+        icon: Icon(icon, size: 22),
+        onPressed: onTap,
+        style: ButtonStyle(
+          backgroundColor: const WidgetStatePropertyAll(Color(0xB3000000)),
+          side: WidgetStateProperty.resolveWith((st) =>
+              st.contains(WidgetState.focused)
+                  ? BorderSide(color: kAccent, width: 3)
+                  : const BorderSide(color: Color(0x33FFFFFF))),
+        ),
+      );
 
   // ---- sol: kategoriler -----------------------------------------------------------
   Widget _catPane(List<CatInfo> cats, List<Channel> cont, int total) {
@@ -517,6 +552,25 @@ class _SplitBrowseViewState extends State<SplitBrowseView> with SingleTickerProv
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (kind != Kind.live)
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Kategorileri sırala',
+                icon: const Icon(Icons.format_list_numbered, size: 22),
+                onPressed: () => chooseOption(context, 'Kategori sıralaması',
+                    'cat_sort_${kind.name}', kSortOpts, 'default'),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Kategorileri gizle / göster',
+                icon: const Icon(Icons.visibility_outlined, size: 22),
+                onPressed: () => _push(
+                    CategoryPickerPage(title: 'Kategorileri gizle', kind: kind)),
+              ),
+            ],
+          )
+        else
         Row(
           children: [
             const Expanded(
@@ -949,12 +1003,21 @@ class _HeroLayerState extends State<_HeroLayer> {
             child: ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                stops: [0.0, 0.55, 1.0],
+              ).createShader(r),
+              child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
                 colors: [Color(0x00000000), Color(0xFF000000)],
               ).createShader(r),
               child: _SoftImage(
                   url: bg.replaceFirstMapped(
                       RegExp(r'(image\.tmdb\.org/t/p/)(original|w1280)/'),
                       (m) => '${m[1]}w780/')),
+            ),
             ),
           ),
         Align(

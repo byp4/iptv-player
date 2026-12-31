@@ -673,7 +673,14 @@ class _ItemsPageState extends State<ItemsPage> {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([app, _qn]),
                   builder: (context, _) {
-                    final l = _list();
+                    var l = _list();
+                    // Arama ekranında film/dizi için en fazla 14 sonuç çizilir (TV'de kasmasın).
+                    // Arama yine tüm liste içinde yapılır.
+                    if (poster &&
+                        (_searching || widget.searchFirst || _q.isNotEmpty) &&
+                        l.length > 14) {
+                      l = l.sublist(0, 14);
+                    }
                     if (l.isEmpty) {
                       return Center(
                           child: Text(
