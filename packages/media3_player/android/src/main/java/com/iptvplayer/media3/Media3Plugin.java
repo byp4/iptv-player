@@ -539,6 +539,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     String alang = call.argument("audioLang");
                     String slang = call.argument("subLang");
                     Integer liveStart = call.argument("liveStartMs");
+                    String vd = call.argument("videoDecoder");
+                    String ad = call.argument("audioDecoder");
+                    videoDec = vd == null ? "auto" : vd;
+                    audioDec = ad == null ? "auto" : ad;
                     open(url, headers, live != null && live, bufMb == null ? 64 : bufMb,
                             alang == null ? "" : alang, slang == null ? "" : slang,
                             liveStart == null ? 1500 : liveStart);
@@ -726,6 +730,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
 
     // ------------------------------------------------------------ oynatici
 
+    // Kullanıcının çözücü seçimi: "auto" | "hw" | "sw".
+    private String videoDec = "auto";
+    private String audioDec = "auto";
+
     private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
         releasePlayer();
         liveMode = live;
@@ -804,7 +812,9 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             }
         }
                 // FFmpeg eklentisi varsa, cihazin cozemedigi ses bicimleri icin yedek olarak kullanilir.
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                .setExtensionRendererMode("sw".equals(audioDec)
+                        ? DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER // önce FFmpeg
+                        : DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
                 // Video her zaman donanım çözücüyle açılır (varsayılan sıra); açılamazsa çözücü yedeği devreye girer.
                 // Yalnızca AAC ses yazılım çözücüye öncelik verir.
@@ -812,11 +822,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
                             .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
                     // AAC de yazılımla çözülür (işlemciye yük olmaz, kutudan kutuya aynı davranır).
-                    boolean preferSoft = MimeTypes.AUDIO_AAC.equals(mimeType);
-                    if (!preferSoft || all.size() < 2) return all;
+                    String want = MimeTypes.isVideo(mimeType) ? videoDec : audioDec;
+                    boolean preferSoft = "sw".equals(want)
+                            || ("auto".equals(want) && MimeTypes.AUDIO_AAC.equals(mimeType));
+                    if (all.size() < 2 || (!preferSoft && !"hw".equals(want))) return all;
+                    // Seçilen tür öne alınır; diğeri yedek olarak sonda kalır.
                     List<MediaCodecInfo> out = new ArrayList<>();
-                    for (MediaCodecInfo i : all) if (i.softwareOnly) out.add(i);
-                    for (MediaCodecInfo i : all) if (!i.softwareOnly) out.add(i);
+                    for (MediaCodecInfo i : all) if (i.softwareOnly == preferSoft) out.add(i);
+                    for (MediaCodecInfo i : all) if (i.softwareOnly != preferSoft) out.add(i);
                     return out;
                 })
                 ;
@@ -1233,7 +1246,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
         heavyMode = live && tunnelPrefs().getBoolean(url, false);
         reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
-        String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs;
+        String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs
+                + "|" + videoDec + "|" + audioDec;
         if (live && !heavyMode) removeUnderlay(); // 4K 10-bit dışında canlı: Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
