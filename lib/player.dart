@@ -1172,6 +1172,27 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (ctx) => _GlassDialog(
         title: const Text('Altyazı'),
         children: [
+          // Görünüm ayarları en üstte, basınca açılan tek başlıkta.
+          ExpansionTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Altyazı ayarları'),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            iconColor: kAccent,
+            children: [
+              style(ctx, Icons.text_fields, 'Altyazı boyutu', 'sub_size',
+                  kSubSizeOpts, 'medium'),
+              style(ctx, Icons.palette, 'Altyazı rengi', 'sub_color',
+                  kSubColorOpts, 'white'),
+              style(ctx, Icons.format_bold, 'Altyazı stili', 'sub_style',
+                  kSubStyleOpts, 'box'),
+              style(ctx, Icons.vertical_align_bottom, 'Altyazı konumu', 'sub_pos',
+                  kSubPosOpts, 'low'),
+              style(ctx, Icons.blur_on, 'Stilize kontur', 'sub_outline', kOnOff,
+                  'on'),
+            ],
+          ),
+          const Divider(color: Color(0x33FFFFFF)),
           for (final x in tracks)
             ListTile(
               leading: _trackFlag(x.id, x.title, x.language),
@@ -1187,17 +1208,6 @@ class _PlayerPageState extends State<PlayerPage> {
               child: Text('Bu yayında altyazı parçası bulunamadı.',
                   style: TextStyle(color: Colors.white54)),
             ),
-          const Divider(color: Color(0x33FFFFFF)),
-          style(ctx, Icons.text_fields, 'Altyazı boyutu', 'sub_size',
-              kSubSizeOpts, 'medium'),
-          style(ctx, Icons.palette, 'Altyazı rengi', 'sub_color',
-              kSubColorOpts, 'white'),
-          style(ctx, Icons.format_bold, 'Altyazı stili', 'sub_style',
-              kSubStyleOpts, 'box'),
-          style(ctx, Icons.vertical_align_bottom, 'Altyazı konumu', 'sub_pos',
-              kSubPosOpts, 'low'),
-          style(ctx, Icons.blur_on, 'Stilize kontur', 'sub_outline', kOnOff,
-              'on'),
         ],
       ),
     );

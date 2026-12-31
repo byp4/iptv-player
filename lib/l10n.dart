@@ -552,6 +552,7 @@ const Map<String, String> _kEn = {
   "Film ara...": "Search movies...",
   "Dizi ara...": "Search series...",
   "Sonuçlar": "Results",
+  "Altyazı ayarları": "Subtitle settings",
   "Sonraki bölüm": "Next episode",
   "Otomatik: Açık": "Auto: On",
   "Otomatik: Kapalı": "Auto: Off",
