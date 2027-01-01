@@ -111,6 +111,10 @@ class Media3Player {
     }
   }
 
+  /// Donanım çözücü 4K destekliyor mu?
+  static Future<bool> can4k() async =>
+      await _ch.invokeMethod<bool>('can4k') ?? true;
+
   /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
   static Future<Map<dynamic, dynamic>> displayMode() async {
     final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('displayMode');
