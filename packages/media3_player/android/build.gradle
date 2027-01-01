@@ -52,4 +52,6 @@ dependencies {
     implementation "androidx.media3:media3-ui:${media3Version}"
     implementation "androidx.media3:media3-decoder:${media3Version}"
     implementation "local.media3:ffmpeg-audio:1.4.1@aar"
+    // 1.4.0: minSdk 21. Daha yeni surumler minSdk 23/24 ister.
+    implementation "com.google.android.play:integrity:1.4.0"
 }
