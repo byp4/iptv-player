@@ -855,8 +855,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             main.postDelayed(() -> {
                 if (!clampUsed || heavyMode || !videoEnabled || started == null || player != started
                         || started.getPlaybackState() != Player.STATE_READY || !started.getPlayWhenReady()) return;
-                DecoderCounters c = started.getVideoDecoderCounters();
-                if (c == null || c.renderedOutputBufferCount == 0) dropClamp();
+                DecoderCounters dc = started.getVideoDecoderCounters();
+                if (dc == null || dc.renderedOutputBufferCount == 0) dropClamp();
             }, 8000);
         }, 600);
     }
