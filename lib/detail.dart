@@ -441,10 +441,10 @@ String _normT(String s) =>
 Widget _dBadge(Widget child, {bool imdb = false}) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: imdb ? const Color(0xFFF5C518) : kChipFill,
+        color: imdb ? const Color(0xFFF5C518) : const Color(0x24FFFFFF),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-            color: imdb ? const Color(0xFFF5C518) : kChipLine),
+            color: imdb ? const Color(0xFFF5C518) : const Color(0x59FFFFFF)),
       ),
       child: child,
     );
@@ -543,12 +543,14 @@ class _DChipState extends State<_DChip> {
     final p = widget.primary;
     return Container(
       decoration: BoxDecoration(
-        color: p ? kAccent : kChipFill,
+        color: p
+            ? (isBlack ? Colors.white : const Color(0xFFE4E8E0))
+            : kDetailChip,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: _f
-              ? (p && isBlack ? kAccentOnLight : Colors.white)
-              : (p ? Colors.transparent : kChipLine),
+              ? (p ? kAccentOnLight : Colors.white)
+              : (p ? Colors.transparent : const Color(0x33FFFFFF)),
           width: 2,
         ),
       ),
@@ -567,13 +569,13 @@ class _DChipState extends State<_DChip> {
               children: [
                 Icon(widget.icon,
                     size: 19,
-                    color: p ? kOnAccent : (widget.iconColor ?? kChipIcon)),
+                    color: p ? Colors.black : (widget.iconColor ?? Colors.white)),
                 const SizedBox(width: 6),
                 Text(widget.label,
                     style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: p ? kOnAccent : Colors.white)),
+                        color: p ? Colors.black : Colors.white)),
               ],
             ),
           ),
