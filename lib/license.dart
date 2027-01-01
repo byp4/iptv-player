@@ -23,6 +23,8 @@ const int kOfflineDays = 7;
 const String kLicenseApi = 'https://giyotin-lisans.cyberprot3st.workers.dev/license';
 // Google Play derlemesi (--dart-define=PLAY=true).
 const bool kPlayBuild = bool.fromEnvironment('PLAY');
+// Play Integrity için Google Cloud proje numarası (0 = kapalı).
+const int kCloudProject = int.fromEnvironment('CLOUD_PROJECT');
 // Destek yalnızca e-posta ile verilir.
 const String kSupportEmail = 'akincilartechnology@gmail.com';
 const String kContactText = kSupportEmail;
@@ -569,10 +571,31 @@ class LicenseState extends ChangeNotifier {
           .replaceAll('=', '');
       final uri = base.replace(
           queryParameters: {...base.queryParameters, 'mac': mac, 'n': nonce, 'v': '3'});
-      final r = await http
-          .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
-          .timeout(const Duration(seconds: 12));
+      final headers = {'User-Agent': 'Mozilla/5.0'};
+      // Günde bir kez bütünlük token'ı eklenir (günlük kota sınırlı). Alınamazsa
+      // lisans kontrolü token'sız devam eder.
+      var sentIntegrity = false;
+      if (kPlayBuild && kCloudProject > 0) {
+        final sp = await SharedPreferences.getInstance();
+        final last = sp.getInt('integrity_sent') ?? 0;
+        if (DateTime.now().millisecondsSinceEpoch - last > 86400000) {
+          try {
+            final token = await Media3Player.integrityToken(
+                    kCloudProject, '${sha256.convert(utf8.encode('$mac|$nonce'))}')
+                .timeout(const Duration(seconds: 8));
+            if (token != null) {
+              headers['X-Integrity'] = token;
+              sentIntegrity = true;
+            }
+          } catch (_) {}
+        }
+      }
+      final r = await http.get(uri, headers: headers).timeout(const Duration(seconds: 12));
       if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      if (sentIntegrity) {
+        (await SharedPreferences.getInstance())
+            .setInt('integrity_sent', DateTime.now().millisecondsSinceEpoch);
+      }
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (j is! Map) throw Exception('Geçersiz yanıt');
       // İmza doğrulamadan geçmeyen yanıt tamamen reddedilir (fail-closed): sahte sunucu ne

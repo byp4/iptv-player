@@ -2,7 +2,7 @@ part of 'main.dart';
 
 // Yasal metinlerin sürümü. Worker'daki LEGAL_VERSION ile aynı tut; metinler değişince artır,
 // kullanıcıdan yeniden onay istenir.
-const String kLegalVersion = '2026.12.25-1';
+const String kLegalVersion = '2027.01.01-1';
 
 // İlk açılışta (ve belge sürümü değişince) onay ister; onaylanınca asıl uygulamayı gösterir.
 class LegalGate extends StatefulWidget {
@@ -635,8 +635,8 @@ const Map<String, _LegalDoc> _kLegalDocs = {
     'Terms of Use',
     r'''AKINCILAR IPTV PLAYER KULLANIM KOŞULLARI VE SON KULLANICI LİSANS SÖZLEŞMESİ
 
-Sürüm: 2026.12.25-1
-Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
+Sürüm: 2027.01.01-1
+Son güncelleme ve yürürlük tarihi: 1 Ocak 2027
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve telif bildirimleri: akincilartechnology@gmail.com
 
@@ -735,7 +735,7 @@ EPG; kaynağınızın sağladığı veya sizin eklediğiniz XMLTV adresinden ind
 “Telefondan liste yükle (QR)” özelliği kullanıldığında cihazda geçici bir yerel web sunucusu açılır ve aynı Wi-Fi ağındaki telefonunuzdan liste ve hesap bilgisi göndermenize izin verir. Erişim rastgele üretilen bir bağlantı jetonuyla yapılır ve ilgili ekran kapatıldığında sunucu durur. Bu yerel bağlantı şifrelenmemiştir (HTTP); özelliği yalnızca güvendiğiniz bir ağda kullanmalı ve QR kodunu veya bağlantıyı başkalarıyla paylaşmamalısınız.
 
 # 13. Güvenlik ve değiştirilmiş kopyalar
-Uygulama, yetkisiz değiştirilmiş kopyaları ve Premium/deneme kontrollerinin atlatılmasını tespit etmek için cihaz üzerinde bütünlük ve ortam kontrolleri yapabilir. Bu kontroller kişisel verilerinizi sunucuya göndermez. Değiştirilmiş veya güvenliği tehlikeye atılmış bir kopya tespit edilirse Uygulama çalışmayı durdurabilir; bu durumda orijinal Uygulamayı yüklemeniz gerekir.
+Uygulama, yetkisiz değiştirilmiş kopyaları ve Premium/deneme kontrollerinin atlatılmasını tespit etmek için cihaz üzerinde bütünlük ve ortam kontrolleri yapabilir. Cihazdaki bu kontrollerin sonucu sunucuya gönderilmez. Google Play sürümünde ayrıca Google Play Integrity kullanılır: Google’ın ürettiği doğrulama belirteci lisans sorgusuyla sunucumuza gönderilir ve sunucumuz sonucu Google’dan öğrenir. Değiştirilmiş veya güvenliği tehlikeye atılmış bir kopya tespit edilirse Uygulama çalışmayı durdurabilir; bu durumda orijinal Uygulamayı yüklemeniz gerekir.
 
 # 14. Yasaklanan kullanımlar
 Aşağıdaki kullanımlar yasaktır:
@@ -811,8 +811,8 @@ Destek, KVKK ve telif bildirimleri: akincilartechnology@gmail.com
 © 2026 Tolga Vural / Akıncılar IPTV Player. Üçüncü taraf hakları ve açık kaynak lisansları saklıdır.''',
     r'''AKINCILAR IPTV PLAYER TERMS OF USE AND END USER LICENSE AGREEMENT
 
-Version: 2026.12.25-1
-Last updated and effective: 25 December 2026
+Version: 2027.01.01-1
+Last updated and effective: 1 January 2027
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and copyright notices: akincilartechnology@gmail.com
 
@@ -910,7 +910,7 @@ EPG data is downloaded from your source or from an XMLTV address you add. The EP
 When “Upload list from phone (QR)” is used, a temporary local web server opens on the device and lets you send a list and account details from your phone on the same Wi-Fi network. Access uses a randomly generated link token and the server stops when that screen is closed. This local connection is not encrypted (HTTP); use the feature only on a network you trust and do not share the QR code or link with others.
 
 # 13. Security and modified copies
-The App may run integrity and environment checks on the device to detect unauthorized modified copies and attempts to bypass Premium/trial checks. These checks do not send your personal data to the server. If a modified or compromised copy is detected, the App may stop working; in that case you need to install the original App.
+The App may run integrity and environment checks on the device to detect unauthorized modified copies and attempts to bypass Premium/trial checks. The results of these on-device checks are not sent to the server. The Google Play version also uses Google Play Integrity: a token produced by Google is sent to our server with the license query, and our server obtains the result from Google. If a modified or compromised copy is detected, the App may stop working; in that case you need to install the original App.
 
 # 14. Prohibited uses
 The following uses are prohibited:
@@ -990,8 +990,8 @@ Support, KVKK and copyright notices: akincilartechnology@gmail.com
     'Privacy Policy',
     r'''AKINCILAR IPTV PLAYER GİZLİLİK POLİTİKASI
 
-Sürüm: 2026.12.25-1
-Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
+Sürüm: 2027.01.01-1
+Son güncelleme ve yürürlük tarihi: 1 Ocak 2027
 Veri sorumlusu ve hizmet işletmecisi: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik ve kullanıcı talepleri: akincilartechnology@gmail.com
 Telif bildirimleri: akincilartechnology@gmail.com
@@ -1072,12 +1072,16 @@ Bu veriler Akıncılar IPTV Player sunucularına gönderilmez. IPTV kullanıcı 
 - cihaz parmak izi (fingerprinting); cihazınız yalnızca yukarıda açıklanan cihaz tanımlayıcısıyla tanınır;
 - kart numarası ve ödeme bilgisi.
 
+4.12 Play Integrity (yalnızca Google Play sürümü)
+- Günde yaklaşık bir kez Google’ın ürettiği bir doğrulama belirteci sunucumuza gönderilir; sunucumuz bunu Google’a çözdürür.
+- Cihaz tanımlayıcınızla birlikte uygulamanın tanınma durumu, cihaz bütünlüğü, Play lisans durumu ve kontrol zamanı tutulur; en fazla 90 gün saklanır.
+
 # 5. Verileri neden işliyoruz?
 - deneme ve Premium hakkınızı doğrulamak, cihazınıza tanımlamak ve deneme hakkının kötüye kullanımını önlemek;
 - film/dizi bilgisi, afiş ve yapay zekâ asistanı gibi isteğe bağlı özellikleri sunmak;
 - güncelleme sunmak ve sürüm uyumluluğunu sağlamak;
 - satın alma, destek, iade, telif bildirimi ve kişisel veri başvurularını yürütmek;
-- hizmet ve bilgi güvenliğini sağlamak; yetkisiz erişimi, aşırı isteği ve değiştirilmiş kopyaların kullanımını önlemek (değiştirilmiş kopya kontrolü cihazda yapılır, sonucu sunucuya gönderilmez);
+- hizmet ve bilgi güvenliğini sağlamak; yetkisiz erişimi, aşırı isteği ve değiştirilmiş kopyaların kullanımını önlemek (cihazdaki kontrolün sonucu sunucuya gönderilmez; Google Play sürümünde ayrıca Play Integrity sonucu işlenir);
 - hukuki yükümlülükleri yerine getirmek ve bir hakkı tesis etmek, kullanmak veya korumak.
 
 İzleme geçmişi, favoriler, profiller ve liste bilgileri sunucuya gönderilmediğinden davranışsal reklam, pazarlama profili veya sağlık, siyasi görüş, din ya da cinsel hayat gibi özel nitelikli bilgiler çıkarmak için kullanılmaz.
@@ -1181,8 +1185,8 @@ Veri sorumlusu ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
 Gizlilik, kullanıcı talepleri ve destek: akincilartechnology@gmail.com''',
     r'''AKINCILAR IPTV PLAYER PRIVACY POLICY
 
-Version: 2026.12.25-1
-Last updated and effective: 25 December 2026
+Version: 2027.01.01-1
+Last updated and effective: 1 January 2027
 Data controller and service operator: Tolga Vural, Küçükçekmece / Istanbul
 Privacy and user requests: akincilartechnology@gmail.com
 Copyright notices: akincilartechnology@gmail.com
@@ -1263,12 +1267,16 @@ This data is not sent to Akıncılar IPTV Player servers. Your IPTV username and
 - device fingerprinting; your device is recognized only by the device identifier described above;
 - card numbers and payment information.
 
+4.12 Play Integrity (Google Play version only)
+- About once a day a verification token produced by Google is sent to our server, which has Google decode it.
+- The app recognition result, device integrity, Play licensing status and time of the check are kept with your device identifier for at most 90 days.
+
 # 5. Why we process data
 - to verify your trial and Premium entitlement, assign it to your device and prevent abuse of the trial;
 - to provide optional features such as movie/series information, posters and the AI assistant;
 - to provide updates and ensure version compatibility;
 - to handle purchases, support, refunds, copyright notices and personal data requests;
-- to ensure service and information security; to prevent unauthorized access, excessive requests and the use of modified copies (the modified-copy check runs on the device and its result is not sent to the server);
+- to ensure service and information security; to prevent unauthorized access, excessive requests and the use of modified copies (the result of the on-device check is not sent to the server; the Google Play version also processes the Play Integrity result);
 - to meet legal obligations and to establish, exercise or defend a right.
 
 Because watch history, favorites, profiles and list details are not sent to the server, they are not used for behavioral advertising, marketing profiles, or to infer special categories of information such as health, political opinion, religion or sex life.
@@ -1374,8 +1382,8 @@ Privacy, user requests and support: akincilartechnology@gmail.com''',
   'kvkk': _LegalDoc(
     'KVKK Aydınlatma Metni',
     'Data Protection Notice',
-    r'''Sürüm: 2026.12.25-1
-Yürürlük tarihi: 25 Aralık 2026
+    r'''Sürüm: 2027.01.01-1
+Yürürlük tarihi: 1 Ocak 2027
 
 Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (“KVKK”) m.10 ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, kişisel verileriniz elde edilirken sizi bilgilendirmek amacıyla hazırlanmıştır. Metni okumanız veya onay ekranından devam etmeniz yalnızca bilgilendirildiğinizi gösterir; açık rıza gerektiren işlemlere rıza verdiğiniz anlamına gelmez.
 
@@ -1435,7 +1443,7 @@ Akıncılar IPTV Player:
 - film/dizi bilgisi, afiş ve yapay zekâ asistanı gibi isteğe bağlı özellikleri sunmak;
 - güncelleme sunmak ve sürüm uyumluluğunu sağlamak;
 - satın alma, destek, iade, telif bildirimi ve KVKK başvurularını yürütmek;
-- bilgi güvenliğini sağlamak; değiştirilmiş kopyaların kullanımını önlemek (bu kontroller cihazda yapılır, sonucu sunucuya gönderilmez);
+- bilgi güvenliğini sağlamak; değiştirilmiş kopyaların kullanımını önlemek (cihazdaki kontrollerin sonucu sunucuya gönderilmez; Google Play sürümünde ayrıca cihaz tanımlayıcısıyla birlikte Play Integrity sonucu, yani uygulamanın tanınma durumu, cihaz bütünlüğü ve Play lisans durumu işlenir ve en fazla 90 gün saklanır);
 - hukuki yükümlülükleri yerine getirmek ve bir hakkı tesis etmek, kullanmak veya korumak.
 
 İzleme geçmişi, favoriler, profiller ve liste bilgileri sunucuya gönderilmediğinden davranışsal reklam, pazarlama profili veya özel nitelikli veri çıkarımı için kullanılmaz. Ticari elektronik ileti gönderilmez; gönderilmesi gündeme gelirse önceden ayrıca onayınız alınır.
@@ -1533,8 +1541,8 @@ Veri kategorileri, amaçları, alıcıları veya hukuki sebepleri değişirse bu
 Veri sorumlusu: Tolga Vural — Akıncılar IPTV Player
 KVKK ve ilgili kişi başvuruları: akincilartechnology@gmail.com
 Destek: akincilartechnology@gmail.com''',
-    r'''Version: 2026.12.25-1
-Effective date: 25 December 2026
+    r'''Version: 2027.01.01-1
+Effective date: 1 January 2027
 
 This notice is prepared under Article 10 of the Turkish Personal Data Protection Law No. 6698 (“KVKK”) and the Communiqué on the Procedures and Principles to be Followed in Fulfilling the Obligation to Inform, to inform you when your personal data is obtained. Reading this notice or continuing from the acceptance screen only shows that you have been informed; it does not mean you have given explicit consent to any processing that requires it.
 
@@ -1695,8 +1703,8 @@ Support: akincilartechnology@gmail.com''',
     'Cancellation and Refund Policy',
     r'''AKINCILAR IPTV PLAYER ABONELİK İPTAL VE İADE POLİTİKASI
 
-Sürüm: 2026.12.25-1
-Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
+Sürüm: 2027.01.01-1
+Son güncelleme ve yürürlük tarihi: 1 Ocak 2027
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Destek ve iade talepleri: akincilartechnology@gmail.com
 
@@ -1772,8 +1780,8 @@ Satıcı ve işletmeci: Tolga Vural, Küçükçekmece / İstanbul
 E-posta: akincilartechnology@gmail.com''',
     r'''AKINCILAR IPTV PLAYER SUBSCRIPTION CANCELLATION AND REFUND POLICY
 
-Version: 2026.12.25-1
-Last updated and effective: 25 December 2026
+Version: 2027.01.01-1
+Last updated and effective: 1 January 2027
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Support and refund requests: akincilartechnology@gmail.com
 
@@ -1873,8 +1881,8 @@ If your device record is deleted, your existing Premium and trial rights may als
     'Copyright and Content Policy',
     r'''AKINCILAR IPTV PLAYER TELİF HAKKI VE İÇERİK POLİTİKASI
 
-Sürüm: 2026.12.25-1
-Son güncelleme ve yürürlük tarihi: 25 Aralık 2026
+Sürüm: 2027.01.01-1
+Son güncelleme ve yürürlük tarihi: 1 Ocak 2027
 İşletmeci ve geliştirici: Tolga Vural, Küçükçekmece / İstanbul
 Telif bildirimleri ve destek: akincilartechnology@gmail.com
 
@@ -2020,8 +2028,8 @@ Telif hakkı bildirimleri, kullanıcı itirazları ve destek: akincilartechnolog
 © 2026 Akıncılar IPTV Player. Özgün yazılım ve marka unsurları üzerindeki haklar saklıdır. Üçüncü taraf eser, marka ve açık kaynak hakları ilgili hak sahiplerine ve lisans koşullarına tabidir.''',
     r'''AKINCILAR IPTV PLAYER COPYRIGHT AND CONTENT POLICY
 
-Version: 2026.12.25-1
-Last updated and effective: 25 December 2026
+Version: 2027.01.01-1
+Last updated and effective: 1 January 2027
 Operator and developer: Tolga Vural, Küçükçekmece / Istanbul
 Copyright notices and support: akincilartechnology@gmail.com
 
