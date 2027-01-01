@@ -785,6 +785,54 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private String videoDec = "auto";
     private String audioDec = "auto";
 
+    // Donanım çözücü açılamayıp yazılıma düşülürse adres bir kez "uyumlu mod"da (eşzamanlı kuyruk)
+    // baştan kurulur. hwError: donanımın verdiği hata (istatistik panelinde görünür).
+    private String compatUrl = null;
+    private boolean compatCodec = false;
+    private String hwError = "";
+
+    private void retryHardware(Exception error) {
+        if (!(error instanceof androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException)) return;
+        androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException e =
+                (androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException) error;
+        if (e.codecInfo == null || e.codecInfo.softwareOnly || !MimeTypes.isVideo(e.codecInfo.mimeType)) return;
+        Throwable c = e.getCause();
+        hwError = e.diagnosticInfo != null ? e.diagnosticInfo
+                : c == null ? "?" : c.getClass().getSimpleName() + " " + c.getMessage();
+        if (hwError.length() > 70) hwError = hwError.substring(0, 70);
+        final String url = currentUrl;
+        if ("sw".equals(videoDec) || url == null || url.equals(compatUrl)) return;
+        compatUrl = url;
+        // Kısa bekleme: başka oynatıcıdan yeni bırakılan donanım çözücüsü boşa çıksın.
+        main.postDelayed(() -> {
+            if (reopenLast == null || player == null || !url.equals(currentUrl)
+                    || player.getPlaybackState() == Player.STATE_IDLE) return;
+            long pos = liveMode ? 0 : player.getCurrentPosition();
+            releasePlayer();
+            reopenLast.run();
+            if (pos > 0 && player != null) player.seekTo(pos);
+        }, 600);
+    }
+
+    // Yazılıma düşüldüğünde: cihazın donanım çözücüsü bu biçimi/boyutu destekliyor mu?
+    private String hardwareSupport(Format vf) {
+        try {
+            StringBuilder out = new StringBuilder();
+            for (MediaCodecInfo i : MediaCodecSelector.DEFAULT.getDecoderInfos(vf.sampleMimeType, false, false)) {
+                if (i.softwareOnly || i.capabilities == null) continue;
+                android.media.MediaCodecInfo.VideoCapabilities v = i.capabilities.getVideoCapabilities();
+                if (v == null) continue;
+                if (out.length() > 0) out.append("; ");
+                out.append(i.name).append(" max ").append(v.getSupportedWidths().getUpper())
+                        .append('×').append(v.getSupportedHeights().getUpper())
+                        .append(v.isSizeSupported(vf.width, vf.height) ? " (OK)" : " (X)");
+            }
+            return out.length() == 0 ? "-" : out.toString();
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
     private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
         releasePlayer();
         liveMode = live;
@@ -808,7 +856,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                 androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory adapters =
                         new androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(context);
                 // Canlı dışı mod: eşzamansız kuyruk eskisi gibi açık kalsın.
-                if (!heavy) adapters.forceEnableAsynchronous();
+                if (compatCodec) adapters.forceDisableAsynchronous();
+                else if (!heavy) adapters.forceEnableAsynchronous();
                 out.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
                         context,
                         adapters,
@@ -904,7 +953,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         // MediaCodec kuyruğu ayrı iş parçacığında: eski Android'lerde (API<31) filmde kare düşürmeyi azaltır.
         // Canlıda zorlanmaz: Amlogic 4K HEVC çözücüsünde eşzamansız kuyruk, TiviMate'in (varsayılan
         // ExoPlayer) sorunsuz oynattığı yayında bile kare atmaya yol açabiliyor.
-        if (!heavy) rf.forceEnableMediaCodecAsynchronousQueueing();
+        if (!heavy && !compatCodec) rf.forceEnableMediaCodecAsynchronousQueueing();
 
         int maxBytes = Math.max(16, bufMb) * 1024 * 1024;
         // Canlıda başlangıç tamponu: büyüdükçe takılma azalır, kanal açılışı biraz yavaşlar.
@@ -1114,6 +1163,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         if (underlay != null && underlayReady) setTunnel(true);
                     }
                 }
+            }
+
+            public void onVideoCodecError(AnalyticsListener.EventTime eventTime, Exception error) {
+                retryHardware(error);
             }
 
             public void onVideoDecoderInitialized(AnalyticsListener.EventTime eventTime, String name,
@@ -1331,8 +1384,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
         heavyMode = live && tunnelPrefs().getBoolean(url, false);
         reopenLast = () -> open(url, headers, live, bufMb, alang, slang, liveStartMs);
+        compatCodec = url.equals(compatUrl);
+        if (!compatCodec) hwError = "";
         String key = heavyMode + "|" + live + "|" + bufMb + "|" + alang + "|" + slang + "|" + liveStartMs
-                + "|" + videoDec + "|" + audioDec;
+                + "|" + videoDec + "|" + audioDec + "|" + compatCodec;
         if (live && !heavyMode) removeUnderlay(); // 4K 10-bit dışında canlı: Flutter Texture
         if (player == null || !key.equals(playerKey)) {
             buildPlayer(live, bufMb, alang, slang, liveStartMs);
@@ -1862,6 +1917,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
         row(b, "Video", video);
         row(b, "Video decoder", decoderLabel(decoderName));
+        if (vf != null && !"sw".equals(videoDec) && decoderLabel(decoderName).endsWith("(software)")) {
+            row(b, "Hardware support", hardwareSupport(vf));
+            if (!hwError.isEmpty()) row(b, "Hardware error", hwError);
+        }
 
         long drop = dc == null ? dropped : Math.max(dropped, dc.droppedBufferCount);
         long shown = dc == null ? 0 : dc.renderedOutputBufferCount;
