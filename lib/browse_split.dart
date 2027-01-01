@@ -1263,10 +1263,11 @@ class _SearchPanelState extends State<_SearchPanel> {
     return Dialog(
       alignment: Alignment.topRight,
       insetPadding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
-      backgroundColor: const Color(0xF2222742),
+      backgroundColor: const Color(0xFF000000),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: Color(0x66A9AEF5))),
+          side: const BorderSide(color: Color(0x40FFFFFF))),
       child: SizedBox(
         width: w,
         child: SingleChildScrollView(
@@ -1283,9 +1284,9 @@ class _SearchPanelState extends State<_SearchPanel> {
                   hintText:
                       widget.kind == Kind.series ? 'Dizi ara...' : 'Film ara...',
                   filled: true,
-                  fillColor: const Color(0x33FFFFFF),
-                  enabledBorder: _line(const Color(0x99C9CCFF)),
-                  focusedBorder: _line(const Color(0xFFD5D7FF)),
+                  fillColor: const Color(0xFF151515),
+                  enabledBorder: _line(const Color(0x66FFFFFF)),
+                  focusedBorder: _line(Colors.white),
                 ),
               ),
               const SizedBox(height: 14),
@@ -1340,7 +1341,7 @@ class _SearchPanelState extends State<_SearchPanel> {
                         child: IconButton(
                           icon: const Icon(Icons.chevron_right),
                           style: IconButton.styleFrom(
-                              backgroundColor: const Color(0xE6343A5E)),
+                              backgroundColor: const Color(0xE6222222)),
                           onPressed: () => _scroll.animateTo(
                               math.min(_scroll.offset + 3 * (cardW + 10),
                                   _scroll.position.maxScrollExtent),
