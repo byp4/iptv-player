@@ -457,7 +457,7 @@ class _ProfilePickerState extends State<ProfilePicker> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(s * 0.22 + 6 * u),
             border: Border.all(
-                color: f ? _kCyan : Colors.transparent, width: 3),
+                color: f ? kAccent : Colors.transparent, width: 3),
           ),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: s),
@@ -526,7 +526,7 @@ class _ProfilePickerState extends State<ProfilePicker> {
                           child: Text(p.lastWatched,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: muted.copyWith(color: _kCyan)),
+                              style: muted.copyWith(color: kAccent)),
                         ),
                       ],
                     )),
@@ -809,21 +809,24 @@ class _PCardState extends State<_PCard> {
                   : null,
               gradient: widget.dashed
                   ? null
-                  : const LinearGradient(
+                  // Kart dolgusu seçili temayı izler (siyah temada siyah).
+                  : LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xCC262F45), Color(0xCC182033)],
+                      colors: isBlack
+                          ? const [Color(0xF2161616), Color(0xF2050505)]
+                          : [kSoft.withOpacity(0.85), kSheet.withOpacity(0.85)],
                     ),
               border: widget.dashed
                   ? null
                   : Border.all(
-                      color: _f ? _kCyan : const Color(0x26FFFFFF),
+                      color: _f ? kAccent : const Color(0x26FFFFFF),
                       width: _f ? 3 : 1.5),
             ),
             child: widget.dashed
                 ? CustomPaint(
                     painter: _DashedRRect(
-                        _f ? _kCyan : const Color(0x66FFFFFF), r, 2.2),
+                        _f ? kAccent : const Color(0x66FFFFFF), r, 2.2),
                     child: inner)
                 : inner,
           ),

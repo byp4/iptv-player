@@ -642,11 +642,11 @@ class _AiSheetState extends State<AiSheet> {
           margin: const EdgeInsets.only(left: 40, bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFFE5484D),
+            color: kAccent,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Text(m.text,
-              style: const TextStyle(fontSize: 13, color: Colors.white)),
+              style: TextStyle(fontSize: 13, color: kOnAccent)),
         ),
       );
     }
@@ -788,7 +788,7 @@ class _AiSheetState extends State<AiSheet> {
                   children: [
                     for (final c in _chips)
                       Material(
-                        color: const Color(0xFFE5484D),
+                        color: kAccent,
                         borderRadius: BorderRadius.circular(10),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
@@ -801,13 +801,13 @@ class _AiSheetState extends State<AiSheet> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(c[1] as IconData,
-                                    size: 15, color: Colors.white),
+                                    size: 15, color: kOnAccent),
                                 const SizedBox(width: 6),
                                 Text(c[0] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
-                                        color: Colors.white)),
+                                        color: kOnAccent)),
                               ],
                             ),
                           ),
@@ -826,8 +826,8 @@ class _AiSheetState extends State<AiSheet> {
                     },
                     icon: const Icon(Icons.key),
                     style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFE5484D),
-                        foregroundColor: Colors.white),
+                        backgroundColor: kAccent,
+                        foregroundColor: kOnAccent),
                     label: const Text('Anahtar ekle'),
                   ),
                 ),
@@ -874,8 +874,8 @@ class _AiSheetState extends State<AiSheet> {
                 iconSize: 18,
                 icon: const Icon(Icons.send),
                 style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFE5484D),
-                    foregroundColor: Colors.white,
+                    backgroundColor: kAccent,
+                    foregroundColor: kOnAccent,
                     minimumSize: const Size(38, 38)),
               ),
             ],

@@ -2443,12 +2443,9 @@ class _GlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        color: isBlack
-            ? const Color(0xF608080B)
-            : _playerIsLive != null ? const Color(0xF0252A36) : _kGlassTint,
-        border: Border.all(
-            color: _playerIsLive != null ? const Color(0x33FFFFFF) : _kGlassBorder,
-            width: 1.3),
+        // Bütün pencereler oynatıcı menüsüyle aynı, saydam olmayan zemini kullanır.
+        color: kPanelColor,
+        border: Border.all(color: const Color(0x33FFFFFF), width: 1.3),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
@@ -2460,7 +2457,9 @@ class _GlassSurface extends StatelessWidget {
 
 // Siyah cam yüzey: Media Player menüleriyle aynı dolgu + ince kenar,
 // yalnızca lacivert tonlar nötr siyah/gri yapıldı. Menü, profil ve yapay zeka ekranlarında kullanılır.
-const Color _kBlackGlassTint = Color(0xF20A0A0A);
+// Seçili temaya göre pencere zemini.
+Color get kPanelColor =>
+    isBlack ? const Color(0xFF08080B) : const Color(0xFF252A36);
 const Color _kBlackGlassBorder = Color(0x33FFFFFF);
 
 class BlackGlassSurface extends StatelessWidget {
@@ -2476,7 +2475,7 @@ class BlackGlassSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: br,
-        color: _kBlackGlassTint,
+        color: kPanelColor,
         border: Border.all(color: _kBlackGlassBorder, width: 1.3),
       ),
       child: ClipRRect(

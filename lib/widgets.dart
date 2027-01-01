@@ -679,7 +679,12 @@ class _SetDialog extends StatelessWidget {
       elevation: 0,
       alignment: Alignment.centerRight,
       insetPadding: const EdgeInsets.fromLTRB(40, 24, 12, 24),
-      child: _GlassSurface(
+      child: Theme(
+        data: Theme.of(context).copyWith(
+            filledButtonTheme: FilledButtonThemeData(
+                style: FilledButton.styleFrom(
+                    backgroundColor: kAccent, foregroundColor: kOnAccent))),
+        child: _GlassSurface(
         radius: 24 * u,
         child: SizedBox(
           width: 460,
@@ -717,6 +722,7 @@ class _SetDialog extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
