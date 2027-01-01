@@ -1652,26 +1652,26 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _vodPill(String t, double u, {Color? fill, TablerGlyph? icon}) => Padding(
+  Widget _vodPill(String t, double u, {bool primary = false, TablerGlyph? icon}) => Padding(
         padding: EdgeInsets.only(left: 12 * u),
         child: Container(
           height: 49 * u,
           padding: EdgeInsets.symmetric(horizontal: 20 * u),
           decoration: BoxDecoration(
-            color: fill ?? const Color(0x663A4150),
+            color: primary ? kAccent : kChipFill,
             borderRadius: BorderRadius.circular(25 * u),
-            border: Border.all(color: const Color(0x33FFFFFF)),
+            border: Border.all(color: primary ? kAccent : kChipLine),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[
-              TablerIcon(icon, size: 21 * u),
+              TablerIcon(icon, size: 21 * u, color: primary ? kOnAccent : kChipIcon),
               SizedBox(width: 9 * u),
             ],
             Text(t,
                 style: TextStyle(
                     fontSize: 18 * u,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white)),
+                    color: primary ? kOnAccent : Colors.white)),
           ]),
         ),
       );
@@ -1780,23 +1780,23 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Container(
           padding: EdgeInsets.fromLTRB(6 * u, 6 * u, 18 * u, 6 * u),
           decoration: BoxDecoration(
-            color: const Color(0x993A4150),
+            color: kChipFill,
             borderRadius: BorderRadius.circular(24 * u),
-            border: Border.all(color: const Color(0x55FFFFFF)),
+            border: Border.all(color: kChipLine),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Container(
               padding:
                   EdgeInsets.symmetric(horizontal: 12 * u, vertical: 3 * u),
               decoration: BoxDecoration(
-                color: const Color(0xFFFF3B5C),
+                color: kAccent,
                 borderRadius: BorderRadius.circular(18 * u),
               ),
               child: Text('Şimdi',
                   style: TextStyle(
                       fontSize: 17 * u,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white)),
+                      color: kOnAccent)),
             ),
             SizedBox(width: 10 * u),
             Flexible(
@@ -1940,9 +1940,9 @@ class _PlayerPageState extends State<PlayerPage> {
                                     padding: EdgeInsets.symmetric(
                                         horizontal: 16 * u, vertical: 6 * u),
                                     decoration: BoxDecoration(
-                                      color: const Color(0x663A4150),
+                                      color: kChipFill,
                                       borderRadius: BorderRadius.circular(22 * u),
-                                      border: Border.all(color: const Color(0x55FFFFFF)),
+                                      border: Border.all(color: kChipLine),
                                     ),
                                     child: Text(p,
                                         style: TextStyle(
@@ -1963,7 +1963,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_live) _vodPill('CANLI', u,
-                          fill: const Color(0xFFFF3B5C),
+                          primary: true,
                           icon: TablerGlyphs.broadcast),
                       if (_hdrOn && !_live) _vodPill('HDR', u, icon: TablerGlyphs.sunHigh), // canlıda HDR rozeti gösterilmez
                       if (quality.isNotEmpty) _vodPill(quality, u,

@@ -79,6 +79,15 @@ Future<void> setTheme(String id) async {
   } catch (_) {}
 }
 const kBorder = Color(0x22FFFFFF);
+
+// Rozet ve aksiyon düğmelerinin tema renkleri (Neon / Siyah / Klasik).
+Color get kChipFill => isBlack
+    ? kBlackCard
+    : (isNeon ? const Color(0xE6151A4E) : const Color(0xE6263247));
+Color get kChipLine => isBlack
+    ? const Color(0x73FFFFFF)
+    : kAccent.withOpacity(isNeon ? 0.75 : 0.55);
+Color get kChipIcon => isNeon ? kNeonLilac : kAccent;
 const kFocus = Color(0x33FFFFFF);
 
 const gSeries = LinearGradient(
