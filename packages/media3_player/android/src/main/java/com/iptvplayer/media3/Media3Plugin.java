@@ -790,6 +790,41 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     private String compatUrl = null;
     private boolean compatCodec = false;
     private String hwError = "";
+    // Deneme: donanıma sınırı içinde bir boyut bildirilir (gerçek boyutu yayından kendisi okur).
+    private boolean clampUsed = false;
+    private String clampFailedUrl = null;
+
+    private void clampSize(MediaCodecInfo info, android.media.MediaFormat mf) {
+        if (!compatCodec || info.softwareOnly || info.capabilities == null || currentUrl == null
+                || currentUrl.equals(clampFailedUrl) || !MimeTypes.isVideo(info.mimeType)) return;
+        android.media.MediaCodecInfo.VideoCapabilities v = info.capabilities.getVideoCapabilities();
+        if (v == null || !mf.containsKey("width") || !mf.containsKey("height")) return;
+        int w = mf.getInteger("width"), h = mf.getInteger("height");
+        if (v.isSizeSupported(w, h)) return;
+        mf.setInteger("width", 1920);
+        mf.setInteger("height", 1080);
+        if (mf.containsKey("max-width")) mf.setInteger("max-width", 1920);
+        if (mf.containsKey("max-height")) mf.setInteger("max-height", 1080);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            mf.removeKey("profile");
+            mf.removeKey("level");
+        }
+        clampUsed = true;
+    }
+
+    // Deneme tutmadı: bu adreste bir daha zorlanmaz, oynatıcı baştan kurulur.
+    private void dropClamp() {
+        final String url = currentUrl;
+        clampFailedUrl = url;
+        clampUsed = false;
+        main.post(() -> {
+            if (reopenLast == null || player == null || url == null || !url.equals(currentUrl)) return;
+            long pos = liveMode ? 0 : player.getCurrentPosition();
+            releasePlayer();
+            reopenLast.run();
+            if (pos > 0 && player != null) player.seekTo(pos);
+        });
+    }
 
     private void retryHardware(Exception error) {
         if (!(error instanceof androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException)) return;
@@ -811,6 +846,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             releasePlayer();
             reopenLast.run();
             if (pos > 0 && player != null) player.seekTo(pos);
+            // Hata vermeden hiç kare çıkarmazsa da geri dön.
+            final ExoPlayer started = player;
+            main.postDelayed(() -> {
+                if (!clampUsed || heavyMode || !videoEnabled || started == null || player != started
+                        || started.getPlaybackState() != Player.STATE_READY || !started.getPlayWhenReady()) return;
+                DecoderCounters c = started.getVideoDecoderCounters();
+                if (c == null || c.renderedOutputBufferCount == 0) dropClamp();
+            }, 8000);
         }, 600);
     }
 
@@ -839,6 +882,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         final boolean heavy = heavyMode;
         dropped = 0;
         decoderName = "-";
+        clampUsed = false;
 
         // Ses her zaman PCM'e çözülür (AC3/E-AC3/DTS HDMI'dan TV'ye ham gönderilmez):
         // ham gönderimde Android ses seviyesi işlemez (Mi Box 1. kademede bile yüksek çıkar).
@@ -877,6 +921,16 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         for (MediaCodecInfo i : list) if (!i.softwareOnly) sorted.add(i);
                         for (MediaCodecInfo i : list) if (i.softwareOnly) sorted.add(i);
                         return sorted;
+                    }
+
+                    @Override
+                    protected androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Configuration
+                            getMediaCodecConfiguration(MediaCodecInfo codecInfo, Format format,
+                                                       android.media.MediaCrypto crypto, float operatingRate) {
+                        androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Configuration cfg =
+                                super.getMediaCodecConfiguration(codecInfo, format, crypto, operatingRate);
+                        clampSize(codecInfo, cfg.mediaFormat);
+                        return cfg;
                     }
 
                     // Pozitif değer: görüntü öne alınır, yani ses geç duyulur. Ses hattına dokunulmaz.
@@ -1119,6 +1173,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                             .build());
                     player.prepare();
                     player.setPlayWhenReady(true);
+                    return;
+                }
+                if (clampUsed && e.errorCode >= 4000 && e.errorCode < 5000) {
+                    dropClamp();
                     return;
                 }
                 Map<String, Object> m = new HashMap<>();
