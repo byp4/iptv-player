@@ -1086,15 +1086,31 @@ class _HeroLayerState extends State<_HeroLayer> {
                     ),
                     SizedBox(height: 4 * u),
                     if (m != null && m.cast.isNotEmpty)
-                      Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
+                      Row(children: [
+                        Icon(Icons.groups_outlined,
+                            size: 15 * u, color: const Color(0xFFF5C518)),
+                        SizedBox(width: 6 * u),
+                        Flexible(
+                          child: Text('${tr('Oyuncular')}: ${m.cast.take(5).join(', ')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12 * u, color: Colors.white70)),
+                        ),
+                      ]),
                     if (m != null && m.director.isNotEmpty)
-                      Text('${tr('Yönetmen')}: ${m.director.join(', ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12 * u, color: Colors.white70)),
+                      Row(children: [
+                        Icon(Icons.movie_creation_outlined,
+                            size: 15 * u, color: const Color(0xFFF5C518)),
+                        SizedBox(width: 6 * u),
+                        Flexible(
+                          child: Text('${tr('Yönetmen')}: ${m.director.join(', ')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12 * u, color: Colors.white70)),
+                        ),
+                      ]),
                     // Düğmelere altta yer ayrılır.
                     if (widget.showActions) const SizedBox(height: 64),
                   ],
