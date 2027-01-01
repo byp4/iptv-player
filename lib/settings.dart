@@ -1104,8 +1104,19 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
                 SizedBox(width: 8),
                 Icon(Icons.check_circle, size: 22),
               ]),
-              style: FilledButton.styleFrom(
-                  backgroundColor: kAccent, foregroundColor: kOnAccent),
+              // Seçici üstündeyken dolu, değilken diğer düğmeler gibi sönük.
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith((st) =>
+                    st.contains(WidgetState.focused)
+                        ? kAccent
+                        : const Color(0x14FFFFFF)),
+                foregroundColor: WidgetStateProperty.resolveWith((st) =>
+                    st.contains(WidgetState.focused)
+                        ? kOnAccent
+                        : Colors.white),
+                side: const WidgetStatePropertyAll(
+                    BorderSide(color: Color(0x1AFFFFFF))),
+              ),
             ),
           ],
         ),
@@ -1172,12 +1183,17 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            // Sağ boşluk listeye bırakıldı: kaydırma noktaları satırların
+            // üstüne değil, bu boşluğa çizilir.
+            padding: const EdgeInsets.fromLTRB(28, 14, 0, 0),
             child: Column(
               children: [
-                _topBar(),
+                Padding(
+                  padding: const EdgeInsets.only(right: 28),
+                  child: _topBar(),
+                ),
                 Container(
-                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  margin: const EdgeInsets.fromLTRB(0, 10, 28, 10),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
                   decoration: _pill(),
@@ -1196,6 +1212,7 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
                           onKeyEvent: _onKey,
                           child: ListView.builder(
                             controller: _scroll,
+                            padding: const EdgeInsets.only(right: 28),
                             itemCount: _groups.length,
                             itemBuilder: (context, i) => _row(i),
                           ),

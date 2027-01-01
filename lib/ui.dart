@@ -453,12 +453,16 @@ class _PosterCardState extends State<PosterCard> {
             ),
             if (widget.showTitle)
               Padding(
-                padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
-                child: Text(c.name,
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(c.name,
+                    textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w500)),
+                ),
               ),
           ],
         ),

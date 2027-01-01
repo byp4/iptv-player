@@ -173,6 +173,7 @@ class _RootState extends State<Root> {
   bool _splash = true;
   bool _timerDone = false;
   bool _bgReady = false;
+  bool _tilesReady = false;
   bool _bgStarted = false;
   bool _legalReady = false;
   bool _forced = false; // bir şey takılırsa en fazla 4 sn sonra yine de aç
@@ -230,11 +231,14 @@ class _RootState extends State<Root> {
       _bgReady = true;
       _leaveSplash();
     });
-    _warmHomeTiles(context);
+    _warmHomeTiles(context).whenComplete(() {
+      _tilesReady = true;
+      _leaveSplash();
+    });
   }
 
-  // Ana ekran kartlarının büyük görselleri splash/profil ekranı açıkken çözülür;
-  // ana ekran açılınca kartlar boş görünmesin.
+  // Ana ekran kartlarının görselleri splash sırasında çözülür; ana ekranın
+  // ilk karesinde hazır olurlar. Yalnızca seçili temanın görselleri yüklenir.
   Future<void> _warmHomeTiles(BuildContext context) async {
     var tries = 0;
     while (!app.ready && tries++ < 60) {
@@ -242,21 +246,28 @@ class _RootState extends State<Root> {
     }
     if (!mounted) return;
     final en = isEn ? '_en' : '';
-    for (final id in const ['live', 'movie', 'series']) {
-      for (final name in [
-        'pic_$id$en.webp',
-        'pic_${id}_focus.webp',
-        'pic_${id}_refl.webp',
-      ]) {
-        if (!mounted) return;
-        await precacheImage(AssetImage('assets/Gen/$name'), context,
-            onError: (_, __) {});
-      }
-    }
+    final names = <String>[
+      for (final id in const ['live', 'movie', 'series'])
+        if (isBlack) ...[
+          'black_$id.webp',
+          'black_${id}_rim.webp',
+        ] else ...[
+          'pic_$id$en.webp',
+          'pic_${id}_focus.webp',
+          // Filmler kartının yansıma şeridi yok.
+          if (id != 'movie') 'pic_${id}_refl.webp',
+        ],
+    ];
+    // Sırayla değil, hepsi birlikte çözülür.
+    await Future.wait([
+      for (final name in names)
+        precacheImage(AssetImage('assets/Gen/$name'), context,
+            onError: (_, __) {}),
+    ]);
   }
 
   void _leaveSplash() {
-    final ready = _timerDone && _bgReady && _legalReady && app.ready && lic.loaded;
+    final ready = _timerDone && _bgReady && _legalReady && _tilesReady && app.ready && lic.loaded;
     if (mounted && _splash && (ready || _forced)) {
       _forceTimer?.cancel();
       setState(() => _splash = false);
