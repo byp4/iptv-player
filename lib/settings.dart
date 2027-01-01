@@ -1028,86 +1028,183 @@ class _CategoryPickerPageState extends State<CategoryPickerPage> {
     return l;
   }
 
+  // Kategori adına göre satır simgesi.
+  IconData _iconOf(String g) {
+    final n = foldTr(g);
+    bool has(List<String> w) => w.any(n.contains);
+    if (has(['spor', 'sport', 'futbol', 'football', 'fussball'])) {
+      return Icons.sports_soccer;
+    }
+    if (has(['cocuk', 'kids', 'anim', 'cizgi', 'cartoon'])) return Icons.child_care;
+    if (has(['belgesel', 'docu'])) return Icons.public;
+    if (has(['muzik', 'music'])) return Icons.music_note;
+    if (has(['haber', 'news'])) return Icons.newspaper;
+    if (has(['kino', 'sinema', 'vizyon', '4k', 'yeni'])) return Icons.star;
+    if (widget.kind == Kind.movie) return Icons.movie_outlined;
+    if (widget.kind == Kind.series) return Icons.video_library_outlined;
+    return Icons.tv;
+  }
+
+  BoxDecoration _pill([Color? border]) => BoxDecoration(
+        color: kPanelColor,
+        borderRadius: BorderRadius.circular(40),
+        border: Border.all(color: border ?? const Color(0x26FFFFFF), width: 1.3),
+      );
+
+  Widget _barBtn(IconData icon, String tip, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: IconButton(
+          tooltip: tip,
+          icon: Icon(icon, size: 22),
+          onPressed: onTap,
+          style: ButtonStyle(
+            backgroundColor: const WidgetStatePropertyAll(Color(0x14FFFFFF)),
+            side: WidgetStateProperty.resolveWith((st) => BorderSide(
+                color: st.contains(WidgetState.focused)
+                    ? kAccent
+                    : const Color(0x1AFFFFFF),
+                width: st.contains(WidgetState.focused) ? 2.5 : 1)),
+          ),
+        ),
+      );
+
+  Future<void> _save() async {
+    if (widget.kind == null) {
+      await app.setLocked(_sel);
+    } else {
+      await app.setHidden(widget.kind!, _sel);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Widget _topBar() => Container(
+        padding: const EdgeInsets.all(7),
+        decoration: _pill(),
+        child: Row(
+          children: [
+            _barBtn(Icons.chevron_left, tr('Geri'), () => Navigator.pop(context)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, color: Colors.white)),
+            ),
+            _barBtn(Icons.filter_alt_outlined, tr('Önek ile işaretle'),
+                _prefixDialog),
+            _barBtn(Icons.grid_view_rounded, tr('Tümünü işaretle'),
+                () => setState(() => _sel.addAll(_groups))),
+            _barBtn(Icons.visibility_off_outlined, tr('Seçimi temizle'),
+                () => setState(() => _sel.clear())),
+            const SizedBox(width: 12),
+            FilledButton(
+              onPressed: _save,
+              child: const Row(children: [
+                Text('Kaydet'),
+                SizedBox(width: 8),
+                Icon(Icons.check_circle, size: 22),
+              ]),
+              style: FilledButton.styleFrom(
+                  backgroundColor: kAccent, foregroundColor: kOnAccent),
+            ),
+          ],
+        ),
+      );
+
+  Widget _row(int i) {
+    final g = _groups[i];
+    final on = _sel.contains(g);
+    final node = _node(i);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: ListenableBuilder(
+        listenable: node,
+        builder: (_, __) => Container(
+          decoration: _pill(node.hasFocus ? kAccent : null),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              focusNode: node,
+              autofocus: i == 0,
+              borderRadius: BorderRadius.circular(40),
+              focusColor: const Color(0x1FFFFFFF),
+              onTap: () => setState(() => on ? _sel.remove(g) : _sel.add(g)),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 22, vertical: 9),
+                child: Row(
+                  children: [
+                    Icon(_iconOf(g), size: 24, color: Colors.white),
+                    const SizedBox(width: 26),
+                    Expanded(
+                      child: Text(g,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 15, color: Colors.white)),
+                    ),
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: on ? kAccent : const Color(0x14FFFFFF),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: const Color(0x33FFFFFF)),
+                      ),
+                      child: on
+                          ? Icon(Icons.check, size: 20, color: kOnAccent)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Bg(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          title: Text(widget.title),
-          actions: [
-            IconButton(
-              tooltip: tr('Önek ile işaretle'),
-              icon: const Icon(Icons.filter_alt_outlined),
-              onPressed: _prefixDialog,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+            child: Column(
+              children: [
+                _topBar(),
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
+                  decoration: _pill(),
+                  child: Text(
+                      '${_sel.length} / ${_groups.length} kategori işaretli',
+                      style: const TextStyle(color: Colors.white70)),
+                ),
+                Expanded(
+                  child: _groups.isEmpty
+                      ? const Center(
+                          child: Text('Kategori yok (liste yüklendi mi?)',
+                              style: TextStyle(color: Colors.white60)))
+                      : Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: _onKey,
+                          child: ListView.builder(
+                            controller: _scroll,
+                            itemCount: _groups.length,
+                            itemBuilder: (context, i) => _row(i),
+                          ),
+                        ),
+                ),
+              ],
             ),
-            IconButton(
-              tooltip: tr('Tümünü işaretle'),
-              icon: const Icon(Icons.select_all),
-              onPressed: () => setState(() => _sel.addAll(_groups)),
-            ),
-            IconButton(
-              tooltip: tr('Seçimi temizle'),
-              icon: const Icon(Icons.deselect),
-              onPressed: () => setState(() => _sel.clear()),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (widget.kind == null) {
-                  await app.setLocked(_sel);
-                } else {
-                  await app.setHidden(widget.kind!, _sel);
-                }
-                if (context.mounted) Navigator.pop(context);
-              },
-              child: const Text('Kaydet'),
-            ),
-          ],
+          ),
         ),
-        body: _groups.isEmpty
-            ? const Center(
-                child: Text('Kategori yok (liste yüklendi mi?)',
-                    style: TextStyle(color: Colors.white60)))
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                        '${_sel.length} / ${_groups.length} kategori işaretli',
-                        style: const TextStyle(color: Colors.white54)),
-                  ),
-                  Expanded(
-                    child: Focus(
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      onKeyEvent: _onKey,
-                      child: ListView.builder(
-                      controller: _scroll,
-                      itemCount: _groups.length,
-                      itemBuilder: (context, i) {
-                        final g = _groups[i];
-                        return CheckboxListTile(
-                          focusNode: _node(i),
-                          value: _sel.contains(g),
-                          title: Text(g,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _sel.add(g);
-                            } else {
-                              _sel.remove(g);
-                            }
-                          }),
-                        );
-                      },
-                    ),
-                    ),
-                  ),
-                ],
-              ),
       ),
     );
   }
