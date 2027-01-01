@@ -813,6 +813,23 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         context,
                         adapters,
                         selector, joiningMs, fallback, handler, listener, 50) {
+                    // ExoPlayer, donanım çözücü "bu boyutu desteklemiyorum" derse listeyi yeniden
+                    // sıralayıp yazılım çözücüyü öne alır. Yazılım 4K'yı yetiştiremez; bu yüzden
+                    // "Donanım" seçiliyse (ve "Otomatik"te 1080p üstünde) donanım yine ilk denenir.
+                    // Yazılım çözücü listede yedek olarak kalır (donanım açılamazsa).
+                    @Override
+                    protected List<MediaCodecInfo> getDecoderInfos(MediaCodecSelector s, Format format,
+                                                                  boolean secure)
+                            throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException {
+                        List<MediaCodecInfo> list = super.getDecoderInfos(s, format, secure);
+                        boolean big = format.width > 1920 || format.height > 1080;
+                        if (!"hw".equals(videoDec) && !("auto".equals(videoDec) && big)) return list;
+                        List<MediaCodecInfo> sorted = new ArrayList<>();
+                        for (MediaCodecInfo i : list) if (!i.softwareOnly) sorted.add(i);
+                        for (MediaCodecInfo i : list) if (i.softwareOnly) sorted.add(i);
+                        return sorted;
+                    }
+
                     // Pozitif değer: görüntü öne alınır, yani ses geç duyulur. Ses hattına dokunulmaz.
                     // Tünelleme modunda kareleri donanım eşlediği için etkisi yoktur.
                     @Override
@@ -868,15 +885,15 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                         : DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true)
                 // Video her zaman donanım çözücüyle açılır (varsayılan sıra); açılamazsa çözücü yedeği devreye girer.
-                // Yalnızca AAC ses yazılım çözücüye öncelik verir.
+                // Kullanıcı "Yazılım" seçerse yazılım çözücü öne alınır.
                 .setMediaCodecSelector((mimeType, requiresSecure, requiresTunneling) -> {
                     List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT
                             .getDecoderInfos(mimeType, requiresSecure, requiresTunneling);
-                    // AAC de yazılımla çözülür (işlemciye yük olmaz, kutudan kutuya aynı davranır).
+                    // Ses de varsayılan olarak donanımla başlar (cihazda yoksa yazılım kullanılır).
                     String want = MimeTypes.isVideo(mimeType) ? videoDec : audioDec;
-                    boolean preferSoft = "sw".equals(want)
-                            || ("auto".equals(want) && MimeTypes.AUDIO_AAC.equals(mimeType));
-                    if (all.size() < 2 || (!preferSoft && !"hw".equals(want))) return all;
+                    boolean preferSoft = "sw".equals(want);
+                    // Video "Otomatik": sıraya dokunulmaz (4K için aşağıdaki getDecoderInfos karar verir).
+                    if (all.size() < 2 || (MimeTypes.isVideo(mimeType) && "auto".equals(want))) return all;
                     // Seçilen tür öne alınır; diğeri yedek olarak sonda kalır.
                     List<MediaCodecInfo> out = new ArrayList<>();
                     for (MediaCodecInfo i : all) if (i.softwareOnly == preferSoft) out.add(i);
