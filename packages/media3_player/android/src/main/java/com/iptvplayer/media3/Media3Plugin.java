@@ -689,6 +689,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(null);
                     break;
                 }
+                case "can4k": {
+                    result.success(can4k());
+                    break;
+                }
                 case "displayMode": {
                     // Ekranin GERCEK (fiziksel) modu: Mi Box gibi cihazlarda arayuz 1080p cizilip
                     // 4K'ya buyutulur; Flutter'in boyutu bunu gostermez.
@@ -873,6 +877,23 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
             return out.length() == 0 ? "-" : out.toString();
         } catch (Exception e) {
             return "?";
+        }
+    }
+
+    // Cihazın donanım çözücülerinden biri 4K (H.265 ya da H.264) çözebildiğini bildiriyor mu?
+    // Sorgulanamazsa "evet" denir: yayın olduğu gibi açılır.
+    private boolean can4k() {
+        try {
+            for (String mime : new String[] {MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264}) {
+                for (MediaCodecInfo i : MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)) {
+                    if (i.softwareOnly || i.capabilities == null) continue;
+                    android.media.MediaCodecInfo.VideoCapabilities v = i.capabilities.getVideoCapabilities();
+                    if (v != null && v.isSizeSupported(3840, 2160)) return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return true;
         }
     }
 
@@ -1740,7 +1761,24 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
     }
 
+    // 1080p üstü video hiç kare vermediyse: uyarıdan önce bir kez "uyumlu mod"da
+    // (donanıma sınırı içinde boyut bildirerek, bkz. clampSize) baştan denenir.
+    private boolean retryBigVideo() {
+        final String url = currentUrl;
+        Format vf = player == null ? null : player.getVideoFormat();
+        if (vf == null || url == null || (vf.width <= 1920 && vf.height <= 1080)
+                || "sw".equals(videoDec) || url.equals(compatUrl) || url.equals(clampFailedUrl)
+                || reopenLast == null) return false;
+        compatUrl = url;
+        long pos = player.getCurrentPosition();
+        releasePlayer();
+        reopenLast.run();
+        if (pos > 0 && player != null) player.seekTo(pos);
+        return true;
+    }
+
     private void sendVideoProblem() {
+        if (retryBigVideo()) return;
         videoProblemSent = true;
         DecoderCounters c = player == null ? null : player.getVideoDecoderCounters();
         problemRendered = c == null ? 0 : c.renderedOutputBufferCount;
