@@ -267,6 +267,43 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         activity.getApplication().registerActivityLifecycleCallbacks(lifecycle);
     }
 
+    // Play Integrity (standart istek). Token'i sunucu cozer; cihazda karar verilmez.
+    private com.google.android.play.core.integrity.StandardIntegrityManager
+            .StandardIntegrityTokenProvider integrityProvider;
+
+    private void integrityToken(long project, String hash, final MethodChannel.Result result) {
+        if (project <= 0 || hash == null) {
+            result.success(null);
+            return;
+        }
+        if (integrityProvider != null) {
+            requestIntegrity(hash, result);
+            return;
+        }
+        try {
+            com.google.android.play.core.integrity.IntegrityManagerFactory.createStandard(appContext)
+                    .prepareIntegrityToken(com.google.android.play.core.integrity.StandardIntegrityManager
+                            .PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(project).build())
+                    .addOnSuccessListener(p -> {
+                        integrityProvider = p;
+                        requestIntegrity(hash, result);
+                    })
+                    .addOnFailureListener(e -> result.success(null));
+        } catch (Exception e) {
+            result.success(null);
+        }
+    }
+
+    private void requestIntegrity(String hash, final MethodChannel.Result result) {
+        integrityProvider.request(com.google.android.play.core.integrity.StandardIntegrityManager
+                        .StandardIntegrityTokenRequest.builder().setRequestHash(hash).build())
+                .addOnSuccessListener(t -> result.success(t.token()))
+                .addOnFailureListener(e -> {
+                    integrityProvider = null; // bayatlamis olabilir: sonraki sefer yeniden hazirla
+                    result.success(null);
+                });
+    }
+
     private android.app.Dialog trailerDialog;
     private android.webkit.WebView trailerWeb; // hazır bekleyen oynatıcı
     private boolean trailerFailed;
@@ -683,6 +720,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     Integer ms = call.argument("ms");
                     audioDelayUs = ms == null ? 0 : ms * 1000L;
                     result.success(null);
+                    break;
+                }
+                case "integrityToken": {
+                    Number project = call.argument("project");
+                    String hash = call.argument("hash");
+                    integrityToken(project == null ? 0L : project.longValue(), hash, result);
                     break;
                 }
                 case "warmTrailer": {
