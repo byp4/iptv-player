@@ -95,6 +95,60 @@ class _BgGuard with WidgetsBindingObserver {
   void dispose() => WidgetsBinding.instance.removeObserver(this);
 }
 
+// 4K çözemeyen cihazda canlı 4K kanalın yerine aynı kanalın FHD/HD sürümü açılır.
+class _LowerLive {
+  static bool? _can4k;
+  static List<Channel>? _src;
+  static final Map<String, String> _map = {};
+
+  static final RegExp _is4k =
+      RegExp(r'(?<![a-z0-9])(4k|uhd|2160p)(?![a-z0-9])');
+  static final RegExp _tags = RegExp(
+      r'(?<![a-z0-9])(4k|uhd|2160p|fhd|1080p|hd|720p|hevc|h\.?265|raw)(?![a-z0-9])');
+
+  static String _key(String name) => name
+      .toLowerCase()
+      .replaceAll(_tags, '')
+      .replaceAll(RegExp(r'[\s:|\-_.\[\]()]+'), '');
+
+  // Küçük sayı daha iyi aday: FHD, sonra HD, sonra etiketsiz.
+  static int _rank(String n) {
+    if (n.contains('fhd') || n.contains('1080')) return 0;
+    if (RegExp(r'(?<![a-z0-9])(hd|720p)(?![a-z0-9])').hasMatch(n)) return 1;
+    return 2;
+  }
+
+  static void _build(List<Channel> all) {
+    _src = all;
+    _map.clear();
+    final best = <String, Channel>{};
+    for (final c in all) {
+      final n = c.name.toLowerCase();
+      if (_is4k.hasMatch(n)) continue;
+      final k = _key(n);
+      final old = best[k];
+      if (old == null || _rank(n) < _rank(old.name.toLowerCase())) best[k] = c;
+    }
+    for (final c in all) {
+      final n = c.name.toLowerCase();
+      if (!_is4k.hasMatch(n)) continue;
+      final low = best[_key(n)];
+      if (low != null) _map[c.url] = low.url;
+    }
+  }
+
+  static Future<String> resolve(String url) async {
+    try {
+      if (_can4k ??= await Media3Player.can4k()) return url;
+      final all = app.itemsOf(Kind.live);
+      if (!identical(all, _src)) _build(all);
+      return _map[url] ?? url;
+    } catch (_) {
+      return url;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- Media3
 
 class Media3Engine implements PEngine {
@@ -316,10 +370,10 @@ class Media3Engine implements PEngine {
     final mb = n != null
         ? n.clamp(16, 96).toInt()
         : (live ? (perf ? 48 : 32) : (perf ? 96 : 64));
-    return Media3Player.open(
+    Future<void> start(String target) => Media3Player.open(
       videoDecoder: app.s('vdec', 'auto'),
       audioDecoder: app.s('adec', 'auto'),
-      url: url,
+      url: target,
       headers: headers,
       live: live,
       bufferMb: mb,
@@ -327,6 +381,7 @@ class Media3Engine implements PEngine {
       subLang: app.s('slang'),
       liveStartMs: liveStartMs(),
     );
+    return live ? _LowerLive.resolve(url).then(start) : start(url);
   }
 
   @override
