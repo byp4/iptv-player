@@ -135,6 +135,11 @@ class Media3Player {
         'captureVolume', <String, dynamic>{'on': onChanged != null});
   }
 
+  /// Play Integrity token'i; alınamazsa null.
+  static Future<String?> integrityToken(int project, String hash) =>
+      _ch.invokeMethod<String>(
+          'integrityToken', <String, dynamic>{'project': project, 'hash': hash});
+
   /// Fragman oynatıcısını önceden hazırlar (basınca daha çabuk açılsın).
   static Future<void> warmTrailer() => _ch.invokeMethod<void>('warmTrailer');
 
