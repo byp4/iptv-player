@@ -1961,7 +1961,8 @@ class _PlayerPageState extends State<PlayerPage> {
     final title = _vodTitle(ch);
     final sub = _vodSub(ch);
 
-    var quality = _qual;
+    // 4K kanaldan alt sürüme geçildiyse üstte yine 4K yazar.
+    var quality = _live && _LowerLive.swapped(ch.url) ? '4K' : _qual;
     if (quality.isEmpty) {
       final nu = '${ch.name} ${ch.group}'.toUpperCase();
       quality = nu.contains('4K') || nu.contains('UHD')

@@ -137,6 +137,9 @@ class _LowerLive {
     }
   }
 
+  // Bu 4K kanalın yerine şu an FHD/HD/etiketsiz sürümü mü oynuyor?
+  static bool swapped(String url) => _can4k == false && _map.containsKey(url);
+
   static Future<String> resolve(String url) async {
     try {
       if (_can4k ??= await Media3Player.can4k()) return url;
@@ -168,7 +171,7 @@ class VlcEngine implements PEngine {
   double _rate = 1.0;
   int _delayMs = 0, _w = 0, _h = 0;
   String _error = '', _scale = '';
-  final _diag = ValueNotifier<String>('libVLC: açılıyor'); // geçici tanı satırı
+  Map<dynamic, dynamic> _inf = const {}; // oynatma bilgisi için ham değerler
   List<ETrack> _audio = const [];
   List<ETrack> _subs = const [ETrack('no')];
   ETrack? _audioSel;
@@ -206,8 +209,7 @@ class VlcEngine implements PEngine {
     final ended = m['ended'] == true;
     if (ended != _ended) _doneC.add(_ended = ended);
     final error = '${m['error']}';
-    _diag.value =
-        'libVLC: ${m['diag']} · ${m['w']}×${m['h']} · ${raw ~/ 1000} sn $error';
+    _inf = m;
     if (error != _error) {
       _error = error;
       if (error.isNotEmpty) _errC.add(error);
@@ -289,10 +291,102 @@ class VlcEngine implements PEngine {
   Future<void> setSubtitle(ETrack t) =>
       Media3Player.vlc<void>('sub', {'value': int.tryParse(t.id) ?? -1});
 
+  static String _codec(String d) {
+    final s = d.toLowerCase();
+    if (s.contains('hevc') || s.contains('265')) return 'hevc';
+    if (s.contains('264') || s.contains('avc')) return 'h264';
+    if (s.contains('vp9')) return 'vp9';
+    if (s.contains('av1')) return 'av1';
+    if (s.contains('video') && s.contains('mpeg')) return 'mpeg2video';
+    if (s.contains('e-ac') || s.contains('eac3')) return 'eac3';
+    if (s.contains('ac3') || s.contains('a52')) return 'ac3';
+    if (s.contains('aac')) return 'aac';
+    if (s.contains('dts')) return 'dts';
+    if (s.contains('opus')) return 'opus';
+    if (s.contains('mpeg audio')) return 'mp2';
+    return '';
+  }
+
+  static const _codecNames = {
+    'hevc': 'H.265', 'h264': 'H.264', 'vp9': 'VP9', 'av1': 'AV1',
+    'mpeg2video': 'MPEG-2', 'eac3': 'E-AC3', 'ac3': 'AC3', 'aac': 'AAC',
+    'dts': 'DTS', 'opus': 'Opus', 'mp2': 'MPEG Audio',
+  };
+
+  static const _langNames = {
+    'tur': 'Turkish', 'tr': 'Turkish', 'eng': 'English', 'en': 'English',
+    'ger': 'German', 'deu': 'German', 'fre': 'French', 'fra': 'French',
+    'spa': 'Spanish', 'ita': 'Italian', 'rus': 'Russian', 'ara': 'Arabic',
+  };
+
   @override
-  Future<Map<String, String>> stats() async => _w <= 0
-      ? <String, String>{}
-      : {'decoder': 'libVLC', 'w': '$_w', 'h': '$_h'};
+  Future<Map<String, String>> stats() async {
+    if (_inf.isEmpty) return <String, String>{};
+    double num_(String k) => (_inf[k] as num?)?.toDouble() ?? 0;
+    final vdesc = '${_inf['vcodec'] ?? ''}', adesc = '${_inf['acodec'] ?? ''}';
+    final vc = _codec(vdesc), ac = _codec(adesc);
+    final vName = _codecNames[vc] ?? (vdesc.isEmpty ? '-' : vdesc);
+    final aName = _codecNames[ac] ?? (adesc.isEmpty ? '-' : adesc);
+    final fps = num_('fps');
+    final ch = num_('ach').toInt(), sr = num_('asr').toInt();
+    final lost = num_('lost').toInt(), shown = num_('shown').toInt();
+    final lang = '${_inf['alang'] ?? ''}';
+
+    var audio = aName;
+    if (ch > 0) {
+      audio += ', ${ch == 1 ? 'Mono' : ch == 2 ? 'Stereo' : ch == 6 ? '5.1' : ch == 8 ? '7.1' : '$ch ch'}';
+    }
+    if (sr > 0) audio += ', ${(sr / 1000).toStringAsFixed(1)} kHz';
+    if (lang.isNotEmpty && lang != 'und') {
+      audio += ', ${_langNames[lang] ?? lang}';
+    }
+
+    var display = '-';
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isNotEmpty) {
+      final d = views.first.display;
+      display = '${d.size.width.round()}×${d.size.height.round()}, '
+          '${d.refreshRate.toStringAsFixed(2)} Hz';
+    }
+
+    final path = (Uri.tryParse(_url ?? '')?.path ?? '').toLowerCase();
+    var box = path.endsWith('.mkv')
+        ? 'Matroska'
+        : path.endsWith('.mp4')
+            ? 'MP4'
+            : path.endsWith('.m3u8')
+                ? 'HLS'
+                : path.endsWith('.ts')
+                    ? 'MPEG-TS'
+                    : (_live ? 'Live' : '-');
+    final subs = _subs.length - 1;
+
+    final panel = [
+      'Video\t${_w <= 0 ? '-' : '$vName, $_w×$_h${fps > 0 ? ', ${fps.toStringAsFixed(2)} fps' : ''}'}',
+      'Video decoder\tlibVLC',
+      'Dropped frames\t$lost of ${lost + shown}',
+      'Audio\t$audio',
+      'Audio decoder\tlibVLC (software)',
+      'Audio output\tlibVLC',
+      'Subtitles\t${_subSel == null || _subSel!.id == 'no' ? 'Off' : 'On'}, $subs ${subs == 1 ? 'track' : 'tracks'}',
+      'Display\t$display',
+      'Stream\t$box',
+      'Data rate\t${num_('mbps').toStringAsFixed(1)} Mbps',
+      'Buffer\t%${num_('percent').toInt()}',
+    ].join('\n');
+
+    return {
+      'decoder': 'libVLC',
+      'w': '$_w',
+      'h': '$_h',
+      'srcfps': '$fps',
+      'vfmt': vc,
+      'acodec': ac,
+      'ach': '$ch',
+      'asr': '$sr',
+      'panel': panel,
+    };
+  }
 
   @override
   Widget buildVideo(
@@ -310,20 +404,7 @@ class VlcEngine implements PEngine {
       _scale = '$f$r';
       Media3Player.vlc<void>('scale', {'fit': f, 'ratio': r});
     }
-    return Stack(fit: StackFit.expand, children: [
-      Media3Player.vlcView(),
-      Positioned(
-          left: 8,
-          bottom: 8,
-          child: IgnorePointer(
-              child: ValueListenableBuilder<String>(
-                  valueListenable: _diag,
-                  builder: (_, v, __) => fm.Text(v,
-                      style: const TextStyle(
-                          color: Color(0xFFF5C518),
-                          backgroundColor: Color(0xCC000000),
-                          fontSize: 12))))),
-    ]);
+    return Media3Player.vlcView();
   }
 
   @override

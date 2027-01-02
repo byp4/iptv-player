@@ -644,7 +644,14 @@ Future<bool> checkChannelPin(BuildContext context, Channel c) async {
   return true;
 }
 
+DateTime? _lastOpenTap;
+
 Future<void> openChannel(BuildContext context, List<Channel> list, int i) async {
+  // Çift dokunuş iki oynatıcı ekranı açmasın.
+  final now = DateTime.now();
+  if (_lastOpenTap != null &&
+      now.difference(_lastOpenTap!) < const Duration(milliseconds: 900)) return;
+  _lastOpenTap = now;
   final c = list[i];
   if (!await checkChannelPin(context, c)) return;
   if (!context.mounted) return;
