@@ -149,6 +149,206 @@ class _LowerLive {
   }
 }
 
+// ---------------------------------------------------------------- libVLC
+class VlcEngine implements PEngine {
+  VlcEngine() {
+    _bg = _BgGuard(
+      isPlaying: () => _playing,
+      pause: () => Media3Player.vlc<void>('playPause'),
+      resume: () => Media3Player.vlc<void>('playPause'),
+    );
+  }
+
+  _BgGuard? _bg;
+  Timer? _poll;
+  String? _url;
+  Duration _pos = Duration.zero, _dur = Duration.zero;
+  bool _playing = false, _buffering = false, _ended = false;
+  double _rate = 1.0;
+  int _delayMs = 0, _w = 0, _h = 0;
+  String _error = '', _scale = '';
+  List<ETrack> _audio = const [];
+  List<ETrack> _subs = const [ETrack('no')];
+  ETrack? _audioSel;
+  ETrack? _subSel = const ETrack('no');
+
+  final _posC = StreamController<Duration>.broadcast();
+  final _durC = StreamController<Duration>.broadcast();
+  final _playC = StreamController<bool>.broadcast();
+  final _bufC = StreamController<bool>.broadcast();
+  final _doneC = StreamController<bool>.broadcast();
+  final _errC = StreamController<String>.broadcast();
+  final _failC = StreamController<String>.broadcast();
+
+  Future<void> _tick() async {
+    final m = await Media3Player.vlc<Map<dynamic, dynamic>>('state');
+    if (m == null || m.isEmpty || _poll == null) return;
+    _pos = Duration(milliseconds: (m['pos'] as num).toInt());
+    final d = Duration(milliseconds: (m['dur'] as num).toInt());
+    if (d != _dur) _durC.add(_dur = d);
+    final playing = m['playing'] == true;
+    if (playing != _playing) _playC.add(_playing = playing);
+    final buffering = m['buffering'] == true;
+    if (buffering != _buffering) _bufC.add(_buffering = buffering);
+    final ended = m['ended'] == true;
+    if (ended != _ended) _doneC.add(_ended = ended);
+    final error = '${m['error']}';
+    if (error != _error) {
+      _error = error;
+      if (error.isNotEmpty) _errC.add(error);
+    }
+    _w = (m['w'] as num).toInt();
+    _h = (m['h'] as num).toInt();
+    ETrack? asel, ssel;
+    List<ETrack> read(dynamic list, void Function(ETrack) selected) => [
+          for (final x in list as List)
+            () {
+              final t = ETrack('${x['id']}', title: '${x['title']}');
+              if (x['sel'] == true) selected(t);
+              return t;
+            }()
+        ];
+    _audio = read(m['audio'], (t) => asel = t);
+    _subs = [const ETrack('no'), ...read(m['subs'], (t) => ssel = t)];
+    _audioSel = asel;
+    _subSel = ssel ?? const ETrack('no');
+    _posC.add(_pos);
+  }
+
+  @override
+  Future<void> open(String url, Map<String, String> headers,
+      {required bool live}) async {
+    _url = url;
+    _pos = _dur = Duration.zero;
+    _playing = _ended = false;
+    _error = '';
+    String? header(String name) {
+      for (final e in headers.entries) {
+        if (e.key.toLowerCase() == name) return e.value;
+      }
+      return null;
+    }
+
+    await Media3Player.vlc<void>('open', {
+      'url': url,
+      'agent': header('user-agent'),
+      'referer': header('referer'),
+    });
+    if (_delayMs != 0) await setAudioDelay(_delayMs);
+    _poll?.cancel();
+    _poll = Timer.periodic(
+        const Duration(milliseconds: 500), (_) => _tick().catchError((_) {}));
+  }
+
+  @override
+  Future<void> stop() {
+    _poll?.cancel();
+    _poll = null;
+    _playing = false;
+    return Media3Player.vlc<void>('stop');
+  }
+
+  @override
+  Future<void> seek(Duration d) =>
+      Media3Player.vlc<void>('seek', {'value': d.inMilliseconds});
+  @override
+  Future<void> playOrPause() => Media3Player.vlc<void>('playPause');
+  @override
+  Future<void> setRate(double r) {
+    _rate = r;
+    return Media3Player.vlc<void>('rate', {'value': r});
+  }
+
+  @override
+  Future<void> setAudioDelay(int ms) {
+    _delayMs = ms;
+    return Media3Player.vlc<void>('delay', {'value': ms});
+  }
+
+  @override
+  Future<void> setAudio(ETrack t) =>
+      Media3Player.vlc<void>('audio', {'value': int.tryParse(t.id) ?? -1});
+  @override
+  Future<void> setSubtitle(ETrack t) =>
+      Media3Player.vlc<void>('sub', {'value': int.tryParse(t.id) ?? -1});
+
+  @override
+  Future<Map<String, String>> stats() async => _w <= 0
+      ? <String, String>{}
+      : {'decoder': 'libVLC', 'w': '$_w', 'h': '$_h'};
+
+  @override
+  Widget buildVideo(
+      {required BoxFit fit,
+      double? ratio,
+      bool live = false,
+      bool underlay = false}) {
+    final f = fit == BoxFit.cover
+        ? 'cover'
+        : fit == BoxFit.fill
+            ? 'fill'
+            : 'contain';
+    final r = ratio == null ? null : '${(ratio * 1000).round()}:1000';
+    if (_scale != '$f$r') {
+      _scale = '$f$r';
+      Media3Player.vlc<void>('scale', {'fit': f, 'ratio': r});
+    }
+    return Media3Player.vlcView();
+  }
+
+  @override
+  Future<void> dispose() async {
+    _bg?.dispose();
+    await stop();
+    for (final c in [_posC, _durC, _playC, _bufC, _doneC, _errC, _failC]) {
+      await c.close();
+    }
+  }
+
+  @override
+  set hdrHint(bool v) {}
+  @override
+  Duration get position => _pos;
+  @override
+  Duration get duration => _dur;
+  @override
+  bool get playing => _playing;
+  @override
+  bool get buffering => _buffering;
+  @override
+  double get rate => _rate;
+  @override
+  List<ETrack> get audioTracks => _audio;
+  @override
+  List<ETrack> get subtitleTracks => _subs;
+  @override
+  ETrack? get audioSel => _audioSel;
+  @override
+  ETrack? get subSel => _subSel;
+  @override
+  int get lastErrorCode => 0;
+  @override
+  String get lastError => _error;
+  @override
+  String? get currentUrl => _url;
+  @override
+  String get audioProblem => '';
+  @override
+  Stream<Duration> get positionStream => _posC.stream;
+  @override
+  Stream<Duration> get durationStream => _durC.stream;
+  @override
+  Stream<bool> get playingStream => _playC.stream;
+  @override
+  Stream<bool> get bufferingStream => _bufC.stream;
+  @override
+  Stream<bool> get completedStream => _doneC.stream;
+  @override
+  Stream<String> get errorStream => _errC.stream;
+  @override
+  Stream<String> get audioFailStream => _failC.stream;
+}
+
 // ---------------------------------------------------------------- Media3
 
 class Media3Engine implements PEngine {

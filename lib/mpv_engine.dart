@@ -67,7 +67,11 @@ class HybridEngine implements PEngine {
   }
 
   // Ayarlardaki seçim: 'auto' | 'exo' | 'mpv' (yalnızca film/dizi).
-  String get _mode => _live ? 'auto' : app.s('player_engine', 'auto');
+  String get _mode {
+    final m = app.s('player_engine', 'auto');
+    // libVLC elle seçilirse canlıda da kullanılır.
+    return m == 'libvlc' || !_live ? m : 'auto';
+  }
   Future<void> _queue = Future<void>.value();
 
   final _pos = StreamController<Duration>.broadcast();
@@ -327,6 +331,14 @@ class HybridEngine implements PEngine {
       // Açılmış filmde, kullanıcı ayarı değiştirmedikçe motor aynı kalır.
       final keep = same && _isOpened && mode == _lastMode;
       _lastMode = mode;
+      if (mode == 'libvlc') {
+        _stopWatch();
+        _stopDeadline();
+        if (_e is! VlcEngine) await _replace(VlcEngine());
+        await _e.open(url, headers, live: live);
+        return;
+      }
+      if (_e is VlcEngine) await _replace(Media3Engine());
       final memo =
           live || mode == 'exo' ? null : (await _loadMemo())[url];
       final trial = same && _trial && _onMpv && mode == 'auto';

@@ -30,7 +30,7 @@ const kBufOpts = {
   '128': '128 MB',
   '256': '256 MB',
 };
-const kEngineOpts = {'auto': 'Otomatik', 'exo': 'ExoPlayer', 'mpv': 'MPV'};
+const kEngineOpts = {'auto': 'Otomatik', 'exo': 'ExoPlayer', 'mpv': 'MPV', 'libvlc': 'libVLC'};
 
 const kDecOpts = {'auto': 'Otomatik', 'hw': 'Donanım', 'sw': 'Yazılım'};
 
