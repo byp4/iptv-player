@@ -342,7 +342,9 @@ class _LiveGuideViewState extends State<LiveGuideView> {
       'vorbis': 'Vorbis',
       'flac': 'FLAC',
     };
-    final q = h >= 2160 ? '4K' : (h >= 1080 ? 'FHD' : (h >= 720 ? 'HD' : 'SD'));
+    final q = w >= 3200 || h >= 2000
+        ? '4K'
+        : (w >= 1800 || h >= 1000 ? 'FHD' : (w >= 1200 || h >= 700 ? 'HD' : 'SD'));
     final video = <String>['$q $w×$h'];
     if (vc.isNotEmpty) video.add(vNames[vc] ?? vc.toUpperCase());
     if (fps > 0) {

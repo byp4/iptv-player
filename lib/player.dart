@@ -784,9 +784,13 @@ class _PlayerPageState extends State<PlayerPage> {
     if (ch > 0) {
       a = ch == 6 ? '5.1' : (ch == 8 ? '7.1' : (ch == 7 ? '6.1' : (ch == 2 ? 'STEREO' : (ch == 1 ? 'MONO' : '$ch.0'))));
     }
-    final q = h >= 2160
+    // Sinema oranlı filmlerde yükseklik düşüktür (3840×1608 de 4K): genişliğe de bakılır.
+    final w = int.tryParse(m['w'] ?? '') ?? 0;
+    final q = w >= 3200 || h >= 2000
         ? '4K'
-        : (h >= 1080 ? 'FHD' : (h >= 720 ? 'HD' : (h > 0 ? 'SD' : '')));
+        : (w >= 1800 || h >= 1000
+            ? 'FHD'
+            : (w >= 1200 || h >= 700 ? 'HD' : (h > 0 ? 'SD' : '')));
     final ac = (m['acodec'] ?? '').toLowerCase();
     final hd = m['hdr'] == '1';
     if (!mounted) return;

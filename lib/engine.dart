@@ -333,8 +333,9 @@ class VlcEngine implements PEngine {
     double num_(String k) => (_inf[k] as num?)?.toDouble() ?? 0;
     final vdesc = '${_inf['vcodec'] ?? ''}', adesc = '${_inf['acodec'] ?? ''}';
     final vc = _codec(vdesc), ac = _codec(adesc);
-    final vName = _codecNames[vc] ?? (vdesc.isEmpty ? '-' : vdesc);
-    final aName = _codecNames[ac] ?? (adesc.isEmpty ? '-' : adesc);
+    final vName = _codecNames[vc] ?? vdesc;
+    final aName = _codecNames[ac] ??
+        (adesc.isNotEmpty ? adesc : '${_inf['aname'] ?? '-'}');
     final fps = num_('fps');
     final ch = num_('ach').toInt(), sr = num_('asr').toInt();
     final lost = num_('lost').toInt(), shown = num_('shown').toInt();
@@ -370,7 +371,7 @@ class VlcEngine implements PEngine {
     final subs = _subs.length - 1;
 
     final panel = [
-      'Video\t${_w <= 0 ? '-' : '$vName, $_w×$_h${fps > 0 ? ', ${fps.toStringAsFixed(2)} fps' : ''}'}',
+      'Video\t${_w <= 0 ? '-' : '${vName.isEmpty ? '' : '$vName, '}$_w×$_h${fps > 0 ? ', ${fps.toStringAsFixed(2)} fps' : ''}'}',
       'Video decoder\tlibVLC',
       'Dropped frames\t$lost of ${lost + shown}',
       'Audio\t$audio',
