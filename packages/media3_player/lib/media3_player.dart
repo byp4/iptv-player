@@ -115,6 +115,10 @@ class Media3Player {
   static Future<bool> can4k() async =>
       await _ch.invokeMethod<bool>('can4k') ?? true;
 
+  /// Donanım çözücünün en büyük video genişliği (bilinmiyorsa 0).
+  static Future<int> maxVideoWidth() async =>
+      await _ch.invokeMethod<int>('maxVideoWidth') ?? 0;
+
   /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
   static Future<Map<dynamic, dynamic>> displayMode() async {
     final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('displayMode');
