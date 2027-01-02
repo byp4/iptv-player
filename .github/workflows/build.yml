@@ -362,7 +362,7 @@ jobs:
             rm -rf "$ANDROID_HOME/ndk/$NDK"; sleep 5
           done || true
       - run: flutter pub get
-      - name: libVLC ve MPV ortak kutuphane cakismasini coz
+      - name: libVLC ve FFmpeg ortak kutuphane cakismasini coz
         run: |
           F=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -n1)
           printf '\nandroid { packaging { jniLibs { pickFirsts += "**/libc++_shared.so" } } }\n' >> "$F"
@@ -448,7 +448,7 @@ jobs:
       - name: Lisans kontrolu (GPL / nonfree olmamali)
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
-          for so in libmpv.so libffmpegJNI.so; do
+          for so in libffmpegJNI.so; do
             for abi in armeabi-v7a arm64-v8a; do
               unzip -p $APK lib/$abi/$so > /tmp/check.so
               strings /tmp/check.so > /tmp/check.txt
