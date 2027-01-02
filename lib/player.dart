@@ -722,8 +722,67 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     );
-    if (external == true) await _externalInner();
+    if (external == true) await _open4kExternal();
     if (mounted) Navigator.of(context).pop();
+  }
+
+  // 4K uyarısından harici oynatıcı: yalnızca yüklü VLC / MX Player açılır,
+  // ikisi de yoksa kullanıcı uyarılıp mağazaya yönlendirilir.
+  Future<void> _open4kExternal() async {
+    var found = <String>[];
+    try {
+      found = await Media3Player.installedPlayers();
+    } catch (_) {}
+    if (!mounted) return;
+    if (found.isNotEmpty) {
+      final mx = found.where((p) => p.startsWith('com.mxtech.')).toList();
+      final pkg = app.s('ext_player', 'internal') == 'mx' && mx.isNotEmpty
+          ? mx.first
+          : found.first;
+      try {
+        await AndroidIntent(
+          action: 'action_view',
+          data: Uri.encodeFull(_cur.url),
+          type: 'video/*',
+          package: pkg,
+        ).launch();
+      } catch (_) {}
+      return;
+    }
+    final store = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF17171B),
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF5C518)),
+        title: fm.Text(tr('Harici oynatıcı bulunamadı'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 18)),
+        content: fm.Text(
+            tr('Bu videoyu harici olarak açmak için VLC veya MX Player yüklü olmalı.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, height: 1.5)),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(ctx, 'org.videolan.vlc'),
+              child: fm.Text(tr('VLC yükle'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, 'com.mxtech.videoplayer.ad'),
+              child: fm.Text(tr('MX Player yükle'))),
+          OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: fm.Text(tr('Geri dön'))),
+        ],
+      ),
+    );
+    if (store == null) return;
+    try {
+      await AndroidIntent(
+        action: 'action_view',
+        data: 'market://details?id=$store',
+      ).launch();
+    } catch (_) {}
   }
 
   // Gerçek kare hızı, ses kanalı ve çözünürlük (oynatıcı istatistiklerinden).
