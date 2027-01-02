@@ -710,6 +710,14 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(found);
                     break;
                 }
+                case "vlcTest": {
+                    android.content.Intent i = new android.content.Intent(appContext, VlcTestActivity.class);
+                    i.putExtra("url", (String) call.argument("url"));
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    appContext.startActivity(i);
+                    result.success(null);
+                    break;
+                }
                 case "displayMode": {
                     // Ekranin GERCEK (fiziksel) modu: Mi Box gibi cihazlarda arayuz 1080p cizilip
                     // 4K'ya buyutulur; Flutter'in boyutu bunu gostermez.
