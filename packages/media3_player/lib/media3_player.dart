@@ -123,6 +123,10 @@ class Media3Player {
   static Future<List<String>> installedPlayers() async =>
       await _ch.invokeListMethod<String>('installedPlayers') ?? <String>[];
 
+  /// libVLC deneme ekranını açar.
+  static Future<void> vlcTest(String url) =>
+      _ch.invokeMethod<void>('vlcTest', {'url': url});
+
   /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
   static Future<Map<dynamic, dynamic>> displayMode() async {
     final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('displayMode');
