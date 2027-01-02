@@ -27,6 +27,9 @@ class HybridEngine implements PEngine {
 
   bool get _isOpened => !_live && _opened.contains(_url);
 
+  // 4K uyarısında "Uygulamada dene" denen içerikler: MPV, yazılım çözümüyle açılır.
+  static final Set<String> forceSoftware = <String>{};
+
   // Film açıldıktan sonra hiçbir şey otomatik değiştirilmez.
   bool get opened => _isOpened;
 
@@ -327,11 +330,14 @@ class HybridEngine implements PEngine {
       final memo =
           live || mode == 'exo' ? null : (await _loadMemo())[url];
       final trial = same && _trial && _onMpv && mode == 'auto';
-      final bool? needed = keep || trial
+      final force = !live && forceSoftware.contains(url);
+      final bool? needed = force
+          ? true
+          : keep || trial
           ? (_onMpv ? (memo ?? _mpvSw) : null)
           : memo ?? (mode == 'mpv' ? false : null);
       if (needed != null) {
-        final mpvSw = _swVideo(needed);
+        final mpvSw = force || _swVideo(needed);
         if (!(_onMpv && _mpvSw == mpvSw)) {
           await _replace(MpvEngine(softwareVideo: mpvSw));
           _mpvSw = mpvSw;
@@ -340,7 +346,7 @@ class HybridEngine implements PEngine {
         await _replace(Media3Engine());
       }
       await _e.open(url, headers, live: live);
-      if (mode == 'auto' && memo != null) _watchMpv(url);
+      if (!force && mode == 'auto' && memo != null) _watchMpv(url);
       if (!live && mode == 'auto' && !_onMpv &&
           !_trial &&
           !_isOpened &&

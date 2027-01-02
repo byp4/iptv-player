@@ -675,6 +675,7 @@ class _PlayerPageState extends State<PlayerPage> {
         d == 'libmpv';
     if (w <= 1920 || !software) return;
     final url = _cur.url;
+    if (HybridEngine.forceSoftware.contains(url)) return; // kullanıcı denemeyi seçti
     var max = 0;
     try {
       if (await Media3Player.can4k()) return;
@@ -692,7 +693,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final only = _cur.kind == Kind.series
         ? 'Bu bölüm yalnızca 4K.'
         : 'Bu film yalnızca 4K.';
-    final external = await showDialog<bool>(
+    final choice = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -704,7 +705,7 @@ class _PlayerPageState extends State<PlayerPage> {
         content: fm.Text(
             '${tr(only)} ${tr('Cihazınızın işlemcisi bu çözünürlükte donanımsal video çözmeyi desteklemiyor. Sorun uygulamadan kaynaklanmıyor.')}\n\n'
             '${tr('Video')}: $w×$h\n${tr('Cihazın en büyük genişliği')}: $max\n\n'
-            '${tr('Yine de izlemek için harici oynatıcı deneyebilirsiniz. Orada da takılabilir.')}',
+            '${tr('Yine de izlemek için VLC veya MX Player ile deneyebilirsiniz. Orada da takılabilir.')}',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white70, height: 1.5)),
         actionsAlignment: MainAxisAlignment.center,
@@ -714,15 +715,26 @@ class _PlayerPageState extends State<PlayerPage> {
               style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFF5C518),
                   foregroundColor: Colors.black),
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: () => Navigator.pop(ctx, 'ext'),
               child: fm.Text(tr('Harici oynatıcıda aç'))),
           OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(ctx, 'try'),
+              child: fm.Text(tr('Uygulamada dene'))),
+          OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
               child: fm.Text(tr('Geri dön'))),
         ],
       ),
     );
-    if (external == true) await _open4kExternal();
+    if (choice == 'try' && mounted) {
+      HybridEngine.forceSoftware.add(url);
+      _blocked4k = false;
+      _watchdog = Timer.periodic(
+          const Duration(seconds: 2), (_) => _watchdogTick());
+      await _open(_cur);
+      return;
+    }
+    if (choice == 'ext') await _open4kExternal();
     if (mounted) Navigator.of(context).pop();
   }
 
