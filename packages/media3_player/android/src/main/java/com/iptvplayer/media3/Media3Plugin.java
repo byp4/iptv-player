@@ -712,14 +712,6 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(found);
                     break;
                 }
-                case "vlcTest": {
-                    android.content.Intent i = new android.content.Intent(appContext, VlcTestActivity.class);
-                    i.putExtra("url", (String) call.argument("url"));
-                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    appContext.startActivity(i);
-                    result.success(null);
-                    break;
-                }
                 case "vlc": {
                     if ("open".equals(call.argument("op"))) {
                         // libVLC açılırken ExoPlayer tamamen bırakılır, bekleyen yeniden açmalar iptal.
