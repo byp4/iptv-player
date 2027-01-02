@@ -162,11 +162,13 @@ class VlcEngine implements PEngine {
   _BgGuard? _bg;
   Timer? _poll;
   String? _url;
+  bool _live = false;
   Duration _pos = Duration.zero, _dur = Duration.zero;
   bool _playing = false, _buffering = false, _ended = false;
   double _rate = 1.0;
   int _delayMs = 0, _w = 0, _h = 0;
   String _error = '', _scale = '';
+  final _diag = ValueNotifier<String>('libVLC: açılıyor'); // geçici tanı satırı
   List<ETrack> _audio = const [];
   List<ETrack> _subs = const [ETrack('no')];
   ETrack? _audioSel;
@@ -183,16 +185,29 @@ class VlcEngine implements PEngine {
   Future<void> _tick() async {
     final m = await Media3Player.vlc<Map<dynamic, dynamic>>('state');
     if (m == null || m.isEmpty || _poll == null) return;
-    _pos = Duration(milliseconds: (m['pos'] as num).toInt());
+    final raw = (m['pos'] as num).toInt();
     final d = Duration(milliseconds: (m['dur'] as num).toInt());
     if (d != _dur) _durC.add(_dur = d);
-    final playing = m['playing'] == true;
+    // İlk görüntü/ses akana kadar "oynuyor" denmez: canlı yayın denetimi
+    // açılışı bitmeden yayını yeniden başlatmasın.
+    final started = raw > 0 || ((m['w'] as num) > 0);
+    final playing = m['playing'] == true && started;
+    // Bazı canlı yayınlarda libVLC saat vermez (hep 0): konum elle ilerletilir.
+    if (_live && raw == 0) {
+      if (playing && m['buffering'] != true) {
+        _pos += const Duration(milliseconds: 500);
+      }
+    } else {
+      _pos = Duration(milliseconds: raw);
+    }
     if (playing != _playing) _playC.add(_playing = playing);
     final buffering = m['buffering'] == true;
     if (buffering != _buffering) _bufC.add(_buffering = buffering);
     final ended = m['ended'] == true;
     if (ended != _ended) _doneC.add(_ended = ended);
     final error = '${m['error']}';
+    _diag.value =
+        'libVLC: ${m['diag']} · ${m['w']}×${m['h']} · ${raw ~/ 1000} sn $error';
     if (error != _error) {
       _error = error;
       if (error.isNotEmpty) _errC.add(error);
@@ -219,6 +234,7 @@ class VlcEngine implements PEngine {
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) async {
     _url = url;
+    _live = live;
     _pos = _dur = Duration.zero;
     _playing = _ended = false;
     _error = '';
@@ -233,6 +249,7 @@ class VlcEngine implements PEngine {
       'url': url,
       'agent': header('user-agent'),
       'referer': header('referer'),
+      'live': live,
     });
     if (_delayMs != 0) await setAudioDelay(_delayMs);
     _poll?.cancel();
@@ -293,7 +310,20 @@ class VlcEngine implements PEngine {
       _scale = '$f$r';
       Media3Player.vlc<void>('scale', {'fit': f, 'ratio': r});
     }
-    return Media3Player.vlcView();
+    return Stack(fit: StackFit.expand, children: [
+      Media3Player.vlcView(),
+      Positioned(
+          left: 8,
+          bottom: 8,
+          child: IgnorePointer(
+              child: ValueListenableBuilder<String>(
+                  valueListenable: _diag,
+                  builder: (_, v, __) => fm.Text(v,
+                      style: const TextStyle(
+                          color: Color(0xFFF5C518),
+                          backgroundColor: Color(0xCC000000),
+                          fontSize: 12))))),
+    ]);
   }
 
   @override
@@ -581,7 +611,7 @@ class Media3Engine implements PEngine {
       subLang: app.s('slang'),
       liveStartMs: liveStartMs(),
     );
-    return start(url); // 4K testi: FHD/HD geçişi kapalı (açmak için: _LowerLive.resolve)
+    return live ? _LowerLive.resolve(url).then(start) : start(url);
   }
 
   @override
