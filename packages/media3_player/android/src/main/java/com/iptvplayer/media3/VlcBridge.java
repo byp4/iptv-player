@@ -21,8 +21,6 @@ import io.flutter.view.TextureRegistry;
 final class VlcBridge {
     static TextureRegistry textures;
     private static TextureRegistry.SurfaceTextureEntry entry;
-    // Donanım çözücü görüntüye dokunamaz: libVLC altyazıyı ayrı bir yüzeye çizer.
-    private static TextureRegistry.SurfaceTextureEntry subEntry;
     private static LibVLC vlc;
     private static MediaPlayer player;
     private static int videoW, videoH; // görüntü (arabellek) boyutu
@@ -82,21 +80,17 @@ final class VlcBridge {
         entry.surfaceTexture().setDefaultBufferSize(1920, 1080);
         IVLCVout vout = player.getVLCVout();
         vout.setVideoSurface(entry.surfaceTexture());
-        subEntry = textures.createSurfaceTexture();
-        subEntry.surfaceTexture().setDefaultBufferSize(1920, 1080);
-        vout.setSubtitlesSurface(subEntry.surfaceTexture());
         vout.setWindowSize(1920, 1080);
         final MediaPlayer opened = player;
         vout.attachViews((v, width, height, visibleWidth, visibleHeight, sarNum, sarDen) -> {
             if (visibleWidth <= 0 || visibleHeight <= 0) return;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (player != opened || entry == null || subEntry == null) return;
+                if (player != opened || entry == null) return;
                 sar = sarNum > 0 && sarDen > 0 ? (double) sarNum / sarDen : 1;
                 if (videoW == visibleWidth && videoH == visibleHeight) return;
                 videoW = visibleWidth;
                 videoH = visibleHeight;
                 entry.surfaceTexture().setDefaultBufferSize(videoW, videoH);
-                subEntry.surfaceTexture().setDefaultBufferSize(videoW, videoH);
                 player.getVLCVout().setWindowSize(videoW, videoH);
             });
         });
@@ -118,10 +112,6 @@ final class VlcBridge {
         if (entry != null) {
             entry.release();
             entry = null;
-        }
-        if (subEntry != null) {
-            subEntry.release();
-            subEntry = null;
         }
     }
 
@@ -227,7 +217,6 @@ final class VlcBridge {
         Map<String, Object> m = new HashMap<>();
         if (player == null) return m;
         m.put("state", player.getPlayerState());
-        if (subEntry != null) m.put("subTex", subEntry.id());
         m.put("out", player.getVLCVout().areViewsAttached());
         m.put("vw", videoW * sar);
         m.put("vh", videoH);
