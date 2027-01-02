@@ -693,6 +693,10 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(can4k());
                     break;
                 }
+                case "maxVideoWidth": {
+                    result.success(maxVideoWidth());
+                    break;
+                }
                 case "displayMode": {
                     // Ekranin GERCEK (fiziksel) modu: Mi Box gibi cihazlarda arayuz 1080p cizilip
                     // 4K'ya buyutulur; Flutter'in boyutu bunu gostermez.
@@ -880,21 +884,41 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         }
     }
 
-    // Cihazın donanım çözücülerinden biri 4K (H.265 ya da H.264) çözebildiğini bildiriyor mu?
-    // Sorgulanamazsa "evet" denir: yayın olduğu gibi açılır.
+    // Yalnızca donanım çözücüler açıkça 4K altı bildiriyorsa "hayır". Boyut sorgusu ya da
+    // en büyük genişlik 4K'ya yetiyorsa, liste boşsa veya sorgulanamazsa "evet" denir.
     private boolean can4k() {
+        boolean found = false;
         try {
             for (String mime : new String[] {MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264}) {
                 for (MediaCodecInfo i : MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)) {
                     if (i.softwareOnly || i.capabilities == null) continue;
                     android.media.MediaCodecInfo.VideoCapabilities v = i.capabilities.getVideoCapabilities();
-                    if (v != null && v.isSizeSupported(3840, 2160)) return true;
+                    if (v == null) continue;
+                    found = true;
+                    if (v.isSizeSupported(3840, 2160) || v.getSupportedWidths().getUpper() >= 3840) return true;
                 }
             }
-            return false;
         } catch (Exception e) {
             return true;
         }
+        return !found;
+    }
+
+    // Donanım çözücülerin (H.265/H.264) bildirdiği en büyük genişlik; okunamazsa 0.
+    private int maxVideoWidth() {
+        int max = 0;
+        try {
+            for (String mime : new String[] {MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264}) {
+                for (MediaCodecInfo i : MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)) {
+                    if (i.softwareOnly || i.capabilities == null) continue;
+                    android.media.MediaCodecInfo.VideoCapabilities v = i.capabilities.getVideoCapabilities();
+                    if (v != null) max = Math.max(max, v.getSupportedWidths().getUpper());
+                }
+            }
+        } catch (Exception e) {
+            return 0;
+        }
+        return max;
     }
 
     private void buildPlayer(boolean live, int bufMb, String alang, String slang, int liveStartMs) {
