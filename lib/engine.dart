@@ -581,7 +581,7 @@ class Media3Engine implements PEngine {
       subLang: app.s('slang'),
       liveStartMs: liveStartMs(),
     );
-    return live ? _LowerLive.resolve(url).then(start) : start(url);
+    return start(url); // 4K testi: FHD/HD geçişi kapalı (açmak için: _LowerLive.resolve)
   }
 
   @override
