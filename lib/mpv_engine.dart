@@ -327,7 +327,7 @@ class HybridEngine implements PEngine {
     return _serial(() async {
       // Otomatik: daha önce MPV'de oynamış film doğrudan MPV ile, diğerleri ExoPlayer ile.
       // Elle seçimde kayda bakılmaksızın seçilen oynatıcı açılır.
-      final mode = _mode;
+      final mode = forceSoftware.contains(url) ? 'libvlc' : _mode;
       // Açılmış filmde, kullanıcı ayarı değiştirmedikçe motor aynı kalır.
       final keep = same && _isOpened && mode == _lastMode;
       _lastMode = mode;

@@ -727,11 +727,16 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
     if (choice == 'try' && mounted) {
+      // Aynı ekranda, uygulama içi libVLC motoruyla yeniden açılır.
+      HybridEngine.forceSoftware.add(url);
+      _blocked4k = false;
+      _watchdog = Timer.periodic(
+          const Duration(seconds: 2), (_) => _watchdogTick());
       // Sağlayıcı eski bağlantıyı bıraksın diye kısa bekleme.
       await Future<void>.delayed(const Duration(seconds: 2));
-      try {
-        await Media3Player.vlcTest(url);
-      } catch (_) {}
+      if (!mounted || _cur.url != url) return;
+      await _open(_cur);
+      return;
     }
     if (choice == 'ext') await _open4kExternal();
     if (mounted) Navigator.of(context).pop();
@@ -972,8 +977,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // addRecent tüm uygulamayı (arkadaki ekranlar dahil) yeniden çizdirir: açılış anında
     // saniyelik takılma yapıyordu. Oynatma oturduktan sonra yap.
     Future.delayed(const Duration(seconds: 6), () => app.addRecent(c.url));
-    if (!_live && reopen && (at == null || at <= const Duration(seconds: 5)) &&
-        !HybridEngine.forceSoftware.contains(c.url)) {
+    if (!_live && reopen && (at == null || at <= const Duration(seconds: 5))) {
       _resumeFlow(c);
     }
     if (!_live) _ensureVodMeta(c);
