@@ -170,7 +170,9 @@ class VlcEngine implements PEngine {
   bool _playing = false, _buffering = false, _ended = false;
   double _rate = 1.0;
   int _delayMs = 0, _w = 0, _h = 0;
-  String _error = '', _scale = '';
+  String _error = '';
+  final _tex = ValueNotifier<int?>(null); // libVLC görüntü dokusu
+  final _aspect = ValueNotifier<double>(16 / 9);
   Map<dynamic, dynamic> _inf = const {}; // oynatma bilgisi için ham değerler
   List<ETrack> _audio = const [];
   List<ETrack> _subs = const [ETrack('no')];
@@ -210,6 +212,9 @@ class VlcEngine implements PEngine {
     if (ended != _ended) _doneC.add(_ended = ended);
     final error = '${m['error']}';
     _inf = m;
+    final vw = (m['vw'] as num?)?.toDouble() ?? 0;
+    final vh = (m['vh'] as num?)?.toDouble() ?? 0;
+    if (vw > 0 && vh > 0) _aspect.value = vw / vh;
     if (error != _error) {
       _error = error;
       if (error.isNotEmpty) _errC.add(error);
@@ -247,7 +252,9 @@ class VlcEngine implements PEngine {
       return null;
     }
 
-    await Media3Player.vlc<void>('open', {
+    _tex.value = null;
+    _inf = const {};
+    _tex.value = await Media3Player.vlc<int>('open', {
       'url': url,
       'agent': header('user-agent'),
       'referer': header('referer'),
@@ -264,6 +271,7 @@ class VlcEngine implements PEngine {
     _poll?.cancel();
     _poll = null;
     _playing = false;
+    _tex.value = null;
     return Media3Player.vlc<void>('stop');
   }
 
@@ -373,6 +381,7 @@ class VlcEngine implements PEngine {
       'Stream\t$box',
       'Data rate\t${num_('mbps').toStringAsFixed(1)} Mbps',
       'Buffer\t%${num_('percent').toInt()}',
+      'Status\tdurum ${num_('state').toInt()}, ${_inf['out'] == true ? 'görüntü bağlı' : 'görüntü yok'}${_error.isEmpty ? '' : ', $_error'}',
     ].join('\n');
 
     return {
@@ -394,17 +403,29 @@ class VlcEngine implements PEngine {
       double? ratio,
       bool live = false,
       bool underlay = false}) {
-    final f = fit == BoxFit.cover
-        ? 'cover'
-        : fit == BoxFit.fill
-            ? 'fill'
-            : 'contain';
-    final r = ratio == null ? null : '${(ratio * 1000).round()}:1000';
-    if (_scale != '$f$r') {
-      _scale = '$f$r';
-      Media3Player.vlc<void>('scale', {'fit': f, 'ratio': r});
-    }
-    return Media3Player.vlcView();
+    return ColoredBox(
+      color: Colors.black,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_tex, _aspect]),
+        builder: (_, __) {
+          final id = _tex.value;
+          if (id == null) return const SizedBox.expand();
+          return ClipRect(
+            child: SizedBox.expand(
+              child: FittedBox(
+                // Sabit oran seçiliyse kutu o orana uzatılır.
+                fit: fit,
+                child: SizedBox(
+                  width: (ratio ?? _aspect.value) * 1000,
+                  height: 1000,
+                  child: Texture(textureId: id),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override

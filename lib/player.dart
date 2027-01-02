@@ -577,6 +577,7 @@ class _PlayerPageState extends State<PlayerPage> {
     'Stream': 'Yayın',
     'Data rate': 'Veri hızı',
     'Buffer': 'Tampon',
+    'Status': 'Durum',
   };
 
   static const _statLangs = {
