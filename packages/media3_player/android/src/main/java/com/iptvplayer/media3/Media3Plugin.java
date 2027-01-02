@@ -697,6 +697,19 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     result.success(maxVideoWidth());
                     break;
                 }
+                case "installedPlayers": {
+                    java.util.List<String> found = new java.util.ArrayList<>();
+                    for (String p : new String[] {"org.videolan.vlc",
+                            "com.mxtech.videoplayer.pro", "com.mxtech.videoplayer.ad"}) {
+                        try {
+                            appContext.getPackageManager().getPackageInfo(p, 0);
+                            found.add(p);
+                        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+                        }
+                    }
+                    result.success(found);
+                    break;
+                }
                 case "displayMode": {
                     // Ekranin GERCEK (fiziksel) modu: Mi Box gibi cihazlarda arayuz 1080p cizilip
                     // 4K'ya buyutulur; Flutter'in boyutu bunu gostermez.
