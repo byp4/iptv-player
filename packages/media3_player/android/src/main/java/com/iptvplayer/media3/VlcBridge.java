@@ -139,13 +139,45 @@ final class VlcBridge {
         return v instanceof String ? (String) v : "";
     }
 
+    // libVLC iz listesini ilk okuyuşta saklar: canlı yayında o an boşsa hep boş kalır.
+    // Saklanan liste silinince bir sonraki okumada yeniden alınır.
+    private static void forgetTracks(Object media) {
+        for (Class<?> c = media.getClass(); c != null; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                Class<?> type = f.getType();
+                if (!type.isArray() || !type.getComponentType().getName().endsWith("Track")) continue;
+                try {
+                    f.setAccessible(true);
+                    f.set(media, null);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     /** Oynatma bilgisi: kodek, kare hızı, ses, atlanan kare, veri hızı. */
     private static void details(Map<String, Object> m) {
+        var media = player.getMedia();
         var video = player.getCurrentVideoTrack();
+        if (video == null && media != null) {
+            forgetTracks(media);
+            video = player.getCurrentVideoTrack();
+        }
         double den = number(video, "frameRateDen");
         m.put("fps", den > 0 ? number(video, "frameRateNum") / den : 0d);
         m.put("vcodec", text(video, "codec"));
-        var media = player.getMedia();
+        // İz bilgisi yoksa çözünürlük, ekrana gelen görüntüden alınır.
+        if (number(video, "width") > 0) {
+            m.put("w", (int) number(video, "width"));
+            m.put("h", (int) number(video, "height"));
+        }
+        // Ses izinin adı (kodek bilgisi alınamazsa gösterilir).
+        var names = player.getAudioTracks();
+        if (names != null) {
+            for (var t : names) {
+                if (t.id == player.getAudioTrack()) m.put("aname", t.name);
+            }
+        }
         if (media == null) return;
         try {
             int selected = player.getAudioTrack();
@@ -184,9 +216,8 @@ final class VlcBridge {
         m.put("buffering", buffering);
         m.put("ended", ended);
         m.put("error", error);
-        var video = player.getCurrentVideoTrack();
-        m.put("w", video == null ? 0 : video.width);
-        m.put("h", video == null ? 0 : video.height);
+        m.put("w", videoW);
+        m.put("h", videoH);
         m.put("percent", (int) percent);
         details(m);
         m.put("audio", tracks(player.getAudioTracks(), player.getAudioTrack()));
