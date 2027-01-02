@@ -543,7 +543,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         if (exiting) killHandler.postDelayed(killTask, 1000);
     }
 
-    // Geri tuşuyla tam çıkışta süreç de kapatılır: tünelli/10-bit ya da MPV oturumundan
+    // Geri tuşuyla tam çıkışta süreç de kapatılır: tünelli/10-bit ya da libVLC oturumundan
     // asılı kalan donanım çözücüsünü Android ancak süreç ölünce kesin geri alır.
     private static final Handler killHandler = new Handler(Looper.getMainLooper());
     private static final Runnable killTask = () ->

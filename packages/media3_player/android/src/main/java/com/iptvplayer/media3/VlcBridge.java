@@ -26,16 +26,20 @@ final class VlcBridge {
     private static int videoW, videoH; // görüntü (arabellek) boyutu
     private static double sar = 1; // piksel en-boy oranı
     private static float percent;
-    private static boolean buffering, ended;
+    private static boolean buffering, ended, pauseOnStart;
     private static long pendingSeek;
     private static String error = "";
 
     private static void open(Context context, String url, String agent, String referer,
-            boolean live) {
+            boolean live, boolean software, String audioLang, String subLang, long start) {
         release();
         ArrayList<String> options = new ArrayList<>();
         options.add(live ? "--network-caching=1500" : "--network-caching=5000");
         options.add("--http-reconnect");
+        if (audioLang != null && !audioLang.isEmpty()) options.add("--audio-language=" + audioLang);
+        // Altyazı dili seçilmemişse altyazı kapalı başlar.
+        options.add("--sub-language="
+                + (subLang == null || subLang.isEmpty() ? "none" : subLang + ",none"));
         vlc = new LibVLC(context, options);
         player = new MediaPlayer(vlc);
         error = "";
@@ -43,7 +47,8 @@ final class VlcBridge {
         sar = 1;
         ended = false;
         buffering = true;
-        pendingSeek = 0;
+        pendingSeek = start;
+        pauseOnStart = false;
         player.setEventListener(e -> {
             if (e.type == MediaPlayer.Event.Buffering) {
                 percent = e.getBuffering();
@@ -52,6 +57,10 @@ final class VlcBridge {
                 if (pendingSeek > 0 && player != null) {
                     player.setTime(pendingSeek);
                     pendingSeek = 0;
+                }
+                if (pauseOnStart && player != null) {
+                    pauseOnStart = false;
+                    player.pause();
                 }
             } else if (e.type == MediaPlayer.Event.EndReached) {
                 ended = true;
@@ -63,7 +72,8 @@ final class VlcBridge {
         if (agent != null) media.addOption(":http-user-agent=" + agent);
         if (referer != null) media.addOption(":http-referrer=" + referer);
         // Film/dizide donanım çözücü, cihaz 4K bildirmese de denenir (VLC "Tam hızlandırma" gibi).
-        if (!live) media.setHWDecoderEnabled(true, true);
+        if (software) media.setHWDecoderEnabled(false, false);
+        else if (!live) media.setHWDecoderEnabled(true, true);
         player.setMedia(media);
         media.release();
         entry = textures.createSurfaceTexture();
@@ -231,7 +241,11 @@ final class VlcBridge {
         try {
             if ("open".equals(op)) {
                 open(context, call.argument("url"), call.argument("agent"), call.argument("referer"),
-                        Boolean.TRUE.equals(call.argument("live")));
+                        Boolean.TRUE.equals(call.argument("live")),
+                        Boolean.TRUE.equals(call.argument("software")),
+                        call.argument("audioLang"), call.argument("subLang"),
+                        call.argument("start") == null ? 0L
+                                : ((Number) call.argument("start")).longValue());
                 result.success(entry.id());
                 return;
             } else if ("state".equals(op)) {
@@ -243,6 +257,9 @@ final class VlcBridge {
                 if ("playPause".equals(op)) {
                     if (player.isPlaying()) player.pause();
                     else player.play();
+                } else if ("pause".equals(op)) {
+                    if (player.isPlaying()) player.pause();
+                    else pauseOnStart = true;
                 } else if ("seek".equals(op)) {
                     if (player.isPlaying()) player.setTime(n.longValue());
                     else {
