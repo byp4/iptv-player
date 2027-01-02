@@ -25,6 +25,9 @@ final class VlcBridge {
     private static LibVLC vlc;
     private static MediaPlayer player;
     private static VLCVideoLayout layout;
+    // Açık video görünümleri (rehber önizlemesi + tam ekran); en yenisi görüntüyü alır.
+    private static final ArrayList<VLCVideoLayout> views = new ArrayList<>();
+    private static float percent;
     private static boolean pendingPlay, buffering, ended;
     private static long pendingSeek;
     private static String error = "";
@@ -35,6 +38,7 @@ final class VlcBridge {
             @Override
             public PlatformView create(Context context, int id, Object args) {
                 final VLCVideoLayout view = new VLCVideoLayout(context);
+                views.add(view);
                 attach(view);
                 return new PlatformView() {
                     @Override
@@ -44,9 +48,12 @@ final class VlcBridge {
 
                     @Override
                     public void dispose() {
+                        views.remove(view);
                         if (layout == view) {
                             if (player != null) player.detachViews();
                             layout = null;
+                            // Bir önceki görünüm (ör. önizleme) görüntüyü geri alır.
+                            if (!views.isEmpty()) attach(views.get(views.size() - 1));
                         }
                     }
                 };
@@ -69,10 +76,11 @@ final class VlcBridge {
         });
     }
 
-    private static void open(Context context, String url, String agent, String referer) {
+    private static void open(Context context, String url, String agent, String referer,
+            boolean live) {
         release();
         ArrayList<String> options = new ArrayList<>();
-        options.add("--network-caching=5000");
+        options.add(live ? "--network-caching=1500" : "--network-caching=5000");
         options.add("--http-reconnect");
         // Yetişemeyince kare çözmeyi atlamasın (bloklanma denemesi).
         options.add("--no-skip-frames");
@@ -84,7 +92,8 @@ final class VlcBridge {
         pendingSeek = 0;
         player.setEventListener(e -> {
             if (e.type == MediaPlayer.Event.Buffering) {
-                buffering = e.getBuffering() < 100f;
+                percent = e.getBuffering();
+                buffering = percent < 100f;
             } else if (e.type == MediaPlayer.Event.Playing) {
                 if (pendingSeek > 0 && player != null) {
                     player.setTime(pendingSeek);
@@ -103,6 +112,14 @@ final class VlcBridge {
         media.release();
         pendingPlay = true;
         if (layout != null) attach(layout);
+        // Görünüm gecikirse yayın beklemede kalmasın.
+        final MediaPlayer opened = player;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (player == opened && pendingPlay) {
+                pendingPlay = false;
+                opened.play();
+            }
+        }, 1500);
     }
 
     private static void release() {
@@ -151,6 +168,9 @@ final class VlcBridge {
         m.put("buffering", buffering);
         m.put("ended", ended);
         m.put("error", error);
+        m.put("diag", "durum " + player.getPlayerState() + " · tampon %" + (int) percent
+                + " · görünüm " + views.size()
+                + (player.getVLCVout().areViewsAttached() ? " bağlı" : " bağlı değil"));
         var video = player.getCurrentVideoTrack();
         m.put("w", video == null ? 0 : video.width);
         m.put("h", video == null ? 0 : video.height);
@@ -164,7 +184,8 @@ final class VlcBridge {
         Number n = call.argument("value");
         try {
             if ("open".equals(op)) {
-                open(context, call.argument("url"), call.argument("agent"), call.argument("referer"));
+                open(context, call.argument("url"), call.argument("agent"), call.argument("referer"),
+                        Boolean.TRUE.equals(call.argument("live")));
             } else if ("state".equals(op)) {
                 result.success(state());
                 return;
