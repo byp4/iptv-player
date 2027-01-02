@@ -2,13 +2,11 @@ package com.iptvplayer.media3;
 
 import android.content.Context;
 import android.net.Uri;
-import android.view.View;
-import android.widget.FrameLayout;
 
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
-import org.videolan.libvlc.util.VLCVideoLayout;
+import org.videolan.libvlc.interfaces.IVLCVout;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,81 +15,20 @@ import java.util.Map;
 
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
-import io.flutter.plugin.common.StandardMessageCodec;
-import io.flutter.plugin.platform.PlatformView;
-import io.flutter.plugin.platform.PlatformViewFactory;
+import io.flutter.view.TextureRegistry;
 
-/** Uygulama içi libVLC motoru: tek oynatıcı, görüntüsü "media3/vlc" platform görünümünde. */
+/** Uygulama içi libVLC motoru: görüntü, ExoPlayer gibi bir Flutter dokusuna çizilir. */
 final class VlcBridge {
+    static TextureRegistry textures;
+    private static TextureRegistry.SurfaceTextureEntry entry;
     private static LibVLC vlc;
     private static MediaPlayer player;
-    private static FrameLayout layout;
-    private static int attachNo;
-    // Açık video görünümleri (rehber önizlemesi + tam ekran); en yenisi görüntüyü alır.
-    private static final ArrayList<FrameLayout> views = new ArrayList<>();
+    private static int videoW, videoH; // görüntü (arabellek) boyutu
+    private static double sar = 1; // piksel en-boy oranı
     private static float percent;
-    private static boolean pendingPlay, buffering, ended;
+    private static boolean buffering, ended;
     private static long pendingSeek;
     private static String error = "";
-    private static String scale = "contain", ratio;
-
-    static PlatformViewFactory factory() {
-        return new PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-            @Override
-            public PlatformView create(Context context, int id, Object args) {
-                final FrameLayout view = new FrameLayout(context);
-                views.add(view);
-                attach(view);
-                return new PlatformView() {
-                    @Override
-                    public View getView() {
-                        return view;
-                    }
-
-                    @Override
-                    public void dispose() {
-                        views.remove(view);
-                        if (layout == view) {
-                            if (player != null) player.detachViews();
-                            layout = null;
-                            // Bir önceki görünüm (ör. önizleme) görüntüyü geri alır.
-                            if (!views.isEmpty()) attach(views.get(views.size() - 1));
-                        }
-                    }
-                };
-            }
-        };
-    }
-
-    // libVLC'nin görüntü kutusu tek kullanımlıktır: ikinci kez bağlanınca ses gelir, görüntü
-    // gelmez. Bu yüzden her bağlamada yeni bir VLCVideoLayout oluşturulur.
-    private static void attach(FrameLayout view) {
-        if (player != null) player.detachViews();
-        layout = view;
-        final int no = ++attachNo; // yalnızca en son istek bağlanır
-        // Görünüm pencereye eklendikten sonra bağlanır.
-        view.post(() -> {
-            if (player == null || layout != view || no != attachNo) return;
-            player.detachViews();
-            view.removeAllViews();
-            VLCVideoLayout video = new VLCVideoLayout(view.getContext());
-            view.addView(video, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            player.attachViews(video, null, true, true); // TextureView
-            applyScale();
-            if (pendingPlay) {
-                pendingPlay = false;
-                player.play();
-            } else if (player.isPlaying()) {
-                // Yayın görüntü kutusundan önce başladıysa görüntü izi yeniden açılır.
-                int track = player.getVideoTrack();
-                if (track >= 0) {
-                    player.setVideoTrack(-1);
-                    player.setVideoTrack(track);
-                }
-            }
-        });
-    }
 
     private static void open(Context context, String url, String agent, String referer,
             boolean live) {
@@ -102,6 +39,8 @@ final class VlcBridge {
         vlc = new LibVLC(context, options);
         player = new MediaPlayer(vlc);
         error = "";
+        videoW = videoH = 0;
+        sar = 1;
         ended = false;
         buffering = true;
         pendingSeek = 0;
@@ -123,29 +62,36 @@ final class VlcBridge {
         Media media = new Media(vlc, Uri.parse(url));
         if (agent != null) media.addOption(":http-user-agent=" + agent);
         if (referer != null) media.addOption(":http-referrer=" + referer);
-        // Canlıda yazılım çözümü: donanım çözücüde ses gelip görüntü gelmeyebiliyor.
-        // Film/dizide çözücüyü VLC kendisi seçer; zorlamak açılışta bozuk görüntü yapabiliyor.
-        if (live) media.setHWDecoderEnabled(false, false);
+        // Film/dizide donanım çözücü, cihaz 4K bildirmese de denenir (VLC "Tam hızlandırma" gibi).
+        if (!live) media.setHWDecoderEnabled(true, true);
         player.setMedia(media);
         media.release();
-        pendingPlay = true;
-        if (layout != null) attach(layout);
-        // Görünüm gecikirse yayın beklemede kalmasın.
+        entry = textures.createSurfaceTexture();
+        entry.surfaceTexture().setDefaultBufferSize(1920, 1080);
+        IVLCVout vout = player.getVLCVout();
+        vout.setVideoSurface(entry.surfaceTexture());
+        vout.setWindowSize(1920, 1080);
         final MediaPlayer opened = player;
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (player == opened && pendingPlay) {
-                pendingPlay = false;
-                opened.play();
-            }
-        }, 1500);
+        vout.attachViews((v, width, height, visibleWidth, visibleHeight, sarNum, sarDen) -> {
+            if (visibleWidth <= 0 || visibleHeight <= 0) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (player != opened || entry == null) return;
+                sar = sarNum > 0 && sarDen > 0 ? (double) sarNum / sarDen : 1;
+                if (videoW == visibleWidth && videoH == visibleHeight) return;
+                videoW = visibleWidth;
+                videoH = visibleHeight;
+                entry.surfaceTexture().setDefaultBufferSize(videoW, videoH);
+                player.getVLCVout().setWindowSize(videoW, videoH);
+            });
+        });
+        player.play();
     }
 
     static void release() {
-        pendingPlay = false;
         if (player != null) {
             player.setEventListener(null);
             player.stop();
-            player.detachViews();
+            player.getVLCVout().detachViews();
             player.release();
             player = null;
         }
@@ -153,14 +99,10 @@ final class VlcBridge {
             vlc.release();
             vlc = null;
         }
-    }
-
-    private static void applyScale() {
-        if (player == null) return;
-        player.setVideoScale("cover".equals(scale) ? MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
-                : "fill".equals(scale) ? MediaPlayer.ScaleType.SURFACE_FILL
-                : MediaPlayer.ScaleType.SURFACE_BEST_FIT);
-        if (ratio != null) player.setAspectRatio(ratio);
+        if (entry != null) {
+            entry.release();
+            entry = null;
+        }
     }
 
     private static List<Map<String, Object>> tracks(MediaPlayer.TrackDescription[] all, int selected) {
@@ -232,6 +174,10 @@ final class VlcBridge {
     private static Map<String, Object> state() {
         Map<String, Object> m = new HashMap<>();
         if (player == null) return m;
+        m.put("state", player.getPlayerState());
+        m.put("out", player.getVLCVout().areViewsAttached());
+        m.put("vw", videoW * sar);
+        m.put("vh", videoH);
         m.put("pos", Math.max(0L, player.getTime()));
         m.put("dur", Math.max(0L, player.getLength()));
         m.put("playing", player.isPlaying());
@@ -255,13 +201,11 @@ final class VlcBridge {
             if ("open".equals(op)) {
                 open(context, call.argument("url"), call.argument("agent"), call.argument("referer"),
                         Boolean.TRUE.equals(call.argument("live")));
+                result.success(entry.id());
+                return;
             } else if ("state".equals(op)) {
                 result.success(state());
                 return;
-            } else if ("scale".equals(op)) {
-                scale = call.argument("fit");
-                ratio = call.argument("ratio");
-                applyScale();
             } else if ("stop".equals(op)) {
                 release();
             } else if (player != null) {
@@ -285,8 +229,9 @@ final class VlcBridge {
                 }
             }
             result.success(null);
-        } catch (Exception e) {
-            result.error("vlc", e.getMessage(), null);
+        } catch (Throwable e) {
+            release();
+            result.error("vlc", "libVLC: " + e, null);
         }
     }
 

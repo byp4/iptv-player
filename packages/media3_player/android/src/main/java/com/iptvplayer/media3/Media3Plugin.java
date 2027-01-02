@@ -236,8 +236,8 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         appContext = binding.getApplicationContext();
-        binding.getPlatformViewRegistry().registerViewFactory("media3/vlc", VlcBridge.factory());
         textures = binding.getTextureRegistry();
+        VlcBridge.textures = textures;
         channel = new MethodChannel(binding.getBinaryMessenger(), "iptv/media3");
         channel.setMethodCallHandler(this);
         events = new EventChannel(binding.getBinaryMessenger(), "iptv/media3/events");
