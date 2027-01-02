@@ -292,6 +292,7 @@ class VlcEngine implements PEngine {
           : 0,
     });
     if (_delayMs != 0) await setAudioDelay(_delayMs);
+    if (_rate != 1.0) await setRate(_rate); // yeni oynatıcı 1x başlar
     _poll?.cancel();
     _poll = Timer.periodic(
         const Duration(milliseconds: 500), (_) => _tick().catchError((_) {}));
