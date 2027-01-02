@@ -10,3 +10,5 @@
     native <methods>;
 }
 -dontwarn androidx.media3.**
+
+-keep class org.videolan.** { *; }
