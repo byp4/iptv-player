@@ -362,6 +362,10 @@ jobs:
             rm -rf "$ANDROID_HOME/ndk/$NDK"; sleep 5
           done || true
       - run: flutter pub get
+      - name: libVLC ve MPV ortak kutuphane cakismasini coz
+        run: |
+          F=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -n1)
+          printf '\nandroid { packaging { jniLibs { pickFirsts += "**/libc++_shared.so" } } }\n' >> "$F"
       - name: Lint denetimini kapat (release derlemesinde cokuyor)
         run: |
           mkdir -p ~/.gradle/init.d
@@ -456,6 +460,7 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
+          draft: true  # libVLC denemesi: kullanicilara gitmesin. Deneme bitince sil.
           tag_name: v0.8.${{ github.run_number }}
           name: Akıncılar IPTV Player ${{ github.run_number }}
           body: |
