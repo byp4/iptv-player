@@ -663,11 +663,77 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _name4kHint(Channel c) =>
       !_live && _name4k.hasMatch('${c.name} ${c.group}');
 
+  // Film/dizi: gerçek görüntü genişliği cihaz sınırını aşıyorsa oynatma durdurulup uyarılır.
+  bool _blocked4k = false;
+  Future<void> _check4k(int w, int h, String decoder) async {
+    // Uyarı için iki kanıt birlikte aranır: video gerçekten yazılımla (ya da yedek
+    // oynatıcıyla) çözülüyor VE donanım 4K desteklemediğini bildiriyor.
+    final d = decoder.toLowerCase();
+    final software = d.startsWith('c2.android.') ||
+        d.startsWith('omx.google.') ||
+        d.contains('ffmpeg') ||
+        d == 'libmpv';
+    if (w <= 1920 || !software) return;
+    final url = _cur.url;
+    var max = 0;
+    try {
+      if (await Media3Player.can4k()) return;
+      max = await Media3Player.maxVideoWidth();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || _blocked4k || _cur.url != url || max <= 0 || w <= max) return;
+    _blocked4k = true;
+    _watchdog?.cancel();
+    _retryTimer?.cancel();
+    _errCheck?.cancel();
+    await eng.stop();
+    if (!mounted) return;
+    final only = _cur.kind == Kind.series
+        ? 'Bu bölüm yalnızca 4K.'
+        : 'Bu film yalnızca 4K.';
+    final external = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF17171B),
+        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF5C518)),
+        title: fm.Text(tr('Cihazınız 4K desteklemiyor'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 18)),
+        content: fm.Text(
+            '${tr(only)} ${tr('Cihazınızın işlemcisi bu çözünürlükte donanımsal video çözmeyi desteklemiyor. Sorun uygulamadan kaynaklanmıyor.')}\n\n'
+            '${tr('Video')}: $w×$h\n${tr('Cihazın en büyük genişliği')}: $max\n\n'
+            '${tr('Yine de izlemek için harici oynatıcı deneyebilirsiniz. Orada da takılabilir.')}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, height: 1.5)),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFF5C518),
+                  foregroundColor: Colors.black),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: fm.Text(tr('Harici oynatıcıda aç'))),
+          OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: fm.Text(tr('Geri dön'))),
+        ],
+      ),
+    );
+    if (external == true) await _externalInner();
+    if (mounted) Navigator.of(context).pop();
+  }
+
   // Gerçek kare hızı, ses kanalı ve çözünürlük (oynatıcı istatistiklerinden).
   Future<void> _readInfo() async {
-    if (!mounted) return;
+    if (!mounted || _blocked4k) return;
     final m = await eng.stats();
     if (m.isEmpty) return;
+    if (!_live) await _check4k(int.tryParse(m['w'] ?? '') ?? 0,
+        int.tryParse(m['h'] ?? '') ?? 0, m['decoder'] ?? '');
+    if (_blocked4k) return;
     var fps = double.tryParse(m['srcfps'] ?? '') ?? 0.0;
     if (fps <= 0) fps = double.tryParse(m['fps'] ?? '') ?? 0.0;
     final h = int.tryParse(m['h'] ?? '') ?? 0;
