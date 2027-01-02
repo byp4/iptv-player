@@ -189,8 +189,6 @@ class VlcEngine implements PEngine {
   String _error = '';
   final _tex = ValueNotifier<int?>(null); // libVLC görüntü dokusu
   final _aspect = ValueNotifier<double>(16 / 9);
-  final _subTex = ValueNotifier<int?>(null); // altyazı dokusu
-  final _subOn = ValueNotifier<bool>(false);
   // Takılma denetimi (film/dizi): yayın VLC'de kalır, aynı yerden yeniden açılır.
   static const _stallTicks = 40; // 20 sn (tur 500 ms)
   int _still = 0, _moved = 0, _stalls = 0, _lastRaw = -1;
@@ -260,9 +258,6 @@ class VlcEngine implements PEngine {
     _subs = [const ETrack('no'), ...read(m['subs'], (t) => ssel = t)];
     _audioSel = asel;
     _subSel = ssel ?? const ETrack('no');
-    final subTex = (m['subTex'] as num?)?.toInt();
-    if (subTex != null && _tex.value != null) _subTex.value = subTex;
-    _subOn.value = _subSel!.id != 'no';
     _restoreTracks();
     _posC.add(_pos);
     _checkStall(raw, ended, (m['state'] as num?)?.toInt() ?? 0, error);
@@ -331,8 +326,6 @@ class VlcEngine implements PEngine {
     }
     _still = _moved = 0;
     _lastRaw = -1;
-    _subTex.value = null;
-    _subOn.value = false;
     _url = url;
     _hdrs = headers;
     _live = live;
@@ -391,7 +384,6 @@ class VlcEngine implements PEngine {
     _poll = null;
     _playing = false;
     _tex.value = null;
-    _subTex.value = null;
     return Media3Player.vlc<void>('stop');
   }
 
@@ -530,7 +522,7 @@ class VlcEngine implements PEngine {
     return ColoredBox(
       color: Colors.black,
       child: ListenableBuilder(
-        listenable: Listenable.merge([_tex, _aspect, _subTex, _subOn]),
+        listenable: Listenable.merge([_tex, _aspect]),
         builder: (_, __) {
           final id = _tex.value;
           if (id == null) return const SizedBox.expand();
@@ -542,15 +534,7 @@ class VlcEngine implements PEngine {
                 child: SizedBox(
                   width: (ratio ?? _aspect.value) * 1000,
                   height: 1000,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Texture(textureId: id),
-                      // Altyazı görüntüyle aynı ölçekte üstüne çizilir.
-                      if (_subOn.value && _subTex.value != null)
-                        Texture(textureId: _subTex.value!),
-                    ],
-                  ),
+                  child: Texture(textureId: id),
                 ),
               ),
             ),
