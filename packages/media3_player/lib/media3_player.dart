@@ -119,6 +119,10 @@ class Media3Player {
   static Future<int> maxVideoWidth() async =>
       await _ch.invokeMethod<int>('maxVideoWidth') ?? 0;
 
+  /// Yüklü VLC / MX Player paket adları.
+  static Future<List<String>> installedPlayers() async =>
+      await _ch.invokeListMethod<String>('installedPlayers') ?? <String>[];
+
   /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
   static Future<Map<dynamic, dynamic>> displayMode() async {
     final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('displayMode');
