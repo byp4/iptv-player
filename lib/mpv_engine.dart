@@ -573,7 +573,9 @@ class MpvEngine implements PEngine {
       await n.setProperty('sid', app.s('slang').isEmpty ? 'no' : 'auto');
     }
     // Sarma isteği dosya yüklenmeden gelirse MPV kaçırıyor: kaldığın yer açılışa verilir.
-    final saved = live ? null : app.resumeOf(url);
+    final saved = live || HybridEngine.forceSoftware.contains(url)
+        ? null
+        : app.resumeOf(url);
     _startAt = saved != null && saved > const Duration(seconds: 5) ? saved : null;
     await _p.open(mk.Media(url, start: _startAt, httpHeaders: {
       'User-Agent':
