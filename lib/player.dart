@@ -666,7 +666,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // Film/dizi: gerçek görüntü genişliği cihaz sınırını aşıyorsa oynatma durdurulup uyarılır.
   bool _blocked4k = false;
   Future<void> _check4k(int w, int h, String decoder) async {
-    // Uyarı için iki kanıt birlikte aranır: video gerçekten yazılımla (ya da yedek
+    // libVLC'ye geçiş için iki kanıt birlikte aranır: video gerçekten yazılımla (ya da yedek
     // oynatıcıyla) çözülüyor VE donanım 4K desteklemediğini bildiriyor.
     final d = decoder.toLowerCase();
     final software = d.startsWith('c2.android.') ||
@@ -675,7 +675,7 @@ class _PlayerPageState extends State<PlayerPage> {
         d == 'libmpv';
     if (w <= 1920 || !software) return;
     final url = _cur.url;
-    if (HybridEngine.forceSoftware.contains(url)) return; // kullanıcı denemeyi seçti
+    if (HybridEngine.forceSoftware.contains(url)) return; // zaten libVLC ile açık
     var max = 0;
     try {
       if (await Media3Player.can4k()) return;
@@ -690,56 +690,15 @@ class _PlayerPageState extends State<PlayerPage> {
     _errCheck?.cancel();
     await eng.stop();
     if (!mounted) return;
-    final only = _cur.kind == Kind.series
-        ? 'Bu bölüm yalnızca 4K.'
-        : 'Bu film yalnızca 4K.';
-    final choice = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF17171B),
-        icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF5C518)),
-        title: fm.Text(tr('Cihazınız 4K desteklemiyor'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 18)),
-        content: fm.Text(
-            '${tr(only)} ${tr('Cihazınızın işlemcisi bu çözünürlükte donanımsal video çözmeyi desteklemiyor. Sorun uygulamadan kaynaklanmıyor.')}\n\n'
-            '${tr('Video')}: $w×$h\n${tr('Cihazın en büyük genişliği')}: $max\n\n'
-            '${tr('Yine de izlemek için VLC veya MX Player ile deneyebilirsiniz. Orada da takılabilir.')}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, height: 1.5)),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          FilledButton(
-              autofocus: true,
-              style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFF5C518),
-                  foregroundColor: Colors.black),
-              onPressed: () => Navigator.pop(ctx, 'ext'),
-              child: fm.Text(tr('Harici oynatıcıda aç'))),
-          OutlinedButton(
-              onPressed: () => Navigator.pop(ctx, 'try'),
-              child: fm.Text(tr('Uygulamada dene'))),
-          OutlinedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: fm.Text(tr('Geri dön'))),
-        ],
-      ),
-    );
-    if (choice == 'try' && mounted) {
-      // Aynı ekranda, uygulama içi libVLC motoruyla yeniden açılır.
-      HybridEngine.forceSoftware.add(url);
-      _blocked4k = false;
-      _watchdog = Timer.periodic(
-          const Duration(seconds: 2), (_) => _watchdogTick());
-      // Sağlayıcı eski bağlantıyı bıraksın diye kısa bekleme.
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (!mounted || _cur.url != url) return;
-      await _open(_cur);
-      return;
-    }
-    if (choice == 'ext') await _open4kExternal();
-    if (mounted) Navigator.of(context).pop();
+    // Uyarı ve harici ekran yok: aynı oynatıcı ekranında libVLC motoruyla açılır.
+    HybridEngine.forceSoftware.add(url);
+    _blocked4k = false;
+    _watchdog = Timer.periodic(
+        const Duration(seconds: 2), (_) => _watchdogTick());
+    // Sağlayıcı eski bağlantıyı bıraksın diye kısa bekleme.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted || _cur.url != url) return;
+    await _open(_cur);
   }
 
   // 4K uyarısından harici oynatıcı: yalnızca yüklü VLC / MX Player açılır,
