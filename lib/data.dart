@@ -24,7 +24,7 @@ const kThemes = <AppTheme>[
   AppTheme('glass', 'Klasik', Color(0xFF9DB7DE), 215, 0.30),
 ];
 
-AppTheme _curTheme = kThemes.last; // varsayılan: klasik
+AppTheme _curTheme = kThemes[1]; // varsayılan: siyah
 final ValueNotifier<int> themeTick = ValueNotifier<int>(0);
 
 AppTheme get curTheme => _curTheme;
@@ -51,10 +51,10 @@ Color get kSheet => isBlack ? const Color(0xFF09090D) : _tint(0.08);
 Future<void> loadSavedTheme() async {
   try {
     final sp = await SharedPreferences.getInstance();
-    final id = sp.getString('ui_theme') ?? 'glass';
-    // Eski "standart" renk temaları kaldırıldı: neon dışındaki her kayıt klasik temaya gider.
+    final id = sp.getString('ui_theme') ?? 'black';
+    // Seçim yoksa ya da kayıt eski, kaldırılmış bir temaysa siyah tema açılır.
     _curTheme =
-        kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.last);
+        kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes[1]);
   } catch (_) {}
 }
 

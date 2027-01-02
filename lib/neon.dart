@@ -4,7 +4,7 @@ part of 'main.dart';
 //  NEON TASARIM SİSTEMİ
 //  Ana ekran görseli referans alındı: koyu lacivert-mor zemin, mor→mavi cam
 //  paneller, neon kenar ışıması, sarı "DENEME" rozeti, kırmızı hediye/profil
-//  düğmesi. Tema olarak 'neon' seçiliyken (varsayılan) kullanılır.
+//  düğmesi. Tema olarak 'neon' seçiliyken kullanılır.
 // ======================================================================
 
 const kNeonSpace = Color(0xFF04051A);

@@ -33,12 +33,9 @@ class HybridEngine implements PEngine {
   // Film açıldıktan sonra hiçbir şey otomatik değiştirilmez.
   bool get opened => _isOpened;
 
-  Timer? _watch; // kayıtla açılan libVLC gerçekten oynatıyor mu
-  StreamSubscription<Duration>? _watchPos;
   Duration? _lastSeek;
   static const int _openLimit = 12; // ExoPlayer'ın ilk açılış süresi (sn)
   Timer? _deadline;
-  String? _trialFailed;
   String _problem = ''; // ExoPlayer'ın bildirdiği ses/görüntü sorunu
   bool get _waiting => _deadline?.isActive ?? false; // süre henüz dolmadı
   bool _trial = false; // bu filmde libVLC deneniyor: yeniden açılışta libVLC'de kalınır
@@ -49,7 +46,7 @@ class HybridEngine implements PEngine {
   }
 
   // Film 12 sn içinde hiç oynamadıysa, hata beklenmeden libVLC denenir.
-  // libVLC de 15 sn'de oynatamazsa ExoPlayer'a dönülür ve beklenir.
+  // libVLC'ye geçildikten sonra ExoPlayer'a dönülmez; takılmayı VlcEngine çözer.
   void _armDeadline(String url) {
     if (_deadline != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
     var waited = 0;
@@ -83,6 +80,7 @@ class HybridEngine implements PEngine {
   final _fail = StreamController<String>.broadcast();
 
   bool get _onVlc => _e is VlcEngine;
+  bool get onVlc => _onVlc;
 
   // libVLC'ye geçilen filmler hatırlanır: sonraki açılışta doğrudan libVLC ile başlar.
   // Değer: yazılım görüntü çözümü (hwdec kapalı) gerekiyor mu. Yalnızca film/dizi (canlı yayın değil).
@@ -118,64 +116,6 @@ class HybridEngine implements PEngine {
       await p.setStringList('vlc_memo',
           [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
     } catch (_) {}
-  }
-
-  static Future<void> _forget(String url) async {
-    final m = await _loadMemo();
-    if (m.remove(url) == null) return;
-    try {
-      final p = await SharedPreferences.getInstance();
-      await p.setStringList('vlc_memo',
-          [for (final e in m.entries) '${e.value ? 1 : 0}|${e.key}']);
-    } catch (_) {}
-  }
-
-  void _stopWatch() {
-    _watch?.cancel();
-    _watch = null;
-    _watchPos?.cancel();
-    _watchPos = null;
-  }
-
-  // Kayıtlı film libVLC'de 15 sn içinde 3 sn bile oynamazsa kayıt silinir,
-  // ExoPlayer'a dönülür.
-  void _watchVlc(String url) {
-    if (_watch != null) return; // aynı film yeniden açıldı: süre sıfırlanmaz
-    Duration? last;
-    var played = Duration.zero;
-    var waited = 0;
-    _watchPos = _pos.stream.listen((p) {
-      final prev = last;
-      last = p;
-      if (prev == null) return;
-      final step = p - prev;
-      // Sarma sıçramaları sayılmaz, yalnızca akan oynatma sayılır.
-      if (step > Duration.zero && step < const Duration(seconds: 2)) {
-        played += step;
-        if (played >= const Duration(seconds: 3)) _stopWatch();
-      }
-    });
-    _watch = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_Foreground._hidden) return;
-      if (++waited < 15) return;
-      _stopWatch();
-      _backToExo(url);
-    });
-  }
-
-  void _backToExo(String url) {
-    _serial(() async {
-      if (_disposed || _url != url || !_onVlc || _isOpened) return;
-      await _forget(url);
-      _trial = false;
-      _trialFailed = url; // bir daha süre tutulmaz, ExoPlayer'da beklenir
-      final at = _lastSeek ?? Duration.zero;
-      await _replace(Media3Engine());
-      await _e.open(url, _headers, live: false);
-      if (at > Duration.zero) await _e.seek(at);
-    }).catchError((Object e) {
-      if (!_disposed) _err.add('$e');
-    });
   }
 
   // Kullanıcı görüntü çözücüsü seçtiyse o, "Otomatik" ise filmin gerektirdiği.
@@ -289,7 +229,7 @@ class HybridEngine implements PEngine {
       if (!_live && seek > Duration.zero) await vlc.seek(seek);
       if (!_live) _rememberWhenPlaying(vlc, _url!, sw, seek);
     }).catchError((Object e) {
-      if (!_disposed) _err.add('libVLC: $e');
+      if (!_disposed) _err.add('VLC: $e');
     }).whenComplete(() => _switching = false);
   }
 
@@ -314,7 +254,6 @@ class HybridEngine implements PEngine {
     _lastPos = null;
     if (!same) {
       _ran = Duration.zero;
-      _stopWatch();
       _stopDeadline();
       _trial = false;
       _problem = '';
@@ -334,7 +273,6 @@ class HybridEngine implements PEngine {
       final keep = same && _isOpened && mode == _lastMode;
       _lastMode = mode;
       if (mode == 'libvlc') {
-        _stopWatch();
         _stopDeadline();
         // 4K denemesinde donanım çözücü açık kalır; diğerlerinde kullanıcı ayarı geçerli.
         final sw = !forceSoftware.contains(url) && _swVideo(false);
@@ -360,11 +298,9 @@ class HybridEngine implements PEngine {
         await _replace(Media3Engine());
       }
       await _e.open(url, headers, live: live);
-      if (mode == 'auto' && memo != null) _watchVlc(url);
       if (!live && mode == 'auto' && !_onVlc &&
           !_trial &&
-          !_isOpened &&
-          _trialFailed != url) {
+          !_isOpened) {
         _armDeadline(url);
       }
     });
@@ -425,7 +361,6 @@ class HybridEngine implements PEngine {
   set hdrHint(bool v) => _e.hdrHint = v;
   @override
   Future<void> stop() {
-    _stopWatch();
     _stopDeadline();
     return _e.stop();
   }
@@ -468,7 +403,6 @@ class HybridEngine implements PEngine {
   Future<void> dispose() {
     _disposed = true;
     _proof?.cancel();
-    _stopWatch();
     _stopDeadline();
     return _serial(() async {
       for (final s in _links) {

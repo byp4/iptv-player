@@ -189,6 +189,13 @@ class VlcEngine implements PEngine {
   String _error = '';
   final _tex = ValueNotifier<int?>(null); // libVLC görüntü dokusu
   final _aspect = ValueNotifier<double>(16 / 9);
+  final _subTex = ValueNotifier<int?>(null); // altyazı dokusu
+  final _subOn = ValueNotifier<bool>(false);
+  // Takılma denetimi (film/dizi): yayın VLC'de kalır, aynı yerden yeniden açılır.
+  static const _stallTicks = 40; // 20 sn (tur 500 ms)
+  int _still = 0, _moved = 0, _stalls = 0, _lastRaw = -1;
+  Duration _target = Duration.zero; // son istenen konum
+  String? _reAudio, _reSub; // yeniden açılışta geri seçilecek izler
   Map<dynamic, dynamic> _inf = const {}; // oynatma bilgisi için ham değerler
   List<ETrack> _audio = const [];
   List<ETrack> _subs = const [ETrack('no')];
@@ -206,6 +213,9 @@ class VlcEngine implements PEngine {
   Future<void> _tick() async {
     final m = await Media3Player.vlc<Map<dynamic, dynamic>>('state');
     if (m == null || m.isEmpty || _poll == null) return;
+    // Ekran kapanmasın. Her turda gönderilir: kapanan ExoPlayer görünümü
+    // VLC açıldıktan sonra bu bayrağı silebiliyor.
+    Media3Player.keepAwake(true).catchError((_) {});
     final raw = (m['pos'] as num).toInt();
     final d = Duration(milliseconds: (m['dur'] as num).toInt());
     if (d != _dur) _durC.add(_dur = d);
@@ -250,13 +260,79 @@ class VlcEngine implements PEngine {
     _subs = [const ETrack('no'), ...read(m['subs'], (t) => ssel = t)];
     _audioSel = asel;
     _subSel = ssel ?? const ETrack('no');
+    final subTex = (m['subTex'] as num?)?.toInt();
+    if (subTex != null && _tex.value != null) _subTex.value = subTex;
+    _subOn.value = _subSel!.id != 'no';
+    _restoreTracks();
     _posC.add(_pos);
+    _checkStall(raw, ended, (m['state'] as num?)?.toInt() ?? 0, error);
+  }
+
+  void _restoreTracks() {
+    if (!_playing) return;
+    final a = _reAudio, s = _reSub;
+    if (a != null && _audio.any((t) => t.id == a)) {
+      _reAudio = null;
+      setAudio(ETrack(a)).catchError((_) {});
+    }
+    if (s != null && (s == 'no' || _subs.any((t) => t.id == s))) {
+      _reSub = null;
+      setSubtitle(ETrack(s)).catchError((_) {});
+    }
+  }
+
+  void _checkStall(int raw, bool ended, int state, String error) {
+    final moved = raw != _lastRaw;
+    _lastRaw = raw;
+    // 4: duraklatıldı. Hata ayrı yoldan bildirilir.
+    if (_live || ended || state == 4 || error.isNotEmpty) {
+      _still = 0;
+      return;
+    }
+    if (moved && raw > 0) {
+      _still = 0;
+      if (++_moved >= 20) _stalls = 0; // yeniden düzgün akıyor
+      return;
+    }
+    _moved = 0;
+    if (++_still < _stallTicks) return;
+    _still = 0;
+    if (_stalls < 2) {
+      _stalls++;
+      _reopen().catchError((Object e) {
+        _errC.add('VLC: $e');
+      });
+    } else if (_stalls == 2) {
+      _stalls++;
+      _errC.add('Yayın oynatılamadı');
+    }
+  }
+
+  Future<void> _reopen() async {
+    final u = _url;
+    if (u == null) return;
+    final at = _pos > Duration.zero ? _pos : _target;
+    _reAudio = _audioSel?.id;
+    _reSub = _subSel?.id;
+    await _halt();
+    if (_url != u) return;
+    await open(u, _hdrs, live: _live);
+    if (_url == u && at > Duration.zero) await seek(at);
   }
 
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) async {
     if (!lic.gateOk) throw StateError('gate'); // ikinci lisans kapısı
+    if (url != _url) {
+      _stalls = 0;
+      _target = Duration.zero;
+      _reAudio = _reSub = null;
+    }
+    _still = _moved = 0;
+    _lastRaw = -1;
+    _subTex.value = null;
+    _subOn.value = false;
     _url = url;
     _hdrs = headers;
     _live = live;
@@ -291,6 +367,11 @@ class VlcEngine implements PEngine {
           ? saved.inMilliseconds
           : 0,
     });
+    if (_url != url) {
+      // Açılırken durduruldu: yerel oynatıcı geride kalmasın.
+      if (_url == null) await _halt();
+      return;
+    }
     if (_delayMs != 0) await setAudioDelay(_delayMs);
     if (_rate != 1.0) await setRate(_rate); // yeni oynatıcı 1x başlar
     _poll?.cancel();
@@ -305,16 +386,21 @@ class VlcEngine implements PEngine {
   }
 
   Future<void> _halt() {
+    Media3Player.keepAwake(false).catchError((_) {});
     _poll?.cancel();
     _poll = null;
     _playing = false;
     _tex.value = null;
+    _subTex.value = null;
     return Media3Player.vlc<void>('stop');
   }
 
   @override
-  Future<void> seek(Duration d) =>
-      Media3Player.vlc<void>('seek', {'value': d.inMilliseconds});
+  Future<void> seek(Duration d) {
+    _target = d;
+    _still = 0;
+    return Media3Player.vlc<void>('seek', {'value': d.inMilliseconds});
+  }
   @override
   Future<void> playOrPause() => Media3Player.vlc<void>('playPause');
   @override
@@ -409,11 +495,11 @@ class VlcEngine implements PEngine {
 
     final panel = [
       'Video\t${_w <= 0 ? '-' : '${vName.isEmpty ? '' : '$vName, '}$_w×$_h${fps > 0 ? ', ${fps.toStringAsFixed(2)} fps' : ''}'}',
-      'Video decoder\tlibVLC',
+      'Video decoder\tVLC',
       'Dropped frames\t$lost of ${lost + shown}',
       'Audio\t$audio',
-      'Audio decoder\tlibVLC (software)',
-      'Audio output\tlibVLC',
+      'Audio decoder\tVLC (software)',
+      'Audio output\tVLC',
       'Subtitles\t${_subSel == null || _subSel!.id == 'no' ? 'Off' : 'On'}, $subs ${subs == 1 ? 'track' : 'tracks'}',
       'Display\t$display',
       'Stream\t$box',
@@ -423,7 +509,7 @@ class VlcEngine implements PEngine {
     ].join('\n');
 
     return {
-      'decoder': 'libVLC',
+      'decoder': 'VLC',
       'w': '$_w',
       'h': '$_h',
       'srcfps': '$fps',
@@ -444,7 +530,7 @@ class VlcEngine implements PEngine {
     return ColoredBox(
       color: Colors.black,
       child: ListenableBuilder(
-        listenable: Listenable.merge([_tex, _aspect]),
+        listenable: Listenable.merge([_tex, _aspect, _subTex, _subOn]),
         builder: (_, __) {
           final id = _tex.value;
           if (id == null) return const SizedBox.expand();
@@ -456,7 +542,15 @@ class VlcEngine implements PEngine {
                 child: SizedBox(
                   width: (ratio ?? _aspect.value) * 1000,
                   height: 1000,
-                  child: Texture(textureId: id),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Texture(textureId: id),
+                      // Altyazı görüntüyle aynı ölçekte üstüne çizilir.
+                      if (_subOn.value && _subTex.value != null)
+                        Texture(textureId: _subTex.value!),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -464,7 +464,9 @@ class _PlayerPageState extends State<PlayerPage> {
     // Otomatik modda ilk açılışın süresini motor tutar; burada yeniden açmak
     // libVLC'ye geçişi iptal ediyordu.
     if (h is HybridEngine &&
-        (h.opened || app.s('player_engine', 'auto') == 'auto')) return;
+        (h.onVlc || // VLC takılmayı kendi çözer
+            h.opened ||
+            app.s('player_engine', 'auto') == 'auto')) return;
     final life = WidgetsBinding.instance.lifecycleState;
     if (!eng.playing ||
         _scrubTo != null ||
