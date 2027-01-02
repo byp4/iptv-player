@@ -460,7 +460,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          draft: true  # libVLC denemesi: kullanicilara gitmesin. Deneme bitince sil.
           tag_name: v0.8.${{ github.run_number }}
           name: Akıncılar IPTV Player ${{ github.run_number }}
           body: |
