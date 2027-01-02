@@ -123,8 +123,9 @@ final class VlcBridge {
         Media media = new Media(vlc, Uri.parse(url));
         if (agent != null) media.addOption(":http-user-agent=" + agent);
         if (referer != null) media.addOption(":http-referrer=" + referer);
-        // Film/dizide donanım çözücü, cihaz 4K bildirmese de denenir (VLC "Tam hızlandırma" gibi).
-        if (!live) media.setHWDecoderEnabled(true, true);
+        // Canlıda yazılım çözümü: donanım çözücüde ses gelip görüntü gelmeyebiliyor.
+        // Film/dizide çözücüyü VLC kendisi seçer; zorlamak açılışta bozuk görüntü yapabiliyor.
+        if (live) media.setHWDecoderEnabled(false, false);
         player.setMedia(media);
         media.release();
         pendingPlay = true;
