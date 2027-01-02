@@ -60,7 +60,7 @@ final class VlcBridge {
         // Görünüm pencereye eklendikten sonra bağlanır.
         view.post(() -> {
             if (player == null || layout != view) return;
-            player.attachViews(view, null, true, false);
+            player.attachViews(view, null, true, true); // TextureView
             applyScale();
             if (pendingPlay) {
                 pendingPlay = false;
@@ -74,6 +74,8 @@ final class VlcBridge {
         ArrayList<String> options = new ArrayList<>();
         options.add("--network-caching=5000");
         options.add("--http-reconnect");
+        // Yetişemeyince kare çözmeyi atlamasın (bloklanma denemesi).
+        options.add("--no-skip-frames");
         vlc = new LibVLC(context, options);
         player = new MediaPlayer(vlc);
         error = "";
