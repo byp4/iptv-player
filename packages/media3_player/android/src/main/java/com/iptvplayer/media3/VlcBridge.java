@@ -3,6 +3,7 @@ package com.iptvplayer.media3;
 import android.content.Context;
 import android.net.Uri;
 import android.view.View;
+import android.widget.FrameLayout;
 
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
@@ -24,9 +25,10 @@ import io.flutter.plugin.platform.PlatformViewFactory;
 final class VlcBridge {
     private static LibVLC vlc;
     private static MediaPlayer player;
-    private static VLCVideoLayout layout;
+    private static FrameLayout layout;
+    private static int attachNo;
     // Açık video görünümleri (rehber önizlemesi + tam ekran); en yenisi görüntüyü alır.
-    private static final ArrayList<VLCVideoLayout> views = new ArrayList<>();
+    private static final ArrayList<FrameLayout> views = new ArrayList<>();
     private static float percent;
     private static boolean pendingPlay, buffering, ended;
     private static long pendingSeek;
@@ -37,7 +39,7 @@ final class VlcBridge {
         return new PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             @Override
             public PlatformView create(Context context, int id, Object args) {
-                final VLCVideoLayout view = new VLCVideoLayout(context);
+                final FrameLayout view = new FrameLayout(context);
                 views.add(view);
                 attach(view);
                 return new PlatformView() {
@@ -61,17 +63,32 @@ final class VlcBridge {
         };
     }
 
-    private static void attach(VLCVideoLayout view) {
-        if (player != null && layout != null) player.detachViews();
+    // libVLC'nin görüntü kutusu tek kullanımlıktır: ikinci kez bağlanınca ses gelir, görüntü
+    // gelmez. Bu yüzden her bağlamada yeni bir VLCVideoLayout oluşturulur.
+    private static void attach(FrameLayout view) {
+        if (player != null) player.detachViews();
         layout = view;
+        final int no = ++attachNo; // yalnızca en son istek bağlanır
         // Görünüm pencereye eklendikten sonra bağlanır.
         view.post(() -> {
-            if (player == null || layout != view) return;
-            player.attachViews(view, null, true, true); // TextureView
+            if (player == null || layout != view || no != attachNo) return;
+            player.detachViews();
+            view.removeAllViews();
+            VLCVideoLayout video = new VLCVideoLayout(view.getContext());
+            view.addView(video, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            player.attachViews(video, null, true, true); // TextureView
             applyScale();
             if (pendingPlay) {
                 pendingPlay = false;
                 player.play();
+            } else if (player.isPlaying()) {
+                // Yayın görüntü kutusundan önce başladıysa görüntü izi yeniden açılır.
+                int track = player.getVideoTrack();
+                if (track >= 0) {
+                    player.setVideoTrack(-1);
+                    player.setVideoTrack(track);
+                }
             }
         });
     }
@@ -122,7 +139,7 @@ final class VlcBridge {
         }, 1500);
     }
 
-    private static void release() {
+    static void release() {
         pendingPlay = false;
         if (player != null) {
             player.setEventListener(null);
@@ -159,6 +176,58 @@ final class VlcBridge {
         return out;
     }
 
+    // Sürümler arası fark derlemeyi bozmasın diye alanlar adıyla okunur.
+    private static Object field(Object o, String name) {
+        if (o == null) return null;
+        try {
+            return o.getClass().getField(name).get(o);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static double number(Object o, String name) {
+        Object v = field(o, name);
+        return v instanceof Number ? ((Number) v).doubleValue() : 0;
+    }
+
+    private static String text(Object o, String name) {
+        Object v = field(o, name);
+        return v instanceof String ? (String) v : "";
+    }
+
+    /** Oynatma bilgisi: kodek, kare hızı, ses, atlanan kare, veri hızı. */
+    private static void details(Map<String, Object> m) {
+        var video = player.getCurrentVideoTrack();
+        double den = number(video, "frameRateDen");
+        m.put("fps", den > 0 ? number(video, "frameRateNum") / den : 0d);
+        m.put("vcodec", text(video, "codec"));
+        var media = player.getMedia();
+        if (media == null) return;
+        try {
+            int selected = player.getAudioTrack();
+            for (int i = 0; i < media.getTrackCount(); i++) {
+                Object t = media.getTrack(i);
+                if (number(t, "channels") <= 0) continue; // yalnızca ses izleri
+                boolean current = (int) number(t, "id") == selected;
+                if (current || !m.containsKey("acodec")) {
+                    m.put("acodec", text(t, "codec"));
+                    m.put("ach", (int) number(t, "channels"));
+                    m.put("asr", (int) number(t, "rate"));
+                    m.put("alang", text(t, "language"));
+                }
+                if (current) break;
+            }
+            Object stats = media.getClass().getMethod("getStats").invoke(media);
+            m.put("lost", (int) number(stats, "lostPictures"));
+            m.put("shown", (int) number(stats, "displayedPictures"));
+            m.put("mbps", number(stats, "inputBitrate") * 8); // bayt/µs -> Mbit/sn
+        } catch (Exception ignored) {
+        } finally {
+            media.release();
+        }
+    }
+
     private static Map<String, Object> state() {
         Map<String, Object> m = new HashMap<>();
         if (player == null) return m;
@@ -168,12 +237,11 @@ final class VlcBridge {
         m.put("buffering", buffering);
         m.put("ended", ended);
         m.put("error", error);
-        m.put("diag", "durum " + player.getPlayerState() + " · tampon %" + (int) percent
-                + " · görünüm " + views.size()
-                + (player.getVLCVout().areViewsAttached() ? " bağlı" : " bağlı değil"));
         var video = player.getCurrentVideoTrack();
         m.put("w", video == null ? 0 : video.width);
         m.put("h", video == null ? 0 : video.height);
+        m.put("percent", (int) percent);
+        details(m);
         m.put("audio", tracks(player.getAudioTracks(), player.getAudioTrack()));
         m.put("subs", tracks(player.getSpuTracks(), player.getSpuTrack()));
         return m;

@@ -576,6 +576,7 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
         try {
             switch (call.method) {
                 case "open": {
+                    VlcBridge.release(); // aynı anda tek oynatıcı
                     destroyTrailer(); // oynatma sırasında bellek boş kalsın
                     videoEnabled = true; // yeni oynatma: video her zaman açık başlar
                     String url = call.argument("url");
@@ -720,6 +721,12 @@ public class Media3Plugin implements FlutterPlugin, ActivityAware, MethodChannel
                     break;
                 }
                 case "vlc": {
+                    if ("open".equals(call.argument("op"))) {
+                        // libVLC açılırken ExoPlayer tamamen bırakılır, bekleyen yeniden açmalar iptal.
+                        reopenLast = null;
+                        releasePlayer();
+                        removeUnderlay();
+                    }
                     VlcBridge.handle(appContext, call, result);
                     break;
                 }
