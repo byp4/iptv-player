@@ -462,7 +462,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // Açılmış filmde görüntü gecikirse yalnızca beklenir, yeniden açılmaz.
     final h = eng;
     // Otomatik modda ilk açılışın süresini motor tutar; burada yeniden açmak
-    // MPV'ye geçişi iptal ediyordu.
+    // libVLC'ye geçişi iptal ediyordu.
     if (h is HybridEngine &&
         (h.opened || app.s('player_engine', 'auto') == 'auto')) return;
     final life = WidgetsBinding.instance.lifecycleState;
@@ -667,13 +667,11 @@ class _PlayerPageState extends State<PlayerPage> {
   // Film/dizi: gerçek görüntü genişliği cihaz sınırını aşıyorsa oynatma durdurulup uyarılır.
   bool _blocked4k = false;
   Future<void> _check4k(int w, int h, String decoder) async {
-    // libVLC'ye geçiş için iki kanıt birlikte aranır: video gerçekten yazılımla (ya da yedek
-    // oynatıcıyla) çözülüyor VE donanım 4K desteklemediğini bildiriyor.
+    // libVLC'ye geçiş için iki kanıt birlikte aranır: video gerçekten yazılımla çözülüyor VE donanım 4K desteklemediğini bildiriyor.
     final d = decoder.toLowerCase();
     final software = d.startsWith('c2.android.') ||
         d.startsWith('omx.google.') ||
-        d.contains('ffmpeg') ||
-        d == 'libmpv';
+        d.contains('ffmpeg');
     if (w <= 1920 || !software) return;
     final url = _cur.url;
     if (HybridEngine.forceSoftware.contains(url)) return; // zaten libVLC ile açık

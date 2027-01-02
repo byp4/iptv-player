@@ -30,7 +30,7 @@ const kBufOpts = {
   '128': '128 MB',
   '256': '256 MB',
 };
-const kEngineOpts = {'auto': 'Otomatik', 'exo': 'ExoPlayer', 'mpv': 'MPV', 'libvlc': 'libVLC'};
+const kEngineOpts = {'auto': 'Otomatik', 'exo': 'ExoPlayer', 'libvlc': 'libVLC'};
 
 const kDecOpts = {'auto': 'Otomatik', 'hw': 'Donanım', 'sw': 'Yazılım'};
 
@@ -493,7 +493,7 @@ class _SettingsViewState extends State<SettingsView> {
           _choice(context, Icons.movie_outlined, 'Video çözücü',
               'Görüntü bozuksa dene', 'vdec', kDecOpts, 'auto'),
           _choice(context, Icons.graphic_eq, 'Ses çözücü',
-              'MPV sesi her zaman yazılımla çözer', 'adec', kDecOpts, 'auto'),
+              'libVLC sesi her zaman yazılımla çözer', 'adec', kDecOpts, 'auto'),
           _choice(context, Icons.open_in_new, 'Harici oynatıcı',
               'Yayınları başka bir uygulamada aç', 'ext_player', kExtOpts,
               'internal'),

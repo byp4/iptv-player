@@ -763,7 +763,7 @@ Askıya alma yalnızca Akıncılar IPTV Player’ın kontrolündeki lisans doğr
 # 16. Fikrî mülkiyet ve açık kaynak yazılımlar
 Tolga Vural tarafından oluşturulan Akıncılar IPTV Player kaynak kodu, özgün arayüzü, logosu ve metinleri üzerindeki haklar işletmeciye aittir. Üçüncü taraf eserler, markalar, sistem unsurları ve açık kaynak yazılımlar bu sahiplik beyanının dışındadır.
 
-Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libmpv/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
+Uygulama; Android’in Media3 (ExoPlayer) oynatıcısını ve yedek oynatma motoru olarak LGPL lisanslı libVLC/FFmpeg bileşenlerini, ayrıca diğer açık kaynak kitaplıkları kullanır. Bileşenlerin adları, sürümleri, bildirimleri ve tam lisans metinleri Uygulamadaki Açık Kaynak Lisansları bölümünde çevrimdışı okunabilir. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC ve diğer üçüncü taraf adları ilgili sahiplerinin markalarıdır; anılmaları ortaklık ya da onay anlamına gelmez.
 
 # 17. Geri bildirim
 Hizmete ilişkin öneri ve geri bildirimleriniz, size bir ücret ödenmesi veya Akıncılar IPTV Player için bir yükümlülük doğması gerekmeksizin Hizmetin geliştirilmesi amacıyla kullanılabilir.
@@ -938,7 +938,7 @@ Suspension only stops the license verification controlled by Akıncılar IPTV Pl
 # 16. Intellectual property and open source software
 Rights in the Akıncılar IPTV Player source code, original interface, logo and texts created by Tolga Vural belong to the operator. Third-party works, trademarks, system elements and open source software are outside this ownership statement.
 
-The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libmpv/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
+The App uses Android’s Media3 (ExoPlayer) player, LGPL-licensed libVLC/FFmpeg components as a fallback playback engine, and other open source libraries. The names, versions, notices and full license texts of the components can be read offline in the App’s Open Source Licenses section. Android, Google, Gemini, Google Cast, YouTube, TMDB, Cinemeta, Stremio, VLC and other third-party names are trademarks of their respective owners; their mention does not imply partnership or endorsement.
 
 # 17. Feedback
 Your suggestions and feedback about the Service may be used to improve the Service without any fee being payable to you or any obligation arising for Akıncılar IPTV Player.

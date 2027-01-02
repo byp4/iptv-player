@@ -154,13 +154,29 @@ class _LowerLive {
 
 // ---------------------------------------------------------------- libVLC
 class VlcEngine implements PEngine {
-  VlcEngine() {
+  VlcEngine({this.softwareVideo = false}) {
+    // Duraklatmak donanım çözücüsünü bırakmaz: arka planda tamamen durdurulur.
+    var wasPlaying = false;
+    var at = Duration.zero;
     _bg = _BgGuard(
-      isPlaying: () => _playing,
-      pause: () => Media3Player.vlc<void>('playPause'),
-      resume: () => Media3Player.vlc<void>('playPause'),
+      isPlaying: () => _url != null,
+      pause: () {
+        wasPlaying = _playing;
+        at = _pos;
+        return _halt();
+      },
+      resume: () async {
+        final u = _url;
+        if (u == null) return;
+        await open(u, _hdrs, live: _live);
+        if (!_live && at > Duration.zero) await seek(at);
+        if (!wasPlaying) await Media3Player.vlc<void>('pause');
+      },
     );
   }
+
+  final bool softwareVideo;
+  Map<String, String> _hdrs = const {};
 
   _BgGuard? _bg;
   Timer? _poll;
@@ -240,7 +256,9 @@ class VlcEngine implements PEngine {
   @override
   Future<void> open(String url, Map<String, String> headers,
       {required bool live}) async {
+    if (!lic.gateOk) throw StateError('gate'); // ikinci lisans kapısı
     _url = url;
+    _hdrs = headers;
     _live = live;
     _pos = _dur = Duration.zero;
     _playing = _ended = false;
@@ -254,11 +272,24 @@ class VlcEngine implements PEngine {
 
     _tex.value = null;
     _inf = const {};
+    // Arka plandayken oynatıcı başlatılmaz, uygulamaya dönülünce açılır.
+    await _Foreground.wait();
+    if (_url != url) return; // beklerken durduruldu ya da başka yayın istendi
+    final saved = live || HybridEngine.forceSoftware.contains(url)
+        ? null
+        : app.resumeOf(url);
     _tex.value = await Media3Player.vlc<int>('open', {
       'url': url,
-      'agent': header('user-agent'),
+      'agent': header('user-agent') ??
+          'Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
       'referer': header('referer'),
       'live': live,
+      'software': softwareVideo,
+      'audioLang': app.s('alang'),
+      'subLang': app.s('slang'),
+      'start': saved != null && saved > const Duration(seconds: 5)
+          ? saved.inMilliseconds
+          : 0,
     });
     if (_delayMs != 0) await setAudioDelay(_delayMs);
     _poll?.cancel();
@@ -268,6 +299,11 @@ class VlcEngine implements PEngine {
 
   @override
   Future<void> stop() {
+    _url = null; // durdurulan yayın arka plandan dönüşte yeniden açılmasın
+    return _halt();
+  }
+
+  Future<void> _halt() {
     _poll?.cancel();
     _poll = null;
     _playing = false;

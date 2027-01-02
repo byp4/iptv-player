@@ -603,7 +603,7 @@ const Map<String, String> _kEn = {
   "Oynatıcı ayarları": "Player settings",
   "Ses çözücü": "Audio decoder",
   "Donanım": "Hardware",
-  "MPV sesi her zaman yazılımla çözer": "MPV always decodes audio in software",
+  "libVLC sesi her zaman yazılımla çözer": "libVLC always decodes audio in software",
   "Oynatıcı motoru": "Player engine",
   "Film ve dizide kullanılır": "Used for movies and series",
   "Oynatma hatası, yeniden deneniyor…": "Playback error, retrying…",

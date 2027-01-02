@@ -1192,6 +1192,8 @@ class AppState extends ChangeNotifier {
       for (final k in p.getKeys())
         if (k.startsWith('s_')) k.substring(2): p.getString(k) ?? ''
     };
+    // Kaldırılan motorun seçimi libVLC'ye taşınır.
+    if (_s['player_engine'] == 'mpv') _s['player_engine'] = 'libvlc';
     langTick.value++;
     final raw = p.getString('accounts');
     if (raw != null) {

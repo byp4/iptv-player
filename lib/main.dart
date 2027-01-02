@@ -35,8 +35,6 @@ import 'package:in_app_purchase/in_app_purchase.dart' as iap;
 import 'imgcache.dart';
 import 'tabler_icons.dart';
 import 'package:media3_player/media3_player.dart';
-import 'package:media_kit/media_kit.dart' as mk;
-import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -66,7 +64,7 @@ part 'refresh.dart';
 part 'accounts.dart';
 part 'account_check.dart';
 part 'engine.dart';
-part 'mpv_engine.dart';
+part 'hybrid_engine.dart';
 part 'settings.dart';
 part 'legal.dart';
 part 'profiles.dart';
@@ -97,7 +95,6 @@ Future<void> loadHomeBg() async {
 // YENİ: main() fonksiyonu güncellendi (Yatay ekran zorlaması)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  mk.MediaKit.ensureInitialized();
   // Afiş doku önbelleği: geri dönülen satırlar yeniden çözülmesin (varsayılan 100 MB / 1000).
   PaintingBinding.instance.imageCache
     ..maximumSize = 800
