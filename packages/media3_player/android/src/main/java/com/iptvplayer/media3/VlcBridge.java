@@ -82,8 +82,6 @@ final class VlcBridge {
         ArrayList<String> options = new ArrayList<>();
         options.add(live ? "--network-caching=1500" : "--network-caching=5000");
         options.add("--http-reconnect");
-        // Yetişemeyince kare çözmeyi atlamasın (bloklanma denemesi).
-        options.add("--no-skip-frames");
         vlc = new LibVLC(context, options);
         player = new MediaPlayer(vlc);
         error = "";
@@ -108,6 +106,8 @@ final class VlcBridge {
         Media media = new Media(vlc, Uri.parse(url));
         if (agent != null) media.addOption(":http-user-agent=" + agent);
         if (referer != null) media.addOption(":http-referrer=" + referer);
+        // Film/dizide donanım çözücü, cihaz 4K bildirmese de denenir (VLC "Tam hızlandırma" gibi).
+        if (!live) media.setHWDecoderEnabled(true, true);
         player.setMedia(media);
         media.release();
         pendingPlay = true;
