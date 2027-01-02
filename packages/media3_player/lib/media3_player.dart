@@ -123,31 +123,9 @@ class Media3Player {
   static Future<List<String>> installedPlayers() async =>
       await _ch.invokeListMethod<String>('installedPlayers') ?? <String>[];
 
-  /// libVLC deneme ekranını açar.
-  static Future<void> vlcTest(String url) =>
-      _ch.invokeMethod<void>('vlcTest', {'url': url});
-
   /// libVLC motoru komutları.
   static Future<T?> vlc<T>(String op, [Map<String, Object?> args = const {}]) =>
       _ch.invokeMethod<T>('vlc', {'op': op, ...args});
-
-  /// libVLC görüntüsü (SurfaceView, hibrit birleştirme).
-  static Widget vlcView() => PlatformViewLink(
-        viewType: 'media3/vlc',
-        surfaceFactory: (context, controller) => AndroidViewSurface(
-          controller: controller as AndroidViewController,
-          gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
-          hitTestBehavior: PlatformViewHitTestBehavior.transparent,
-        ),
-        onCreatePlatformView: (params) =>
-            PlatformViewsService.initExpensiveAndroidView(
-          id: params.id,
-          viewType: 'media3/vlc',
-          layoutDirection: TextDirection.ltr,
-        )
-              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
-              ..create(),
-      );
 
   /// Ekranın gerçek fiziksel modu: {w, h, hz}. Alınamazsa boş harita.
   static Future<Map<dynamic, dynamic>> displayMode() async {
